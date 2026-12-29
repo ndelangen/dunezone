@@ -1,0 +1,120 @@
+"""Use the public battle pieces through the native pickup veto."""
+
+import unittest
+from importlib import import_module
+
+
+stage = import_module("test-battle-stage")
+
+
+class BattleClickTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        stage.BattleStageTest.setUpClass()
+
+    def setUp(self):
+        self.battle = stage.BattleStageTest()
+        self.battle.setUp()
+        self.game = self.battle.game
+        self.lua = self.battle.table.lua
+        self.game.Player.Action = self.lua.table(PickUp=8, FlipOver=5)
+
+    def control(self, key):
+        return self.game.find("dz:battle:" + key)
+
+    def press(self, *targets, color="White"):
+        allowed = self.game.onPlayerAction(self.game.Player[color], 8, self.lua.table(*targets))
+        self.assertFalse(allowed)
+        self.game.flush()
+
+    def click(self, key, color="White"):
+        piece = self.control(key)
+        self.assertTrue(piece.interactable)
+        self.assertFalse(piece.data.DragSelectable)
+        self.assertIn("Click", piece.data.Description)
+        self.assertFalse(piece.xml)
+        pose = dict(piece.getPosition()), dict(piece.getRotation())
+        self.press(piece, color=color)
+        if not piece.isDestroyed():
+            self.assertEqual(pose, (dict(piece.getPosition()), dict(piece.getRotation())))
+
+    def test_from_claim_to_agreement_using_clicks_only(self):
+        self.game.Player.Red.lookAt = lambda view: None
+        self.battle.mark()
+        self.click("left")
+        self.click("right", "Red")
+        self.click("plan")
+        self.press(self.battle.white)
+        self.assertTrue(self.battle.sides()["left"]["ready"])
+        self.press(self.battle.red, color="Red")
+        self.assertEqual(self.battle.state()["battle"]["stage"], "revealed")
+        self.click("right")
+        self.assertEqual(self.battle.sides()["left"]["choice"], "right")
+        self.click("right", "Red")
+        self.battle.result("right")
+
+    def test_cancel_before_and_after_claim(self):
+        self.battle.mark()
+        self.click("control")
+        self.assertNotIn("battle", self.battle.state())
+        self.battle.claim()
+        self.click("control", "Red")
+        self.assertNotIn("battle", self.battle.state())
+        self.assertFalse(self.battle.state().get("battleResults"))
+
+    def test_interrupted_reveal_restores_click_to_ready(self):
+        self.battle.prepare()
+        card = self.battle.card
+        home = card.getPosition()
+        card.setPosition(self.lua.table(0, 1, 0))
+        self.game.flush()
+        self.assertEqual(self.battle.state()["battle"]["stage"], "preparing")
+        card.setPosition(self.lua.table(home.x, home.y, home.z))
+        self.press(self.battle.white)
+        self.assertTrue(self.battle.sides()["left"]["ready"])
+
+    def test_votes_and_resolve_use_the_acting_players_color(self):
+        self.battle.reveal()
+        self.click("none", "Red")
+        self.assertEqual(self.battle.sides()["right"]["choice"], "none")
+        self.click("left", "Red")
+        self.assertEqual(self.battle.sides()["right"]["choice"], "left")
+        self.assertNotIn("choice", self.battle.sides()["left"])
+        self.click("control")
+        self.battle.result("left")
+
+    def test_group_drag_and_forced_pickup_cannot_choose_or_resolve(self):
+        self.battle.reveal()
+        crest = self.battle.table.crest
+        for key in ("left", "right", "none", "control"):
+            part = self.control(key)
+            self.press(part, crest)
+            self.press(crest, part)
+            released = []
+            part.drop = lambda: released.append(True)
+            self.game.onObjectPickUp("White", part)
+            self.assertEqual(released, [True])
+            self.assertNotIn("choice", self.battle.sides()["left"])
+        self.click("right")
+        self.click("left", "Red")
+        self.click("control", "Red")
+        self.battle.result("none")
+
+    def test_bystander_cannot_vote_or_end_the_battle(self):
+        self.battle.claim()
+        self.game.Player.Orange.seated = True
+        play = self.battle.state()
+        play.update(count=3, seats=["White", "Red", "Orange"])
+        self.battle.table.load(play)
+        self.click("control", "Orange")
+        self.assertEqual(self.battle.state()["battle"]["stage"], "preparing")
+        play["battle"]["stage"] = "revealed"
+        self.battle.table.load(play)
+        self.click("left", "Orange")
+        self.click("control", "Orange")
+        for side in self.battle.sides().values():
+            self.assertNotIn("choice", side)
+
+
+if __name__ == "__main__":
+    unittest.main()

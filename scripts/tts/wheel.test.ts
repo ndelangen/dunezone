@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,10 +10,12 @@ import { beforeAll, expect, test } from 'vite-plus/test';
 import { wheel } from './wheel';
 
 let face: Mesh, rim: Mesh, token: Mesh;
+let generated: number, files: string[];
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-wheel-'));
   try {
-    await wheel(root);
+    generated = await wheel(root);
+    files = readdirSync(root);
     const load = (name: string) =>
       new OBJLoader().parse(readFileSync(join(root, name + '.obj'), 'utf8')).children[0] as Mesh;
     face = load('paper');
@@ -21,6 +23,15 @@ beforeAll(async () => {
     rim = load('rim');
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the wheel build includes a plate, brass trim and collider for each dial layout', () => {
+  expect(files).toHaveLength(generated);
+  for (const count of [1, 2, 3]) {
+    for (const suffix of ['', '-brass', '-collider']) {
+      expect(files).toContain(`mount-${count}${suffix}.obj`);
+    }
   }
 });
 

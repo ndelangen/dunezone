@@ -91,27 +91,24 @@ seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
-During the draft or trades, drop the token with the brass lamp inside the ring for help
-with that step. Once play starts, each player has a lamp behind their shield.
-Drop yours on a piece to open the corresponding page in private.
+During drafting and trades, drop the brass lamp inside the ring for help
+with that step. Turn it to see the published rulebooks and flip it to close them.
 
-| Drop the lamp on | What opens |
-| --- | --- |
-| Your shield | The current step |
-| A phase medallion | That phase, without advancing the game |
-| Your wheel | Battle dialing |
-| Your crest on the brass ring | Payments and bribes |
-
-For a custom step, hover over the open guide to read the author's instructions.
-The lamp returns to its place. Flip it to close the guide or turn it to open all the
-published rulebooks together. Each book remembers your page. Flip the lamp to close them.
+Once play starts, right-click the Worthless symbol to the left of your leaders.
+**Toggle table guide** opens the current step. Type a page number over the guide
+to read another chapter. **Toggle rulebooks** opens all published rulebooks
+below your hand. Each book remembers your page. Choose the same option to close it.
 If the ruleset has no published PDF, the table guide opens instead.
 
 ## At your shield
 
-Your hidden zone covers your hand, leaders, spice case and battle plan. Other players
-can't count your card backs. Right-click your lamp to lower your own shield
-or hide every shield in your view. Your hidden zone stays in place either way.
+Your hidden zone covers your hand, leaders, spice and battle plan. Other players
+can't count your card backs. The Worthless symbol holds your faction items.
+Right-click it to hide territory names or all shields in your own view.
+**Lower my shield** lowers your shield for everyone. Your hidden zone stays in place.
+
+Hover over the spice symbol on the right and type a number to draw a stack
+from your reserve. Drop the stack back on the symbol to put it away.
 
 Hold a leader over their slot to preview the landing. Drop them behind your shield to return them there. Dropping
 them on the wheel puts them in your battle plan instead. Leaders face you in
@@ -360,24 +357,28 @@ crest returns to the face it showed before movement.
 
 Drag the marker floating to the right of the phase track onto the contested territory.
 While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move
-the panel above the target or **E** to move it below. Press **F** to cancel
+the panel above the target or **E** to move it below. Click **Cancel** to end
 the battle. Once a player claims a side, only a combatant or the host can
 cancel or resolve the battle. The controls stay in place if you try to drag them.
 
-Press **F** on **Claim left** for the aggressor or **Claim right** for the defender.
-You can also drop your ring crest on the claim spot. Your crest appears on the
-panel. Turn that crest to leave your side before you're ready.
+Click **Claim left** for the aggressor or **Claim right** for the defender.
+Your camera turns to the wheel behind your shield. To claim a side without
+moving the camera, press **F** over the spot or drop your ring crest there.
+Turn your crest on the panel to leave your side before you're ready.
 
 #### Build your plan
 
-Flip **Battle plan** to face your private wheel. After a reload, this also
-shows your saved plan again. Keep the wheel face
-up beside its case behind your shield. Drop your leader and cards on the wheel.
-The small case with your crest holds them until the reveal. Type **1**
-on that case to take back the last piece. Leave room to the right of your dials
-for it to land. You can also search the case for a specific card or leader.
+Your wheel stays in the lower right behind your shield. Click **Battle plan** to see it again after a reload.
+Drop up to four cards on the wheel. Weapons go on the left, then defenses, then other cards.
+Cards of the same kind stay in the order you played them. Drop leaders into the well.
+Each leader’s strength stays visible on the right.
 
-Turn the small troop discs or type counts on them. Both sides of a troop draw on the
+Pick up any card or leader to take it back. Press **1** over a card to draw it
+straight into your hand. The remaining pieces close the gap.
+Drop a treachery card elsewhere behind a shield to put it in that player’s hand.
+
+Click a troop disc or press **E** to add one. Press **Q** to subtract one.
+You can also type a count. Both sides of a troop draw on the
 same supply. If you have nine Cyborgs and dial five on the front, you can count at most
 four on the back. Check how many are actually in the territory before you commit.
 
@@ -388,31 +389,32 @@ four on the back. Check how many are actually in the territory before you commit
   If every troop fights for free, you get the bonus automatically and need no spice disc.
 - **KISS** waives the two most expensive troop costs and caps the dial at 20.
 
-Turn the wheel or type a strength to handle exceptions. Once you have counted troops,
+Right-click the wheel or type a strength to handle exceptions. Once you have counted troops,
 the wheel keeps your adjustment as you change troop counts or spice.
 
 #### Reveal and call the result
 
-Flip your private wheel to lock your plan and return to the battle. You can
-also flip your crest on the panel. Its dashed yellow ring turns solid green.
-Once both players are ready, a five-second countdown starts. Flip your
-crest again to stop the countdown and edit your plan. Both plans stay behind
-the shields until zero. Then the two crests flip in place to reveal the plans
-together. Reloading during the countdown clears both ready marks.
+Click **Ready** on your wheel to lock your plan and return
+to the battle. You can also flip your crest on the panel. Its dashed yellow
+ring turns solid green. Once both players are ready, a five-second countdown
+starts. Click your crest to stop the countdown and edit your plan.
+At zero, both crests flip in place to show the plans with the original cards
+and leaders. The private wheels stay behind the shields. Reloading during
+the countdown clears both ready marks.
 
-Up to three cards fan out behind each wheel. Pick up a card to return it to
-full size. When the battle ends, the remaining cards spread out on the table.
-If another piece occupies a card's spot, the card stays in the fan until you
-pick it up. Plans with more than three cards use full-size rows from the start.
+Each revealed treachery card has an outline in its faction’s color. Pick up a card
+to return it to full size. The outline disappears four seconds after the card lands,
+or immediately when it enters a hand or deck. When the battle ends, the remaining cards
+spread out on the table. If a spot is occupied, pick up that card from the fan.
 
-The revealed wheel shows strength, your adjustment and any spice cost. Up to three troop
-faces appear beside their counts. For more than three, hover over the wheel for the breakdown.
+The revealed wheel shows strength, your adjustment and any spice cost. Up to four troop
+faces appear beside their counts. For more than four, hover over the wheel for the breakdown.
 The leader stays separate from the dialed strength.
 
-Resolve traitor calls and card effects together. Each player flips **Left won**,
+Resolve traitor calls and card effects together. Each player clicks **Left won**,
 **Right won** or **No winner**. Matching calls settle the battle immediately.
-If the calls differ, either player can change their vote. Flip **Resolve battle**
-to accept a single call. If the calls disagree or nobody has voted, flipping
+If the calls differ, either player can change their vote. Click **Resolve battle**
+to accept a single call. If the calls disagree or nobody has voted, clicking
 **Resolve battle** records no winner.
 
 #### Pay and clear the board
@@ -422,15 +424,8 @@ cost from your spice case to the bank. Wait for **Paid** before clearing the whe
 For a split payment or a different price, use the coins or type a payment on your crest
 instead. The wheel stops offering the full payment if you commit coins to the plan,
 drop spice on the wheel or send a payment with your crest. If you move coins straight
-to the bank yourself, skip the token drop. Move losses to the Tanks, take your pieces
-off the wheel and flip it to reset. Return the wheel to your shield for the next battle.
-
-#### Reveal wheels by hand
-
-When no battle panel is open, you can still set both wheels down in public with
-at most 1½ inches between the rims. Flip yours to seal your plan. Your opponent
-flips theirs to reveal both. Until then, flip yours again or move it away to
-withdraw. To reveal just your wheel, set it apart from the others before flipping it.
+to the bank yourself, skip the token drop. Move losses to the Tanks. Resolving
+the battle clears both public wheels and resets the private dials.
 
 Players decide legality, special abilities and scoring. A save contains private choices.
 Share it only with people you trust.

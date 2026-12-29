@@ -14,7 +14,7 @@ import { VECTOR_CATEGORY_RULES, VECTOR_VIEWBOX_SIZE } from '../src/shared/vector
 import { linkedomDom } from './generate-vectors';
 import { generateBattleCallout } from './tts/battleCallout';
 import { generateBooks } from './tts/books';
-import { generateCases } from './tts/cases';
+import { caseSymbol, generateCases } from './tts/cases';
 import { generateDeckCase } from './tts/deckCase';
 import { copperplate } from './tts/letters';
 import { generateMedals } from './tts/medals';
@@ -128,6 +128,11 @@ if (import.meta.main) {
         mkdirSync(path.dirname(destination), { recursive: true });
         writeFileSync(destination, obj);
         generated += 1;
+        if (category === 'icon' && (file === 'worthless.svg' || file === 'spice.svg')) {
+          const symbol = path.basename(file, '.svg');
+          writeFileSync(path.join(objRoot, 'cases', symbol + '-symbol.obj'), caseSymbol(obj, PIECE_OPTIONS.depth));
+          generated += 1;
+        }
         // A retired blank emblem still has an empty legacy OBJ.
         if (!obj.trim()) {
           continue;

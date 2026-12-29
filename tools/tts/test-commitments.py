@@ -1,8 +1,9 @@
-"""Check troop declarations on the physical discs in the compiled save."""
+"""Check physical battle dials and their private readout on the wheel."""
 
 import json
 import subprocess
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
@@ -72,6 +73,24 @@ class CommitmentTest(unittest.TestCase):
     def number(self, index, value):
         self.assertTrue(self.game.onObjectNumberTyped(self.discs[index], "White", value))
 
+    def check_mounts(self):
+        mounts = [o for o in self.game.getObjects().values() if o.getGMNotes().startswith("dz:mount:White:")]
+        dials = [self.discs[i] for i in sorted(self.discs) if i]
+        if 0 in self.discs:
+            dials.append(self.discs[0])
+        self.assertEqual(len(mounts), (len(dials) + 2) // 3)
+        for column, mount in enumerate(sorted(mounts, key=lambda o: o.getGMNotes()), 1):
+            self.assertEqual(mount.getGMNotes(), f"dz:mount:White:{column}")
+            self.assertTrue(mount.getLock())
+            self.assertFalse(mount.interactable)
+            self.assertIn("Red", mount.hidden.values())
+            self.assertNotIn("White", mount.hidden.values())
+            group = dials[3 * (column - 1):3 * column]
+            self.assertIn(f"/mount-{len(group)}.obj", mount.data.CustomMesh.MeshURL)
+            start, end = group[0].getPosition(), group[-1].getPosition()
+            self.assertAlmostEqual(mount.getPosition().x, start.x)
+            self.assertAlmostEqual(mount.getPosition().z, (start.z + end.z) / 2)
+
     def test_supply_limit_skips_a_group_but_keeps_a_later_single(self):
         def supply(definition):
             troop, art = definition["data"]["troops"][0], definition["troops"][0]
@@ -103,6 +122,7 @@ class CommitmentTest(unittest.TestCase):
 
         self.deal("advanced", two_sided=True, configure=unavailable)
         self.assertFalse(self.discs)
+        self.check_mounts()
         self.assertNotIn("White", self.state()["dials"])
         wheel = self.game.find("dz:wheel:White:advanced")
         self.game.onObjectNumberTyped(wheel, "White", 5)
@@ -180,16 +200,96 @@ class CommitmentTest(unittest.TestCase):
         self.number(1, 3)
         self.number(2, 2)
         self.game.flip(self.discs[2])
-        self.assertIn(">3<", self.discs[1].xml)
-        self.assertIn(">2 / 1<", self.discs[2].xml)
+        wheel = self.game.find("dz:wheel:White:advanced")
+        for value in ("3", "2", "1/2"):
+            self.assertIn(f">{value}<", wheel.xml)
+        self.assertFalse(any(disc.xml for disc in self.discs.values()))
         self.game.flip(self.discs[1])
         self.assertEqual(self.dial()["counts"], [0, 2, 0])
         self.assertEqual(self.dial()["spice"], 1)
         self.number(1, 1)
-        wheel = self.game.find("dz:wheel:White:advanced")
         wheel.setPosition(self.lua.table(0, 0.9, 0))
         self.game.flip(wheel)
         self.assertIn("1 Guard   /   2 Élite Guard (back) (1 supported)", self.public[-1])
+
+    def test_only_the_wheel_shows_the_private_troop_and_spice_counts(self):
+        self.deal("advanced")
+        self.check_mounts()
+        for disc in self.discs.values():
+            self.assertIn("Click or press E", disc.data.Description)
+            self.assertIn("Q ", disc.data.Description)
+            self.assertNotIn("Drop", disc.data.Description)
+            self.assertFalse(disc.xml)
+            self.assertEqual(len(disc.getVectorLines()), 0)
+        self.number(1, 5)
+        self.number(0, 3)
+        wheel = self.game.find("dz:wheel:White:advanced")
+        labels = ET.fromstring(f"<root>{wheel.xml}</root>")
+        values = {label.text for label in labels.findall("Text")}
+        self.assertTrue({"5", "3", "3/5"} <= values, values)
+        for label in labels:
+            self.assertEqual(label.attrib["visibility"], "White")
+            self.assertEqual(label.get("raycastTarget"), "false")
+        self.assertFalse(any(disc.xml for disc in self.discs.values()))
+        self.game.onPlayerDisconnect(self.game.Player.White)
+        self.assertFalse(wheel.xml)
+
+    def test_knobs_wrap_left_and_each_column_faces_its_player(self):
+        self.deal("advanced", two_sided=True)
+        self.check_mounts()
+        station, scale, point = self.lua.execute(self.save["LuaScript"] + """
+            return Tabletop.station, Tabletop.scale(2), Forces.position
+        """)
+        # Three troop faces fill the first column. Spice sits in the middle of the second.
+        for i, x, z in [(1, 4.70, -.924), (2, 4.70, -1.8), (3, 4.70, -2.676), (0, 3.698, -1.8)]:
+            p = station(2, 1, x, z)
+            pos = self.discs[i].getPosition()
+            self.assertAlmostEqual(pos.x, p.x)
+            self.assertAlmostEqual(pos.z, p.z)
+            self.assertEqual(self.discs[i].getRotation().y, 180)
+            self.assertAlmostEqual(self.discs[i].getScale().x, .30 * scale)
+        for n in range(1, 20):
+            for i in range(1, n + 1):
+                x, z, width = point(i, n, 2)
+                self.assertGreater(z - width / 2, -3.85)
+                self.assertLess(z + width / 2, .70)
+                self.assertLess(x + .75 * width, 7.35 - 2.04)
+                self.assertLessEqual(width, .60)
+                if (i - 1) % 3:
+                    prior_x, prior_z, _ = point(i - 1, n, 2)
+                    self.assertAlmostEqual(x, prior_x)
+                    self.assertAlmostEqual(prior_z - z, 1.46 * width)
+                if i > 3:
+                    prior_x, _, prior_width = point(i - 3, n, 2)
+                    self.assertLess(x + width / 2, prior_x - prior_width / 2)
+                    self.assertAlmostEqual(prior_x - x, 1.67 * width)
+                    self.assertLess(x + .75 * width, prior_x - .75 * prior_width)
+
+    def test_wheel_shows_four_groups_and_compacts_a_fifth(self):
+        def extra(definition):
+            for name in ("fourth", "fifth"):
+                definition["data"]["troops"].append(dict(definition["data"]["troops"][1], troopId=name))
+                definition["troops"].append(dict(definition["troops"][1], troopId=name))
+
+        self.deal("advanced", two_sided=True, configure=extra)
+        self.check_mounts()
+        wheel = self.game.find("dz:wheel:White:advanced")
+        for i, count in enumerate([2, 3, 1, 2], 1):
+            self.number(i, count)
+        self.game.flip(self.discs[1])
+        labels = ET.fromstring(f"<root>{wheel.xml}</root>")
+        self.assertEqual(len(labels.findall("Image")), 4)
+        self.assertEqual([o.text for o in labels.findall("Text") if "/" in o.text],
+                         ["1/2", "0/3", "0/1", "0/2"])
+        self.assertTrue(all(o.get("visibility") == "White" for o in labels))
+        self.assertFalse(any(disc.xml for disc in self.discs.values()))
+        self.number(5, 2)
+        self.assertIn(">10 troops<", wheel.xml)
+        self.assertNotIn("<Image", wheel.xml)
+        self.assertFalse(any(disc.xml for disc in self.discs.values()))
+        self.number(5, 0)
+        self.assertIn(">1/2<", wheel.xml)
+        self.assertNotIn("10 troops", wheel.xml)
 
     def test_free_troops_can_still_choose_support(self):
         self.deal("advanced", free=True)
@@ -210,7 +310,14 @@ class CommitmentTest(unittest.TestCase):
         binding.pop("spiceDisc")
         binding["faces"][0].pop("troop")
         binding["faces"][0].pop("limit")
+        self.discs[0].setDescription("Drop on your wheel")
+        self.discs[0].UI.setXml("<Text>3</Text>")
+        self.discs[0].setVectorLines(self.lua.table(self.lua.table(), self.lua.table()))
         self.load(saved)
+        self.check_mounts()
+        self.assertIn("Click or press E", self.discs[0].data.Description)
+        self.assertFalse(self.discs[0].xml)
+        self.assertEqual(len(self.discs[0].getVectorLines()), 0)
         self.number(1, 12)
         self.game.flip(self.discs[1])
         self.assertEqual(self.dial()["supported"], [1])

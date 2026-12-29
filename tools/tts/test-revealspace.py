@@ -1,4 +1,4 @@
-"""Check physical card positions after the compiled wheel scripts open both cases."""
+"""Check physical card positions after the compiled wheel scripts reveal both plans."""
 
 import math
 import unittest
@@ -32,17 +32,20 @@ class RevealSpaceTest(unittest.TestCase):
         self.cards = []
 
     def prepare(self, owner, x, z, count, scale=0.907, yaw=0):
-        dial, case = (self.game.w, self.game.wc) if owner == "White" else (self.game.r, self.game.rc)
+        dial = self.game.w if owner == "White" else self.game.r
         t = dial.data.Transform
         t.posX, t.posZ, t.rotY = x, z, yaw
         t.scaleX = t.scaleY = t.scaleZ = scale
         self.centers.append((x, z, 2.25 * scale))
-        pieces = [dict(GMNotes="dz:leader:1" if owner == "White" else "dz:leader:2"), dict(GMNotes="dz:spice")]
+        for entry in self.game.play.plans[owner].values():
+            if entry.kind == "card":
+                self.game.getObjectFromGUID(entry.guid).destruct()
+        self.game.play.plans[owner][2] = None
+        self.game.addPiece(owner, "spice", "dz:spice")
         for i in range(count):
             name = f"{owner} {i}"
             self.cards.append(name)
-            pieces.append(dict(Name="CardCustom", GMNotes=name, Transform=dict(rotZ=180)))
-        case.data.ContainedObjects = self.table.lua.table_from(pieces, recursive=True)
+            self.game.addPiece(owner, "card", name)
 
     def reveal(self, reload=False):
         if len(self.centers) == 1:
@@ -132,13 +135,17 @@ class RevealSpaceTest(unittest.TestCase):
         point, = self.check_layout()
         self.assertGreater(abs(point[1] - 3.97), 3.2)
 
-    def test_impossible_spread_keeps_both_cases_intact(self):
+    def test_impossible_spread_keeps_all_pieces_private(self):
         self.prepare("White", -2.6, 0, 2)
         self.prepare("Red", 2.6, 0, 500)
         self.reveal()
-        for case, owner, count in ((self.game.wc, "White", 4), (self.game.rc, "Red", 502)):
-            self.assertEqual(case.getQuantity(), count)
-            self.assertTrue(case.interactable)
+        for owner, count in (("White", 4), ("Red", 502)):
+            plan = self.game.play.plans[owner]
+            self.assertEqual(len(plan), count)
+            for entry in plan.values():
+                item = self.game.getObjectFromGUID(entry.guid)
+                self.assertTrue(self.game.editable(item))
+                self.assertEqual(item.zones[1].data.FogColor, owner)
             self.assertFalse(self.game.play.wheels[owner].revealed)
 
 
@@ -147,7 +154,7 @@ class BattleRevealTest(unittest.TestCase):
     def setUpClass(cls):
         pair.WheelPairTest.setUpClass()
 
-    def launch(self, *, legacy=False, cards=1):
+    def launch(self, *, legacy=False, cards=1, leaders=1):
         stage = pair.WheelPairTest()
         stage.setUp()
         self.table = stage.table
@@ -156,13 +163,16 @@ class BattleRevealTest(unittest.TestCase):
         self.game.left.x, self.game.right.x = -x, x
         self.game.left.y = self.game.right.y = y
         names = []
-        for owner, case in (("White", self.game.wc), ("Red", self.game.rc)):
+        for owner, dial in (("White", self.game.w), ("Red", self.game.r)):
+            seat = 1 if owner == "White" else 2
+            for index in range(2, leaders + 1):
+                item = self.game.physical(owner, "leader", f"dz:leader:{seat}", seat)
+                self.game.dropOn(item, dial, owner)
             names.append(owner + " card")
             for index in range(2, cards + 1):
                 names.append(f"{owner} card {index}")
-                case.data.ContainedObjects[index + 1] = self.table.lua.table(
-                    Name="CardCustom", GMNotes=names[-1], Transform=self.table.lua.table(rotZ=180)
-                )
+                item = self.game.physical(owner, "card", names[-1], seat)
+                self.game.dropOn(item, dial, owner)
         stage.run_lua("""
             play.battle.center = {x=0, z=left.z}
             ready()
@@ -171,8 +181,11 @@ class BattleRevealTest(unittest.TestCase):
             assert(w.getPosition().z == whiteHome.z and r.getPosition().x == redHome.x)
             assert(w.xml:find("SEALED") and r.xml:find("SEALED"))
         """)
-        for case in (self.game.wc, self.game.rc):
-            self.assertEqual(case.getQuantity(), cards + 1)
+        for owner in ("White", "Red"):
+            plan = self.game.play.plans[owner]
+            self.assertEqual(len(plan), cards + leaders)
+            for entry in plan.values():
+                self.assertTrue(self.game.frozenPiece(self.game.getObjectFromGUID(entry.guid)))
         self.spot = self.game.play.wheels.White.opening
         return names
 
@@ -181,7 +194,7 @@ class BattleRevealTest(unittest.TestCase):
         cards = [self.game.find(name) for name in names]
         for card in cards:
             if fanned:
-                self.assertGreater(card.getPosition().y, 1.5)
+                self.assertGreater(card.getPosition().y, 1.45)
                 self.assertLess(card.getScale().x, 1)
                 self.assertFalse(card.getLock())
                 self.assertIs(card.use_gravity, False)
@@ -200,7 +213,7 @@ class BattleRevealTest(unittest.TestCase):
     def test_two_card_fans_restore_full_rows_after_reload(self):
         names = self.launch(cards=2)
         self.game.flush(2)
-        for dial, target in ((self.game.w, self.game.left), (self.game.r, self.game.right)):
+        for dial, target in zip(self.game.stations(), (self.game.left, self.game.right)):
             self.assertAlmostEqual(dial.getPosition().x, target.x)
             self.assertAlmostEqual(dial.getPosition().z, target.z)
         for name in names:
@@ -211,6 +224,22 @@ class BattleRevealTest(unittest.TestCase):
             for card, offset in zip(cards, (-1.06, 1.06)):
                 self.assertAlmostEqual(card.x, target.x + offset)
                 self.assertAlmostEqual(card.z, target.z + 3.97)
+
+    def test_four_cards_and_three_leaders_reveal_the_original_pieces_after_reload(self):
+        names = self.launch(cards=4, leaders=3)
+        leaders = []
+        for owner in ("White", "Red"):
+            plan = self.game.play.plans[owner]
+            leaders.extend(self.game.getObjectFromGUID(entry.guid) for entry in plan.values() if entry.kind == "leader")
+        self.assertEqual(len(leaders), 6)
+        self.table.reload()
+        positions = self.settle(names, fanned=True)
+        for leader in leaders:
+            self.assertFalse(leader.isDestroyed())
+            self.assertFalse(leader.getLock())
+            self.assertAlmostEqual(leader.getScale().x, 1)
+            self.assertLess(abs(leader.getPosition().z - self.spot.z), 3)
+        self.assertEqual(len({(p.x, p.z) for p in positions}), 8)
 
     def test_troop_moved_into_the_first_row_before_disclosure(self):
         names = self.launch()
@@ -226,12 +255,12 @@ class BattleRevealTest(unittest.TestCase):
         self.assertTrue(troop.getLock())
 
     def test_extra_rows_clear_the_controls_and_one_another(self):
-        for legacy, count in ((False, 3), (False, 5), (True, 3), (True, 5)):
+        for legacy, count in ((False, 3), (False, 4), (True, 3), (True, 4)):
             with self.subTest(legacy=legacy, count=count):
                 names = self.launch(legacy=legacy, cards=count)
                 z = self.spot.z
                 obstacle(self.table, "dz:troop:1:1", self.spot.x, z + 3.97)
-                cards = self.settle(names, fanned=not legacy and count <= 3)
+                cards = self.settle(names, fanned=not legacy)
                 # The outcome row and the two central buttons must stay accessible.
                 for card in cards:
                     if abs(card.x - self.spot.x) < 1.06 + 0.5:
@@ -243,7 +272,7 @@ class BattleRevealTest(unittest.TestCase):
                     if abs(a.x - b.x) < 2.1199:
                         self.assertGreaterEqual(abs(a.z - b.z), 3.2499)
 
-    def test_blocked_wheel_stays_private_without_revealing_either_case(self):
+    def test_blocked_wheel_keeps_both_plans_private(self):
         for legacy in (False, True):
             with self.subTest(legacy=legacy):
                 self.launch(legacy=legacy)

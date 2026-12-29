@@ -32,11 +32,16 @@ local function hold(object, move)
 end
 
 -- Loose pieces arrive locked while TTS downloads their models.
-function Motion.stage(object, position)
+function Motion.stage(object, position, locked)
     -- The object can be serialized before TTS has assigned a GUID. Keep its
     -- landing point on the new object until the callback can start a flight.
-    object.memo = "dz:landing:" .. JSON.encode(xyz(position))
-    hold(object, {position=xyz(position), locked=false, interactive=true, staged=true})
+    local point = xyz(position)
+    local memo = object.memo or ""
+    if memo ~= "" or locked then point[4] = memo end
+    if locked then point[5] = true end
+    object.memo = "dz:landing:" .. JSON.encode(point)
+    point[4], point[5] = nil, nil
+    hold(object, {position=point, locked=locked == true, interactive=true, staged=true, memo=memo})
 end
 
 local function settle(object, move)
@@ -54,7 +59,7 @@ local function begin(object, position, rotation)
     local prev = moves[id] or moves[object]
     local move = {locked=object.getLock(), interactive=object.interactable ~= false}
     if prev then
-        if prev.staged then object.memo = "" end
+        if prev.staged then object.memo = prev.memo end
         move.locked, move.interactive = prev.locked, prev.interactive
         moves[object] = nil
     end
@@ -100,8 +105,11 @@ end
 function Motion.resumeSpawn(object)
     local point = (object.memo or ""):match("^dz:landing:(.+)$")
     if not point then return end
-    object.memo = ""
-    settle(object, {position=JSON.decode(point), locked=false, interactive=true})
+    local saved = JSON.decode(point)
+    local locked = saved[5] == true
+    object.memo = saved[4] or ""
+    saved[4], saved[5] = nil, nil
+    settle(object, {position=saved, locked=locked, interactive=true})
 end
 
 -- On load, an object can be visible to getObjects before the GUID index

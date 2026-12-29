@@ -38,8 +38,9 @@ local function attach(wheel, dial, data, tag, x, y)
 end
 
 -- The web wheel uses a vertical column to the left of the leader well.
--- Offset the third row so the last disc clears the raised rim.
+-- Four 46-unit discs fit edge to edge between the wordmark and the rim.
 local function slot(i, count)
+    if count == 4 then return -152, 25 - (i-1)*46 end
     return -152, (count == 3 and 23 or 0) - (i-1)*51
 end
 
@@ -70,7 +71,10 @@ function Readout.print(wheel, owner, dial, binding, text, preview)
         if count > 0 then groups[#groups + 1], total = i, total + count end
     end
     -- Very large homebrew plans keep the full breakdown in the wheel tooltip.
-    if #groups > 3 then return text(-87, 0, total .. " troops", 62) end
+    if #groups > 4 then
+        local label = total .. " troops"
+        return text(-97, 0, label, math.min(62, math.floor(515 / #label)))
+    end
     if #groups == 0 then return "" end
     if dial.revealed then mount(wheel, owner, dial, groups) end
     local lines = {}
@@ -79,11 +83,12 @@ function Readout.print(wheel, owner, dial, binding, text, preview)
         if not dial.revealed then lines[#lines+1] = preview(owner, index, x, y) end
         local count = tostring(dial.counts[index])
         local support = Forces.support(binding, dial, index)
-        lines[#lines+1] = text(x + 46, y, count, #count > 2 and 48 or #count > 1 and 66 or 89)
+        lines[#lines+1] = text(x + 43, y, count, math.min(89, math.floor(136 / #count)))
         if support then
             local fraction = support .. "/" .. count
-            lines[#lines+1] = text(-48, y + 11, fraction, #fraction > 4 and 48 or 62)
-            lines[#lines+1] = text(-48, y - 12, "supported", 42)
+            local compact = #groups == 4
+            lines[#lines+1] = text(-64, compact and y or y + 11, fraction, math.min(62, math.floor(225 / #fraction)))
+            if not compact then lines[#lines+1] = text(-64, y - 12, "supported", 34) end
         end
     end
     return table.concat(lines)

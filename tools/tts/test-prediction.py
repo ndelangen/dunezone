@@ -56,7 +56,7 @@ class PredictionTest(unittest.TestCase):
         lua.execute(TABLE)
         for data in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
-        lua.execute(self.save["LuaScript"])
+        self.table = lua.execute(self.save["LuaScript"] + "\nreturn Tabletop")
         picks = [dict(id=row["id"], seat=i, ready=True) for i, row in enumerate(rows, 1)]
         game.onLoad(json.dumps(dict(stage="swap", count=count, rule="kiss", picks=picks)))
         game.flush()
@@ -317,22 +317,20 @@ class PredictionTest(unittest.TestCase):
                     self.assertLess(x + w, zone.getScale().x / 2)
                     self.assertLess(z + h, zone.getScale().z / 2)
                     self.assertGreater(offset(card, hand)[1], h + hand.getScale().z / 2)
-                    scale = zone.getScale().x / 16
+                    scale = self.table.scale(count)
                     # A returned card and the traitor deck both use full-size cards.
                     for center, half_width in ((-3.48, 1.17), (-5.04, 1.25)):
                         self.assertGreater(x - w, (abs(center) + half_width) * scale)
-                    # Extras sit at (-6.15, 2.77), and the leader rail starts at z=3.48.
+                    # The items case and spice reserve share the leader rail.
                     local_x, local_z = local_offset(card, zone)
                     local_z -= zone.getScale().z / 2 - 5.7 * scale
                     self.assertLess(local_x, 0)
-                    self.assertGreater(2.77 * scale - local_z - h, 0.76 * scale)
                     self.assertGreater(3.48 * scale - local_z - h, 0.90 * scale)
                     wheel = game.find(f"dz:wheel:{owner}:advanced")
                     wheel_x, wheel_z = offset(card, wheel)
                     self.assertGreater(math.hypot(max(0, wheel_x - w), max(0, wheel_z - h)),
                                        2.25 * wheel.getScale().x)
-                    for piece in (game.find(f"dz:rulebook:{count}"), game.find(f"dz:dial:{owner}:0"),
-                                  game.find(f"dz:dial:{owner}:1")):
+                    for piece in (game.find(f"dz:dial:{owner}:0"), game.find(f"dz:dial:{owner}:1")):
                         x, z = offset(card, piece)
                         clearance = math.hypot(max(0, x - w), max(0, z - h))
                         self.assertGreater(clearance, piece.getScale().x, piece.getGMNotes())

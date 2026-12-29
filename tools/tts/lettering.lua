@@ -173,6 +173,42 @@ function Lettering.caption(text, width, em, x, z)
     }
 end
 
+-- The storm marker sets the default. A saved false lets one player see
+-- names even when the table has turned them off.
+local function hiddenFor(play, color)
+    local choice = play.hiddenNameViews and play.hiddenNameViews[color]
+    if choice ~= nil then return choice end
+    return play.hideNames == true
+end
+
+local parkedY = -3
+local viewers = {"Grey", "Black"}
+for _, color in ipairs(available) do viewers[#viewers + 1] = color end
+
+local function nameView(play)
+    local hidden = {}
+    for _, color in ipairs(viewers) do
+        if hiddenFor(play, color) then hidden[#hidden + 1] = color end
+    end
+    return hidden, #hidden == #viewers and parkedY or -0.5
+end
+
+function Lettering.toggleNames(play, color)
+    local hide = not hiddenFor(play, color)
+    play.hiddenNameViews = play.hiddenNameViews or {}
+    if hide == (play.hideNames == true) then play.hiddenNameViews[color] = nil
+    else play.hiddenNameViews[color] = hide end
+    local hidden, y = nameView(play)
+    for _, piece in ipairs(getObjects()) do
+        if (piece.getGMNotes() or ""):match("^dz:letters:%d+$") then
+            piece.attachInvisibleHider("dz:names", #hidden > 0, hidden)
+            -- When the default is off, the first reader raises the names
+            -- and the last parks them. Preloaded batches sit farther down.
+            if play.hideNames and piece.getPosition().y >= parkedY then piece.setPosition({0, y, 0}) end
+        end
+    end
+end
+
 function Lettering.start(play, preload)
     local existing, origins = {}, {}
     for _, piece in ipairs(getObjects()) do
@@ -186,7 +222,8 @@ function Lettering.start(play, preload)
         local id = tag:match("^dz:letters:(%d+)$")
         if id then existing[tonumber(id)] = piece end
     end
-    local x, y, z = 0, play.hideNames and -3 or -0.5, 0
+    local hidden, y = nameView(play)
+    local x, z = 0, 0
     if preload then x, y, z = table.unpack(Motion.below) end
     local children, batch, refit = {}, 0, false
     local function add()
@@ -205,6 +242,7 @@ function Lettering.start(play, preload)
                     scaleX = 1, scaleY = 1, scaleZ = 1}
             }})
         end
+        piece.attachInvisibleHider("dz:names", #hidden > 0, hidden)
         if preload then Tabletop.onlyFor(piece) else piece.setInvisibleTo({}) end
         piece.interactable = false
         children, refit = {}, false

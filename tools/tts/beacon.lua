@@ -27,7 +27,6 @@ local function cross(lines, color, width, y, inner, outer)
     end
 end
 
--- Etch both faces. The light on the underside is visible while carrying the disc.
 local function lens(y)
     local lines = {}
     arc(lines, shadow, 0.067, y, 0.428)
@@ -122,25 +121,31 @@ local function animate(scene)
         return Beacon.hide()
     end
     local time = Time and Time.time or 0
-    local ground = scene.home
-    if scene.carrier then
-        ground = aim(scene)
-        scene.target.setPosition({ground.x, ground.y - lift, ground.z})
-        scene.dashes.setPosition({ground.x, ground.y - lift, ground.z})
+    local travel = (time * 0.7) % 1
+    local carrier = scene.carrier
+    if carrier then
+        local ground = aim(scene)
+        local center = {ground.x, ground.y - lift, ground.z}
+        scene.target.setPosition(center)
+        scene.dashes.setPosition(center)
+        scene.scan.setPosition(center)
     else
-        scene.disc.setPosition({ground.x, ground.y + 1.52 + 0.05 * math.sin(time * 1.6), ground.z})
+        local home = scene.home
+        local height = 1.52 + 0.05 * math.sin(time * 1.6)
+        scene.disc.setPosition({home.x, home.y + height, home.z})
         scene.disc.setRotation({0, math.deg(time * 0.25) % 360, 0})
+        scene.scan.setPosition({home.x, home.y + (height - 0.065) * (1 - travel) - lift, home.z})
     end
     local pulse = 1.02 + 0.02 * math.sin(time * turn * 1.1)
     scene.target.setScale({pulse, 1, pulse})
     scene.dashes.setRotation({0, math.deg(time * 0.4) % 360, 0})
-    local p, travel = scene.disc.getPosition(), (time * 0.7) % 1
-    local function towards(a, b) return a + (b - a) * travel end
-    local y = towards(math.min(p.y - 0.065, lift - 1), ground.y)
-    local scale = towards(0.5, 1)
+    local scale = 0.5 + 0.5 * travel
     scene.scan.setScale({scale, 1, scale})
-    scene.scan.setPosition({towards(p.x, ground.x), y - lift, towards(p.z, ground.z)})
-    if Time and Time.time then Wait.frames(function() animate(scene) end, scene.carrier and 2 or 4) end
+    if Time and Time.time then
+        Wait.frames(function()
+            if scene.carrier == carrier then animate(scene) end
+        end, carrier and 1 or 4)
+    end
 end
 
 local function tracker(play)
@@ -183,8 +188,16 @@ function Beacon.lost(object)
 end
 
 function Beacon.pick(object, color)
+    local scene = active
+    if not scene then return end
     if not handle(object) then return end
-    active.carrier = color
+    if scene.carrier == color then return true end
+    -- TTS can hold the disc away from the pointer. Keep it as the drag
+    -- handle and draw the entire reticle on the map from the first frame.
+    scene.carrier = color
+    object.setVectorLines({})
+    Tabletop.onlyFor(object)
+    animate(scene)
     return true
 end
 
@@ -194,20 +207,16 @@ function Beacon.drop(object, color)
 end
 
 function Beacon.mark(point)
-    local from = active and active.disc and not active.disc.isDestroyed() and active.disc.getPosition()
+    local landing = active and active.disc and not active.disc.isDestroyed()
     Beacon.hide()
-    if not from then return end
-    local x, y, z = from.x, math.min(from.y, lift-1), from.z
-    -- Let the image of the lens land. Its physical disc would knock troops aside.
+    if not landing then return end
     local lines = footprint(true)
     local iris = layer("iris", point, lens(lift))
     local scene = {target = layer("target", point, lines), iris = iris}
     active = scene
     Motion.run(0, 0.36, function(t)
-        if not from or active ~= scene or iris.isDestroyed() then return false end
+        if active ~= scene or iris.isDestroyed() then return false end
         local s = 1 - 0.95 * t
-        local function land(a, b) return (1 - t)*a + t*b end
-        iris.setPosition({land(x, point.x), land(y, point.y) - lift, land(z, point.z)})
         iris.setScale({s, 1, s})
         iris.setRotation({0, 180*t, 0})
     end, function()

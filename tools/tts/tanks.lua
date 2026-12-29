@@ -29,10 +29,6 @@ function Tanks.roster(kits, plan)
     return rows
 end
 
-local function mark(angle, radius, y)
-    return {radius * math.sin(angle), y, -radius * math.cos(angle)}
-end
-
 local function middle(i, count)
     return halfAngle * ((2 * i - 1) / count - 1)
 end
@@ -139,7 +135,7 @@ local function arrange(group, play, settled)
 
     -- Prefer straight rows. If a corner would cross a divider or rim,
     -- follow the arc for that bay instead.
-    local origin = mark(group.angle, center, 0)
+    local originX, _, originZ = Vats.pose(group.angle)
     local straight = true
     local function positions(total, across, pitch, start, radius)
         local result = {}
@@ -147,7 +143,7 @@ local function arrange(group, play, settled)
             local row, col = math.floor((i - 1) / across), (i - 1) % across
             local count = math.min(across, total - row * across)
             local dx, dz = (col - (count - 1) * 0.5) * pitch, start + (row + 0.5) * pitch
-            local x, z = origin[1] + dx, origin[3] - dz
+            local x, z = originX + dx, originZ - dz
             local r = math.sqrt(x*x + z*z)
             local side = math.abs(x * math.cos(group.angle) + z * math.sin(group.angle))
             local along = x * math.sin(group.angle) - z * math.cos(group.angle)
@@ -164,8 +160,8 @@ local function arrange(group, play, settled)
     local function place(point)
         if straight then return point end
         local r = center + point.dz
-        local p = mark(group.angle + point.dx / r, r, 0)
-        return {x=p[1], z=p[3]}
+        local x, _, z = Vats.pose(group.angle + point.dx / r, r)
+        return {x=x, z=z}
     end
     for i, pile in ipairs(piles) do
         local point = place(troops[i])
@@ -584,7 +580,7 @@ function Tanks.orient(piece, play)
     local seat, kind = identity(piece)
     if not seat or not seats[seat] then return end
     local function settle(left)
-        if piece.isDestroyed() or held(piece) or Motion.busy(piece) or piece.getLock() then return end
+        if piece.isDestroyed() or held(piece) or Motion.busy(piece) or piece.getLock() or PlanPieces.owner(play, piece) then return end
         if left > 0 and (piece.spawning or piece.resting == false) then
             return Wait.frames(function() settle(left - 1) end, 3)
         end

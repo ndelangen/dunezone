@@ -62,7 +62,7 @@ test('one opaque texture keeps the top charcoal and picks out the recessed bronz
 
 for (const count of Array.from({ length: 15 }, (_, index) => index + 2)) {
   test(`the ${count}-player table and collider support the board, hands and working areas`, () => {
-    const { radius, scale, privateRear } = tableDimensions(count);
+    const { radius, scale, width, privateRear } = tableDimensions(count);
     expect(privateRear).toBeGreaterThan(6);
     if (count <= 8) {
       expect(privateRear).toBe(6.9);
@@ -100,6 +100,10 @@ for (const count of Array.from({ length: 15 }, (_, index) => index + 2)) {
       for (let i = 0; i < count; i++) {
         const angle = (2 * Math.PI * i) / count;
         for (const side of [-1, 1]) {
+          // Both long edges of the private space reach the start of the curved rail.
+          for (const offset of [-5.7, 0, 5.35]) {
+            expect(supported(angle, side * (width - 0.1 * scale), radius + offset * scale)).toBe(true);
+          }
           expect(supported(angle, side * 8 * scale, radius + (privateRear - 0.001) * scale)).toBe(true);
           expect(supported(angle, side * 8 * scale, radius - 9.3 * scale)).toBe(true);
         }

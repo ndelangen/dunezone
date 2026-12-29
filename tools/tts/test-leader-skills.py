@@ -267,7 +267,7 @@ class LeaderSkillTest(unittest.TestCase):
     def test_shared_case_excludes_faction_extras_and_tall_layout_clears_two_rows(self):
         self.deck()
         self.begin(before=True)
-        personal = self.game.find("Extras")
+        personal = self.game.find("dz:items:1")
         self.assertIsNotNone(personal)
         self.assertFalse(self.game.sharedCase(personal))
         self.assertTrue(self.game.sharedCase(self.case))

@@ -54,7 +54,7 @@ class BattlePaymentTest(unittest.TestCase):
         play["phaseStep"] = next(i for i, phase in enumerate(play["phases"]) if phase["id"] == "battle")
         self.load(play)
         self.wheel = game.find("dz:wheel:White:" + mode)
-        self.case = game.find("dz:plan:White:" + mode)
+        self.station = self.wheel.getPosition()
         self.crest = game.find("dz:faction:1")
         self.purse = game.find("dz:purse:1")
         self.bank = game.find("dz:bank")
@@ -63,6 +63,14 @@ class BattlePaymentTest(unittest.TestCase):
         self.wheel.setPosition(lua.table(0, 0.9, 0))
         self.wheel.setRotation(lua.table(0, 0, 0))
         return game
+
+    def at_stations(self):
+        self.wheel.setPosition(self.lua.table(self.station.x, self.station.y, self.station.z))
+        for zone in self.game.getObjects().values():
+            if zone.getGMNotes() == "dz:private":
+                mode = self.wheel.getGMNotes().split(":")[-1]
+                wheel = self.game.find("dz:wheel:" + zone.data.FogColor + ":" + mode)
+                wheel.zones = self.lua.table(zone)
 
     def plan(self, spend=2):
         self.assertTrue(self.game.onObjectNumberTyped(self.game.find("dz:dial:White:1"), "White", 3))
@@ -84,7 +92,7 @@ class BattlePaymentTest(unittest.TestCase):
 
     def check_manual_settlement(self):
         self.assertNotIn("Paid", self.wheel.xml)
-        self.assertIn("case and the bank", self.wheel.data.Description)
+        self.assertIn("the bank", self.wheel.data.Description)
         self.assertIn("by hand", self.wheel.data.Description)
 
     def test_adjusted_strength_discloses_cost_but_only_crest_pays_once(self):
@@ -277,7 +285,7 @@ class BattlePaymentTest(unittest.TestCase):
         game.dropOn(self.crest, self.wheel)
         self.balances()
 
-    def test_only_a_public_wheel_and_a_funded_case_can_pay(self):
+    def test_only_a_public_wheel_and_a_funded_purse_can_pay(self):
         game = self.battle()
         self.plan()
         game.flip(self.wheel)
@@ -297,16 +305,30 @@ class BattlePaymentTest(unittest.TestCase):
 
     def test_physical_spice_already_committed(self):
         game = self.battle()
+        self.at_stations()
+        beacon = game.find("dz:beacon")
+        game.onObjectPickUp("White", beacon)
+        beacon.setPosition(self.lua.table(0, 1, 0))
+        game.onObjectDrop("White", beacon)
+        game.flush()
+        game.flip(game.find("dz:battle:left"))
+        game.dropOn(game.find("dz:faction:2"), game.find("dz:battle:right"), "Red")
         self.plan()
-        self.case.zones = self.wheel.zones = self.lua.table(self.private)
-        game.dropOn(self.purse.takeObject(), self.wheel)
-        self.assertEqual(self.case.getQuantity(), 1)
-        self.wheel.zones = self.lua.table()
-        game.flip(self.wheel)
-        self.assertEqual(self.case.getQuantity(), 0)
+        spice = self.purse.takeObject()
+        spice.zones = self.wheel.zones
+        guid = spice.getGUID()
+        game.dropOn(spice, self.wheel, "White")
+        plan = self.state()["plans"]["White"]
+        self.assertEqual([(e["guid"], e["kind"]) for e in plan], [(guid, "spice")])
+        game.flip(game.find("dz:battle:left"))
+        game.rotate(game.find("dz:battle:right"), 0, True, "Red")
         self.assertTrue(self.state()["wheels"]["White"]["revealed"])
+        self.assertEqual(spice.getGUID(), guid)
+        self.assertFalse(spice.isDestroyed())
+        display = game.find("dz:reveal:White:advanced")
+        self.assertLess(abs(spice.getPosition().z - display.getPosition().z), 4)
         self.load(self.state())
-        game.dropOn(self.crest, self.wheel)
+        game.dropOn(self.crest, display)
         self.balances(loose=1)
 
     def test_spice_added_after_reveal_also_keeps_payment_manual(self):

@@ -12,8 +12,7 @@ local scenery = {
     hand=true, private=true, bribes=true, beacon=true, battle=true,
 }
 
--- Check the table again before opening either case. The countdown leaves
--- time to move pieces, and the original layout reserved just one row.
+-- Recheck the table at zero. Players can still move pieces during the countdown.
 local function obstacles(radius, current, battle)
     local boxes = {}
     local function add(x, z, w, d)
@@ -50,15 +49,6 @@ local function landingClear(wheel, boxes)
         if dx*dx + dz*dz < wheel.radius^2 then return false end
     end
     return true
-end
-
-local function count(case)
-    local cards = 0
-    for _, piece in ipairs(case and case.getObjects() or {}) do
-        local tag = piece.gm_notes or ""
-        if not tag:match("^dz:leader:") and tag ~= "dz:spice" then cards = cards + 1 end
-    end
-    return cards
 end
 
 -- Project each previous row onto this row's axes. The two wheels normally
@@ -120,14 +110,18 @@ local function place(spot, pair, limit, occupied)
     return false
 end
 
--- Reserve full-size positions before either case opens. Cards in a raised
+-- Reserve full-size positions before either plan opens. Cards in a raised
 -- fan use these positions when the battle ends.
 function RevealSpace.arrange(plans, play)
     local radius = Tabletop.publicRadius(#seats)
     local current, total = {}, 0
     for _, entry in ipairs(plans) do
         local spot = entry.spot
-        entry.cardCount = count(entry.case)
+        entry.cardCount = 0
+        for _, piece in ipairs(entry.pieces or {}) do
+            if piece.guid then current[piece.guid] = true end
+            if piece.kind == "card" then entry.cardCount = entry.cardCount + 1 end
+        end
         total = total + entry.cardCount
         spot.cards = {}
         local id = spot.wheel or (entry.wheel and entry.wheel.getGUID())

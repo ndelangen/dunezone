@@ -68,6 +68,15 @@ class BeaconTest(unittest.TestCase):
         self.assertTrue(self.beacon.pick(disc, "White"))
         self.game.flush(5)
 
+    def assert_projected(self, x, z, names):
+        for name in names:
+            piece = self.game.find("dz:beacon:" + name)
+            self.assert_inert(piece)
+            p = piece.getPosition()
+            self.assertAlmostEqual(p.x, x)
+            self.assertAlmostEqual(p.z, z)
+            self.assertAlmostEqual(p.y + piece.lines[1].points[1][2], 0.693)
+
     def test_tracker_rise_and_animated_projection(self):
         self.beacon.show(self.play, self.game.hover)
         disc = self.game.find("dz:beacon")
@@ -99,6 +108,32 @@ class BeaconTest(unittest.TestCase):
         self.assertNotEqual(dashes.getRotation().y, angle)
         self.assertLess(scan.getPosition().y, height)
 
+    def test_drag_projects_one_target_at_pointer_every_frame(self):
+        disc = self.show()
+        self.assertGreater(len(disc.lines), 0)
+        disc.setPosition(self.lua.table(8, 4, -2))
+        player = self.game.Player.White
+        player.pointer = self.lua.table(x=-5, y=2, z=4)
+        self.assertTrue(self.beacon.pick(disc, "White"))
+        self.assertEqual(len(disc.lines), 0)
+        self.assertIn("White", disc.hidden.values())
+        self.assertIn("Red", disc.hidden.values())
+        self.assertFalse(disc.getLock())
+        layers = ("target", "dashes", "scan")
+        self.assert_projected(-5, 4, layers)
+        for i in range(1, 8):
+            player.pointer = self.lua.table(x=-5+i, y=2, z=4-i)
+            self.game.flush(1)
+            self.assert_projected(-5+i, 4-i, layers)
+        self.assertEqual(disc.getPosition().x, 8)
+
+    def test_drag_falls_back_to_disc_when_pointer_is_unavailable(self):
+        disc = self.show()
+        disc.setPosition(self.lua.table(-3, 2, 7))
+        self.assertTrue(self.beacon.pick(disc, "White"))
+        self.assert_projected(-3, 7, ("target", "dashes", "scan"))
+        self.assertEqual(to_python(self.beacon.drop(disc, "White")), dict(x=-3, y=0.693, z=7))
+
     def test_drop_uses_pointer_and_dissolves_without_touching_troops(self):
         disc = self.show()
         self.assertFalse(self.beacon.pick(self.coin, "White"))
@@ -113,8 +148,10 @@ class BeaconTest(unittest.TestCase):
         self.assertEqual(to_python(point), dict(x=1.1, y=0.693, z=-0.3))
         self.beacon.mark(point)
         self.assertTrue(disc.isDestroyed())
-        self.assert_inert(self.game.find("dz:beacon:iris"))
-        self.game.flush(23)
+        self.assert_projected(1.1, -0.3, ("target", "iris"))
+        self.game.flush(9)
+        self.assert_projected(1.1, -0.3, ("target", "iris"))
+        self.game.flush(14)
         [target] = self.parts()
         self.assert_inert(target)
         self.assertEqual(target.getGMNotes(), "dz:beacon:target")

@@ -3,6 +3,28 @@ import { join } from 'node:path';
 
 type Ring = readonly [radius: number, height: number, flute?: number];
 
+// The vector exporter uses the corner of a 100 × 100 canvas. A container
+// needs its pivot at the centre of its collider, including through the hole
+// in the spice symbol. Keep the original triangles, winding and UVs.
+export function caseSymbol(obj: string, depth: number) {
+  const vertices = [...obj.matchAll(/^v (\S+) (\S+) (\S+)$/gm)];
+  const bounds = (axis: number) => {
+    const values = vertices.map((v) => Number(v[axis]));
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    return { centre: (low + high) / 2, span: high - low };
+  };
+  const x = bounds(1);
+  const z = bounds(3);
+  const radius = Math.max(x.span, z.span) / 2;
+  const trim = (n: number) => Number(n.toFixed(6));
+  return obj.replace(
+    /^v (\S+) (\S+) (\S+)$/gm,
+    (_, a, b, c) =>
+      `v ${trim((Number(a) - x.centre) / radius)} ${trim(Number(b) / depth - 0.5)} ${trim((Number(c) - z.centre) / radius)}`
+  );
+}
+
 // Turn the profile from the foot up to the lip. Each pair of rings has a separate
 // strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
 export function turn(profile: Ring[], segments: number) {

@@ -39,17 +39,6 @@ function spawnObjectData(params)
         end
         move(pos)
     end
-    local take = piece.takeObject
-    piece.takeObject = function(args)
-        assert(args.smooth == false)
-        local drawn = take(args)
-        if delayGUID then
-            local guid = drawn.getGUID
-            drawn.getGUID = function() return "" end
-            Wait.frames(function() drawn.getGUID = guid end, .5)
-        end
-        return drawn
-    end
     return piece
 end
 """
@@ -72,26 +61,29 @@ class RevealFanTest(unittest.TestCase):
         game.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
         game.encode = lambda value: json.dumps(to_python(value))
         self.lua.execute(TABLE + PIECES)
+        game.available = self.lua.table()
+        game.Motion = self.lua.execute(Path(__file__).with_name("motion.lua").read_text())
         self.fan = self.lua.execute(MODULE)
         self.spot = self.lua.table_from(dict(
             x=-3.312, y=1.76, z=-6, sx=.907, lift=.907*2.25,
-            cards=[dict(x=-5+i*2.12, z=1, yaw=0) for i in range(3)],
+            cards=[dict(x=-5+i*2.12, z=1, yaw=0) for i in range(6)],
         ), recursive=True)
-        self.case = game.spawnObjectData(self.lua.table_from(dict(data=dict(
-            Name="Bag", Transform=dict(posX=30, posY=.5, posZ=30), ContainedObjects=[],
-        )), recursive=True))
 
     def take(self, kind="card", count=1, memo=""):
         result = []
         for i in range(1, count+1):
-            name = f"{kind} {i}"
-            self.case.data.ContainedObjects[1] = self.lua.table_from(dict(
-                Name="CardCustom" if kind == "card" else "Custom_Tile", Nickname=name, Memo=memo,
-                Transform=dict(scaleX=.9, scaleY=1, scaleZ=.9),
-            ), recursive=True)
-            self.fan.take(self.case, self.case.getObjects()[1].guid, self.spot, kind, i, count)
-            result.append(self.game.find(name))
-        self.assertEqual(self.case.getQuantity(), 0)
+            piece = self.game.spawnObjectData(self.lua.table_from(dict(data=dict(
+                Name="CardCustom" if kind == "card" else "Custom_Tile", Nickname=f"{kind} {i}", Memo=memo,
+                Transform=dict(posX=30, posY=.8, posZ=30, scaleX=.9, scaleY=1, scaleZ=.9),
+            )), recursive=True))
+            guid = piece.getGUID()
+            before = len(self.game.getObjects())
+            self.fan.take(piece, self.spot, kind, i, count)
+            self.assertEqual(len(self.game.getObjects()), before)
+            self.assertFalse(piece.isDestroyed())
+            self.assertIn(guid, self.spot.fan)
+            self.assertEqual(piece.getGUID(), guid)
+            result.append(piece)
         return result
 
     def assert_loose(self, piece):
@@ -142,11 +134,14 @@ class RevealFanTest(unittest.TestCase):
                 self.assertLess(math.dist(vector, expected), 1e-6)
         self.fan.finish(self.spot)
         for i, leader in enumerate(pieces[-2:]):
-            self.assert_loose(leader)
+            self.assert_hover(leader)
+            self.assertAlmostEqual(leader.getScale().x, .60)
             p = leader.getPosition()
-            self.assertAlmostEqual(p.x, self.spot.x + .79968 + .36*(i-1/3))
+            self.assertAlmostEqual(p.x, self.spot.x + .79968 + .58*(i-.5))
             self.assertAlmostEqual(p.z, self.spot.z - .576)
             self.assertAlmostEqual(p.y, self.spot.y + .21 + (1-i)*.112)
+            self.fan.pick(leader)
+            self.assert_loose(leader)
 
     def test_bottom_pivots_and_face_size_match_one_two_or_three_cards(self):
         for count, ratio in ((1, 1), (2, .8), (3, 1)):
@@ -166,6 +161,54 @@ class RevealFanTest(unittest.TestCase):
                 self.assertAlmostEqual(card.getScale().z*2.75623/.9, 1.92*ratio)
                 self.assertAlmostEqual(card.getScale().x*1.9641/.9, 1.368*ratio, places=3)
                 card.destruct()
+
+    def test_leftmost_leader_faces_up_and_the_others_show_strength_on_the_right(self):
+        for count in range(2, 6):
+            with self.subTest(count=count):
+                leaders = self.take("leader", count)
+                self.fan.finish(self.spot)
+                self.game.flush()
+                positions = [piece.getPosition() for piece in leaders]
+                for i, leader in enumerate(leaders):
+                    self.assertAlmostEqual(leader.data.Transform.rotY, 180)
+                    self.assertAlmostEqual(leader.data.Transform.rotZ, 0)
+                    self.assertAlmostEqual(positions[i].z, positions[0].z)
+                    if i:
+                        self.assertGreater(positions[i].x, positions[i-1].x)
+                        self.assertLess(positions[i].y, positions[i-1].y)
+                        # LeaderToken prints strength at x=276 on a 300px disc.
+                        # Keep the strip from x=228 to that anchor exposed.
+                        strength_left = positions[i].x + (228 - 150)/150 * leader.getScale().x
+                        for upper, p in zip(leaders[:i], positions[:i]):
+                            self.assertGreater(strength_left, p.x + upper.getScale().x)
+                for leader in leaders:
+                    leader.destruct()
+
+    def test_large_plans_keep_all_original_pieces_in_reach(self):
+        for kind, counts in (("card", (4, 6)), ("leader", (3, 5))):
+            for count in counts:
+                with self.subTest(kind=kind, count=count):
+                    pieces = self.take(kind, count)
+                    self.fan.pose(self.spot, 125, .9)
+                    self.fan.finish(self.spot)
+                    self.game.flush()
+                    positions = []
+                    for piece in pieces:
+                        self.assert_hover(piece)
+                        positions.append(piece.getPosition().x - self.spot.x)
+                        self.assertLess(piece.getScale().x, .9)
+                        if kind == "leader" and count == 3:
+                            self.assertAlmostEqual(piece.getScale().x, .49)
+                        self.fan.pick(piece)
+                        self.assert_loose(piece)
+                        piece.destruct()
+                    self.assertEqual(positions, sorted(set(positions)))
+                    if kind == "card":
+                        self.assertAlmostEqual(positions[0], -positions[-1])
+                        self.assertLess(positions[-1] - positions[0], 2.3)
+                    else:
+                        self.assertAlmostEqual((positions[0] + positions[-1])/2, .79968)
+                        self.assertLessEqual(positions[-1] - positions[0], 1.001)
 
     def test_reload_during_turn_and_after_reveal_then_pick_up(self):
         card, = self.take()
@@ -192,27 +235,31 @@ class RevealFanTest(unittest.TestCase):
         self.fan.clear()
         self.assertAlmostEqual(card.getPosition().y, 1.6)
 
-    def test_late_guid_and_callbacks_cannot_recapture_a_picked_card(self):
-        self.game.delayGUID = True
+    def test_delayed_callbacks_cannot_recapture_a_picked_card(self):
         card, = self.take()
-        self.game.flush(1)
-        self.assertIn(card.getGUID(), self.spot.fan)
         leader, = self.take("leader")
         self.fan.finish(self.spot)
         self.fan.pick(card)
+        self.fan.pick(leader)
         self.game.flush()
         self.assert_loose(leader)
         self.assert_loose(card)
 
-    def test_reload_before_bag_callback_recovers_both_new_guids_and_memos(self):
-        self.game.delayGUID = True
+    def test_reload_recovers_legacy_fan_markers_and_original_memos(self):
         card, = self.take(memo="original card")
         leader, = self.take("leader", memo="original leader")
+        for piece in (card, leader):
+            guid = piece.getGUID()
+            item = self.spot.fan[guid]
+            self.spot.fan[guid] = None
+            if guid == leader.getGUID():
+                # Legacy reveals drew leaders full-size and only saved the card's scale.
+                item.scale, item.size, item.target = None, None, None
+                piece.setScale(self.lua.table(.9, 1, .9))
+            item.marker = piece.memo = "dz:fan-draw:old:" + guid
+            self.spot.fan["old" + guid] = item
         saved = self.game.encode(self.spot)
-        self.game.flush(.5)
         self.game.discardCallbacks()
-        self.assertNotIn(card.getGUID(), self.spot.fan)
-        self.assertNotIn(leader.getGUID(), self.spot.fan)
         self.fan = self.lua.execute(MODULE)
         self.fan.finish(self.game.decode(saved))
         self.game.flush()
@@ -224,7 +271,7 @@ class RevealFanTest(unittest.TestCase):
         self.fan.pick(card)
         self.assertEqual(card.memo, "original card")
         self.assert_loose(card)
-        self.assertEqual(len(self.game.getObjects()), 3)
+        self.assertEqual(len(self.game.getObjects()), 2)
 
     def test_replacement_collider_is_a_trigger_before_first_pose(self):
         card, = self.take()
@@ -272,8 +319,10 @@ class RevealFanTest(unittest.TestCase):
         leader.replaceCollider()
         leader.loading_custom = False
         self.game.flush()
-        self.assert_loose(leader)
+        self.assert_hover(leader)
         self.assertAlmostEqual(leader.getPosition().y, 1.97)
+        self.fan.pick(leader)
+        self.assert_loose(leader)
         self.assertEqual(leader.memo, "leader")
         self.fan.pick(card)
         self.assert_loose(card)
@@ -299,7 +348,25 @@ class RevealFanTest(unittest.TestCase):
         self.fan.clear()
         self.assert_loose(first)
         self.assert_loose(second)
-        self.assertEqual(len(self.game.getObjects()), 4)
+        self.assertEqual(len(self.game.getObjects()), 3)
+
+    def test_settlement_restores_three_leaders_even_if_one_finishes_loading_late(self):
+        leaders = self.take("leader", 3, memo="portrait")
+        leaders[-1].loading_custom = True
+        self.fan.finish(self.spot)
+        self.fan.clear()
+        self.assert_hidden(leaders[-1])
+        leaders[-1].loading_custom = False
+        self.game.flush()
+        heights = set()
+        for leader in leaders:
+            self.assert_loose(leader)
+            self.assertEqual(leader.memo, "portrait")
+            pos = leader.getPosition()
+            self.assertAlmostEqual(pos.x, self.spot.x)
+            self.assertAlmostEqual(pos.z, self.spot.z)
+            heights.add(pos.y)
+        self.assertEqual(len(heights), len(leaders))
 
     def test_battle_closes_while_cards_are_importing_and_one_slot_fills_later(self):
         first, second = self.take(count=2, memo="prior card memo")

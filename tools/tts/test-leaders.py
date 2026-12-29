@@ -46,7 +46,7 @@ class LeaderTest(unittest.TestCase):
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
     def load(self, state):
-        self.lua.execute(self.save["LuaScript"])
+        self.table = self.lua.execute(self.save["LuaScript"] + "\nreturn Tabletop")
         self.game.onLoad(json.dumps(state))
         self.game.flush()
 
@@ -90,7 +90,7 @@ class LeaderTest(unittest.TestCase):
                 self.assertEqual(len(wells), len(self.tiles))
                 for seat, owner in enumerate(self.colors, 1):
                     zone = self.zones[owner]
-                    scale = zone.getScale().x / 16
+                    scale = self.table.scale(count)
                     yaw = zone.getRotation().y
                     portraits = self.faces[owner]
                     size = SIZES[(seat - 1) % len(SIZES)]
@@ -107,7 +107,8 @@ class LeaderTest(unittest.TestCase):
                         self.assertLess(tile.getScale().x, well.getScale().x)
                         self.assertLess(well.getScale().x * 2, pitch * scale)
                         x = (i - (size + 1) / 2) * pitch
-                        target = zone.positionToWorld(self.lua.table(x / 16, 0, 3.48 / 11.4))
+                        target = zone.positionToWorld(self.lua.table(
+                            x * scale / zone.getScale().x, 0, 0.5 - (5.7 - 3.48) * scale / zone.getScale().z))
                         for part in (tile, well):
                             self.assertAlmostEqual(math.dist(point(part), (target[1], target[3])), 0)
                         self.assertAlmostEqual(tile.getRotation().y % 360, (180 + yaw) % 360)
@@ -233,9 +234,11 @@ class LeaderTest(unittest.TestCase):
         targets = [point(well) for well in wells]
         for well in wells:
             well.destruct()
+        scale = self.table.scale(len(self.colors))
         for tile, x, z in zip(row, [-4, -2, 0, 2, 4, 4], [3.48] * 5 + [-0.46]):
             tile.zones = self.lua.table(zone)
-            tile.setPosition(zone.positionToWorld(self.lua.table(x / 16, -0.45, z / 11.4)))
+            tile.setPosition(zone.positionToWorld(self.lua.table(
+                x * scale / zone.getScale().x, -0.45, 0.5 - (5.7 - z) * scale / zone.getScale().z)))
             tile.setScale(self.lua.table(0.9, 1, 0.9))
         row[1].setPosition(self.lua.table(7, 1, 12))
         row[1].zones = self.lua.table()
@@ -248,13 +251,22 @@ class LeaderTest(unittest.TestCase):
                 self.assertAlmostEqual(tile.getScale().x, 0.75)
                 self.assertAlmostEqual(tile.getRotation().y, 0)
 
-    def test_battle_case_takes_priority_and_reloading_restores_private_wells(self):
+    def test_wheel_holds_the_original_leader_across_reload_until_the_owner_picks_it_up(self):
         game = self.deal()
-        wheel, case = game.find("dz:wheel:White:advanced"), game.find("dz:plan:White:advanced")
+        wheel = game.find("dz:wheel:White:advanced")
         tile = self.tiles[self.faces["White"][1]]
-        wheel.zones = case.zones = tile.zones = self.lua.table(self.zones["White"])
-        game.dropOn(tile, wheel)
-        self.assertEqual(case.getQuantity(), 1)
+        wheel.zones = tile.zones = self.lua.table(self.zones["White"])
+        guid, full_size = tile.getGUID(), tile.getScale().x
+        game.dropOn(tile, wheel, "White")
+
+        def plan():
+            return json.loads(game.onSave()).get("plans", {}).get("White", [])
+
+        self.assertEqual([entry["guid"] for entry in plan()], [guid])
+        self.assertLess(tile.getScale().x, full_size)
+        self.assertGreater(tile.getPosition().y, wheel.getPosition().y)
+        self.assertGreater(math.dist(point(tile), point(self.well(1, 2))), 0.1)
+        position = point(tile)
 
         self.well(1, 2).destruct()
         for well in game.getObjects().values():
@@ -268,24 +280,20 @@ class LeaderTest(unittest.TestCase):
                 well = self.well(seat, i)
                 self.check_private(well, owner)
                 self.assertFalse(well.data.CustomMesh.DiffuseURL)
-        self.assertEqual(case.getQuantity(), 1)
-
-        # The mock TTS world has no physics. Report the zone a native tile
-        # enters between leaving the case and its delayed spawn callback.
-        native = case.takeObject
-        returned = []
-
-        def take(params):
-            piece = native(params)
-            piece.zones = self.lua.table(self.zones["White"])
-            returned.append(piece)
-            return piece
-
-        case.takeObject = take
-        self.assertTrue(game.onObjectNumberTyped(case, "White", 1))
+        self.assertEqual([entry["guid"] for entry in plan()], [guid])
+        self.assertAlmostEqual(math.dist(point(tile), position), 0)
+        game.onObjectPickUp("Red", tile)
         game.flush()
-        self.assertEqual(case.getQuantity(), 0)
-        self.assertAlmostEqual(math.dist(point(returned[0]), point(self.well(1, 2))), 0)
+        self.assertEqual([entry["guid"] for entry in plan()], [guid])
+        self.assertAlmostEqual(math.dist(point(tile), position), 0)
+        tile.held_by_color = "White"
+        game.onObjectPickUp("White", tile)
+        self.assertFalse(plan())
+        self.assertFalse(tile.getLock())
+        self.assertAlmostEqual(tile.getScale().x, full_size)
+        tile.held_by_color = None
+        game.dropOn(tile, self.well(1, 2), "White")
+        self.assertAlmostEqual(math.dist(point(tile), point(self.well(1, 2))), 0)
 
 
 if __name__ == "__main__":

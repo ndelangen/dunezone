@@ -1,5 +1,5 @@
 -- Match BattleControls and CalloutSurface. One CSS pixel is .024 inches.
--- These are public pieces. The private wheel and case never feed a caption.
+-- Public captions never include the contents of a private wheel.
 local BattleRail = {}
 local pieces, secondsLeft = {}, nil
 local ground, button, ink, muted = "#211C16", "#453B30", "#FFF5DF", "#D7CBB4"
@@ -119,7 +119,7 @@ local function claim(play, key, x)
         local disc = place(b, key, "claim", model("claim",button), x,1.625,0,true)
         local title = "Claim " .. key
         disc.setName(title)
-        disc.setDescription("Flip or drop your faction token here. " .. b.name)
+        disc.setDescription("Click to plan, flip to claim or drop your faction token here. " .. b.name)
         local left = key == "left"
         label(b, key.."Claim", x, left and .31 or 0, title, 30, ink)
         if left then
@@ -131,7 +131,7 @@ local function claim(play, key, x)
         data.CustomImage.CustomTile.Thickness = .10
         local disc = place(b, key, "seat"..row.seat, data, x,1.635,0,true)
         disc.setName(row.name .. (side.ready and "   /   Ready" or "   /   Preparing"))
-        disc.setDescription(side.ready and "Flip to change your plan." or "Flip when ready. Turn to leave this side.")
+        disc.setDescription(side.ready and "Click to change your plan." or "Click to plan. Flip when ready. Turn to leave this side.")
         if pieces[key].ready ~= side.ready then
             pieces[key].ready = side.ready
             readiness(disc, side.ready)
@@ -167,10 +167,10 @@ local function prepare(play)
     local b = play.battle
     local claimed = b.sides.left or b.sides.right
     if claimed then
-        action(b,"plan","left",-1.08,-3.06,"Battle plan","Flip to visit your private wheel.",true)
+        action(b,"plan","left",-1.08,-3.06,"Battle plan","Click or flip to visit your private wheel.",true)
     end
     local cancel = action(b,"control",claimed and "right" or "cancel",claimed and 1.08 or 0,-3.06,
-        claimed and "Cancel" or "Cancel battle", "Flip to cancel. Q above the target, E below.")
+        claimed and "Cancel" or "Cancel battle", "Click to cancel. Q moves the panel above the target, E below.")
     cancel.clearContextMenu()
     cancel.addContextMenuItem("Above the target", function(color) BattleRail.shift(play,true,color) end)
     cancel.addContextMenuItem("Below the target", function(color) BattleRail.shift(play,false,color) end)
@@ -186,10 +186,10 @@ local function results(b)
             label(b, key.."Vote", x,-2.36,options[choice],20,ink,1.59)
         end
     end
-    action(b, "left","left",-1.08,-3.06,"Left won","Flip to call a win for the aggressor.",votes.left)
-    action(b, "right","right",1.08,-3.06,"Right won","Flip to call a win for the defender.",votes.right)
-    action(b, "none","choice",0,0,"No winner","Flip to call no winner.",votes.none,.83,.94)
-    action(b, "control","choice",0,-.97,"Resolve battle","Flip to accept a single call. Conflicting calls give no winner.",false,.96,.72)
+    action(b, "left","left",-1.08,-3.06,"Left won","Click if the aggressor won.",votes.left)
+    action(b, "right","right",1.08,-3.06,"Right won","Click if the defender won.",votes.right)
+    action(b, "none","choice",0,0,"No winner","Click if neither side won.",votes.none,.83,.94)
+    action(b, "control","choice",0,-.97,"Resolve battle","Click to accept a single call. Conflicting calls give no winner.",false,.96,.72)
     local a, c = b.sides.left.choice, b.sides.right.choice
     if a or c then
         local message = a and c and "Calls differ" or ("Waiting for " .. seats[(a and b.sides.right or b.sides.left).seat])

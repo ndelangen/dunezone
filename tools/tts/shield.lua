@@ -1,5 +1,9 @@
 local Shield = {}
 local shieldRoot = api
+local instructions = "Drop your faction token here for your sheet.\n"
+    .. "Right-click the Worthless symbol for the guide and shield settings.\n"
+local oldInstructions = "Drop your faction token here for your sheet or your lamp for this step.\n"
+    .. "Right-click your lamp to hide or show shields.\n"
 
 function Shield.plan(plan, kit, place)
     local def = kit.definition
@@ -17,9 +21,7 @@ function Shield.plan(plan, kit, place)
     local shield = {
         Name = "Custom_Model", GMNotes = "dz:shield:" .. kit.seat,
         Nickname = kit.variant.name .. " / " .. (kit.variant.variantName or "Original"),
-        Description = "Drop your faction token here for your sheet or your lamp for this step.\n"
-            .. "Right-click your lamp to hide or show shields.\n"
-            .. (leader and leader.name .. "\n" or "") .. (def.data.rules.startText or ""),
+        Description = instructions .. (leader and leader.name .. "\n" or "") .. (def.data.rules.startText or ""),
         IgnoreFoW = true, Hands = false, Snap = false, Grid = false, Locked = true, Sticky = false, DragSelectable = false,
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.98, scaleY = 1.93, scaleZ = 1.06},
         CustomMesh = {
@@ -31,13 +33,16 @@ function Shield.plan(plan, kit, place)
     place(plan, shield, 0, 6.05, kit.seat - 1)
 end
 
-function Shield.start(play)
-    local shields, lamps = {}, {}
+function Shield.start(play, bindSeat)
+    local shields = {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         local screen = tonumber(tag:match("^dz:shield:(%d+)$"))
-        local lamp = tonumber(tag:match("^dz:rulebook:(%d+)$"))
         if screen then
+            local description = piece.getData().Description or ""
+            if description:sub(1, #oldInstructions) == oldInstructions then
+                piece.setDescription(instructions .. description:sub(#oldInstructions + 1))
+            end
             local mesh = piece.getCustomObject()
             if mesh and mesh.cast_shadows then
                 -- An older save retains its material even after updating Global.
@@ -47,7 +52,6 @@ function Shield.start(play)
             end
             shields[screen] = piece
         end
-        if lamp then lamps[lamp] = piece end
     end
     play.hiddenShields = play.hiddenShields or {}
     play.hiddenShieldViews = play.hiddenShieldViews or {}
@@ -60,7 +64,7 @@ function Shield.start(play)
             if play.hiddenShieldViews[color] then viewers[#viewers + 1] = color end
         end
         for seat, owner in ipairs(seats) do
-            local shield, lamp = shields[seat], lamps[seat]
+            local shield = shields[seat]
             local key = tostring(seat)
             local down = play.hiddenShields[key]
             local function toggle(color)
@@ -68,11 +72,9 @@ function Shield.start(play)
                 play.hiddenShields[key] = not play.hiddenShields[key]
                 refresh()
             end
-            local title = down and "Show this shield" or "Hide this shield"
             local present = shield and not shield.isDestroyed()
             if present then
-                -- Keep the drop target for sheets and chapter help at the same spot.
-                -- The private zone and the reader are separate objects.
+                -- Keep the drop target for faction sheets at the same spot.
                 local p = shield.getPosition()
                 shield.setLock(true)
                 if down and p.y >= 0 then shield.setPosition({p.x, -12, p.z})
@@ -80,18 +82,16 @@ function Shield.start(play)
                 shield.interactable = not down
                 shield.setInvisibleTo(down and everyone or viewers)
                 shield.clearContextMenu()
-                shield.addContextMenuItem(title, toggle)
+                shield.addContextMenuItem(down and "Show this shield" or "Hide this shield", toggle)
             end
-            if lamp and not lamp.isDestroyed() then
-                lamp.clearContextMenu()
-                if present then lamp.addContextMenuItem(title, toggle) end
-                local view = play.hiddenShieldViews[owner] and "Show raised shields for me" or "Hide all shields for me"
-                lamp.addContextMenuItem(view, function(color)
-                    if color ~= owner then return end
-                    play.hiddenShieldViews[owner] = not play.hiddenShieldViews[owner]
-                    refresh()
-                end)
+            local view = play.hiddenShieldViews[owner] and "Show raised shields for me" or "Hide all shields for me"
+            local function toggleView(color)
+                if color ~= owner then return end
+                play.hiddenShieldViews[owner] = not play.hiddenShieldViews[owner]
+                refresh()
             end
+            local own = present and (down and "Raise my shield" or "Lower my shield")
+            bindSeat(seat, view, toggleView, own, toggle)
         end
     end
     refresh()

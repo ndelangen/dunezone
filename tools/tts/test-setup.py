@@ -28,12 +28,12 @@ def setup_data():
 
 
 def inventory():
-    pieces = {"map", "bank", "traitors", "setup:coin", "case"}
+    pieces = {"map", "bank", "traitors", "setup:coin"}
     for i, color in enumerate(SEATS, 1):
         pieces.update({
-            f"private:{color}", f"shield:{i}", f"wheel:{color}:advanced", f"plan:{color}:advanced",
+            f"private:{color}", f"shield:{i}", f"wheel:{color}:advanced",
             f"dial:{color}:0", f"dial:{color}:1",
-            f"purse:{i}", f"faction:{i}",
+            f"purse:{i}", f"items:{i}", f"faction:{i}",
         })
         pieces.update(f"leader:{i}:{name}" for name in LEADERS)
     return pieces
@@ -165,13 +165,11 @@ class SetupTest(unittest.TestCase):
         self.assertTrue({"setup:slot", "setup:label"}.isdisjoint(present))
         zones = [obj.data.FogColor for obj in objects if obj.data.Name == "FogOfWarTrigger"]
         self.assertCountEqual(zones, SEATS)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:plan:") for o in objects))
         for i, color in enumerate(SEATS, 1):
-            case = game.find(f"dz:plan:{color}:advanced")
-            self.assertTrue(case.getLock())
-            self.assertEqual(set(SEATS) - set(case.hidden.values()), {color})
             privacy = started.index(f"private:{color}")
             shield = started.index(f"shield:{i}")
-            self.assertLess(max(privacy, shield), started.index(f"plan:{color}:advanced"))
+            self.assertLess(max(privacy, shield), started.index(f"wheel:{color}:advanced"))
             self.assertLess(max(privacy, shield), started.index("traitors"))
             for name in LEADERS:
                 self.assertLess(max(privacy, shield), started.index(f"leader:{i}:{name}"))
@@ -728,7 +726,7 @@ class SetupTest(unittest.TestCase):
         flight = self.start_draw_flight()
         deck, case, tray, before = flight
         g = self.game
-        rim, label = g.find("dz:tanks:rim"), g.find("dz:tanks:label")
+        rim, symbol = g.find("dz:tanks:rim"), g.find("dz:tanks:1")
         for _ in range(120):
             g.flush(1)
             if rim.getPosition().y > -5:
@@ -747,7 +745,7 @@ class SetupTest(unittest.TestCase):
                 break
         self.assertTrue(0 < case.getPosition().x < 10)
         self.assertTrue(case.getLock() and not case.interactable)
-        for piece in (rim, label):
+        for piece in (rim, symbol):
             self.assertEqual(piece.getPosition().y, -0.5)
         self.assertEqual(deck.shuffles, before + 1)
         self.assert_parked(g.find("dz:terrain:1"))
@@ -981,7 +979,7 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual(set(SEATS) - set(hidden.values()), {color})
                     self.assertIn("Grey", hidden.values())
                 self.assertIsNone(piece.hiders["dz:landing"])
-                self.assertFalse(piece.getLock())
+                self.assertEqual(piece.getLock(), tag.startswith("wheel:"))
 
     def test_shields_stay_offscreen_when_the_texture_starts_loading_after_spawn(self):
         game = self.game
@@ -1048,7 +1046,7 @@ class SetupTest(unittest.TestCase):
             self.assertTrue(not crest.getLock() and crest.interactable)
             self.assertFalse(list(crest.hidden.values()))
 
-    def test_reload_restores_a_loose_piece_in_flight_without_unlocking_a_private_case(self):
+    def test_reload_restores_in_flight_positions_and_locks(self):
         game = self.game
         self.execute("""
             Time = {time=1}
@@ -1128,10 +1126,10 @@ class SetupTest(unittest.TestCase):
         self.load(saved)
         self.assertNotEqual(piece.getGUID(), "")
         self.assertEqual(piece.memo, "")
-        self.assertFalse(piece.getLock())
+        self.assertEqual(piece.getLock(), piece.getGMNotes().startswith("dz:wheel:"))
         self.assertTrue(piece.interactable)
         pos = piece.getPosition()
-        self.assertEqual([pos.x, pos.y, pos.z], position)
+        self.assertEqual([pos.x, pos.y, pos.z], position[:3])
         self.check_deal()
 
     def test_reload_after_last_spawn(self):
@@ -1141,7 +1139,7 @@ class SetupTest(unittest.TestCase):
         saved = game.onSave()
         self.assertFalse(json.loads(saved)["queue"], "Every piece should already be on the table")
         first = game.find("dz:shield:1")
-        second = game.find("Extras")
+        second = game.find("dz:items:1")
         self.assertTrue(first.spawning)
         game.discardCallbacks()
         # A faction's extras case can still be fetching its mesh after spawning.

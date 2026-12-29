@@ -2,8 +2,6 @@ local Tabletop = {ring = {inner = ringRadius - 1.34, outer = ringRadius + 1.34}}
 local tableRoot = "https://dune.zone/obj/table/"
 local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
--- Keep the fan below the leader rail and the bottom of the wheel clear of the hand.
-Tabletop.wheelX, Tabletop.wheelZ = 4.6, -1.6
 
 function Tabletop.isHandOrHidden(zone)
     return zone.type == "Hand" or zone.type == "HandTrigger" or zone.type == "Fog"
@@ -25,6 +23,21 @@ end
 
 function Tabletop.scale(count)
     return tableSizes[count - 1].scale
+end
+
+-- The mesh stores half the wing width in world units. Leave a tenth of
+-- an inch at each side so the fog ends just inside the bronze trim.
+function Tabletop.privateWidth(count)
+    local size = tableSizes[count - 1]
+    return 2 * (size.width / size.scale - 0.1)
+end
+
+Tabletop.caseX, Tabletop.leaderRail = 6.15, 3.48
+
+-- Leave room for the four-card fan on the right and the hand below the rim.
+Tabletop.wheelZ = -1.8
+function Tabletop.wheelX(count)
+    return Tabletop.privateWidth(count) / 2 - 2.8
 end
 
 function Tabletop.canAct(seat, color)
@@ -73,6 +86,10 @@ local function otherPlayers(owner)
 end
 
 -- A player can move a hidden zone. Keep private pieces hidden even outside it.
+function Tabletop.shieldPiece(object, key, owner)
+    object.attachInvisibleHider(key, true, otherPlayers(owner))
+end
+
 function Tabletop.onlyFor(object, owner)
     object.setInvisibleTo(otherPlayers(owner))
 end
@@ -117,6 +134,7 @@ end
 -- until play, then mark the edges of the private areas.
 local function engraving(seats)
     local height = 1.274
+    local edge = Tabletop.privateWidth(#seats) / 2 - 0.58
     local lines = {}
     for index, color in ipairs(seats) do
         local tint = stringColorToRGB(color)
@@ -127,7 +145,7 @@ local function engraving(seats)
                 return {p.x, height, p.z}
             end
             lines[#lines + 1] = {
-                points = {corner(8.24, -4.54), corner(8.24, -5.48), corner(7.78, -5.94), corner(6.7, -5.94)},
+                points = {corner(edge, -4.54), corner(edge, -5.48), corner(edge - 0.46, -5.94), corner(edge - 1.54, -5.94)},
                 thickness = 0.055 * Tabletop.scale(#seats), color = ink,
             }
         end
@@ -223,9 +241,10 @@ local function zone(count, index, offset, width, depth, y, height)
     return transform(x, y, z, (360 - angle) % 360, width * scale, height, depth * scale)
 end
 
-local function privatePose(count, index)
+local function privatePose(count, index, width)
     local rear = tableSizes[count - 1].privateRear
-    return zone(count, index, (rear - privateFront) / 2, 16, rear + privateFront, 5.75, 10.48)
+    return zone(count, index, (rear - privateFront) / 2, width or Tabletop.privateWidth(count),
+        rear + privateFront, 5.75, 10.48)
 end
 
 -- Only upgrade stock zones. A host may have edited any of these dimensions.
@@ -281,8 +300,7 @@ local function stagingZone(color)
 end
 
 local function moveHand(hand, t)
-    local p = hand.getPosition()
-    if math.abs(p.x - t.posX) <= 0.02 and math.abs(p.z - t.posZ) <= 0.02 then return end
+    if matches(hand.getData().Transform, t) then return end
     -- A player's primary hand may be a custom zone. Move only the trigger
     -- we identified by its tag, regardless of TTS hand registration order.
     hand.setPosition({t.posX, t.posY, t.posZ})
@@ -290,10 +308,14 @@ local function moveHand(hand, t)
     hand.setScale({t.scaleX, t.scaleY, t.scaleZ})
 end
 
+local handCentre, handDepth = 6.65, 2.4
+Tabletop.handEdge = handCentre + handDepth/2
+
 local function handPose(count, index)
     -- TTS centres the player name on this trigger. Keep the full spread
     -- low at the rail so the raised cards clear the wheel at a seated angle.
-    return zone(count, index, 6.65, 15, 2.4, 1.12, 1.17)
+    local width = math.max(15, Tabletop.privateWidth(count) - 2.9)
+    return zone(count, index, handCentre, width, handDepth, 1.12, 1.17)
 end
 
 -- A loaded hand would drop its cards if moved. Wait until it empties and
@@ -303,7 +325,8 @@ local function upgradeHand(hand)
     local data = hand.getData()
     for i, color in ipairs(seats) do
         if color == data.FogColor then
-            if matches(data.Transform, zone(#seats, i, 6.35, 15, 1.8, 5.25, 7))
+            if matches(data.Transform, zone(#seats, i, 6.65, 15, 2.4, 1.12, 1.17))
+                or matches(data.Transform, zone(#seats, i, 6.35, 15, 1.8, 5.25, 7))
                 or matches(data.Transform, zone(#seats, i, 7.9, 15, 1, 5.25, 7)) then
                 moveHand(hand, handPose(#seats, i))
             end
@@ -325,7 +348,7 @@ function Tabletop.handPrivacy(hand, object, inside)
         object.attachInvisibleHider(key, false)
         -- A hand may have accepted the card before TTS assigned its GUID.
         if key ~= prefix then object.attachInvisibleHider(prefix, false) end
-        if hand.getScale().y == 7 then Wait.frames(function() upgradeHand(hand) end, 2) end
+        if hand.getGMNotes() == "dz:hand" then Wait.frames(function() upgradeHand(hand) end, 2) end
     end
 end
 
@@ -383,7 +406,7 @@ function Tabletop.assignHands(target, preservePositions)
     end
 end
 
--- Expand towards the player only. Grow a stock zone before moving its
+-- Keep the public edge fixed. Grow a stock zone before moving its
 -- centre so that every previously hidden piece stays covered throughout.
 function Tabletop.privacy(seats)
     if surface and not surface.isDestroyed() then surface.setVectorLines(engraving(seats)) end
@@ -395,7 +418,8 @@ function Tabletop.privacy(seats)
             local color = data.FogColor
             local index = missing[color]
             if index then
-                if matches(data.Transform, zone(#seats, index, 0, 16, 11.4, 5.75, 10.48)) then
+                if matches(data.Transform, privatePose(#seats, index, 16))
+                    or matches(data.Transform, zone(#seats, index, 0, 16, 11.4, 5.75, 10.48)) then
                     local t = privatePose(#seats, index)
                     object.setScale({t.scaleX, t.scaleY, t.scaleZ})
                     object.setPosition({t.posX, t.posY, t.posZ})

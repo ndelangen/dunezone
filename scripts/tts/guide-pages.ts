@@ -82,7 +82,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Plan behind your shield',
-        body: 'Keep your wheel face up beside its case. Type counts on troop discs. Drop your leader and cards on the wheel. Type 1 on the case to take the last piece back.',
+        body: 'Drop leaders and up to four cards on your wheel. Press 1 over a card to take it back. Click a dial to add one, press Q to subtract one or type a count.',
       },
       {
         title: 'Basic and Advanced',
@@ -215,15 +215,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Mark the territory',
-        body: 'The marker floats to the right of the track. Drag it onto the battle site. Hover over Cancel. Press Q to put the panel above, E below or F to cancel.',
+        body: 'The marker floats to the right of the track. Drag it onto the battle site. Click Cancel to end the battle. Hover over it and press Q to move the panel above the target or E to move it below.',
       },
       {
         title: 'Claim a side and plan',
-        body: 'Flip Claim left or Claim right, then Battle plan to visit your wheel. Flip the wheel to lock your plan and return. Flip your crest to stop the countdown. Turn it to leave.',
+        body: 'Click Claim left or Claim right to visit your wheel. Click Ready to commit. Click your crest to stop the countdown and edit your plan.',
       },
       {
         title: 'Call the result',
-        body: 'At zero, both crests flip in place to reveal the plans. Flip Left won, Right won or No winner. Matching calls settle it. Flip Resolve battle to accept a lone call or record no winner if calls differ.',
+        body: 'At zero, both crests flip in place to reveal the plans. Click Left won, Right won or No winner. Matching calls settle it. Click Resolve battle to accept a lone call or record no winner if calls differ.',
       },
     ],
   },

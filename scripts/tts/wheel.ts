@@ -9,6 +9,7 @@ import { ExtrudeGeometry, Shape } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
 import { turn } from './cases';
+import { dialMounts } from './dialMount';
 import { emptyLeader } from './emptyLeader';
 
 // Coordinates follow the Play wheel's 170px face. Recess the wells for
@@ -175,5 +176,5 @@ export async function wheel(directory: string) {
   const artwork = await print();
   await artwork(true).toFile(join(directory, 'face.png'));
   await artwork(false).toFile(join(directory, 'basic.png'));
-  return 8 + (await emptyLeader(directory));
+  return 8 + dialMounts(directory) + (await emptyLeader(directory));
 }

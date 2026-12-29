@@ -3,6 +3,7 @@
 import unittest
 from importlib import import_module
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 
 payment = import_module("test-battle-payment")
@@ -11,12 +12,14 @@ payment = import_module("test-battle-payment")
 def factions():
     fixtures = payment.responses()
     amber = fixtures["factions/" + "a" * 32]
+    amber["data"]["leaders"] = [dict(memberId="captain", name="Captain")]
+    amber["leaders"] = [dict(memberId="captain", front="/published/leaders/captain/leader.jpg?v=one")]
     guard = amber["data"]["troops"][0]
     front = guard["faces"][0]
     guard["hasBack"] = True
     guard["faces"].append(dict(front, name="Scout", side="back"))
     amber["troops"][0]["back"] = "/published/faction-troops/v/scout.jpg?v=two"
-    for name in ("Ranger", "Pilot"):
+    for name in ("Ranger", "Pilot", "Warden"):
         amber["data"]["troops"].append(dict(troopId=name, name=name, count=4, faces=[dict(front, name=name)]))
         amber["troops"].append(dict(troopId=name, front=f"/published/faction-troops/v/{name}.jpg"))
     fixtures["factions/" + "b" * 32]["troops"][0]["front"] = "/published/faction-troops/b/guard.jpg"
@@ -55,10 +58,10 @@ class ReadoutTest(unittest.TestCase):
         self.lua = self.table.lua
         # TTS exposes the saved child mesh as an attachment. The table double
         # only registers children added through addAttachment.
-        crest = self.wheel.data.ChildObjects[1]
-        self.crest = crest.CustomMesh.MeshURL
-        self.assertIn("/wheel/crest.obj", self.crest)
-        self.wheel.addAttachment(self.game.spawnObjectData(self.lua.table(data=crest)))
+        rim = self.wheel.data.ChildObjects[1]
+        self.rim = rim.CustomMesh.MeshURL
+        self.assertIn("/wheel/rim.obj", self.rim)
+        self.wheel.addAttachment(self.game.spawnObjectData(self.lua.table(data=rim)))
         self.lua.execute(WATCH)
 
     def reload(self):
@@ -71,7 +74,7 @@ class ReadoutTest(unittest.TestCase):
         self.assertTrue(self.game.onObjectNumberTyped(disc, owner, count))
 
     def check_faces(self, *indices, loose=()):
-        expected = [("", self.crest)]
+        expected = [("dz:wheel-rim", self.rim)]
         for i in indices:
             art = self.game.find(f"dz:dial:White:{i}").data.CustomImage.ImageURL
             expected.append((f"dz:readout:White:{i}", art))
@@ -85,6 +88,9 @@ class ReadoutTest(unittest.TestCase):
 
     def test_only_the_reveal_prints_each_players_faces(self):
         game = self.game
+        other = game.find("dz:wheel:Red:advanced")
+        red_home = other.getPosition()
+        self.wheel.setPosition(self.lua.table(-red_home.x, red_home.y, -red_home.z))
         self.wheel.zones = self.lua.table(self.table.private)
         self.dial(2, 3)
         self.dial(4)
@@ -93,7 +99,7 @@ class ReadoutTest(unittest.TestCase):
         game.flip(self.wheel)
         self.check_faces()
         self.wheel.zones = self.lua.table()
-        other = game.find("dz:wheel:Red:advanced")
+        self.wheel.setPosition(self.lua.table(0, 0.9, 0))
         other.setPosition(self.lua.table(5, 0.9, 0))
         game.flip(self.wheel)
         self.reload()
@@ -107,7 +113,10 @@ class ReadoutTest(unittest.TestCase):
         self.assertIn("3 Scout (back)", self.wheel.data.Description)
         self.assertIn(">3<", self.wheel.xml)
         self.assertIn(">2/3<", self.wheel.xml)
-        self.assertIn(">supported<", self.wheel.xml)
+        ui = ElementTree.fromstring(f"<root>{self.wheel.xml}</root>")
+        label = next(node for node in ui.findall(".//Text") if node.text == "supported")
+        self.assertEqual(label.get("fontSize"), "34")
+        self.assertEqual(label.get("position").split()[0], "64")
         self.assertEqual(
             [(a.gm_notes, a.url) for a in other.getAttachments().values()],
             [("dz:readout:Red:1", game.find("dz:dial:Red:1").data.CustomImage.ImageURL)],
@@ -117,6 +126,27 @@ class ReadoutTest(unittest.TestCase):
         self.assertEqual(self.wheel.xml, "")
         self.assertNotIn("Scout", self.wheel.data.Description)
         self.assertEqual(len(other.getAttachments()), 1)
+
+    def test_selected_leader_stays_physical_beside_the_private_troop_readout(self):
+        game = self.game
+        red_home = game.find("dz:wheel:Red:advanced").getPosition()
+        self.wheel.setPosition(self.lua.table(-red_home.x, red_home.y, -red_home.z))
+        leader = game.find("Captain")
+        self.wheel.zones = leader.zones = self.lua.table(self.table.private)
+        self.dial(1)
+        self.dial(3)
+
+        def faces():
+            return ElementTree.fromstring(f"<root>{self.wheel.xml}</root>").findall(".//Image")
+
+        before = [face.get("image") for face in faces()]
+        self.assertEqual(len(before), 2)
+        game.dropOn(leader, self.wheel, "White")
+        self.assertEqual([entry["guid"] for entry in self.table.state()["plans"]["White"]], [leader.getGUID()])
+        self.assertEqual([face.get("image") for face in faces()], before)
+        for face in faces():
+            self.assertEqual(face.get("visibility"), "White")
+            self.assertEqual(face.get("raycastTarget"), "false")
 
     def partial_reveal(self):
         self.dial(1)
@@ -163,14 +193,33 @@ class ReadoutTest(unittest.TestCase):
         self.check_faces(1)
         self.assertEqual(len(self.game.prints), 1)
 
-    def test_four_faces_show_total_and_keep_breakdown_on_wheel(self):
+    def test_four_faces_show_separate_counts_and_support_on_the_wheel(self):
         for i, count in enumerate((2, 1, 3, 1), 1):
             self.dial(i, count)
+        self.dial(0, 3)
+        ui = ElementTree.fromstring(f"<root>{self.wheel.xml}</root>")
+        self.assertEqual([face.get("position").split()[:2] for face in ui.findall(".//Image")],
+                         [["-152", str(y)] for y in (25, -21, -67, -113)])
+        self.assertNotIn(">supported<", self.wheel.xml)
+        fractions = [node for node in ui.findall(".//Text") if "/" in node.text]
+        self.assertTrue(fractions)
+        self.assertTrue(all(node.get("position").startswith("-64 ") for node in fractions))
         self.game.flip(self.wheel)
-        self.assertIn(">7 troops<", self.wheel.xml)
+        self.check_faces(1, 2, 3, 4)
+        self.assertNotIn(">7 troops<", self.wheel.xml)
         for name in ("2 Guard", "1 Scout (back)", "3 Ranger", "1 Pilot"):
             self.assertIn(name, self.wheel.data.Description)
-        self.assertEqual(len(self.game.prints), 0)
+        self.reload()
+        self.check_faces(1, 2, 3, 4)
+
+    def test_five_faces_keep_the_breakdown_in_the_revealed_wheel_description(self):
+        for i in range(1, 6):
+            self.dial(i)
+        self.assertIn(">5 troops<", self.wheel.xml)
+        self.assertNotIn("Warden", self.wheel.data.Description)
+        self.game.flip(self.wheel)
+        self.assertIn(">5 troops<", self.wheel.xml)
+        self.assertIn("1 Warden", self.wheel.data.Description)
         self.check_faces()
 
 

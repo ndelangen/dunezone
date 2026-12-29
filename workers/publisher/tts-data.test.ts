@@ -584,6 +584,53 @@ test('bundle counts, token size and artwork survive without any source definitio
   await expect(ttsAsset(async () => supply, 'deck', bundle.slug)).rejects.toThrow();
 });
 
+test('battle cards carry only their subtitle group through custom decks and standalone supplies', async () => {
+  const member = { count: 2, front: 'published', back: null, backMode: null };
+  const card = (subName: unknown, type = 'card-treachery') => ({
+    ...member,
+    asset: { ...second, type, data: { subName, name: 'Secret card', notes: 'Draft' } },
+  });
+  const supply = {
+    ...member,
+    asset: { ...first, type: 'deck' },
+    membersTruncated: false,
+    members: [
+      card(' Weapon - Projectile'),
+      card('DEFENCE – Custom'),
+      card('Defense - Poison'),
+      card('Special - Weapon'),
+      card('Shield Defense'),
+      card('Weaponry'),
+      card(4),
+      card('Weapon', 'card-custom'),
+      card('Weapon', 'card-storm'),
+    ],
+  };
+  const result = await ttsAsset(async () => supply, 'deck', first.slug);
+  expect(result?.members.map(({ asset }) => ('data' in asset ? asset.data : undefined))).toEqual([
+    { battlePriority: 1 },
+    { battlePriority: 2 },
+    { battlePriority: 2 },
+    { battlePriority: 1 },
+    { battlePriority: 2 },
+    undefined,
+    undefined,
+    { battlePriority: 1 },
+    undefined,
+  ]);
+  const single = {
+    ...supply,
+    asset: { ...second, type: 'card-treachery', data: { physicalSize: 1.5, subName: 'Defense' } },
+    members: [],
+  };
+  const standalone = await ttsAsset(async () => single, single.asset.type, single.asset.slug);
+  expect(standalone?.asset).toEqual({
+    ...second,
+    type: 'card-treachery',
+    data: { physicalSize: 1.5, battlePriority: 2 },
+  });
+});
+
 test('weather cards expose validated placements and distances only', async () => {
   const member = { count: 1, front: 'printed', back: null, backMode: null };
   const spice = { amount: 6, board: { tints: [{ territories: ['arsunt'], stamps: ['spice'] }] } };

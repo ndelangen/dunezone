@@ -44,7 +44,7 @@ end
 -- Keep every portrait on the same rail, clear of the wheel and the purse.
 function Leaders.slot(index, count)
     local step = math.min(2, 10 / count)
-    return (index - (count + 1) / 2) * step, 3.48, 0.45 * step
+    return (index - (count + 1) / 2) * step, Tabletop.leaderRail, 0.45 * step
 end
 
 function Leaders.slots(seat)

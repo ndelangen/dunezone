@@ -14,21 +14,38 @@ FIXTURE = """
 local function piece(tag, x)
     return spawnObjectData({data={GMNotes=tag, Transform={posX=x,posY=1,posZ=0}}})
 end
+function physical(owner, kind, tag, seat)
+    local p = seatPoint(seat, 0, 0)
+    local item = spawnObjectData({data={
+        Name=kind == "card" and "CardCustom" or "Custom_Tile", GMNotes=tag,
+        Transform={posX=p.x, posY=.8, posZ=p.z, rotZ=kind == "card" and 180 or 0}
+    }})
+    item.zones = {shields[owner]}
+    return item
+end
+function addPiece(owner, kind, tag)
+    local seat = owner == "White" and 1 or 2
+    local item = physical(owner, kind, tag, seat)
+    table.insert(play.plans[owner], {guid=item.getGUID(), kind=kind})
+    return item
+end
+shields = {}
+play.plans = {}
 function seat(owner, index, mode, x)
     local wheel = piece("dz:wheel:" .. owner .. ":" .. mode, x)
-    local case = piece("dz:plan:" .. owner .. ":" .. mode, x)
-    local zone = piece("dz:private", x)
-    zone.data.FogColor = owner
-    case.zones = {zone}
-    case.data.ContainedObjects = {
-        {GMNotes="dz:leader:" .. index, Transform={}},
-        {GMNotes=owner .. " card", Transform={}},
-    }
+    local center = seatPoint(index, 0, 0)
+    local zone = piece("dz:private", center.x)
+    zone.data.FogColor, zone.data.Name = owner, "FogOfWarTrigger"
+    zone.setPosition({center.x, 5.75, center.z})
+    zone.setScale({16, 10.48, 11.4})
+    zone.setRotation({0, (360-(index-1)*90)%360, 0})
+    shields[owner] = zone
+    play.plans[owner] = {}
     play.dials[owner] = {
         mode=mode, faces={{name="Guard", strength=0.5, supportedStrength=1}}, spots={}
     }
     local troops = piece("dz:dial:" .. owner .. ":1", x)
-    return wheel, case, troops
+    return wheel, troops
 end
 function request(wheel, color)
     local r = wheel.getRotation()
@@ -47,9 +64,25 @@ end
 function number(piece, color, value)
     assert(Wheel.number(piece, color, value, play))
 end
-w, wc, troops = seat("White", 1, "advanced", -2.6)
-r, rc, guards = seat("Red", 2, "kiss", 2.6)
+w, troops = seat("White", 1, "advanced", -2.6)
+r, guards = seat("Red", 2, "kiss", 2.6)
 Wheel.start(play)
+function fillPlans(public)
+    local function prepare(owner, kind, tag, seat)
+        if public then return addPiece(owner, kind, tag) end
+        return physical(owner, kind, tag, seat)
+    end
+    wl = prepare("White", "leader", "dz:leader:1", 1)
+    wc = prepare("White", "card", "White card", 1)
+    rl = prepare("Red", "leader", "dz:leader:2", 2)
+    rc = prepare("Red", "card", "Red card", 2)
+end
+function editable(item)
+    return item.interactable ~= false and not item.getLock()
+end
+function frozenPiece(item)
+    return not item.interactable and item.getLock()
+end
 number(w, "White", 6)
 number(r, "Red", 4)
 """
@@ -68,7 +101,7 @@ class WheelTest(unittest.TestCase):
             return Wheel, state.play
         """
 
-    def setUp(self):
+    def setUp(self, *, public=True):
         self.lua = LuaRuntime()
         self.game = self.lua.globals()
         self.game.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
@@ -77,6 +110,7 @@ class WheelTest(unittest.TestCase):
         self.run_lua(TABLE)
         self.game.Wheel, self.game.play = self.run_lua(self.script)
         self.run_lua(FIXTURE)
+        self.game.fillPlans(public)
 
     def reload(self):
         self.game.saved = self.game.onSave()
@@ -94,10 +128,7 @@ class WheelTest(unittest.TestCase):
         self.reload()
         self.run_lua("""
             assert(w.xml:find(">SEALED<") and not w.xml:find(">6<"))
-            assert(not wc.interactable and wc.getLock() and not w.data.Nickname:find("6"))
-            assert(not Wheel.accept(wc, find("dz:dial:White:1"), play))
-            assert(not Wheel.accept(wc, {type="Card",getGMNotes=function() return "" end}, play))
-            number(wc, "White", 1)
+            assert(frozenPiece(wc) and frozenPiece(wl) and not w.data.Nickname:find("6"))
             number(w, "White", 9)
             number(troops, "White", 5)
             assert(not Wheel.tryRotate(w, 0, 0, play, "White", 15, 0))
@@ -109,7 +140,7 @@ class WheelTest(unittest.TestCase):
             assert(not w.interactable and not r.interactable)
             assert(not flipWheel(w, "White"))
             flush(15)
-            assert(wc.getQuantity() == 2 and rc.getQuantity() == 2)
+            assert(frozenPiece(wc) and frozenPiece(rc) and not wc.isDestroyed() and not rc.isDestroyed())
             w.setPosition({30,2,20})
             w.setRotation({0,90,180})
             w.zones = wc.zones
@@ -119,7 +150,7 @@ class WheelTest(unittest.TestCase):
             flush()
             assert(w.xml:find(">6<") and r.xml:find(">7<"))
             assert(w.interactable and r.interactable)
-            assert(wc.getQuantity() == 0 and rc.getQuantity() == 0)
+            assert(editable(wc) and editable(rc) and find("White card").getGUID() == wc.getGUID())
             local leader = find("dz:leader:1")
             assert(math.abs(leader.getPosition().x - (-2.6 + 0.88)) < 0.001)
             assert(leader.getRotation().y == 180)
@@ -136,7 +167,7 @@ class WheelTest(unittest.TestCase):
             assert(not flipWheel(w, "White"))
             w.setPosition({0,1,z})
             r.setRotation({0,300,0})
-            table.insert(rc.data.ContainedObjects, {GMNotes="Other", Transform={}})
+            addPiece("Red", "card", "Other")
             assert(flipWheel(w, "White") and flipWheel(r, "Red"))
             flush()
             local p = find("White card").getPosition()
@@ -172,8 +203,8 @@ class WheelTest(unittest.TestCase):
             w.setPosition({0,1,-1.8})
             r.setPosition({0,1,1.8})
             r.setRotation({0,300,0})
-            table.insert(wc.data.ContainedObjects, {GMNotes="W2", Transform={}})
-            table.insert(rc.data.ContainedObjects, {GMNotes="R2", Transform={}})
+            addPiece("White", "card", "W2")
+            addPiece("Red", "card", "R2")
             assert(flipWheel(r, "Red") and flipWheel(w, "White"))
             flush()
             local positions = {}
@@ -187,7 +218,7 @@ class WheelTest(unittest.TestCase):
             end
         """)
 
-    def test_withdrawal_and_stale_search(self):
+    def test_withdrawal_and_changed_physical_pieces(self):
         self.run_lua("""
             assert(flipWheel(w, "White") and flipWheel(w, "White"))
             assert(wc.interactable and w.xml:find('visibility="White"'))
@@ -197,18 +228,21 @@ class WheelTest(unittest.TestCase):
             assert(wc.interactable and not play.wheels.White.seal and w.getRotation().z == 0)
             r.setPosition({2.6,1,0})
             assert(flipWheel(w, "White"))
-            table.remove(wc.data.ContainedObjects)
+            wc.held_by_color = "White"
             assert(not flipWheel(r, "Red"))
-            assert(wc.interactable and not play.wheels.White.seal)
+            assert(editable(wc) and editable(wl) and not play.wheels.White.seal)
+            wc.held_by_color = ""
             assert(flipWheel(w, "White") and request(r, "Red"))
-            table.remove(rc.data.ContainedObjects)
+            local original = play.plans.Red[2].guid
+            play.plans.Red[2].guid = "lost"
             finish(r, "Red")
             assert(play.wheels.White.seal and not play.wheels.Red.revealed)
+            play.plans.Red[2].guid = original
             assert(flipWheel(w, "White") and flipWheel(r, "Red") and flipWheel(w, "White"))
-            rc.data.ContainedObjects[1].GUID = "changed"
+            rl.destruct()
             flush()
-            assert(rc.getQuantity() == 1 and rc.interactable)
-            assert(wc.getQuantity() == 1 and wc.interactable)
+            assert(editable(rc) and not rc.isDestroyed())
+            assert(editable(wc) and editable(wl))
             assert(not play.wheels.White.revealed and not play.wheels.Red.revealed)
             assert(w.xml:find('visibility="White"') and r.xml:find('visibility="Red"'))
             assert(not w.data.Nickname:find("6") and not r.data.Nickname:find("4"))
@@ -241,7 +275,7 @@ class WheelTest(unittest.TestCase):
             assert(flipWheel(w, "White"))
             flush()
             assert(play.wheels.White.revealed)
-            assert(wc.getQuantity() == 0 and rc.getQuantity() == 2)
+            assert(math.abs(wc.getPosition().z-3.97) < .001 and rc.getPosition().x == seatPoint(2, 0, 0).x)
         """)
 
     def test_adjustment_outside_troop_cap(self):

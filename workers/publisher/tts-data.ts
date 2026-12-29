@@ -374,6 +374,21 @@ function markedBlow(
   return { ...blow, tokens, ...(mine && placed.length === board.tokens.length && { replaceSpice: true }) };
 }
 
+// Only the order crosses into the table. The printed subtitle stays on the face.
+function battlePriority(data: unknown) {
+  const subtitle = z.object({ subName: z.string() }).safeParse(data);
+  if (!subtitle.success) {
+    return;
+  }
+  const text = subtitle.data.subName;
+  if (/\bweapon\b/i.test(text)) {
+    return 1;
+  }
+  if (/\bdefen[cs]e\b/i.test(text)) {
+    return 2;
+  }
+}
+
 const dimensions = z.object({ physicalSize: PhysicalSize }).optional().catch(undefined);
 const markedBack = z.object({ back: z.object({ mode: z.literal('custom'), face: markerFace }) });
 const face = assetSupplySchema.pick({ front: true, back: true, backMode: true }).extend({
@@ -394,6 +409,12 @@ function projectAsset({ asset: { data, ...identity }, backToken, backMode, back 
     }
   }
   const size = dimensions.parse(data);
+  if (identity.type === 'card-treachery' || identity.type === 'card-custom') {
+    const priority = battlePriority(data);
+    if (priority) {
+      return { ...identity, data: { ...size, battlePriority: priority } };
+    }
+  }
   if (back && identity.type === 'token-disc' && (backMode === 'custom' || backMode === 'reference')) {
     const source = markedBack.safeParse(backMode === 'reference' ? backToken?.data : data);
     if (source.success) {

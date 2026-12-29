@@ -80,11 +80,37 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
                 self.assertAlmostEqual(art.scaleX, art.scaleZ)
                 self.assertAlmostEqual(art.posX, -half)
                 self.assertAlmostEqual(art.posZ, -half)
-                self.assertAlmostEqual(r - self.vats.front, self.vats.back - r)
+                self.assertAlmostEqual(r - self.vats.inner, self.vats.outer - r)
                 self.assertGreater(r - half - self.vats.inner, .4)
-                self.assertGreater(self.vats.title - r - half, .45)
+                self.assertGreater(self.vats.outer - math.hypot(r + half, half), .4)
                 # Even a square homebrew mark must clear the radial edges.
                 self.assertGreater((r - half) * math.tan(self.vats.halfAngle / count) - half, .15)
+
+    def test_reload_retires_the_label_and_realigns_reused_marks(self):
+        rows = [{"seat": seat} for seat in range(1, 17)]
+        play = self.lua.table_from({"count": 16, "tanks": rows,
+                                    "inlays": [{**ATREIDES, **row} for row in rows]}, recursive=True)
+        self.seats(16)
+        self.tanks.start(play)
+        self.game.flush()
+        label = self.lua.execute('return spawnObjectData({data={Name="BlockSquare", GMNotes="dz:tanks:label"}})')
+        label.setPosition(self.lua.table(0, -0.5, -20.86))
+        # A narrow bay keeps the same mark size with or without a label.
+        mark = self.game.find("dz:tanks:1")
+        mark.setPosition(self.lua.table(0, -0.5, -19.4))
+        mark.setRotation(self.lua.table(0, 0, 0))
+        self.reload()
+        self.seats(16)
+        self.tanks.start(play)
+        self.game.flush()
+        self.assertTrue(label.isDestroyed())
+        self.assertNotIn("dz:tanks:label", [o.getGMNotes() for o in self.objects()])
+        self.assertEqual(self.game.find("dz:tanks:1").getGUID(), mark.getGUID())
+        first, last = mark.getPosition(), self.game.find("dz:tanks:16").getPosition()
+        self.assertAlmostEqual(first.x, -last.x)
+        self.assertAlmostEqual(first.z, last.z)
+        self.assertAlmostEqual(math.hypot(first.x, first.z), 19.65)
+        self.assertAlmostEqual(mark.getRotation().y, -math.degrees(math.atan2(first.x, -first.z)))
 
     def test_alignment_and_clearance(self):
         for count in range(2, 17):

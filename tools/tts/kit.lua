@@ -90,6 +90,6 @@ return function(definition, variant, extras, spice, seat)
     Alliance.place(place, seat, definition, warn)
 
     Payments.place(place, seat, name, definition, spice, warn)
-    if #extras > 0 then place(Pieces.bag("Extras", extras, data.themeColor, definition.token), -6.15, 2.77) end
+    place(Pieces.items(seat, extras), -Tabletop.caseX, Tabletop.leaderRail)
     return objects, warnings, printed
 end

@@ -128,7 +128,8 @@ class ReserveTest(unittest.TestCase):
                 flush()
                 return Tabletop.radius(count) - 9.27 * Tabletop.scale(count)
             end
-            function reloadTanks() Tanks.start(state.play) flush() end
+            function reloadTanks(covered) Tanks.start(state.play, covered) flush() end
+            function revealTanks() Tanks.reveal(state.play) flush() end
             function tankBounds() return Vats.inner, Vats.outer, Vats.halfAngle end
             function casualty(tag, count)
                 local data = Pieces.tile("Fallen", "/published/token-discs/t/test.jpg", nil, 1, true)
@@ -554,7 +555,7 @@ class ReserveTest(unittest.TestCase):
                         p, radius = o.getPosition(), o.getScale().x
                         distance = math.hypot(p.x, p.z)
                         self.assertGreater(distance - radius, inner + 0.12)
-                        self.assertLess(distance + radius, outer - 0.61)
+                        self.assertLess(distance + radius, outer - 0.12)
                         self.assertLess(abs(math.atan2(p.x, -p.z)) + math.asin(radius / distance), half_angle)
                         for x, z, other in discs:
                             self.assertGreater(math.hypot(x - p.x, z - p.z), radius + other)
@@ -563,16 +564,24 @@ class ReserveTest(unittest.TestCase):
 
     def test_reload_moves_old_front_row_once(self):
         g = self.g
-        g.fillTanks(6, 1, 1)
-        g.find("dz:tanks:label").setPosition(self.lua.table(0, 0.55, -20.40))
-        troop = g.find("dz:troop:1:1")
-        troop.setPosition(self.lua.table(0, 0.6, -17.9))
-        g.reloadTanks()
-        p = troop.getPosition()
-        self.assertGreater(math.hypot(p.x, p.z) - troop.getScale().x, 18)
-        troop.setPosition(self.lua.table(0, 0.6, -17.9))
-        g.reloadTanks()
-        self.assertEqual(troop.getPosition().z, -17.9)
+        for covered in (False, True):
+            g.fillTanks(6, 1, 1)
+            label = self.lua.execute('return spawnObjectData({data={Name="BlockSquare", GMNotes="dz:tanks:label"}})')
+            label.setPosition(self.lua.table(0, 0.55, -20.40))
+            troop = g.find("dz:troop:1:1")
+            troop.setPosition(self.lua.table(0, 0.6, -17.9))
+            g.reloadTanks(covered)
+            if covered:
+                g.reloadTanks(True)
+                self.assertLess(label.getPosition().y, -3)
+                self.assertEqual(troop.getPosition().z, -17.9)
+                g.revealTanks()
+            self.assertTrue(label.isDestroyed())
+            p = troop.getPosition()
+            self.assertGreater(math.hypot(p.x, p.z) - troop.getScale().x, 18)
+            troop.setPosition(self.lua.table(0, 0.6, -17.9))
+            g.reloadTanks()
+            self.assertEqual(troop.getPosition().z, -17.9)
 
     def test_leaders_wrap_at_three_and_keep_a_common_size_through_six(self):
         g = self.g

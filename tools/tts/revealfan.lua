@@ -1,6 +1,85 @@
 local RevealFan = {}
 local prefix = "dz:fan:"
-local pending, waiting = {}, {}
+local waiting = {}
+
+-- A card keeps its faction colour after it leaves the fan. Store this
+-- separately so picking up the card can restore its original memo.
+local outlines = {}
+
+local function private(zone)
+    return zone.type == "Hand" or zone.type == "HandTrigger" or zone.getGMNotes() == "dz:private"
+end
+
+function RevealFan.forget(piece, zone)
+    local id = piece.getGUID()
+    local mark = outlines[id]
+    if not mark or (zone and not private(zone)) then return end
+    outlines[id] = nil
+    if piece.isDestroyed() then return end
+    if mark.loose and not mark.left and piece.unregisterCollisions then piece.unregisterCollisions() end
+    piece.highlightOff()
+end
+
+-- Save the remaining seconds. Bounces never restart the countdown, and
+-- an old timer cannot clear another battle's highlight on the same card.
+local function expire(piece, id, mark)
+    Wait.time(function()
+        if outlines[id] ~= mark then return end
+        if piece.isDestroyed() then outlines[id] = nil return end
+        mark.left = mark.left - 1
+        if mark.left <= 0 then return RevealFan.forget(piece) end
+        expire(piece, id, mark)
+    end, 1)
+end
+
+function RevealFan.touch(piece)
+    local id = piece.getGUID()
+    local mark = outlines[id]
+    if not mark or not mark.loose or mark.left then return end
+    if piece.unregisterCollisions then piece.unregisterCollisions() end
+    mark.left = 4
+    expire(piece, id, mark)
+end
+
+local function outline(piece, loose)
+    local mark = outlines[piece.getGUID()]
+    if not mark then return end
+    mark.loose = loose
+    piece.highlightOn(Pieces.tint(mark.color))
+    if loose and not mark.left and piece.registerCollisions then piece.registerCollisions(false) end
+end
+
+function RevealFan.start(play)
+    outlines = play.cardOutlines or {}
+    play.cardOutlines = outlines
+    for id, mark in pairs(outlines) do
+        local piece = Motion.find(id)
+        if not piece or piece.type ~= "Card" then
+            outlines[id] = nil
+        else
+            for _, zone in ipairs(piece.getZones()) do RevealFan.forget(piece, zone) end
+            -- Floating cards resume through display after their flip or import.
+            if outlines[id] and mark.loose then
+                outline(piece, true)
+                if mark.left then expire(piece, id, mark) end
+            end
+        end
+    end
+end
+
+function RevealFan.mark(play, owner, piece, spot)
+    local tag = piece.getGMNotes()
+    if tag ~= "dz:treachery" and tag:match("^dz:supply:([^|]+)") ~= "treachery" then return end
+    for _, row in ipairs(play.order or {}) do
+        if seats[row.seat] == owner and row.color then
+            RevealFan.forget(piece)
+            local id = piece.getGUID()
+            outlines[id] = {color=row.color}
+            if not (spot.fan and spot.fan[id]) then outline(piece, true) end
+            return
+        end
+    end
+end
 
 local function trigger(piece, enabled)
     if not piece.getComponentsInChildren then return end
@@ -9,22 +88,39 @@ local function trigger(piece, enabled)
     end
 end
 
--- BattleWheel fans 60 x 80 px cards around their bottom centres, 67 px
--- above the dial centre. Its leader well stays fixed on the lower right.
-local function slot(spot, kind, i, count)
+-- A native collision can have imparted momentum before a saved fan loads.
+function RevealFan.suspend(piece)
+    trigger(piece, true)
+    if piece.setVelocity then piece.setVelocity({0,0,0}) end
+    if piece.setAngularVelocity then piece.setAngularVelocity({0,0,0}) end
+end
+
+function RevealFan.solid(piece)
+    trigger(piece, false)
+end
+
+-- Private and public slots share the same local coordinates. The size is
+-- the native X/Z scale for either a card or a round leader tile.
+function RevealFan.slot(spot, kind, i, count)
     local scale = math.min(1, spot.sx / .907)
     local item = {}
+    local k = i - (count+1)/2
     if kind == "leader" then
-        item.x = (.79968 + .36 * (i-1 - (count-1)/3)) * scale
+        -- Spread the portraits across the lower right well. Each portrait
+        -- keeps an exposed edge, including in longer homebrew plans.
+        local step = math.min(.58, 1 / math.max(1, count-1))
+        item.x = (.79968 + step*k) * scale
         item.y, item.z, item.angle = .21 + (count-i)*.112, -.576*scale, 0
+        item.size = (count == 1 and .72 or count == 2 and .60 or .49) * scale
     else
-        local k = i - (count+1)/2
+        -- Keep the outer corners inside the wheel's turning radius.
+        -- Short fans retain the web wheel's fourteen-degree spacing.
+        k = k * math.min(1, 2.18 / math.max(1, count-1))
         local a = math.rad(14*k)
         item.x = (.768*k + .96*math.sin(a))*scale
         item.y = -.16 - (count-i)*.034
         item.z = (1.608 + .96*math.cos(a))*scale
         item.angle = a
-        item.target = spot.cards[i]
         -- Native CardCustom height at scale .9 is 2.75623 inches.
         item.size = scale * .9 * 1.92 / 2.75623
     end
@@ -69,42 +165,35 @@ local function place(piece, pos, rot)
 end
 
 local function find(id, item)
-    local piece = pending[item] or getObjectFromGUID(id)
+    local piece = Motion.find(id)
     if piece and not piece.isDestroyed() and (not item.marker or piece.memo == item.marker) then
         return piece
     end
 end
 
-function RevealFan.take(case, guid, spot, kind, i, count)
-    local item = slot(spot, kind, i, count)
-    -- Load the artwork under the table while the faction crests turn.
-    local pos, rot = {spot.x, -7, spot.z}, {0, 180, 90}
-    -- Older bags can assign a new GUID on extraction. Keep the live
-    -- reference outside the saved layout until TTS registers the piece.
-    local id = guid
-    local function spawned(piece)
-        pending[item] = nil
-        if not spot.fan or spot.fan[id] ~= item or piece.isDestroyed() then return end
-        spot.fan[id] = nil
-        spot.fan[piece.getGUID()] = item
-        hover(piece, true)
-    end
-    local piece = case.takeObject({guid=guid, smooth=false, position=pos, rotation=rot, callback_function=spawned})
-    if not piece then return end
-    if piece.getGUID() and piece.getGUID() ~= "" then id = piece.getGUID() end
+-- The original piece leaves its private slot at zero. Stage it beneath
+-- the public crest so the first visible motion is the shared flip.
+function RevealFan.take(piece, spot, kind, i, count)
+    local id = piece.getGUID()
+    local item = RevealFan.slot(spot, kind, i, count)
     spot.fan = spot.fan or {}
     spot.fan[id] = item
-    pending[item] = piece
-    -- A save can outlive the bag callback that replaces a provisional GUID.
     item.memo = piece.memo
-    item.marker = "dz:fan-draw:" .. case.getGUID() .. ":" .. guid
+    item.marker = "dz:fan-draw:" .. id
     piece.memo = item.marker
-    if item.size then
-        local original = piece.getScale()
-        item.scale = {original.x,original.y,original.z}
-        piece.setScale({item.size, 1, item.size})
-    end
     hover(piece, true)
+    piece.setPosition({spot.x, -7, spot.z})
+    piece.setRotation({0, 180, 90})
+    if kind == "leader" then
+        -- On resolution the display disappears. Release a stack over its
+        -- reserved centre instead of expanding overlapping portraits in place.
+        item.target = {x=spot.x, z=spot.z, y=2 + (count-i)*.15, yaw=0, leader=true}
+    else
+        item.target = spot.cards[i]
+    end
+    local original = piece.getScale()
+    item.scale = {original.x,original.y,original.z}
+    piece.setScale({item.size, 1, item.size})
 end
 
 function RevealFan.loading(spot)
@@ -126,6 +215,7 @@ local function release(piece)
     piece.use_gravity, piece.interactable = true, true
     trigger(piece, false)
     piece.setLock(false)
+    outline(piece, true)
 end
 
 local function saved(piece)
@@ -145,6 +235,8 @@ end
 local function display(piece)
     local memo = piece.memo
     hover(piece, false)
+    RevealFan.suspend(piece)
+    outline(piece, false)
     Wait.frames(function()
         if piece.isDestroyed() or piece.memo ~= memo then return end
         if importing(piece) then return RevealFan.restore(piece) end
@@ -172,7 +264,7 @@ local function settle(piece, item)
         return
     end
     if item.scale then
-        piece.memo = prefix .. JSON.encode({scale=item.scale, memo=item.memo, target=item.target})
+        piece.memo = prefix .. JSON.encode({scale=item.scale, memo=item.memo, target=item.target, pos=item.pos, rot=item.rot})
         display(piece)
     else
         piece.memo = item.memo or ""
@@ -186,6 +278,7 @@ function RevealFan.restore(piece)
     if delayed then return settle(piece, delayed) end
     local item = saved(piece)
     if not item then return end
+    if item.pos and item.rot then return settle(piece, item) end
     if not importing(piece) then return display(piece) end
     local p, r = piece.getPosition(), piece.getRotation()
     item.pos, item.rot = {p.x,p.y,p.z}, {r.x or 0,r.y,r.z}
@@ -195,7 +288,7 @@ end
 function RevealFan.finish(spot)
     for id, item in pairs(spot.fan or {}) do
         local piece = find(id, item)
-        pending[item] = nil
+        -- Earlier saves could store a provisional GUID during extraction.
         if not piece and item.marker then
             for _, candidate in ipairs(getObjects()) do
                 if candidate.memo == item.marker then piece = candidate break end
@@ -245,10 +338,10 @@ end
 
 putAway = function(piece, item, objects)
     local target = item.target
-    if blocked(target, objects) then return false end
+    if not target.leader and blocked(target, objects) then return false end
     piece.memo = item.memo or ""
     piece.setScale(item.scale)
-    place(piece, {target.x, 2, target.z}, {0, (target.yaw + 180) % 360, 0})
+    place(piece, {target.x, target.y or 2, target.z}, {0, (target.yaw + 180) % 360, 0})
     release(piece)
     return true
 end

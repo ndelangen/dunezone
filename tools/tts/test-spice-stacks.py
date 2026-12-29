@@ -40,7 +40,7 @@ function initSpice(count, seat, balance, old)
             zone, purse.zones[1] = o, o
         end
     end
-    spot = Tabletop.station(count, seat, 6.15, 1.08)
+    spot = Tabletop.station(count, seat, 7.55, 3.48)
     Decks.plan({}, {}, spice, function(_, data, x, z)
         if old then
             data.Name = "Custom_Model_Bag"
@@ -230,7 +230,7 @@ class SpiceStackTest(unittest.TestCase):
         self.assertAlmostEqual(bank.z * 2, phase.z)
         self.assertAlmostEqual(bank.y, phase.y)
         self.assertAlmostEqual(g.bank.getPosition().y - bank.y/2, 0.5)
-        self.assertEqual(to_python(g.purse.getScale()), dict(x=0.8, y=0.15, z=0.8))
+        self.assertEqual(to_python(g.purse.getScale()), dict(x=0.8, y=0.1, z=0.8))
 
     def assert_bank_on_arc(self, count):
         g = self.g
@@ -394,7 +394,7 @@ class SpiceStackTest(unittest.TestCase):
         g.onObjectNumberTyped(g.purse, "Red", 99)
         t.scaleY, t.scaleX = 10.48, 4
         g.onObjectNumberTyped(g.purse, "Red", 1)
-        t.scaleX, g.zone.data.FogColor = 16, "White"
+        t.scaleX, g.zone.data.FogColor = 20.3, "White"
         g.onObjectNumberTyped(g.purse, "Red", 1)
         self.stack(0)
         g.zone.data.FogColor = "Red"

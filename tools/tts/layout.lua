@@ -26,11 +26,49 @@ local function place(plan, object, x, z, seat)
     t.posY = object.Locked and 0.51 or 1.15
     local tag = object.GMNotes or ""
     if tag == "dz:case" and object.Memo == "dz:shared" then t.posY = 0.5 + Vats.revivalHeight end
-    if tag == "dz:bank" or tag:match("^dz:purse:") then t.posY = 0.51 + t.scaleY/2 end
+    if tag == "dz:bank" or tag:match("^dz:purse:") or tag:match("^dz:items:") then t.posY = 0.51 + t.scaleY/2 end
+    if tag:match("^dz:wheel:") then t.posY = 0.5 + 0.16*t.scaleY end
     if tag:match("^dz:alliance:") and object.CustomMesh then t.posY = 0.51 + 0.125*t.scaleY end
     -- A native tile stack's origin is the centre of its bottom tile.
     if tag:match("^dz:troop:") then t.posY = 0.65 end
     plan[#plan + 1] = object
+end
+
+-- Old deals had an Extras bag only if a faction supplied pieces. Reuse
+-- that bag and its contents. Upgrade only seats with the old purse layout.
+function Layout.itemCases()
+    local items, legacy, extras = {}, {}, {}
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes() or ""
+        local seat = tonumber(tag:match("^dz:items:(%d+)$"))
+        local purse = tonumber(tag:match("^dz:purse:(%d+)$"))
+        if seat then items[seat] = piece end
+        if purse and seats[purse] then
+            local p, old = piece.getPosition(), Tabletop.station(#seats, purse, Tabletop.caseX, 2.77)
+            if (p.x-old.x)^2 + (p.z-old.z)^2 < 0.01 then legacy[purse] = true end
+        elseif tag == "dz:case" and piece.getName() == "Extras" then
+            extras[#extras+1] = piece
+        end
+    end
+    for seat in pairs(legacy) do
+        if not items[seat] then
+            local old = Tabletop.station(#seats, seat, -Tabletop.caseX, 2.77)
+            for _, bag in ipairs(extras) do
+                local p = bag.getPosition()
+                if (p.x-old.x)^2 + (p.z-old.z)^2 < 0.01 then
+                    bag.setGMNotes("dz:items:" .. seat)
+                    items[seat] = bag
+                    break
+                end
+            end
+            if not items[seat] then
+                local data = Pieces.items(seat, {})
+                place({}, data, -Tabletop.caseX, Tabletop.leaderRail, seat-1)
+                items[seat] = spawnObjectData({data=data})
+            end
+        end
+    end
+    return items
 end
 
 -- The rim and player stations stay out for the whole opening. Like Play,

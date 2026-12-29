@@ -52,7 +52,7 @@ local function lookup(object, play)
     end
 end
 
--- The two slots along the left edge sit between the reading lamp and the extras.
+-- Leave room for two sealed predictions below the faction items.
 local function target(row, rows)
     local n = 0
     for _, prior in ipairs(rows) do

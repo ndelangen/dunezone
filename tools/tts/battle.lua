@@ -20,6 +20,7 @@ end
 
 local function recover(play, message)
     resetPlans(play)
+    Plan.refreshClaims()
     BattleRail.show(play)
     for _, side in pairs(play.battle.sides) do Tabletop.notify(message, owner(side)) end
 end
@@ -34,7 +35,7 @@ local function follow(play, b)
         b.stage = "revealed"
         BattleRail.show(play)
     else
-        recover(play, "Check both battle plans and flip your crests again.")
+        recover(play, "Check your plan, then click your wheel when ready.")
     end
 end
 
@@ -72,11 +73,11 @@ local function countdown(play)
         clock = nil
         local p = b.center
         if not BattlePlace.clear(play, p) then
-            return recover(play, "Clear space in front of the battle crests, then flip both crests again.")
+            return recover(play, "Clear space in front of the battle crests, then click your wheel when ready.")
         end
         if not Wheel.launch(play, owner(b.sides.left), owner(b.sides.right),
             {x=p.x-3.312, y=1.76, z=p.z}, {x=p.x+3.312, y=1.76, z=p.z}, BattleRail.turnBacks) then
-            return recover(play, "A plan changed. Check both plans and flip your crests again.")
+            return recover(play, "A plan changed. Check your plan, then click your wheel when ready.")
         end
         b.stage = "opening"
         BattleRail.show(play)
@@ -158,6 +159,7 @@ local function finish(play, outcome)
     end
     occupants = {}
     play.battle = nil
+    Plan.refreshClaims()
     BattleRail.clear()
     idle(play)
 end
@@ -169,20 +171,23 @@ local function claim(play, key, seat)
         if side.seat == seat then return Tabletop.notify("Turn your crest to leave your side first.", seats[seat]) end
     end
     b.sides[key] = {seat=seat, ready=false}
+    Plan.refreshClaims()
     BattleRail.show(play)
 end
 
 local function toggle(play, side)
     local b, color = play.battle, owner(side)
     if not Wheel.ready(play, color, not side.ready) then
-        return Tabletop.notify("Put your wheel face up beside its case in your private area first.", color)
+        return Tabletop.notify("Check that your wheel is face up inside your hidden area.", color)
     end
     side.ready = not side.ready
     occupants[color] = side.ready and Seating.occupant(color) or nil
     if b.sides.left and b.sides.left.ready and b.sides.right and b.sides.right.ready then
+        Plan.refreshClaims()
         return countdown(play)
     end
     clock, b.stage = nil, "preparing"
+    Plan.refreshClaims()
     BattleRail.show(play)
 end
 
@@ -222,8 +227,8 @@ local function act(play, key, seat, flip, delta)
     if b.stage == "revealed" or key == "plan" then
         if not side then return Tabletop.notify("Claim a side first.", seats[seat]) end
         if key == "plan" then
-            local p = Tabletop.station(play.count,seat,0,-1)
-            Wheel.visit(seats[seat])
+            local p = Wheel.visit(seats[seat])
+            if not p then return end
             -- TTS clamps negative yaw to zero. Face the table from this seat.
             Player[seats[seat]].lookAt({position={p.x,.72,p.z},pitch=72,
                 yaw=(-(seat-1)*360/play.count)%360,distance=11.2*Tabletop.scale(play.count)})
@@ -242,8 +247,33 @@ local function act(play, key, seat, flip, delta)
         toggle(play, side)
     elseif not side.ready then
         b.sides[key] = nil
+        Plan.refreshClaims()
         BattleRail.show(play)
     end
+end
+
+-- Press the whole piece without picking it up. A crest opens its owner's
+-- plan. The labelled controls use the same action and permissions as F.
+function Battle.press(play, object, color)
+    local b = play.battle
+    if not b then return end
+    local key = BattleRail.key(object)
+    if not key then return end
+    local seat = actor(color)
+    if not seat or not object.interactable or Motion.busy(object) then return true end
+    if b.stage == "revealed" or key == "control" or key == "plan" then
+        act(play, key, seat, true, 0)
+    elseif key == "left" or key == "right" then
+        local side = b.sides[key]
+        if not side then
+            claim(play, key, seat)
+        elseif side.seat == seat and side.ready then
+            toggle(play, side)
+        end
+        side = b.sides[key]
+        if side and side.seat == seat and not side.ready then act(play, "plan", seat, true, 0) end
+    end
+    return true
 end
 
 function Battle.rotate(object, spin, flip, color, oldSpin, oldFlip, play)

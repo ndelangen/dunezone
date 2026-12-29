@@ -1,4 +1,4 @@
-"""Check Copperplate labels against the stronghold insets in a saved table."""
+"""Check territory name visibility and fit inside stronghold insets."""
 
 import json
 import subprocess
@@ -36,6 +36,60 @@ class LetteringTest(unittest.TestCase):
             tile = dict(Name="Custom_Model", GMNotes=f"dz:terrain:{i}", Transform=dict(posX=3, posZ=6))
             self.game.spawnObjectData(self.lua.table_from(dict(data=tile), recursive=True))
         return self.lua.table_from(dict(labels=labels, details=details), recursive=True)
+
+    def test_personal_view_covers_all_batches_through_preload_and_reveal(self):
+        play = self.board(["Plain"] * 10 + ["Cárthag"])
+        self.lettering.toggleNames(play, "White")
+        self.lettering.start(play, True)
+        first, second = [self.game.find(f"dz:letters:{n}") for n in (1, 2)]
+        self.assertEqual(second.data.ChildObjects[1].Name, "3DText")
+        first.attachInvisibleHider("other", True, self.lua.table("Blue"))
+        for piece in (first, second):
+            self.assertEqual(list(piece.hiders["dz:names"].values()), ["White"])
+        self.lettering.toggleNames(play, "Red")
+        for piece in (first, second):
+            self.assertLess(piece.getPosition().y, -3)
+            self.assertIn("Grey", piece.hidden.values())
+            self.assertEqual(set(piece.hiders["dz:names"].values()), {"White", "Red"})
+            # Layout clears the setup cover as each batch rises.
+            piece.setPosition(self.lua.table(0, -0.25, 0))
+            piece.setInvisibleTo(self.lua.table())
+        self.lettering.toggleNames(play, "White")
+        for piece in (first, second):
+            self.assertEqual(piece.getPosition().y, -0.25)
+            self.assertEqual(list(piece.hiders["dz:names"].values()), ["Red"])
+        self.lettering.toggleNames(play, "Red")
+        for piece in (first, second):
+            self.assertIsNone(piece.hiders["dz:names"])
+        self.assertEqual(list(first.hiders["other"].values()), ["Blue"])
+
+    def test_personal_view_overrides_both_storm_defaults_after_reload(self):
+        play = self.board(["Carthag"])
+        self.lettering.start(play)
+        piece = self.game.find("dz:letters:1")
+        self.lettering.toggleNames(play, "White")
+        play.hideNames = True
+        self.lettering.start(play)
+        self.assertEqual(piece.getPosition().y, -3)
+        self.lettering.toggleNames(play, "Red")
+        self.assertEqual(piece.getPosition().y, -0.5)
+        self.assertEqual(len(piece.hiders["dz:names"]), 17)
+        self.assertNotIn("Red", piece.hiders["dz:names"].values())
+        self.assertIn("Grey", piece.hiders["dz:names"].values())
+        self.assertIn("Black", piece.hiders["dz:names"].values())
+
+        restored = self.game.decode(json.dumps(to_python(play)))
+        piece.hiders = self.lua.table()
+        lettering = self.lua.execute(self.script)
+        lettering.start(restored)
+        self.assertEqual(piece.getPosition().y, -0.5)
+        self.assertNotIn("Red", piece.hiders["dz:names"].values())
+        lettering.toggleNames(restored, "Red")
+        self.assertEqual(piece.getPosition().y, -3)
+        restored.hideNames = False
+        lettering.start(restored)
+        self.assertEqual(piece.getPosition().y, -0.5)
+        self.assertEqual(list(piece.hiders["dz:names"].values()), ["White"])
 
     def test_only_the_name_touching_the_inset_shrinks(self):
         play = self.board(["Carthag", "Tabr", "Plain"])

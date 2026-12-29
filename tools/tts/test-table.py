@@ -109,7 +109,8 @@ class TableSupport(unittest.TestCase):
         p, size = floor.getPosition(), floor.getScale()
         self.assertAlmostEqual(p.y + size.y / 2, 0.5)
         for seat in range(1, count + 1):
-            for x in (-8, 8):
+            half = self.table.privateWidth(count) / 2
+            for x in (-half, half):
                 for z in (-5.7, 9.3):
                     corner = self.table.station(count, seat, x, z)
                     self.assertLessEqual(abs(corner.x - p.x), size.x / 2)
@@ -212,6 +213,13 @@ class TableSupport(unittest.TestCase):
                 colors = self.game.setTable(count, False)
                 self.table.privacy(colors)
                 hands, zones = self.zones(), self.zones("FogOfWarTrigger")
+                model, = self.pieces("Custom_Model")
+                width = self.table.privateWidth(count)
+                self.assertGreater(width, 17)
+                if count <= 7:
+                    self.assertAlmostEqual(width, 20.3)
+                for side, line in zip((-1, 1), model.getVectorLines().values()):
+                    self.assertAlmostEqual(line.points[1][1], side * (width / 2 - .58) * self.table.scale(count))
                 for color, zone in zones.items():
                     hand = hands[color]
                     self.assertEqual(hand.getRotation().y, zone.getRotation().y)
@@ -225,7 +233,8 @@ class TableSupport(unittest.TestCase):
                     self.assertLess(abs(pos.y - center.y) + size.y / 2, span.y / 2)
                     scale = self.table.scale(count)
                     self.assertAlmostEqual(side, 0)
-                    self.assertAlmostEqual(size.x, 15 * scale)
+                    self.assertAlmostEqual(span.x, width * scale)
+                    self.assertAlmostEqual(size.x, max(15, width - 2.9) * scale)
                     self.assertLess(pos.y + size.y / 2, 1.8)
                     # The centred spread overlaps this player's hidden zone at its rear rail.
                     self.assertGreater((span.z + size.z) / 2 - abs(depth), .5 * scale)
@@ -264,6 +273,7 @@ class TableSupport(unittest.TestCase):
             self.table.privacy(colors)
             self.game.flush(4)
             self.assertEqual(self.zones("FogOfWarTrigger")["Red"].getGUID(), original)
+            self.assertAlmostEqual(zone.getScale().x, 20.3)
             self.assertAlmostEqual(zone.getScale().z, 12.6)
             p = zone.getPosition()
             self.assertAlmostEqual(math.hypot(p.x, p.z) - zone.getScale().z / 2, self.table.publicRadius(6))
@@ -274,6 +284,31 @@ class TableSupport(unittest.TestCase):
         self.game.flush(4)
         self.check_chairs(list(colors.values()))
         self.assertAlmostEqual(hand.getPosition().y, 1.12)
+
+    def test_widen_stock_zones_in_place_after_the_last_card_leaves(self):
+        colors = self.game.setTable(6, False)
+        self.table.privacy(colors)
+        fog, hands = self.zones("FogOfWarTrigger"), self.zones()
+        for color in ("Red", "White"):
+            fog[color].setScale(self.lua.table(16, 10.48, 12.6))
+            hands[color].setScale(self.lua.table(15, 1.17, 2.4))
+        red = hands["Red"]
+        item = self.card()
+        red.cards = self.lua.table(item)
+        self.reload()
+        self.game.setColors(colors, True)
+        self.table.privacy(colors)
+        self.game.flush(4)
+        for color in ("Red", "White"):
+            self.assertAlmostEqual(fog[color].getScale().x, 20.3)
+        self.assertAlmostEqual(hands["White"].getScale().x, 17.4)
+        self.assertAlmostEqual(red.getScale().x, 15)
+        self.assertEqual(red.cards[1].getGUID(), item.getGUID())
+        red.cards = self.lua.table()
+        self.game.onObjectLeaveZone(red, item)
+        self.game.flush(4)
+        self.assertAlmostEqual(red.getScale().x, 17.4)
+        self.check_chairs(list(colors.values()))
 
     def test_leave_host_adjusted_fog_and_hand_untouched(self):
         colors = self.game.setTable(6, False)
@@ -449,7 +484,8 @@ class TableSupport(unittest.TestCase):
             self.assertAlmostEqual(managed.getPosition().x, expected.x)
             self.assertAlmostEqual(managed.getPosition().z, expected.z)
             self.assertAlmostEqual(managed.getRotation().y, 360 - 360 / count)
-            self.assertAlmostEqual(managed.getScale().x, 15 * self.table.scale(count))
+            width = max(15, self.table.privateWidth(count) - 2.9)
+            self.assertAlmostEqual(managed.getScale().x, width * self.table.scale(count))
             self.assertEqual((custom.getPosition().x, custom.getPosition().z), (12, 11))
             self.assertEqual((custom.getRotation().y, custom.getScale().x), (37, 4))
             self.assertEqual(custom.cards[1].type, "Card")

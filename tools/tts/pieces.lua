@@ -216,15 +216,41 @@ function Pieces.trim(r, y, thickness, color)
     return {points3 = points, loop = true, thickness = thickness, color = color}
 end
 
-function Pieces.bag(name, contents, hex, cover, purse)
+-- The native container stays locked to the felt. A flat collider makes
+-- the whole symbol usable, including the space between the spokes.
+function Pieces.personalCase(name, tag, symbol, radius, contents)
+    local size = transform(radius)
+    size.scaleY = 0.10
+    return {
+        Name = "Custom_Model_Bag", Nickname = name, GMNotes = tag, Transform = size,
+        Bag = {Order = 1}, ContainedObjects = contents, Hands = false, Locked = true,
+        DragSelectable = false, Sticky = false, Snap = false, Grid = false,
+        ColorDiffuse = Pieces.tint("#FFFCC7"),
+        CustomMesh = {
+            MeshURL = Pieces.model("/obj/cases/" .. symbol .. "-symbol.obj"),
+            ColliderURL = Pieces.model("/obj/cases/collider.obj"), Convex = true,
+            TypeIndex = 6, MaterialIndex = 3, CastShadows = false,
+            CustomShader = {SpecularIntensity = 0.08, SpecularSharpness = 5, FresnelStrength = 0.05}
+        }
+    }
+end
+
+function Pieces.items(seat, extras)
+    local items = Pieces.personalCase("Faction items", "dz:items:" .. seat, "worthless", .7, extras)
+    items.Transform.rotY = 90
+    items.Description = "Drop pieces here to store them. Right-click for Search, rulebooks, the table guide and view settings."
+    return items
+end
+
+function Pieces.bag(name, contents, hex)
     local first = contents[1]
-    local spice = purse or (first and first.GMNotes == "dz:spice")
-    local face = (cover and image(cover)) or (first and first.CustomImage and first.CustomImage.ImageURL)
+    local spice = first and first.GMNotes == "dz:spice"
+    local face = first and first.CustomImage and first.CustomImage.ImageURL
     if not face and first and first.CustomDeck then
         local _, sheet = next(first.CustomDeck)
         if sheet then face = sheet.BackURL end
     end
-    local size = transform(spice and (purse and 0.8 or 1) or 0.76)
+    local size = transform(spice and 1 or 0.76)
     size.rotY = 0
     size.scaleY = spice and 0.15 or size.scaleX * 1.18
     local rings = {Pieces.trim(0.90, 0.508, 0.056, Pieces.tint("#F3C57C"))}
@@ -245,6 +271,13 @@ function Pieces.bag(name, contents, hex, cover, purse)
     }
 end
 
+-- The memo follows the individual card through a shuffle. Keep its title,
+-- tooltip and GM notes free of any clue about a hidden face.
+function Pieces.battlePriority(object)
+    local group = (object.memo or ""):match("^dz:battle:([12])$")
+    return tonumber(group) or 3
+end
+
 -- Each distinct pair of faces has a one-card sheet. Copies share its ID.
 -- Leave names off individual cards so a hidden card never announces its face.
 function Pieces.deck(name, cards)
@@ -262,7 +295,9 @@ function Pieces.deck(name, cards)
                 BackIsHidden = true, UniqueBack = false, Type = 0
             }
         end
+        local priority = card.asset and card.asset.data and card.asset.data.battlePriority
         contents[i] = {
+            Memo = (priority == 1 or priority == 2) and "dz:battle:" .. priority or nil,
             Name = "CardCustom", Transform = transform(0.9), CardID = index * 100,
             GMNotes = card.treachery and "dz:treachery" or nil,
             Hands = true, HideWhenFaceDown = true, CustomDeck = {[sheet] = sheets[sheet]}
@@ -330,7 +365,10 @@ function Pieces.asset(supply, edge)
         if kind == "deck" then
             assert(member.asset.type:match("^card%-"), "Expected a card in the deck.")
             for i = 1, count do
-                contents[#contents + 1] = {front = member.front, back = supply.back, treachery = member.asset.type == "card-treachery"}
+                contents[#contents + 1] = {
+                    front = member.front, back = supply.back, asset = member.asset,
+                    treachery = member.asset.type == "card-treachery"
+                }
             end
         else
             for i = 1, count do contents[#contents + 1] = token(member, edge) end

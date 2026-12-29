@@ -65,9 +65,8 @@ function Payments.place(place, seat, name, definition, spice, warn)
     local data = definition.data
     local contents = {}
     for i = 1, math.min(500, data.rules.spiceCount) do contents[i] = Pieces.spice(spice.front) end
-    local purse = Pieces.bag("Spice", contents, gameColors.spiceStack, spice.front, true)
-    purse.GMNotes = "dz:purse:" .. seat
-    place(purse, 6.15, 2.77)
+    local purse = Pieces.personalCase("Spice", "dz:purse:" .. seat, "spice", .8, contents)
+    place(purse, Tabletop.caseX, Tabletop.leaderRail)
     if not definition.token or not definition.tokenBack then
         warn("Missing faction token for " .. name)
         return
@@ -402,7 +401,8 @@ local function takeStack(source, seat, color, amount, play)
             return Tabletop.notify("Put the bank outside the board in the public area.", color)
         end
     else
-        spot = Tabletop.station(play.count, seat, 6.15, 1.08)
+        -- Draw to the outside of the purse, clear of the cards on the wheel.
+        spot = Tabletop.station(play.count, seat, Tabletop.caseX + 1.4, Tabletop.leaderRail)
         yaw = (180 - (seat - 1) * 360 / play.count) % 360
         if not covered(source, seat, spot, 0.7 + amount * spacing) then
             return Tabletop.notify("Check that your hidden zone covers the case and the space beside it.", color)

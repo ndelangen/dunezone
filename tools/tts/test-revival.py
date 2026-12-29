@@ -199,7 +199,7 @@ class RevivalTest(unittest.TestCase):
             Revival.phase(play)
         """)
         g = self.g
-        tags = ("dz:tanks:rim", "dz:tanks:label", "dz:tanks:1", "dz:tanks:2", "dz:revival:coin")
+        tags = ("dz:tanks:rim", "dz:tanks:1", "dz:tanks:2", "dz:revival:coin")
         ids = {tag: g.find(tag).getGUID() for tag in tags}
         plate = g.find("dz:revival:coin")
         plate.loading_custom = True

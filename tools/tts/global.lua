@@ -267,7 +267,11 @@ end
 -- policy to loaded objects and to a fresh deal as each piece arrives.
 local function scenery(piece)
     local tag = piece.getGMNotes() or ""
-    if tag == "dz:map" or tag == "dz:hand" or tag == "dz:private" or tag:match("^dz:terrain:%d+$")
+    local owner = tag:match("^dz:mount:(%a+):")
+    if owner then
+        Tabletop.onlyFor(piece, owner)
+        piece.interactable = false
+    elseif tag == "dz:map" or tag == "dz:hand" or tag == "dz:private" or tag:match("^dz:terrain:%d+$")
         or tag:match("^dz:planet:%d+:%d+$")
         or tag:match("^dz:receive:%d+$") or tag:match("^dz:bribes:%d+$") or tag:match("^dz:offerLabel:%d+$") then
         piece.interactable = false
@@ -313,7 +317,8 @@ local function placePiece(data, play, pending)
     local hidden = crest or Decks.defer(play, data) or Layout.deferStation(play, data.GMNotes)
         or Discoveries.defer(play, data.GMNotes, play.ring and Decks.placed())
     local locked = data.Locked
-    local loose = not locked and not covered and not hidden
+    local wheel = (data.GMNotes or ""):match("^dz:wheel:")
+    local loose = (not locked or wheel) and not covered and not hidden
     local owner = loose and Tabletop.dealOwner(data.GMNotes)
     -- Translucent felt shows a model for a frame when TTS applies its
     -- texture. Load it beyond the rim, including on the host's screen.
@@ -330,6 +335,7 @@ local function placePiece(data, play, pending)
     local function landed(object)
         if object.isDestroyed() or state.play ~= play then pending[data] = nil return end
         local function ready()
+            if wheel then Wheel.pin(object, play) end
             if owner then Tabletop.shieldDeal(object, owner, true) end
             pending[data] = nil
         end
@@ -341,7 +347,6 @@ local function placePiece(data, play, pending)
             Motion.home(object, destination, nil, ready)
         else
             Payments.bind(object, play)
-            Wheel.protect(object, play)
             -- Custom meshes can reset their visibility as they finish loading.
             if not Layout.beforeForces(play) then Terrain.paint(object, play)
             elseif (data.GMNotes or ""):match("^dz:terrain:%d+$") then Tabletop.onlyFor(object) end
@@ -372,10 +377,25 @@ local function placePiece(data, play, pending)
     if owner then Tabletop.shieldDeal(piece) end
     if fixed or covered or hidden then Motion.stow(piece, locked == true, destination) end
     if (data.GMNotes or ""):match("^dz:terrain:%d+$") and Layout.beforeForces(play) then Tabletop.onlyFor(piece) end
-    if loose then Motion.stage(piece, destination) end
+    if loose then Motion.stage(piece, destination, locked) end
     if pending[data] then pending[data] = piece end
-    if (data.GMNotes or ""):match("^dz:plan:") then Wheel.protect(piece) end
     return true
+end
+
+local function seatMenus(play)
+    local items = Layout.itemCases()
+    Shield.start(play, function(seat, view, toggleView, own, toggleOwn)
+        local case = items[seat]
+        if not case or case.isDestroyed() then return end
+        case.clearContextMenu()
+        case.addContextMenuItem("Toggle rulebooks", function(color) Rulebooks.toggle(seat, color, get) end)
+        case.addContextMenuItem("Toggle table guide", function(color) Rulebooks.toggleGuide(seat, color) end)
+        case.addContextMenuItem("Toggle territory names for me", function(color)
+            if color == seats[seat] then Lettering.toggleNames(play, color) end
+        end)
+        if own then case.addContextMenuItem(own, toggleOwn) end
+        case.addContextMenuItem(view, toggleView)
+    end)
 end
 
 local function deal(play, resuming, nextStep)
@@ -432,7 +452,7 @@ local function deal(play, resuming, nextStep)
                 Layout.reveal(play)
                 Storm.refresh(play)
                 CrestMenu.start(play)
-                Shield.start(play)
+                seatMenus(play)
                 Leaders.start(play)
                 Snaps.start(play)
                 if resuming then
@@ -811,7 +831,13 @@ end
 
 -- The floating controls take flips and turns in place. Veto a pickup
 -- before TTS moves anything, including a player's multi-selection.
+local function stationControl(object)
+    if Forces.identify(object) then return true end
+    return object.getGMNotes():match("^dz:wheel:")
+end
+
 local function fixedControl(play, object)
+    if stationControl(object) then return true end
     if Phase.isCoin(object) or Revival.isTile(object) or (play.battle and BattleRail.key(object)) then return true end
     local opening = play.opening
     return opening and opening.steps[opening.index] and object.getGMNotes() == "dz:setup:coin"
@@ -819,12 +845,26 @@ end
 
 function onPlayerAction(player, action, targets)
     if action == Player.Action.PickUp and state.play then
-        -- Use the tile's curved collider. A group selection must never claim troops.
-        if #targets == 1 and Revival.isTile(targets[1]) then
-            Revival.click(targets[1], player.color, state.play)
-            return false
+        -- A group drag must never activate a control or change a private plan.
+        if #targets == 1 and not state.play.queue then
+            local object = targets[1]
+            if Revival.isTile(object) then
+                Revival.click(object, player.color, state.play)
+                return false
+            end
+            if Forces.identify(object) then
+                if not Motion.busy(object) then Wheel.increment(object, player.color, state.play) end
+                return false
+            end
+            if Plan.press(object, player.color) then
+                Battle.flipPrivate(state.play, object, player.color)
+                return false
+            end
+            if Battle.press(state.play, object, player.color) then return false end
         end
         for _, object in ipairs(targets) do
+            local owner = (PlanPieces.owner(state.play, object))
+            if owner and not PlanPieces.canPick(state.play, owner, player.color) then return false end
             if fixedControl(state.play, object) then return false end
         end
     end
@@ -833,12 +873,17 @@ end
 
 function onObjectPickUp(color, object)
     if state.play then
+        if PlanPieces.pick(state.play, object, color) then return end
         Returns.pick(state.play, object, color)
         Snaps.bind(object)
         Tanks.pick(object, state.play)
         -- Some inputs (including the creator CLI) skip the pickup veto.
         -- A forced release also runs the normal drop handler.
-        if fixedControl(state.play, object) then return object.drop() end
+        if fixedControl(state.play, object) then
+            Plan.hide(object)
+            if object.drop then object.drop() end
+            return
+        end
         RevealFan.pick(object)
         if Beacon.pick(object, color) then return end
         Plan.hide(object)
@@ -877,12 +922,16 @@ function tryObjectEnterContainer(container, object)
     return true
 end
 
+function onObjectCollisionEnter(object)
+    RevealFan.touch(object)
+end
+
 function onObjectEnterContainer(container, object)
+    RevealFan.forget(object)
     OpeningRail.change(state.play, object)
     if state.play then
         Tanks.enter(container, object, state.play)
         Payments.enter(container, object)
-        Plan.change(container)
     end
 end
 
@@ -893,15 +942,18 @@ function onObjectLeaveContainer(container, object)
         Returns.pick(state.play, object, object.held_by_color, container)
         Discoveries.leave(container, object)
         Tanks.leave(container, object, state.play)
-        Plan.change(container)
     end
 end
 
 function onObjectEnterZone(zone, object)
+    RevealFan.forget(object, zone)
     Tabletop.handPrivacy(zone, object, true)
     OpeningRail.change(state.play, object)
     if state.play and zone.getGMNotes() == "dz:private" then Plan.change(object) end
-    if state.play then Decks.handChange(zone, object, state.play) end
+    if state.play then
+        PlanPieces.enterHand(state.play, object, zone)
+        Decks.handChange(zone, object, state.play)
+    end
 end
 
 function onObjectLeaveZone(zone, object)
@@ -916,6 +968,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if Motion.busy(object) then return false end
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
+        if PlanPieces.owner(state.play, object) then return false end
         if Phase.turn(object, state.play, color, spin, flip, oldSpin, oldFlip) then return false end
         if object.getGMNotes():match("^dz:beacon") then return false end
         if state.play.turns and state.play.turns.revival and Order.seat(object) then return false end
@@ -941,6 +994,12 @@ local function phaseChanged(play)
     Revival.phase(play)
     Result.phase(play)
     Battle.start(play)
+end
+
+function lockBattlePlan(player, button, id)
+    if not state.play or (button ~= "-1" and button ~= "1") then return end
+    local wheel = Plan.lockTarget(player.color, id)
+    if wheel then Battle.flipPrivate(state.play, wheel, player.color) end
 end
 
 function choosePrediction(player, _, id)
@@ -981,6 +1040,7 @@ function onObjectDrop(color, object)
         if Order.drop(object, play, color) then return end
         Plan.change(object, color)
         if Wheel.drop(object, play, color) then return end
+        if Decks.handDrop(object, play, color) then return end
         Opening.drop(object, play, color)
         Phase.drop(object, play)
         Storm.drop(object, play)
@@ -1079,11 +1139,13 @@ function onObjectSpawn(object)
 end
 
 function onObjectDestroy(object)
+    RevealFan.forget(object)
     Returns.destroy(object)
     OpeningRail.change(state.play, object)
     Motion.cancel(object)
     Rulebooks.destroy(object)
     if state.play then
+        PlanPieces.pick(state.play, object, nil, true)
         Plan.hide(object)
         Battle.destroy(object, state.play)
         Alliance.destroy(object, state.play)

@@ -286,6 +286,7 @@ function spawnObjectData(p)
     o.setLock = function(value) d.Locked = value end
     o.createInput = function(input) o.input = input end
     o.editInput = function(input) o.input.value = input.value end
+    o.getName = function() return d.Nickname or "" end
     o.setName = function(name) d.Nickname = name end
     o.setDescription = function(text) d.Description = text end
     o.getScale = function() return {x=t.scaleX or 1, y=t.scaleY or 1, z=t.scaleZ or 1} end
@@ -775,8 +776,7 @@ def check_pieces(game):
     assert all(o.data.Name != "Bag" for o in objects)
     cases = [o.data for o in objects if o.data.Name == "Custom_Model_Bag"]
     assert sorted((case.Nickname, len(case.ContainedObjects)) for case in cases) == sorted([
-        ("Spice", 3), ("Spice", 3),
-        ("White battle plan", 0), ("Red battle plan", 0),
+        ("Spice", 3), ("Spice", 3), ("Faction items", 0), ("Faction items", 0),
     ])
     troop = game.find("dz:troop:1:1")
     assert troop.data.Nickname == "Guards" and troop.data.Name == "Custom_Tile_Stack"
@@ -792,7 +792,15 @@ def check_pieces(game):
     assert len(bank.data.ContainedObjects) == 1
     assert to_python(bank.getScale()) == dict(x=0.75, y=0.102, z=0.75)
     for seat in (1, 2):
-        assert to_python(game.find(f"dz:purse:{seat}").getScale()) == dict(x=0.8, y=0.15, z=0.8)
+        for key, symbol, radius in (("purse", "spice", .8), ("items", "worthless", .7)):
+            case = game.find(f"dz:{key}:{seat}")
+            assert case.getLock() and not case.data.DragSelectable and not case.data.Sticky
+            assert to_python(case.getScale()) == dict(x=radius, y=.1, z=radius)
+            assert case.data.CustomMesh.MeshURL.split("?")[0].endswith(f"/cases/{symbol}-symbol.obj")
+            assert not case.data.CustomMesh.DiffuseURL and not case.data.AttachedVectorLines
+            assert abs(case.getPosition().y - .56) < .001
+            assert abs(abs(case.getPosition().x) - 6.15) < .001
+            assert abs(abs(case.getPosition().z) - (32.75 - 3.48)) < .001
     spice = bank.data.ContainedObjects[1]
     assert spice.Name == "Custom_Tile" and spice.GMNotes == "dz:spice"
     assert spice.ColorDiffuse.r == game.find("dz:dial:White:0").data.ColorDiffuse.r < 1
@@ -899,12 +907,16 @@ def check_transfers(game, load):
 
 def plan_battle(game, lua, token):
     wheel = game.find("White battle wheel")
-    case = game.find("White battle plan")
-    assert case.getLock() and "White" not in case.hidden.values() and "Red" in case.hidden.values()
+    assert all(not o.getGMNotes().startswith("dz:plan:") for o in game.getObjects().values())
     privacy = {o.data.FogColor: o for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
     assert set(privacy) == {"White", "Red"}
-    assert wheel.data.CustomMesh.MeshURL.split("?")[0].endswith("/wheel/face.obj")
-    assert wheel.data.ChildObjects[1].CustomMesh.MeshURL.split("?")[0].endswith("/wheel/crest.obj")
+    assert wheel.data.CustomMesh.MeshURL.split("?")[0].endswith("/wheel/paper.obj")
+    assert wheel.data.ChildObjects[1].CustomMesh.MeshURL.split("?")[0].endswith("/wheel/rim.obj")
+    for index, name in enumerate(("token", "cheap-hero", "no-leader"), 2):
+        layer = wheel.data.ChildObjects[index]
+        assert layer.CustomMesh.MeshURL.split("?")[0].endswith(f"/wheel/{name}.obj")
+        assert layer.CustomMesh.CastShadows is False
+    assert wheel.data.ChildObjects[2].CustomMesh.DiffuseURL
     assert not game.tryObjectEnterContainer(wheel, token)
     wheel.zones = lua.table(privacy["White"])
     game.turn(wheel, 15, "Red")

@@ -18,7 +18,7 @@ def fixtures():
         dict(memberId=name, front=f"/published/leaders/{name}/leader.jpg?v=one") for name in names
     ]
     cards = data["assets/deck/treachery"]["members"]
-    for name in ("Other", "Unused"):
+    for name in ("Other", "Third", "Fourth", "Spare"):
         cards.append(dict(cards[0], front=f"/published/cards/test/{name}.jpg"))
     return data
 
@@ -32,8 +32,9 @@ class PlanTest(unittest.TestCase):
         table = self.table = payment.BattlePaymentTest()
         with patch.object(payment, "responses", return_value=fixtures()):
             game = self.game = table.battle(mode)
-        self.case, self.wheel = table.case, table.wheel
-        self.case.zones = self.wheel.zones = table.lua.table(table.private)
+        self.lua, self.wheel = table.lua, table.wheel
+        table.at_stations()
+        self.red = game.find("dz:wheel:Red:" + mode)
         self.wheel.UI.setXml = self.paint
         self.assets = {}
         self.loads = 0
@@ -44,171 +45,146 @@ class PlanTest(unittest.TestCase):
         if assets is not None:
             self.loads += 1
             self.assets = {entry.name: entry.url for entry in assets.values()}
+            for name, url in self.assets.items():
+                self.assertTrue(name.startswith("planWhite"))
+                self.assertIn("/faction-troops/", url)
         for node in self.images():
             self.assertEqual(node.get("visibility"), "White")
-            self.assertEqual(node.get("raycastTarget"), "false")
             self.assertIn(node.get("image"), self.assets)
+            self.assertEqual(node.get("raycastTarget"), "false")
+            self.assertIsNone(node.get("onClick"))
 
     def images(self):
         return ElementTree.fromstring(f"<root>{self.wheel.xml or ''}</root>").findall(".//Image")
 
-    def check(self, *pictures):
-        names = [self.assets[node.get("image")].split("/images/")[1] for node in self.images()]
-        self.assertCountEqual(names, pictures)
-        self.assertNotIn("First", self.wheel.data.Nickname + self.wheel.data.Description)
-
-    def test_art_tracks_physical_pieces_without_blocking_the_wheel(self):
-        for mode in ("advanced", "basic", "gf92", "kiss"):
-            with self.subTest(mode=mode):
-                game = self.start(mode)
-                deck = game.find("dz:supply:treachery")
-                cards = [deck.takeObject() for _ in range(2)]
-                art = [next(iter(c.data.CustomDeck.values())).FaceURL.split("/images/")[1] for c in cards]
-                count = len(game.getObjects())
-                game.dropOn(game.find("First"), self.wheel)
-                self.check("leaders/First/leader.png?v=one&shape=plan")
-                self.assertEqual(len(self.assets), 7)
-                game.dropOn(game.find("Second"), self.wheel)
-                for card in cards:
-                    game.dropOn(card, self.wheel)
-                game.onObjectNumberTyped(self.wheel, "White", 6)
-                self.check("leaders/First/leader.png?v=one&shape=plan", "leaders/Second/leader.png?v=one&shape=plan", *art)
-                self.assertEqual(len({n.get("position") for n in self.images()}), 4)
-                self.assertEqual(self.loads, 1)
-                self.assertEqual(self.case.getQuantity(), 4)
-                self.assertEqual(len(game.getObjects()), count - 4)
-                self.assertFalse(self.wheel.getLock())
-                self.assertIn(">6<", self.wheel.xml)
-
-    def test_container_search_updates_the_preview(self):
+    def test_plan_never_paints_cards_or_leaders_over_real_pieces(self):
         game = self.start()
-        game.dropOn(game.find("First"), self.wheel)
-        piece = self.case.takeObject()
-        game.onObjectLeaveContainer(self.case, piece)
-        game.flush()
-        self.check()
-        self.case.putObject(piece)
-        game.onObjectEnterContainer(self.case, piece)
-        game.flush()
-        self.check("leaders/First/leader.png?v=one&shape=plan")
+        self.assertNotIn("cards", self.table.state()["previews"])
+        deck = game.find("dz:supply:treachery")
+        for piece in (deck.takeObject(), game.find("First"), deck.takeObject()):
+            piece.zones = self.lua.table(self.table.private)
+            game.dropOn(piece, self.wheel)
+        self.assertEqual(len(self.table.state()["plans"]["White"]), 3)
+        self.assertFalse(self.images())
+        self.assertEqual(self.loads, 0)
+        self.table.plan()
+        self.assertEqual(len(self.images()), 1)
+        self.assertEqual(len(self.assets), 1)
         self.assertEqual(self.loads, 1)
+        self.assertIn(">2.5<", self.wheel.xml)
+        self.assertNotIn("First", self.wheel.data.Nickname + self.wheel.data.Description)
+        self.assertNotIn("returnPlanPiece", self.wheel.xml)
 
-    def test_pickup_cancels_pending_preview_and_only_owner_can_restore_it(self):
+    def test_troop_images_have_seat_specific_asset_names(self):
         game = self.start()
-        game.dropOn(game.find("First"), self.wheel, "White", 0)
-        game.onObjectPickUp("White", self.wheel)
-        game.flush()
-        self.check()
-        game.onObjectDrop("Red", self.wheel)
-        game.flush()
-        self.check()
-        game.onObjectDrop("White", self.wheel)
-        game.flush()
-        self.check("leaders/First/leader.png?v=one&shape=plan")
-        game.onObjectPickUp("White", self.wheel)
-        self.check()
-        self.wheel.zones = self.table.lua.table()
-        game.onObjectDrop("White", self.wheel)
-        game.flush()
-        self.check()
+        red_assets = []
+        self.red.UI.setXml = lambda xml, assets=None: red_assets.extend(assets.values() if assets else [])
+        self.table.plan()
+        game.onObjectNumberTyped(game.find("dz:dial:Red:1"), "Red", 1)
+        self.assertEqual(len(red_assets), 1)
+        self.assertTrue(red_assets[0].name.startswith("planRed"))
+        self.assertNotIn(red_assets[0].name, self.assets)
 
-    def test_seal_and_reveal_clear_art_even_before_zone_events(self):
-        game = self.start()
-        game.dropOn(game.find("First"), self.wheel)
-        self.check("leaders/First/leader.png?v=one&shape=plan")
-        other = game.find("dz:wheel:Red:advanced")
-        other.setPosition(self.table.lua.table(5, 0.9, 0))
-        self.wheel.zones = self.table.lua.table()
-        game.flip(self.wheel)
-        self.assertIn(">SEALED<", self.wheel.xml)
-        self.check()
-        game.rotate(other, 0, True, "Red", 1)
-        self.check()
-        game.flush()
-        self.check()
-        self.assertEqual(self.case.getQuantity(), 0)
-        self.assertIsNotNone(game.find("First"))
+    def test_ready_click_checks_the_current_private_zone_and_occupant(self):
+        stage = import_module("test-battle-stage").BattleStageTest()
+        stage.setUp()
+        stage.claim()
+        stage.table.plan()
+        game, wheel = stage.game, stage.white
+        ready = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]")
+        self.assertEqual(ready.text, "Ready")
+        self.assertEqual(ready.get("visibility"), "White")
+        key = ready.get("id")
+        private = stage.table.private
+        for zones in ((), (private, private), (stage.red.zones[1],)):
+            wheel.zones = stage.table.lua.table(*zones)
+            game.lockBattlePlan(game.Player.White, "-1", key)
+            self.assertFalse(stage.sides()["left"]["ready"])
+        wheel.zones = stage.table.lua.table(private)
+        game.Player.White.steam_id = "replacement"
+        game.lockBattlePlan(game.Player.White, "-1", key)
+        self.assertFalse(stage.sides()["left"]["ready"])
 
-    def test_both_pieces_must_remain_inside_the_owner_zone(self):
-        game = self.start()
-        game.dropOn(game.find("First"), self.wheel)
-        red = next(
-            o for o in game.getObjects().values()
-            if o.getGMNotes() == "dz:private" and o.data.FogColor == "Red"
-        )
-        for piece in (self.wheel, self.case):
-            game.onObjectLeaveZone(self.table.private, piece)
-            self.check()
-            piece.zones = self.table.lua.table(red)
-            game.onObjectDrop("White", self.wheel)
-            game.flush()
-            self.check()
-            piece.zones = self.table.lua.table(self.table.private)
-            game.onObjectEnterZone(self.table.private, piece)
-            game.flush()
-            self.check()
-            game.onObjectDrop("White", self.wheel)
-            game.flush()
-            self.check("leaders/First/leader.png?v=one&shape=plan")
-        self.case.zones = self.table.lua.table(self.table.private, red)
-        game.onObjectEnterZone(red, self.case)
-        game.flush()
-        self.check()
+    def test_clicking_the_wheel_commits_without_moving_it_or_its_pieces(self):
+        stage = import_module("test-battle-stage").BattleStageTest()
+        stage.setUp()
+        game, wheel, lua = stage.game, stage.white, stage.table.lua
+        game.Player.Action = lua.table_from({"PickUp": 8})
+        stage.claim()
+        card = stage.add_card()
+        knob = game.find("dz:dial:White:1")
+        before = [dict(o.getPosition()) for o in (wheel, card, knob)]
 
-    def test_check_occupant_and_held_pieces_when_the_case_settles(self):
-        game = self.start()
-        game.Player.White.steam_id = "one"
-        game.dropOn(game.find("First"), self.wheel, "White", 0)
-        game.Player.White.steam_id = "two"
-        game.flush()
-        self.check()
-        game.onObjectDrop("White", self.wheel)
-        self.case.held_by_color = "White"
-        game.flush()
-        self.check()
-        self.assertEqual(self.loads, 0)
+        def permits(*objects, color="White"):
+            return game.onPlayerAction(game.Player[color], 8, lua.table(*objects))
 
-    def test_pending_refresh_cannot_paint_over_a_restored_game(self):
-        game = self.start()
-        game.dropOn(game.find("First"), self.wheel, "White", 0)
-        game.onLoad(game.onSave())
+        self.assertTrue(permits(card))
+        self.assertFalse(permits(card, wheel))
+        self.assertFalse(permits(wheel, card))
+        self.assertFalse(permits(wheel, color="Red"))
+        self.assertFalse(permits(knob))
+        game.turn(knob, 15)
+        game.turn(knob, -15)
+        self.assertEqual(stage.state()["wheels"]["White"]["counts"], [1])
+        self.assertFalse(stage.sides()["left"]["ready"])
+        self.assertFalse(permits(wheel))
         game.flush()
-        self.check()
-        self.assertEqual(self.loads, 0)
+        self.assertTrue(stage.sides()["left"]["ready"])
+        self.assertFalse(permits(card))
+        self.assertTrue(wheel.getLock())
+        self.assertEqual([dict(o.getPosition()) for o in (wheel, card, knob)], before)
+        stage.flip("left")
+        self.assertTrue(permits(card))
+        game.flip(wheel)
+        self.assertTrue(stage.sides()["left"]["ready"])
 
-    def test_change_of_seat_and_reload_require_a_new_owner_action(self):
-        game = self.start()
-        game.dropOn(game.find("First"), self.wheel)
-        game.onPlayerChangeColor("Grey")
-        game.flush()
-        self.check()
-        game.onObjectDrop("White", self.wheel)
-        game.flush()
-        self.check("leaders/First/leader.png?v=one&shape=plan")
-        game.onPlayerDisconnect(game.Player.White)
-        self.check()
-        game.onObjectDrop("White", self.wheel)
-        game.flush()
-        self.check("leaders/First/leader.png?v=one&shape=plan")
-        self.table.load(self.table.state())
-        self.check()
-        self.assertEqual(self.case.getQuantity(), 1)
-        game.onObjectDrop("White", self.wheel)
-        game.flush()
-        self.check("leaders/First/leader.png?v=one&shape=plan")
+    def test_clicking_a_blank_restored_wheel_shows_the_plan_before_committing(self):
+        stage = import_module("test-battle-stage").BattleStageTest()
+        stage.setUp()
+        stage.claim()
+        stage.table.plan()
+        game, wheel, lua = stage.game, stage.white, stage.table.lua
+        game.Player.White.steam_id = "replacement"
+        stage.table.load(stage.state())
+        game.Player.Action = lua.table_from({"PickUp": 8})
+        self.assertFalse(wheel.xml)
+        self.assertFalse(game.onPlayerAction(game.Player.White, 8, lua.table(wheel)))
+        self.assertIn(">2.5<", wheel.xml)
+        self.assertFalse(stage.sides()["left"]["ready"])
+        self.assertFalse(game.onPlayerAction(game.Player.White, 8, lua.table(wheel)))
+        self.assertTrue(stage.sides()["left"]["ready"])
 
-    def test_seat_handoff_clears_dial_and_troop_prints_until_the_owner_acts(self):
+    def test_ready_click_cannot_be_reused_after_leaving_and_reclaiming(self):
+        stage = import_module("test-battle-stage").BattleStageTest()
+        stage.setUp()
+        stage.claim()
+        stage.table.plan()
+        game, wheel = stage.game, stage.white
+        first = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]").get("id")
+        stage.turn("left", 15)
+        self.assertNotIn(">Ready<", wheel.xml)
+        stage.flip("left")
+        stage.flip("plan")
+        next_id = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]").get("id")
+        self.assertNotEqual(first, next_id)
+        game.lockBattlePlan(game.Player.White, "-1", first)
+        self.assertFalse(stage.sides()["left"]["ready"])
+        game.lockBattlePlan(game.Player.White, "-1", next_id)
+        self.assertTrue(stage.sides()["left"]["ready"])
+
+    def test_seat_handoff_hides_the_wheel_counts_until_the_owner_acts(self):
         game = self.start()
         troop = game.find("dz:dial:White:1")
         game.onObjectNumberTyped(troop, "White", 3)
         game.flush()
         self.assertIn(">3<", self.wheel.xml)
+        self.assertFalse(troop.xml)
         self.assertIn("/faction-troops/v/t.png?shape=plan", self.assets[self.images()[0].get("image")])
         game.Player.White.seated = False
         game.onPlayerChangeColor("Grey")
         game.flush()
         self.assertEqual(self.wheel.xml, "")
-        self.assertEqual(troop.xml, "")
+        self.assertFalse(troop.xml)
         game.Player.White.seated = True
         game.Player.White.steam_id = "replacement"
         game.onPlayerChangeColor("White")
@@ -217,9 +193,9 @@ class PlanTest(unittest.TestCase):
         game.onObjectDrop("White", self.wheel)
         game.flush()
         self.assertIn(">3<", self.wheel.xml)
+        self.assertFalse(troop.xml)
         game.onPlayerDisconnect(game.Player.White)
         self.assertEqual(self.wheel.xml, "")
-        self.assertEqual(troop.xml, "")
 
     def test_restoring_a_countdown_never_paints_the_plan_for_a_new_occupant(self):
         stage = import_module("test-battle-stage").BattleStageTest()
@@ -229,7 +205,8 @@ class PlanTest(unittest.TestCase):
         troops = game.find("dz:dial:White:1")
         spice = game.find("dz:dial:White:0")
         self.assertIn(">2.5<", stage.white.xml)
-        self.assertTrue(troops.xml and spice.xml)
+        self.assertIn(">2/3<", stage.white.xml)
+        self.assertFalse(troops.xml or spice.xml)
         saved = stage.state()
         game.Player.White.steam_id = "replacement"
         game.discardCallbacks()
@@ -248,12 +225,13 @@ class PlanTest(unittest.TestCase):
         game.flush()
         self.assertTrue(writes)
         self.assertFalse(any(writes))
-        self.assertEqual(stage.table.case.getQuantity(), 1)
+        self.assertEqual(len(stage.state()["plans"]["White"]), 1)
         game.onObjectDrop("White", stage.white)
         game.flush()
         self.assertIn(">2.5<", stage.white.xml)
         self.assertIn('<Image visibility="White"', stage.white.xml)
-        self.assertTrue(troops.xml and spice.xml)
+        self.assertIn(">2/3<", stage.white.xml)
+        self.assertFalse(troops.xml or spice.xml)
         self.assertEqual(stage.red.xml, "")
 
     def test_restore_pauses_private_counts_until_input_even_without_preview_assets(self):
@@ -264,19 +242,22 @@ class PlanTest(unittest.TestCase):
         saved = self.table.state()
         saved.pop("previews")
         self.table.load(saved)
-        self.assertEqual((self.wheel.xml, troop.xml), ("", ""))
+        self.assertFalse(self.wheel.xml or troop.xml)
         game.onObjectNumberTyped(self.wheel, "White", 7)
         self.assertIn(">7<", self.wheel.xml)
-        self.assertIn(">3", troop.xml)
+        self.assertIn(">3<", self.wheel.xml)
+        self.assertFalse(troop.xml)
 
     def test_legacy_save_keeps_physical_plan_without_loading_assets(self):
         game = self.start()
         saved = self.table.state()
         saved.pop("previews")
         self.table.load(saved)
-        game.dropOn(game.find("First"), self.wheel)
-        self.assertEqual(self.case.getQuantity(), 1)
-        self.check()
+        piece = game.find("First")
+        piece.zones = self.lua.table(self.table.private)
+        game.dropOn(piece, self.wheel)
+        self.assertEqual(self.table.state()["plans"]["White"][0]["guid"], piece.getGUID())
+        self.assertFalse(self.images())
         self.assertEqual(self.loads, 0)
 
 

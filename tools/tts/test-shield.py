@@ -49,7 +49,7 @@ class ShieldTest(unittest.TestCase):
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
         game.flip(game.find("dz:swap:start"))
-        self.lamp = game.find("dz:rulebook:1")
+        self.case = game.find("dz:items:1")
         self.shield = game.find("dz:shield:1")
         self.other = game.find("dz:shield:2")
 
@@ -73,12 +73,23 @@ class ShieldTest(unittest.TestCase):
         self.shield.menu["Hide this shield"]("White")
         self.assertLess(self.shield.getPosition().y, 0)
 
+    def test_old_shield_keeps_faction_details_and_points_to_the_case(self):
+        self.shield.setDescription(
+            "Drop your faction token here for your sheet or your lamp for this step.\n"
+            "Right-click your lamp to hide or show shields.\nLeader\nStart here."
+        )
+        self.load(json.loads(self.game.onSave()))
+        description = self.shield.data.Description
+        self.assertNotIn("lamp", description)
+        self.assertIn("Worthless", description)
+        self.assertTrue(description.endswith("Leader\nStart here."))
+
     def test_owner_or_host_at_empty_chair(self):
         mesh = self.shield.data.CustomMesh
         self.assertFalse(mesh.CastShadows)
         self.assertIn("/shield.obj?v=", mesh.MeshURL)
         self.assertEqual(mesh.ColliderURL, mesh.MeshURL.replace("/shield.obj", "/shield-foot.obj"))
-        self.lamp.menu["Hide this shield"]("Red")
+        self.case.menu["Lower my shield"]("Red")
         self.other.menu["Hide this shield"]("White")
         self.assertAlmostEqual(self.shield.getPosition().y, 0.51)
         self.assertAlmostEqual(self.other.getPosition().y, 0.51)
@@ -87,7 +98,7 @@ class ShieldTest(unittest.TestCase):
         self.assertLess(self.other.getPosition().y, 0)
         self.assertAlmostEqual(self.shield.getPosition().y, 0.51)
 
-    def test_lamp_restores_shield_after_reload(self):
+    def test_case_restores_shield_after_reload(self):
         original = to_python(self.shield.getPosition())
         self.shield.menu["Hide this shield"]("White")
         state = json.loads(self.game.onSave())
@@ -95,29 +106,52 @@ class ShieldTest(unittest.TestCase):
         self.assertTrue(self.shield.getLock())
         self.assertFalse(self.shield.interactable)
         self.assertEqual(len(self.shield.hidden), 18)
-        self.lamp.clearContextMenu()
+        self.case.clearContextMenu()
         self.shield.setPosition(self.lua.table(original["x"], 0.51, original["z"]))
         self.load(state)
         self.assertLess(self.shield.getPosition().y, 0)
-        self.lamp.menu["Show this shield"]("White")
+        self.case.menu["Raise my shield"]("White")
         self.assertEqual(to_python(self.shield.getPosition()), original)
         self.assertTrue(self.shield.getLock())
         self.assertTrue(self.shield.interactable)
         self.assertEqual(len(self.shield.hidden), 0)
 
     def test_private_view_respects_lowered_shields(self):
-        self.lamp.menu["Hide all shields for me"]("Red")
+        self.case.menu["Hide all shields for me"]("Red")
         self.assertEqual(len(self.shield.hidden), 0)
-        self.lamp.menu["Hide all shields for me"]("White")
+        self.case.menu["Hide all shields for me"]("White")
         self.assertEqual(list(self.shield.hidden.values()), ["White"])
         self.assertEqual(list(self.other.hidden.values()), ["White"])
         self.other.menu["Hide this shield"]("Red")
         self.load(json.loads(self.game.onSave()))
         self.assertEqual(list(self.shield.hidden.values()), ["White"])
-        self.lamp.menu["Show raised shields for me"]("White")
+        self.case.menu["Show raised shields for me"]("White")
         self.assertEqual(len(self.shield.hidden), 0)
         self.assertLess(self.other.getPosition().y, 0)
         self.assertEqual(len(self.other.hidden), 18)
+
+    def test_faction_items_toggle_only_the_owners_view_and_keep_the_book_menu(self):
+        case = self.case
+        hide, show = "Hide all shields for me", "Show raised shields for me"
+        case.menu[hide]("Red")
+        self.assertEqual(len(self.shield.hidden), 0)
+        case.menu[hide]("White")
+        for shield in (self.shield, self.other):
+            self.assertEqual(list(shield.hidden.values()), ["White"])
+            self.assertGreater(shield.getPosition().y, 0)
+        actions = {"Toggle rulebooks", "Toggle table guide", "Lower my shield"}
+        self.assertTrue((actions | {show}).issubset(case.menu))
+        self.assertNotIn(hide, case.menu)
+        case.clearContextMenu()
+        self.load(json.loads(self.game.onSave()))
+        self.assertEqual(list(self.other.hidden.values()), ["White"])
+        self.assertTrue((actions | {show}).issubset(case.menu))
+        self.assertNotIn(hide, case.menu)
+        case.menu[show]("White")
+        self.assertTrue((actions | {hide}).issubset(case.menu))
+        self.assertNotIn(show, case.menu)
+        for shield in (self.shield, self.other):
+            self.assertEqual(len(shield.hidden), 0)
 
     def test_lowering_keeps_readers_and_private_zones(self):
         game = self.game
@@ -127,13 +161,14 @@ class ShieldTest(unittest.TestCase):
         before = zones()
         self.assertEqual(len(before), 2)
         at = self.shield.getPosition()
-        self.lamp.menu["Hide this shield"]("White")
-        for token in (game.find("dz:faction:1"), self.lamp):
-            token.setPosition(self.lua.table(at.x, 1, at.z))
-            game.onObjectDrop("White", token)
-            game.flush()
+        self.case.menu["Lower my shield"]("White")
+        token = game.find("dz:faction:1")
+        token.setPosition(self.lua.table(at.x, 1, at.z))
+        game.onObjectDrop("White", token)
+        self.case.menu["Toggle table guide"]("White")
+        game.flush()
         sheet, guide = game.find("dz:sheet:shield:1"), game.find("dz:reader:1")
-        self.lamp.menu["Show this shield"]("White")
+        self.case.menu["Raise my shield"]("White")
         self.assertEqual(before, zones())
         for page in (sheet, guide):
             self.assertFalse(page.isDestroyed())

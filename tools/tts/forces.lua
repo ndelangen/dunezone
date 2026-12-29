@@ -14,6 +14,55 @@ local function adjustable(binding, face)
         and (face.supportCost ~= 0 or face.strength ~= face.supportedStrength)
 end
 
+local function description(binding, i)
+    local mode = names[binding.mode] .. "   /   "
+    if i == 0 then
+        local hint = binding.mode == "gf92" and "Flip to spend zero." or "Flip for automatic support."
+        return mode .. "Click or press E to spend more. Q spends less. Type a cost to set it. " .. hint
+    end
+    local hint = mode .. "Click or press E to add one. Q removes one. Type a troop count to set it. "
+    if not adjustable(binding, binding.faces[i]) then return hint .. "Flip to clear." end
+    return hint .. "Flip to support one more. " .. (binding.spiceDisc ~= false
+        and "Flip the spice dial for automatic support." or "Clear all troops for automatic support.")
+end
+
+-- Each column is one fixture. Its sockets sit directly under the actual
+-- troop and spice tiles so the printed faces stay usable at every seat.
+local function mount(owner, column, rows, width)
+    local root = "https://dune.zone/obj/wheel/mount-" .. rows
+    local function layer(suffix, ink)
+        return {
+            Name = "Custom_Model", Locked = true, Hands = false, Tooltip = false,
+            DragSelectable = false, Sticky = false, Snap = false, Grid = false,
+            ColorDiffuse = Pieces.tint(ink),
+            Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
+            CustomMesh = {
+                MeshURL = root .. suffix .. ".obj" .. mediaVersion,
+                ColliderURL = root .. "-collider.obj" .. mediaVersion, Convex = true,
+                TypeIndex = 0, MaterialIndex = 3, CastShadows = false,
+                CustomShader = {SpecularIntensity = 0.13, SpecularSharpness = 3, FresnelStrength = 0}
+            }
+        }
+    end
+    local base = layer("", "#24232A")
+    base.GMNotes = "dz:mount:" .. owner .. ":" .. column
+    base.ChildObjects = {layer("-brass", "#B4935C")}
+    base.Transform.scaleX, base.Transform.scaleY, base.Transform.scaleZ = width, width, width
+    return base
+end
+
+-- Fill down from the top, then start a new column to the left. The last
+-- column stays centred on the wheel, including when it holds just one tile.
+function Forces.position(index, count, seatCount)
+    local columns = math.ceil(count / 3)
+    local column, row = math.floor((index - 1) / 3), (index - 1) % 3
+    local rows = math.min(3, count - column * 3)
+    local width = math.min(.60, 2.8 / columns)
+    local x = Tabletop.wheelX(seatCount) - 2.20 - (.75 + column * 1.67) * width
+    local z = Tabletop.wheelZ + ((rows - 1) / 2 - row) * 1.46 * width
+    return x, z, width
+end
+
 -- These little copies of the actual troop faces belong to the wheel. The troops
 -- on the map stay where the players put them until they resolve their battle.
 function Forces.plan(plan, kit, place, mode, spice, printed)
@@ -47,33 +96,27 @@ function Forces.plan(plan, kit, place, mode, spice, printed)
     local binding = {mode = mode, faces = faces, spots = {}, canSupport = canSupport, spiceDisc = spiceDisc}
     kit.dials = binding
     local count = #faces + (spiceDisc and 1 or 0)
-    local step = math.min(1.64, 6.7 / count)
-    local width = math.min(1.16, step * 0.86)
-    local function register(i, title, art, x, hint)
+    local function register(i, title, art)
+        local index = i == 0 and count or i
+        local x, z, width = Forces.position(index, count, #seats)
+        if (index-1) % 3 == 0 then
+            local base = mount(owner, math.ceil(index/3), math.min(count-index+1, 3), width)
+            place(plan, base, x, Tabletop.wheelZ, seat - 1)
+        end
         local tile = Pieces.tile(title, art, nil, width, false, i == 0 and gameColors.spiceStack or data.themeColor)
+        tile.Transform.scaleY = width
         tile.GMNotes = "dz:dial:" .. owner .. ":" .. i
         tile.Hands, tile.Snap, tile.Grid, tile.HideWhenFaceDown = false, false, false, false
-        tile.Description = names[mode] .. "   /   " .. hint .. " Drop on your wheel to add one step."
-        -- The count sits between the disc and the front edge of the player’s hand.
-        place(plan, tile, x, -3.86, seat - 1)
+        tile.Description = description(binding, i)
+        place(plan, tile, x, z, seat - 1)
         local t = tile.Transform
         binding.spots[tile.GMNotes] = {t.posX, 0.7, t.posZ, t.rotY}
     end
-    local first = -(count-1)*step / 2
     for i, face in ipairs(faces) do
-        local x = first + (i - (spiceDisc and 0 or 1))*step
-        local hint = "Turn or type to count these troops. Flip to clear."
-        if adjustable(binding, face) then
-            hint = "Turn or type for troops. The second number counts supported troops. Flip to support one more. "
-                .. (spiceDisc and "Flip the spice to return to automatic support." or
-                    "Clear the troop counts to return to automatic support.")
-        end
-        register(i, faceName(face), prints[i], x, hint)
+        register(i, faceName(face), prints[i])
     end
     if spiceDisc then
-        local hint = mode == "gf92" and "Turn to choose a bonus the dial can reach. Flip to spend zero." or
-            "Turn to allocate spice for maximum strength. Flip to clear manual support."
-        register(0, "Spice support", spice.front, first, hint)
+        register(0, "Spice support", spice.front)
     end
 end
 
@@ -86,6 +129,15 @@ end
 function Forces.identify(object)
     local owner, i = (object.getGMNotes() or ""):match("^dz:dial:(%a+):(%d+)$")
     return owner, tonumber(i)
+end
+
+-- Older tables have loose dials with drag instructions. Restyle them in place.
+function Forces.bind(object, play)
+    local owner, i = Forces.identify(object)
+    local binding = owner and play.dials and play.dials[owner]
+    if not binding or (i ~= 0 and not binding.faces[i]) then return end
+    object.setDescription(description(binding, i))
+    object.setVectorLines({})
 end
 
 function Forces.home(object, play)
@@ -185,24 +237,6 @@ function Forces.summary(binding, dial)
         if dial.value ~= dial.strength then labels[#labels+1] = "Adjusted from " .. dial.strength end
     end
     return table.concat(labels,"   /   ")
-end
-
--- Keep the printed values on the pieces, private to the seat that owns them.
-function Forces.show(owner, dial, binding)
-    for _, piece in ipairs(getObjects()) do
-        local color, i = Forces.identify(piece)
-        if color == owner and i then
-            local value = ""
-            if dial and dial.counts then
-                value = tostring(i == 0 and dial.spice or dial.counts[i])
-                local support = i > 0 and Forces.support(binding, dial, i)
-                if support then value = value .. " / " .. support end
-            end
-            piece.UI.setXml(value == "" and "" or string.format(
-                '<Text position="0 125 -10" rotation="0 0 180" visibility="%s" width="360" height="100" fontSize="66" fontStyle="Bold" color="#FFEBB9" outline="#12232B" outlineSize="4 4" raycastTarget="false">%s</Text>',
-                owner, value))
-        end
-    end
 end
 
 return Forces

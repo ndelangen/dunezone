@@ -56,12 +56,12 @@ local function close(reader)
     end
 end
 
--- Keep the printed rules together, leaving room for the faction sheet on the right.
--- A stock PDF is four inches wide. Reserve a line beneath each for its title.
+-- Leave a line beneath each PDF for its title. The private shelf spans
+-- the player's wing, with its first row on the far side of the hand.
 local function layout(reader, count)
     local seat, welcome = reader.seat, reader.stage == "welcome"
     local width, depth = 6.7, 7.3
-    if seat then width, depth = 5.85, 4.65
+    if seat then width, depth = Tabletop.privateWidth(#seats) - .6, 9.2
     elseif welcome then width, depth = 28.5, 8.6 end
     local best, columns = 0, 1
     for n = 1, count do
@@ -73,6 +73,7 @@ local function layout(reader, count)
 end
 
 local function pose(reader, index, grid)
+    local guide = not grid
     grid = grid or layout(reader, 1)
     local columns, scale = grid.columns, grid.scale
     local row = math.floor((index-1)/columns)
@@ -82,9 +83,13 @@ local function pose(reader, index, grid)
     local seat = reader.seat
     if seat then
         local unit = Tabletop.scale(#seats)
-        local at = Tabletop.station(#seats, seat, -2.95 + across, 4.12 + up * 0.24)
-        return {at = {at.x, 0.51 + (2.12 + up * 0.97)*unit, at.z},
-            yaw = 180 - (seat-1)*360/#seats, pitch = 76, scale = scale * unit}
+        local yaw = 180 - (seat-1)*360/#seats
+        if guide then
+            local at = Tabletop.station(#seats, seat, -2.95, 4.12)
+            return {at = {at.x, 0.51 + 2.12*unit, at.z}, yaw = yaw, pitch = 76, scale = scale * unit}
+        end
+        local at = Tabletop.station(#seats, seat, across, -Tabletop.handEdge - 1.1 - (2.2 + row * 5.18) * scale)
+        return {at = {at.x, 0.74, at.z}, yaw = yaw, scale = scale * unit}
     end
     local x, z = 14.37, -13.6
     if reader.stage == "draft" then x = 17.8 end
@@ -126,19 +131,16 @@ local function showBook(reader, job)
         hint = hint .. "\nhttps://dune.zone/rulesets/" .. rule.slug .. "/rulebooks/" .. item.slug
     end
     page.setDescription(hint)
-    local x, y, z = book.at[1], 0.54, book.at[3] - 2.26 * book.scale
-    if reader.seat then
-        local angle = math.rad(180 - book.yaw)
-        x, y, z = x - math.sin(angle)*0.65*book.scale, book.at[2]+2.72*book.scale,
-            book.at[3] + math.cos(angle)*0.65*book.scale
-    end
+    local angle = math.rad(180 - book.yaw)
+    local x = book.at[1] + math.sin(angle)*2.26*book.scale
+    local z = book.at[3] - math.cos(angle)*2.26*book.scale
     if #name > 32 then name = name:sub(1,31):gsub("[\194-\244][\128-\191]*$", "") .. "…" end
     -- TTS sizes TextTool letters in points, independently of the object scale.
     local size = math.max(1, math.floor(book.scale * math.min(30, 400 / math.max(1, #name))))
     local label = spawnObjectData({data = {
         Name = "3DText", GMNotes = "dz:booknav:" .. key,
         Locked = true, Hands = false, Tooltip = false, DragSelectable = false,
-        Transform = {posX = x, posY = y, posZ = z, rotX = 90 - (book.pitch or 0), rotY = book.yaw - 180,
+        Transform = {posX = x, posY = 0.54, posZ = z, rotX = 90, rotY = book.yaw - 180,
             rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
         Text = {Text = name, fontSize = size, colorstate = Pieces.tint("#E4C683")}
     }})
@@ -173,20 +175,14 @@ local function openBooks(reader, rule)
     if #work == 1 then Wait.frames(function() batch(work) end, 1) end
 end
 
-local function chapter(reader, coin)
+local function chapter(reader)
     local play = reader.play
     if not play then return reader.stage end
     local opening = play.opening
     local step = opening and opening.steps[opening.index]
-    if step then
-        local entry = coin and Phase.at(play, coin) or step
-        return "setup", entry.text
-    end
-    local phase = Phase.at(play, coin)
-    if not phase then
-        if not coin then return "setup" end
-        return
-    end
+    if step then return "setup", step.text end
+    local phase = Phase.at(play)
+    if not phase then return "setup" end
     if phase.before then
         local label = phase.label:gsub("[%[%]<>%c]", "")
         local hint = ((phase.instructions or ""):gsub("[%[%]<>%c]", " "))
@@ -208,11 +204,13 @@ local function guide(reader, id, instruction)
         reader.guide = true
         place(reader, 1, page, book)
     end
-    page.setDescription(instruction or "Type a page number here. Press Q or E on the lamp for published rules. Flip it to close.")
+    local hint = reader.seat and "Right-click the Worthless symbol to close the guide or open the rulebooks."
+        or "Press Q or E on the lamp for published rules. Flip it to close."
+    page.setDescription(instruction or "Type a page number here. " .. hint)
 end
 
 local function read(reader, rule, direction, color, get)
-    local welcome = reader.token == nil
+    local welcome = reader.stage == "welcome"
     if (rule.slug and (reader.slug == rule.slug or reader.request == rule.slug)) or (reader.guide and not direction) then
         return close(reader)
     end
@@ -223,7 +221,10 @@ local function read(reader, rule, direction, color, get)
         if reader.request ~= rule.slug or readers[reader.key] ~= reader then return end
         reader.request = nil
         if not books or #books == 0 then
-            if not welcome then guide(reader, chapter(reader)) end
+            if not welcome then
+                guide(reader, chapter(reader))
+                if reader.guide then reader.guide = "fallback" end
+            end
             local message = books and "No rulebook PDF is published for " or "Could not load the rulebooks for "
             return Tabletop.notify(message .. rule.name .. ". Visit https://dune.zone/rulesets/" .. rule.slug, color)
         end
@@ -234,13 +235,13 @@ end
 
 function Rulebooks.preview(object, request, color, get)
     local reader = readers.public
-    if not reader or reader.token then return end
+    if not reader or reader.stage ~= "welcome" then return end
     reader.source = object
     read(reader, request.rule, request.direction, color, get)
 end
 
 local function home(reader)
-    Motion.home(reader.token, reader.position, {0, reader.yaw, 0})
+    Motion.home(reader.token, reader.position, {0, 0, 0})
 end
 
 -- Place the shared lamp between two trade paths.
@@ -251,26 +252,20 @@ end
 
 local function token(reader, existing)
     if not shelf then return end
-    local seat = reader.seat
-    local scale = seat and Tabletop.scale(#seats) or 1
-    local p = seat and Tabletop.station(#seats, seat, -6.14, -3.49) or Draft.lamp
-    if reader.stage == "swap" then p = Rulebooks.tradeLamp() end
+    local p = reader.stage == "swap" and Rulebooks.tradeLamp() or Draft.lamp
     local y = 0.63
     reader.position = {p.x, y, p.z}
-    reader.yaw = seat and -(seat - 1) * 360 / #seats or 0
     if existing then
         reader.token = existing
         home(reader)
     else
-        local data = Medal.control("/vector/generic/lamp-of-knowledge.svg", seat and 1.36 * scale or 1.75,
-            "#20232B", "#D5C49C")
-        data.GMNotes, data.DragSelectable = "dz:rulebook:" .. reader.key, false
+        local data = Medal.control("/vector/generic/lamp-of-knowledge.svg", 1.75, "#20232B", "#D5C49C")
+        data.GMNotes, data.DragSelectable = "dz:rulebook:public", false
         local t = data.Transform
-        t.posX, t.posY, t.posZ, t.rotY = p.x, y, p.z, reader.yaw
+        t.posX, t.posY, t.posZ, t.rotY = p.x, y, p.z, 0
         reader.token = spawnObjectData({data = data})
     end
-    local hint = seat and "Drop on a phase or your shield for help. Drop on your wheel for dialing or your faction token for payments."
-        or "Drop in the ring for help."
+    local hint = "Drop in the ring for help."
     reader.token.setName("Rules token")
     if shelf.slug then
         hint = "Turn or flip to show all rulebooks. Repeat to close them.\n" .. hint .. "\nhttps://dune.zone/rulesets/" .. shelf.slug
@@ -286,15 +281,15 @@ function Rulebooks.start(stage, rule, game)
     if play and not rule then rule = {name = game.title or "Table guide"} end
     local shared = stage ~= "welcome" and not play and shelf == rule
     readers, pending, queue, shelf = {}, {}, {}, rule
-    local pages, tokens = {}, {}
+    local pages, lamp = {}, nil
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         local key = tag:match("^dz:rulebook:(%w+)$")
-        local mesh = key and piece.getData().CustomMesh
-        if key and not tokens[key] and mesh and (mesh.MeshURL or ""):find("/obj/medal/face.obj", 1, true)
-            and ((play and seats[tonumber(key)]) or (shared and key == "public")) then
-            tokens[key] = piece
+        local mesh = shared and key == "public" and piece.getData().CustomMesh
+        if not lamp and mesh and (mesh.MeshURL or ""):find("/obj/medal/face.obj", 1, true) then
+            lamp = piece
         elseif key or tag:match("^dz:binding:") or tag:match("^dz:booknav:") then
+            -- Older saves had a separate lamp at each seat.
             piece.destruct()
         elseif tag:match("^dz:reader:") then
             local seat = tonumber(tag:match("^dz:reader:(%d+)"))
@@ -316,7 +311,7 @@ function Rulebooks.start(stage, rule, game)
             reader.marks = marks
         end
         readers[key] = reader
-        if stage ~= "welcome" then token(reader, tokens[key]) end
+        if not play and stage ~= "welcome" then token(reader, lamp) end
         local saved = pages[i]
         if saved then
             local guidePage = saved[guideUrl]
@@ -343,8 +338,7 @@ function Rulebooks.start(stage, rule, game)
 end
 
 local function identify(object)
-    local key = (object.getGMNotes() or ""):match("^dz:rulebook:(%w+)$")
-    local reader = key and readers[key]
+    local reader = readers.public
     if reader and reader.token == object then return reader end
 end
 
@@ -353,38 +347,29 @@ local function mayRead(reader, color)
     return Player[color] and (Player[color].host or Player[color].seated)
 end
 
-local function target(reader, p)
-    if not reader.seat then
-        if p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRing(p)) then return chapter(reader) end
-        return
-    end
-    local seat, scale = reader.seat, Tabletop.scale(#seats)
-    local closest, distance = nil, math.huge
-    for _, piece in ipairs(getObjects()) do
-        local tag = piece.getGMNotes() or ""
-        local range = 0
-        if tag:match("^dz:phase:%d+$") then range = 1.05
-        elseif tag == "dz:shield:" .. seat then range = 2.1 * scale
-        elseif tag == "dz:faction:" .. seat then range = piece.getScale().x
-        elseif tag:match("^dz:wheel:(%a+):") == seats[seat] then range = 2.4 * scale end
-        if range > 0 then
-            local at = piece.getPosition()
-            local d = (at.x - p.x)^2 + (at.z - p.z)^2
-            if d <= range^2 and d < distance then closest, distance = piece, d end
-        end
-    end
-    if not closest then return end
-    local tag = closest.getGMNotes()
-    if tag:match("^dz:wheel:") then return "dialing" end
-    if tag:match("^dz:faction:") then return "payments" end
-    if tag:match("^dz:shield:") then return chapter(reader) end
-    return chapter(reader, closest)
+function Rulebooks.toggle(seat, color, get)
+    local reader, rule = readers[tostring(seat)], shelf
+    if not rule then return end
+    if not reader or not mayRead(reader, color) then return end
+    -- If no books were published, choosing the same menu item closes the guide.
+    local switch = rule.slug and reader.guide ~= "fallback"
+    read(reader, rule, switch, color, get)
+end
+
+function Rulebooks.toggleGuide(seat, color)
+    local reader = readers[tostring(seat)]
+    if not reader or not mayRead(reader, color) then return end
+    if reader.guide then return close(reader) end
+    guide(reader, chapter(reader))
 end
 
 function Rulebooks.drop(object, color)
     local reader = identify(object)
     if not reader then return end
-    if mayRead(reader, color) then guide(reader, target(reader, object.getPosition())) end
+    local p = object.getPosition()
+    if mayRead(reader, color) and (p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRing(p))) then
+        guide(reader, chapter(reader))
+    end
     home(reader)
     return true
 end

@@ -40,6 +40,7 @@ export const OBJ_INPUTS = [
   'src/shared/play/tableSettings.ts',
   'scripts/tts/wells.ts',
   'scripts/tts/wheel.ts',
+  'scripts/tts/dialMount.ts',
   'scripts/tts/emptyLeader.ts',
   'src/game/assets/generic/BattleWheelFace.svg',
   'public/image/texture/004.jpg',

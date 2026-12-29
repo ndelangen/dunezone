@@ -146,7 +146,65 @@ class OpeningCardsTest(unittest.TestCase):
         self.g.encode = lambda value: json.dumps(to_python(value))
         self.g.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         self.execute(TABLE + CARDS)
-        self.execute(self.script)
+        self.g.Pieces, self.g.Motion = self.execute(self.script + "\nreturn Pieces, Motion")
+
+    def test_loose_battle_card_keeps_its_group_during_setup_and_spawn_recovery(self):
+        self.execute("""
+            local card = spawnObjectData({data={Name="CardCustom", Transform={}}})
+            card.memo = "dz:battle:1"
+            card.spawning = true
+            Motion.stage(card, {3, 1, 7})
+            card.spawning = false
+            Motion.home(card, {3, 1, 7})
+            assert(Pieces.battlePriority(card) == 1)
+            flush()
+            assert(card.memo == "dz:battle:1" and not card.getLock() and card.interactable)
+
+            Motion.stage(card, {5, 1, 8})
+            local saved = card.memo
+            Motion.cancel(card)
+            card.memo = saved
+            Motion.resumeSpawn(card)
+            assert(card.memo == "dz:battle:1" and not card.getLock() and card.interactable)
+            assert(card.getPosition().x == 5 and card.getPosition().z == 8)
+            Motion.stow(card)
+            Motion.unstow(card, true)
+            assert(Pieces.battlePriority(card) == 1)
+
+            card.memo = "dz:landing:[2,1,6]"
+            Motion.resumeSpawn(card)
+            assert(card.memo == "" and card.getPosition().z == 6)
+        """)
+
+    def test_battle_order_survives_shuffling_without_labelling_hidden_cards(self):
+        self.execute("""
+            local function member(id, priority, count)
+                return {
+                    asset={type="card-treachery", data={battlePriority=priority}},
+                    front="/published/cards/" .. id .. "/card.jpg", count=count
+                }
+            end
+            local back = "/published/cards/common/back.jpg"
+            local data = Pieces.asset({
+                asset={type="deck", name="Battle"}, back=back,
+                members={member("a",1,2),member("b",2,1),member("c",nil,1)}
+            })
+            local groups = {}
+            for _, card in ipairs(data.ContainedObjects) do
+                local face = card.CustomDeck[tostring(card.CardID/100)].FaceURL
+                local id = assert(face:match("/cards/(%a)/"))
+                assert(not card.Nickname and not card.Description and card.GMNotes == "dz:treachery")
+                local rank = Pieces.battlePriority({memo=card.Memo})
+                assert(rank == ({a=1,b=2,c=3})[id])
+                groups[rank] = (groups[rank] or 0) + 1
+            end
+            assert(groups[1] == 2 and groups[2] == 1 and groups[3] == 1)
+            local single = member("d",2,1)
+            single.back, single.asset.name = back, "Private title"
+            local piece = Pieces.asset(single)
+            assert(not piece.Nickname and not piece.Description and Pieces.battlePriority({memo=piece.Memo}) == 2)
+            assert(Pieces.battlePriority({memo="custom"}) == 3 and Pieces.battlePriority({}) == 3)
+        """)
 
     def act(self, action, seat=None, error=None):
         self.g.act(action, seat)

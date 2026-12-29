@@ -179,6 +179,111 @@ local function held(color, wanted)
     return n, found
 end
 
+-- A drop can arrive before TTS has updated getZones(). Check where the card
+-- landed as well as native hand membership. Two overlapping privacy zones
+-- cannot name a recipient unambiguously.
+local function handDropOwner(piece)
+    local p, owner = piece.getPosition()
+    for _, zone in ipairs(getObjects()) do
+        if Tabletop.isHandOrHidden(zone) then
+            local center, size = zone.getPosition(), zone.getScale()
+            if math.abs(p.y - center.y) <= size.y/2 and Plan.covers(zone, p, 0) then
+                local data = zone.getData()
+                if owner or zone.getGMNotes() ~= "dz:private" or data.Name ~= "FogOfWarTrigger"
+                    or data.FogReverseHiding or not data.FogColor then return end
+                owner = data.FogColor
+            end
+        end
+    end
+    return owner
+end
+
+local handTransit = "dz:hand-drop"
+
+-- A native deal can finish after a reload. Resume watching the original
+-- card, without issuing another deal or showing its face during the flight.
+local function watchHandDrop(play, guid, owner, piece)
+    local active = true
+    local function finish()
+        if not active or not play.handDrops or play.handDrops[guid] ~= owner then return end
+        active = false
+        play.handDrops[guid] = nil
+        if not next(play.handDrops) then play.handDrops = nil end
+        if piece and not piece.isDestroyed() then piece.attachInvisibleHider(handTransit, false) end
+    end
+    if not piece then finish() return end
+    Tabletop.shieldPiece(piece, handTransit, owner)
+    local function check(frames)
+        if not active or not play.handDrops or play.handDrops[guid] ~= owner then return end
+        if piece.isDestroyed() then return finish() end
+        for _, zone in ipairs(piece.getZones()) do
+            if (zone.type == "Hand" or zone.type == "HandTrigger") and zone.getData().FogColor == owner then
+                Tabletop.handPrivacy(zone, piece, true)
+                return finish()
+            end
+        end
+        local picked = piece.held_by_color and piece.held_by_color ~= ""
+        if picked or (frames >= 120 and not (piece.isSmoothMoving and piece.isSmoothMoving())) then
+            -- A stopped or interrupted native deal can leave a card on the
+            -- public table. Conceal its face before removing the flight hider.
+            if not piece.is_face_down and handDropOwner(piece) ~= owner then
+                piece.setRotation({0, piece.getRotation().y, 180})
+            end
+            return finish()
+        end
+        Wait.frames(function() check(frames + 4) end, 4)
+    end
+    Wait.frames(function() check(4) end, 4)
+    return finish
+end
+
+local function sendToHand(piece, play, owner, hand)
+    local guid = piece.getGUID()
+    play.handDrops = play.handDrops or {}
+    play.handDrops[guid] = owner
+    local finish = watchHandDrop(play, guid, owner, piece)
+    if hand then
+        -- Native deal can drive a card through the knobs before it reaches
+        -- the hand. Move it while its plan collider is still a trigger.
+        local p = hand.position
+        piece.setRotation({0, (hand.rotation.y + 180) % 360, 0})
+        piece.setPosition({p.x, p.y, p.z})
+        PlanPieces.pick(play, piece, owner)
+        return true
+    end
+    if piece.deal(1, owner) == false then finish() return false end
+    return true
+end
+
+function Decks.handDrop(piece, play, color)
+    if piece.isDestroyed() or piece.type ~= "Card" or not counts(piece.getGMNotes()) or not color then return false end
+    local guid = piece.getGUID()
+    if play.handDrops and play.handDrops[guid] then return true end
+    if play.queue or not guid or guid == "" or piece.getLock() or piece.interactable == false
+        or piece.spawning or piece.use_hands == false
+        or (piece.held_by_color and piece.held_by_color ~= "") or not Seating.occupant(color)
+        or PlanPieces.owner(play, piece) or (play.auction and play.auction.award and play.auction.award.lot == guid)
+        then return false end
+    local owner = handDropOwner(piece)
+    if not owner then return false end
+    local actor, recipient = false, false
+    for _, seat in ipairs(seats) do
+        if seat == color then actor = true end
+        if seat == owner then recipient = true end
+        local _, alreadyInHand = held(seat, guid)
+        if alreadyInHand then return false end
+    end
+    local hand = Player[owner]
+    if not actor or not recipient or not hand or not hand.getHandCount or hand.getHandCount() == 0 then return false end
+    for _, zone in ipairs(piece.getZones()) do
+        if zone.type == "Hand" or zone.type == "HandTrigger" then return false end
+    end
+    if not sendToHand(piece, play, owner) then return false end
+    -- Moving the current lot by hand also needs to advance the auction.
+    if play.auction and play.auction.current == guid then Decks.drop(piece, play, color) end
+    return true
+end
+
 local function handLimit(play, color)
     return (play.auction.limits or {})[color] or 4
 end
@@ -635,6 +740,9 @@ function Decks.setup(play, initial, done)
 end
 
 function Decks.start(play)
+    for guid, owner in pairs(play.handDrops or {}) do
+        watchHandDrop(play, guid, owner, Motion.find(guid))
+    end
     play.auction = play.auction or {}
     if play.auction.count == 0 then play.auction.award = nil end
     busy, pending = play.auction.award ~= nil, false
@@ -774,6 +882,20 @@ function Decks.handChange(zone, object, play)
 end
 
 function Decks.number(object, color, number, play)
+    if object.type == "Card" then
+        if play.handDrops and play.handDrops[object.getGUID()] then return true end
+        local owner = (PlanPieces.owner(play, object))
+        if owner then
+            if number == 1 and PlanPieces.canPick(play, owner, color) and not object.getLock()
+                and object.interactable ~= false then
+                local hand = object.use_hands ~= false and Player[owner].getHandCount() > 0
+                    and Player[owner].getHandTransform(1)
+                if hand then sendToHand(object, play, owner, hand)
+                else Tabletop.notify("This card can't go into your hand. Pick it up to remove it.", owner) end
+            end
+            return true
+        end
+    end
     if Bidder.owns(object) then
         update(play, "type", color, number)
         return true

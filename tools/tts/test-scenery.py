@@ -11,7 +11,7 @@ from test import TABLE, responses, to_python
 
 
 TANK_HEIGHTS = {
-    "dz:tanks:rim": -0.5, "dz:tanks:label": -0.5, "dz:tanks:1": -0.5, "dz:tanks:2": -0.5,
+    "dz:tanks:rim": -0.5, "dz:tanks:1": -0.5, "dz:tanks:2": -0.5,
     "dz:revival:coin": 0.516,
 }
 
@@ -432,10 +432,11 @@ class SceneryTest(unittest.TestCase):
         game = self.game
         self.check_stations(False, legacy)
         pieces = list(game.getObjects().values())
+        self.assertNotIn("dz:tanks:label", [o.getGMNotes() for o in pieces])
         fixed = [
             "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
             "dz:phase:title", "dz:phase:rail",
-            "dz:tanks:rim", "dz:tanks:label", "dz:revival:coin", "dz:bay:count",
+            "dz:tanks:rim", "dz:revival:coin", "dz:bay:count",
         ]
         for seat in (1, 2):
             fixed.append(f"dz:tanks:{seat}")
@@ -449,11 +450,11 @@ class SceneryTest(unittest.TestCase):
             self.assertTrue(piece.getLock(), piece.getGMNotes())
             self.assertIs(piece.interactable, False, piece.getGMNotes())
 
-        # A locked purse, plan or shield still has a player action.
+        # Interactive pieces stay available beside the fixed dial mounts.
         self.assertTrue(game.find("dz:phase:1").getLock())
         for name in ("Storm", "dz:setup:coin", "dz:bay:auction", "dz:bank",
-                     "dz:purse:1", "dz:plan:White:advanced", "dz:shield:1",
-                     "dz:faction:1", "dz:rulebook:1", "dz:reserve:1:1"):
+                     "dz:purse:1", "dz:wheel:White:advanced", "dz:shield:1",
+                     "dz:faction:1", "dz:items:1", "dz:reserve:1:1"):
             self.assertIsNot(game.find(name).interactable, False, name)
 
     def test_fresh_deal_and_reload_keep_scenery_inert(self):
