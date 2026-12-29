@@ -239,7 +239,12 @@ function Ring.drop(token, play, color)
     local p = token.getPosition()
     local r = math.sqrt(p.x^2 + p.z^2)
     local target = Ring.sectorAt(p)
-    if r < 13.5 or r > Tabletop.ring.outer or target == ring[seat] or not Tabletop.canAct(seat, color) then
+    if r < 13.5 or r > Tabletop.ring.outer or target == ring[seat] then
+        return Ring.home(token, play, seat)
+    end
+    -- The host can arrange the public track even when a second hotseat player is seated.
+    if color ~= seats[seat] and not (Player[color] and Player[color].host) then
+        Tabletop.notify("Only " .. seats[seat] .. " or the host can move this crest.", color)
         return Ring.home(token, play, seat)
     end
     local free, other, swap = clear(play, seat, token, target)

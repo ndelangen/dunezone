@@ -37,6 +37,9 @@ function drop(token, color)
     if Ring.drop(token, play, color) then Storm.refresh(play) end
     flush()
 end
+function canFlip(token, color)
+    return Payments.tryRotate(token, color, 180, 0)
+end
 function setPhases(count)
     play.phases = {}
     for i=1,count do
@@ -288,6 +291,16 @@ class CrestRing(unittest.TestCase):
         for radius in (0, 12, 18, 19, 32):
             self.move(6, radius)
             self.check(1, 4)
+
+    def test_host_can_return_a_crest_beside_the_storm_without_gaining_flip_rights(self):
+        self.table()
+        self.game.Player.White.host = False
+        self.game.Player.Orange.host = True
+        self.move(3)
+        self.check(1, 3)
+        self.move(4, color="Orange")
+        self.check(1, 4)
+        self.assertFalse(self.game.canFlip(self.crest(1), "Orange"))
 
     def test_every_phase_track_leaves_the_ring_clear_unless_a_coin_moves(self):
         self.table(2)
