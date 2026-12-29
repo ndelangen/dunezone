@@ -941,7 +941,7 @@ function tryObjectEnterContainer(container, object)
     if state.play then
         local tag = object.getGMNotes()
         if tag:match("^dz:beacon") or tag:match("^dz:battle:") or tag:match("^dz:revival:") then return false end
-        if tag == "dz:bidder:coin" or Prediction.identify(object)
+        if Prediction.identify(object)
             or tag:match("^dz:order:") or tag:match("^dz:faction:") or tag:match("^dz:result:")
             or tag:match("^dz:pact:") or tag:match("^dz:alliance:") then return false end
         return Discoveries.accept(container, object) and Payments.accept(container, object)
@@ -955,6 +955,7 @@ function onObjectCollisionEnter(object)
 end
 
 function onObjectEnterContainer(container, object)
+    BidNeedle.stack(container)
     RevealFan.forget(object)
     OpeningRail.change(state.play, object)
     if state.play then
@@ -1052,6 +1053,7 @@ function Phase.request(play, coin, color, delta)
 end
 
 function onObjectDrop(color, object)
+    BidNeedle.stack(object)
     if state.play then
         Decks.releaseCard(state.play, object)
         PlanPieces.drop(state.play, object, color, onObjectDrop)
@@ -1090,7 +1092,7 @@ function onObjectDrop(color, object)
         end
         if payer then
             Wheel.manual(play, payer)
-            Bidder.manual(play, payer)
+            Decks.manualPayment(play, payer)
         end
         return
     end
@@ -1166,6 +1168,7 @@ function openingAction(object, color, alt)
 end
 
 function onObjectSpawn(object)
+    BidNeedle.stack(object)
     if state.play then
         SharedCase.land(object)
         Tanks.change(object, state.play)

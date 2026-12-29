@@ -77,16 +77,15 @@ class BidNeedleTest(unittest.TestCase):
         self.assertEqual(len(clock.lines), 1)
 
     def test_disabling_mid_warning_clears_both_clock_layers_until_reenabled(self):
-        self.table.install_bidding_menu()
         self.game.Decks.tick(self.game.play, 25)
         self.assertEqual(len(self.layer("clock").lines), 2)
-        self.game.menu["Turn off bid timer"]("White")
+        self.game.bidOption("Turn off bid timer", "White")
         self.game.Decks.tick(self.game.play, 90)
         self.assertEqual(self.game.play.bidder.turn, 1)
         self.assertIn("No timer", self.layer("face").xml)
         for key in ("clock", "tip"):
             self.assertEqual(len(self.layer(key).lines), 0)
-        self.game.menu["Use 30s bid timer"]("White")
+        self.game.bidOption("Use 30s bid timer", "White")
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertEqual(self.game.play.bidder.seconds, 30)
         self.assertEqual(self.layer("tip").getRotation().y, 0)
@@ -162,6 +161,64 @@ class BidNeedleTest(unittest.TestCase):
         self.assertAlmostEqual(heading(high, "high"), 80)
         self.assertIn("Take", self.layer("face").xml)
 
+    def test_only_the_winning_hand_flashes_twice_and_redraws_do_not_repeat_it(self):
+        self.table.execute("enableClock()")
+        self.click("+1")
+        self.click("Confirm")
+        high = self.layer("high")
+        self.game.bidChoice(self.game.Player.Red, "-1", self.button("Pass"))
+
+        def pulses():
+            count, lit = 0, False
+            for _ in range(110):
+                self.game.flush(1)
+                on = bool(high.lines and len(high.lines))
+                if on and not lit:
+                    count += 1
+                lit = on
+            self.assertFalse(lit)
+            return count
+
+        self.assertEqual(pulses(), 2)
+        self.game.bidChoice(self.game.Player.White, "-1", self.button("Pay"))
+        self.assertEqual(pulses(), 0)
+        self.assertLess(self.layer("hand").getPosition().y, high.getPosition().y)
+
+    def test_dial_clears_a_full_stack_and_tracks_a_taller_stack_without_reviving_the_long_hand(self):
+        self.table.execute("""
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local piece = spawn(params)
+                piece.solid = true
+                piece.getComponentsInChildren = function(kind)
+                    assert(kind == "Collider")
+                    return {{set=function(prop, value) assert(prop == "enabled") piece.solid = value end}}
+                end
+                return piece
+            end
+        """)
+        self.table.reload()
+        self.game.win("White")
+        clock = self.layer("clock")
+        offset = clock.getData().ChildObjects[1].Transform.posY
+        self.assertGreater(clock.getPosition().y + offset - .32, .68 + 2)
+        self.table.execute("""
+            local troop = spawnObjectData({data={Name="Custom_Tile_Stack", GMNotes="dz:troop:1:1",
+                Transform={posX=0,posY=1,posZ=1}}})
+            troop.getBounds = function() return {size={y=3.4}} end
+            onObjectSpawn(troop)
+            flush()
+        """)
+        for key in ("face", "tip", "clock", "high", "hand"):
+            layer = self.layer(key)
+            self.assertFalse(layer.solid)
+            self.assertFalse(layer.use_gravity)
+            if key != "hand":
+                self.assertAlmostEqual(layer.getPosition().y, clock.getPosition().y)
+                self.assertGreater(layer.getPosition().y + offset - .32, .68 + 3.4)
+            else:
+                self.assertLess(layer.getPosition().y + offset, 0)
+
     def test_queued_clicks_and_old_dialog_cannot_edit_the_next_turn(self):
         self.click("Bid", "Red")
         self.assertIsNone(self.game.respond)
@@ -180,10 +237,8 @@ class BidNeedleTest(unittest.TestCase):
         self.click("+1", "Red")
         self.assertEqual(bid.amount, 1)
 
-    def test_highest_bid_is_999_from_the_dialog_hammer_or_increment(self):
+    def test_highest_bid_is_999_from_the_dialog_or_increment(self):
         bid = self.game.play.bidder
-        hammer = self.game.find("dz:bidder:coin")
-        self.game.Decks.number(hammer, "White", 1000, self.game.play)
         self.assertEqual(bid.amount, 0)
         self.click("Bid")
         self.game.respond("1000", "White")
@@ -194,7 +249,7 @@ class BidNeedleTest(unittest.TestCase):
         self.click("+1")
         self.assertEqual(bid.amount, 999)
         self.click("Confirm")
-        self.game.Decks.number(hammer, "Red", 1000, self.game.play)
+        self.game.setBid("Red", 1000)
         self.assertEqual((bid.turn, bid.high, bid.amount), (2, 1, 999))
 
     def test_take_preserves_the_face_and_invalidates_clicks_across_the_transfer(self):

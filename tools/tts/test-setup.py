@@ -623,8 +623,10 @@ class SetupTest(unittest.TestCase):
             tags = [o.getGMNotes() for o in g.getObjects().values()]
             self.assertEqual(sum(tag.startswith("dz:bay:tray:") for tag in tags), trays)
             self.assertEqual(sum(tag.startswith("dz:preload:bay:tray:") for tag in tags), 12 - trays)
-            for key in ("count", "auction"):
-                self.assertEqual("dz:bay:" + key in tags, trays > 0)
+            for prefix in ("dz:bay:", "dz:preload:bay:"):
+                self.assertNotIn(prefix + "count", tags)
+                self.assertNotIn(prefix + "auction", tags)
+            self.assertFalse(any(tag.startswith(("dz:bidder:", "dz:auction:")) for tag in tags))
             for piece in g.getObjects().values():
                 tag = piece.getGMNotes()
                 if tag.startswith(("dz:bay:", "dz:preload:bay:")):
@@ -632,7 +634,7 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual(slots.setdefault(slot, piece.getGUID()), piece.getGUID())
                     if not trays:
                         self.assert_parked(piece)
-            self.assertEqual(len(slots), 14)
+            self.assertEqual(len(slots), 12)
             for deck in decks:
                 role = deck.getGMNotes().split("|")[0].split(":")[-1]
                 self.assertEqual(packs.setdefault(role, deck.getGUID()), deck.getGUID())
@@ -786,9 +788,9 @@ class SetupTest(unittest.TestCase):
         flight = self.start_draw_flight()
         deck, _, tray, _ = flight
         g = self.game
-        coin = g.find("dz:bay:auction")
+        waiting = g.find("dz:bay:tray:waiting")
         saved = json.loads(g.onSave())
-        for piece in (tray, coin):
+        for piece in (tray, waiting):
             saved["moving"].pop(piece.getGUID(), None)
         g.interrupt()
         self.execute("""
@@ -800,8 +802,8 @@ class SetupTest(unittest.TestCase):
         g.delayed = None
         g.flush()
         self.check_arrival(*flight)
-        self.assertEqual(coin.getPosition().x, -19.03)
-        self.assertFalse(coin.getLock())
+        self.assertEqual((waiting.getPosition().x, waiting.getPosition().z), (-21.36, 0))
+        self.assertTrue(waiting.getLock() and not waiting.interactable)
 
     def test_fast_skip_waits_for_the_draw_to_finish_coming_to_center(self):
         self.check_deal()

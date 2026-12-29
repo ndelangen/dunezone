@@ -820,9 +820,9 @@ def check_payments(game):
     assert label.data.Text.Text == "Bribes"
     game.flip(token)
     assert label.data.Text.Text == "Bribes"
-    assert game.find("dz:bay:count").data.Text.Text == "Auto 1"
+    assert token.is_face_down
     game.flip(token)
-    assert game.find("dz:bay:count").data.Text.Text == "Auto 2"
+    assert not token.is_face_down
 
     return token, label
 
@@ -1000,49 +1000,86 @@ def check_charity(game):
 
 def check_auction_setup(game):
     supply = game.find("dz:supply:treachery")
-    coin = game.find("dz:bay:auction")
-    for color in ("Red", "White"):
-        game.rotate(coin, 0, True, color)
-        assert supply.getPosition().z == game.find("dz:bay:tray:treachery").getPosition().z
-        assert "round" not in json.loads(game.onSave())["auction"]
-    game.turn(coin, 15, "Red")
-    assert "count" not in json.loads(game.onSave())["auction"]
-    game.turn(coin, 15)
-    assert json.loads(game.onSave())["auction"]["count"] == 3
-    game.turn(coin, -15)
-    assert "count" not in json.loads(game.onSave())["auction"]
+    assert supply.getPosition().z == game.find("dz:bay:tray:treachery").getPosition().z
+    assert not json.loads(game.onSave())["auction"].get("current")
+    tags = [o.getGMNotes() for o in game.getObjects().values()]
+    assert not any(tag.startswith(("dz:bidder:", "dz:auction:")) for tag in tags)
+    assert not {"dz:bay:auction", "dz:bay:count"}.intersection(tags)
 
 
-def check_auction(game, load):
+def check_auction(game, load, phase):
     def bid():
         return json.loads(game.onSave())["bidder"]
 
-    hammer = game.find("dz:bidder:coin")
+    def click(label, color="White", frames=None):
+        face = game.find("dz:auction:face")
+        root = ElementTree.fromstring(f"<root>{face.xml}</root>")
+        controls = [node for node in root.iter() if node.get("onClick") == "Global/bidChoice"]
+        matches = [node for node in controls if node.text == label or node.get("tooltip") == label]
+        assert len(matches) == 1, (label, [node.text for node in controls])
+        game.bidChoice(game.Player[color], "-1", matches[0].get("id"))
+        game.flush(frames)
+
+    def reset_count(_, choices, selected, respond):
+        labels = list(choices.values())
+        option = "Use Auto bidding"
+        respond(option, labels.index(option) + 1, "White")
+
     lot = game.find("dz:supply:treachery")
-    assert lot.is_face_down and bid()["lot"] == lot.getGUID()
-    game.dropOn(hammer, game.find("dz:faction:1"))
-    assert bid()["turn"] == 1
-    game.onObjectNumberTyped(hammer, "Red", 9)
-    assert bid()["amount"] == 0
-    assert game.onObjectNumberTyped(hammer, "White", 4)
     crest = game.find("dz:faction:1")
+    game.flip(crest)
+    assert ">1</Text>" in game.find("dz:auction:face").xml
+    game.flip(crest)
+    assert ">2</Text>" in game.find("dz:auction:face").xml
+    click("+1", "Red")
+    click("Lay out cards", "Red")
+    assert lot.getPosition().z == game.find("dz:bay:tray:treachery").getPosition().z
+    assert "count" not in json.loads(game.onSave())["auction"]
+    click("+1")
+    assert json.loads(game.onSave())["auction"]["count"] == 3
+    click("Options", "Red")
+    assert json.loads(game.onSave())["auction"]["count"] == 3
+    game.Player.White.showOptionsDialog = reset_count
+    click("Options")
+    game.Player.White.showOptionsDialog = None
+    assert "count" not in json.loads(game.onSave())["auction"]
+    click("Lay out cards", frames=1)
+    game.turn(phase, 30)
+    assert not phase.getLock()
+    assert lot.is_face_down and bid()["lot"] == lot.getGUID()
+    click("Start bidding", "Red")
+    prepared = json.loads(game.onSave())
+    assert prepared["auction"]["prepared"] == prepared["phaseStep"]
+    load(game.onSave())
+    click("Start bid at Amber")
+    assert game.find("dz:auction:face").getRotation().y == 0
+    click("Start bidding")
+    assert "prepared" not in json.loads(game.onSave())["auction"]
+    assert bid()["turn"] == 1 and bid()["seconds"] == 30
+    click("+1", "Red")
+    assert bid()["amount"] == 0
+    game.Player.White.showInputDialog = lambda _, default, respond: respond("4", "White")
+    click("Bid")
+    game.Player.White.showInputDialog = None
     game.rotate(crest, 0, True, "Red")
     assert not crest.is_face_down and bid()["turn"] == 1 and bid()["amount"] == 4
     game.Player.Red.seated = True
     game.flip(game.find("dz:faction:2"))
     assert not game.find("dz:faction:2").is_face_down
     game.Player.Red.seated = False
-    game.turn(hammer, -15)
-    game.flip(hammer)
+    click("-1")
+    click("Confirm")
     assert bid()["turn"] == 2 and bid()["amount"] == 3
+    assert game.find("dz:auction:face").getRotation().y == 180
+    # The host cannot pass for an empty seat while inspecting the lot.
     lot.held_by_color = "White"
-    game.flip(hammer)
+    click("Pass")
     lot.held_by_color = None
     game.onObjectDrop("White", lot)
     game.flush()
     assert bid()["turn"] == 2 and bid()["amount"] == 3
     load(game.onSave())
-    game.rotate(game.find("dz:bidder:coin"), 0, True, "Red")
+    click("Pass", "Red")
     assert "turn" not in bid() and bid()["high"] == 1 and bid()["amount"] == 3
 
 
@@ -1079,11 +1116,10 @@ def check_phases(game, load):
     assert label.data.Text.Text == "Flip for 1 / Bribes"
     assert math.isclose(label.getPosition().x, 5.4)
     check_charity(game)
-    game.rotate(coins["choam-charity"], 30, False, "White", 21)
-    game.turn(coins["bidding"], 30)
+    game.turn(coins["choam-charity"], 30)
     assert not coins["bidding"].getLock()
     assert label.data.Text.Text == "Bribes"
-    check_auction(game, load)
+    check_auction(game, load, coins["bidding"])
     payer = game.find("dz:faction:1")
     assert game.onObjectNumberTyped(payer, "White", 1) and "Pay 1" in payer.xml
     game.turn(coins["bidding"], 30)

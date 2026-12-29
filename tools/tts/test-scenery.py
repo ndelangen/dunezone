@@ -432,11 +432,14 @@ class SceneryTest(unittest.TestCase):
         game = self.game
         self.check_stations(False, legacy)
         pieces = list(game.getObjects().values())
-        self.assertNotIn("dz:tanks:label", [o.getGMNotes() for o in pieces])
+        tags = [o.getGMNotes() for o in pieces]
+        for removed in ("dz:tanks:label", "dz:bay:count", "dz:bay:auction"):
+            self.assertNotIn(removed, tags)
+        self.assertFalse(any(tag.startswith(("dz:bidder:", "dz:auction:")) for tag in tags))
         fixed = [
             "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
             "dz:phase:title", "dz:phase:rail",
-            "dz:tanks:rim", "dz:revival:coin", "dz:bay:count",
+            "dz:tanks:rim", "dz:revival:coin",
         ]
         for seat in (1, 2):
             fixed.append(f"dz:tanks:{seat}")
@@ -452,7 +455,7 @@ class SceneryTest(unittest.TestCase):
 
         # Interactive pieces stay available beside the fixed dial mounts.
         self.assertTrue(game.find("dz:phase:1").getLock())
-        for name in ("Storm", "dz:setup:coin", "dz:bay:auction", "dz:bank",
+        for name in ("Storm", "dz:setup:coin", "dz:bank",
                      "dz:purse:1", "dz:wheel:White:advanced", "dz:shield:1",
                      "dz:faction:1", "dz:items:1", "dz:reserve:1:1"):
             self.assertIsNot(game.find(name).interactable, False, name)

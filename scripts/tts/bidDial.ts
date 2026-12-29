@@ -40,8 +40,9 @@ function mesh() {
   return { vertex, triangle, quad, obj };
 }
 
-// Hundredths of an inch relative to a pivot one inch above the table.
-// The foot meets the board at 0.68. The clock sweeps just above the groove.
+// All dimensions are hundredths of an inch relative to the raised dial.
+const bandTop = 2;
+const bandDepth = 18;
 function housing() {
   const m = mesh();
   const profile: [radius: number, height: number, surface: Metal][] = [
@@ -55,8 +56,8 @@ function housing() {
     [396, 11, 'body'],
     [400, 11, 'brass'],
     [407, 5, 'bevel'],
-    [407, 2, 'brass'],
-    [407, -16, 'body'],
+    [407, bandTop, 'brass'],
+    [407, bandTop - bandDepth, 'body'],
     [407, -19, 'bevel'],
     [407, -22, 'brass'],
     [402, -27, 'bevel'],
@@ -104,7 +105,10 @@ function housing() {
 function hand(long: boolean) {
   const m = mesh();
   const end = long ? stationDistance - 180 : 860;
-  const top = long ? -9 : 0;
+  // Stagger the ridges so the amber inlay stays visible when both hands point
+  // at a player editing their own offer. The sidewalls match the case band.
+  const top = long ? -2 : 0;
+  const bottom = -3 - bandDepth;
   const accent = long ? 'light' : 'amber';
   const shade = long ? 'brass' : 'copper';
   const stations: [distance: number, halfWidth: number][] = [
@@ -122,7 +126,7 @@ function hand(long: boolean) {
     [end - 2, 1],
   ];
   const section: [across: number, height: number, surface: Metal][] = [
-    [-1, -7, 'shadow'],
+    [-1, bottom, 'shadow'],
     [-1, -3, 'shadow'],
     [-0.89, 0, 'bevel'],
     [-0.73, 0, 'brass'],
@@ -132,7 +136,7 @@ function hand(long: boolean) {
     [0.73, 0, 'body'],
     [0.89, 0, 'brass'],
     [1, -3, 'bevel'],
-    [1, -7, 'shadow'],
+    [1, bottom, 'shadow'],
   ];
   let previous: number[] = [];
   for (const [distance, width] of stations) {
@@ -147,7 +151,7 @@ function hand(long: boolean) {
       }
     }
     if (!previous.length || distance === end - 2) {
-      const center = m.vertex(0, top - 4, distance);
+      const center = m.vertex(0, top + bottom / 2, distance);
       for (let i = 0; i < row.length; i++) {
         const a = row[i]!,
           b = row[(i + 1) % row.length]!;
@@ -165,6 +169,12 @@ export async function generateBidDial(objRoot: string) {
   writeFileSync(join(dir, 'case.obj'), housing());
   writeFileSync(join(dir, 'hand.obj'), hand(true));
   writeFileSync(join(dir, 'high.obj'), hand(false));
+  // TTS requires a mesh collider. Keep it at the buried pivot even while
+  // the model loads, before Lua can disable the collider component.
+  writeFileSync(
+    join(dir, 'collider.obj'),
+    'v 0 -1000 0\nv 1 -1000 0\nv 0 -1000 1\nv 0 -999 0\nf 1 2 3\nf 1 4 2\nf 1 3 4\nf 2 4 3\n'
+  );
   const colors = Object.values(metals);
   const width = colors.length * 64;
   const rgb = Buffer.alloc(width * 64 * 3);
@@ -174,5 +184,5 @@ export async function generateBidDial(objRoot: string) {
   await sharp(rgb, { raw: { width, height: 64, channels: 3 } })
     .png()
     .toFile(join(dir, 'metal.png'));
-  return 4;
+  return 5;
 }

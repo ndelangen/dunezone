@@ -42,7 +42,7 @@ class RefillTest(unittest.TestCase):
 
     def deal(self, frames=None):
         self.game.Decks.phase(self.game.play)
-        self.game.flush(frames)
+        self.game.dealLots(frames)
 
     def test_refill_preserves_original_top_and_no_sale_returns_exact_order(self):
         for draw, spent, count in [(2, 5, 4), (0, 6, 4), (1, 4, 3), (2, 1, 3), (1, 1, 2), (0, 1, 2), (1, 2, 8)]:
@@ -66,6 +66,7 @@ class RefillTest(unittest.TestCase):
                 self.table.reload()
                 self.assertEqual(self.game.shuffles, 1)
                 self.assertFalse(self.game.play.auction.refill)
+                self.orders.start_prepared()
                 self.orders.assert_offer(0, 4)
 
     def test_reload_waits_for_both_piles_then_for_the_merged_draw(self):
@@ -94,6 +95,7 @@ class RefillTest(unittest.TestCase):
                 self.table.start()
                 self.assertEqual(self.game.shuffles, 1)
                 self.assertFalse(self.game.play.auction.refill)
+                self.orders.start_prepared()
                 self.orders.assert_offer(0, 4)
 
     def test_unsettled_piles_release_the_bidder_without_merging_or_dealing(self):
@@ -149,6 +151,7 @@ class RefillTest(unittest.TestCase):
                 self.deal(1)
                 self.table.execute('spent.data.ContainedObjects[1].GUID = "beef11" flush()')
                 if fresh:
+                    self.orders.start_prepared()
                     self.orders.assert_offer(0, 4)
                 else:
                     self.assertFalse(self.game.at("current"))

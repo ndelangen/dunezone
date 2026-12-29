@@ -6,6 +6,7 @@ from xml.etree import ElementTree
 
 
 award = import_module("test-award")
+piles = import_module("test-auction-order").PILES
 
 
 class BidBoardTest(unittest.TestCase):
@@ -47,6 +48,40 @@ class BidBoardTest(unittest.TestCase):
     def click(self, text, player="White"):
         self.game.bidChoice(self.game.Player[player], "-1", self.button(text))
         self.game.flush()
+
+    def stage_draw(self):
+        self.table.execute(piles)
+        self.game.pack("treachery", 6, 100000)
+        self.game.Decks.phase(self.game.play)
+        self.game.flush()
+        self.assertIn("Lay out cards", self.words())
+        self.assertIsNone(self.game.at("current"))
+
+    def assert_one_lot(self, mode="Auto"):
+        self.assertIn(mode, self.words())
+        self.assertIn("1", self.words())
+        self.click("Lay out cards")
+        self.assertEqual(self.game.at("treachery").getQuantity(), 5)
+        self.assertIsNone(self.game.at("waiting"))
+        self.assertEqual(self.game.at("current").getGUID(), "100001")
+        self.click("Start bidding")
+
+    def test_only_the_host_can_override_the_count_and_auto_rechecks_available_hands(self):
+        self.stage_draw()
+        self.click("+1", "Red")
+        self.assertIsNone(self.game.play.auction.count)
+        self.click("+1")
+        self.assertIn("Cards", self.words())
+        self.assertEqual(self.game.play.auction.count, 3)
+        self.click("-1")
+        self.table.execute('receive(card(30), "White") receive(card(30), "White") flush()')
+        self.assertEqual(self.game.play.auction.count, 2)
+        stale = self.button("Lay out cards")
+        self.click("Auto")
+        self.game.bidChoice(self.game.Player.White, "-1", stale)
+        self.game.flush()
+        self.assertIsNone(self.game.at("current"))
+        self.assert_one_lot()
 
     def test_only_the_active_seat_can_change_a_bid_and_old_clicks_are_ignored(self):
         stale = self.button("Pass")
@@ -158,13 +193,14 @@ class BidBoardTest(unittest.TestCase):
         self.assert_hand(1, 1)
 
     def test_private_plan_fills_the_last_slot_and_skips_the_bidder(self):
+        self.stage_draw()
         self.table.execute("""
             play.plans = {White={{kind="card", guid=card(30).getGUID()}}}
             receive(card(30), "White")
             flush()
         """)
         self.assert_hand(1, 2, inactive=True)
-        self.assertEqual(self.game.find("dz:bay:count").data.Text.Text, "Auto 1")
+        self.assert_one_lot()
         self.assertEqual(self.game.play.bidder.turn, 2)
 
     def test_a_failed_return_from_the_wheel_releases_the_slot(self):
@@ -236,29 +272,34 @@ class BidBoardTest(unittest.TestCase):
         self.assertIn("1", self.words())
 
     def test_host_can_use_fewer_lots_and_disable_the_clock(self):
-        self.table.install_bidding_menu()
-        self.table.execute('menu["Turn off bid timer"]("Red")')
-        self.assertNotIn("No timer", self.words())
-        self.table.execute('menu["Turn off bid timer"]("White")')
+        self.stage_draw()
+        self.assertIn("2", self.words())
+        self.assertFalse(self.game.bidOption("Turn off bid timer", "Red"))
+        self.assertFalse(self.game.play.auction.untimed)
+        self.assertTrue(self.game.bidOption("Turn off bid timer"))
+        self.assertTrue(self.game.bidOption("Auto deal one fewer lot"))
+        self.assert_one_lot("Auto -1")
         self.assertIn("No timer", self.words())
-        self.table.execute('menu["Auto deal one fewer lot"]("White")')
-        self.assertEqual(self.game.find("dz:bay:count").data.Text.Text, "Auto 1")
         self.table.reload()
         self.assertIn("No timer", self.words())
-        self.table.execute('menu["Use 30s bid timer"]("White") menu["Use Auto bidding"]("White")')
+        self.assertTrue(self.game.bidOption("Use 30s bid timer"))
+        self.assertTrue(self.game.bidOption("Use Auto bidding"))
         self.assertNotIn("30s", self.words())
         self.assertNotIn("No timer", self.words())
         self.assertTrue(len(self.game.find("dz:auction:clock").lines))
-        self.assertEqual(self.game.find("dz:bay:count").data.Text.Text, "Auto 2")
+        self.assertIsNone(self.game.play.auction.fewer)
+        self.assertIsNone(self.game.play.auction.count)
 
-    def test_manual_keeps_counts_and_removes_the_controls(self):
-        self.table.install_bidding_menu()
-        self.table.execute('menu["Bid by hand"]("White")')
+    def test_manual_keeps_counts_and_disables_automated_bids(self):
+        self.assertTrue(self.game.bidOption("Bid by hand"))
         self.assert_hand(1, 0)
         self.assertIn("Global/bidHistory", self.anchor.xml)
         self.assertNotIn("Global/bidChoice", self.anchor.xml)
-        self.assertFalse(any(piece.getGMNotes() == "dz:auction:face"
-                             for piece in self.game.getObjects().values()))
+        self.assertIsNone(self.game.play.bidder)
+        for label in ("+1", "Pass", "Lay out cards", "Start bidding"):
+            self.assertIsNone(self.game.bidButton(label))
+        self.assertTrue(self.game.bidOption("Use Auto bidding"))
+        self.assertIn("Pass", self.words())
 
 
 if __name__ == "__main__":

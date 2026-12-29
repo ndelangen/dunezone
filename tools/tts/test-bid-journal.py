@@ -35,7 +35,7 @@ class BidJournalTest(unittest.TestCase):
         self.assertIn("A&B", self.words("White"))
         self.table.execute("""
             onObjectPeek(lot, "Red")
-            Decks.number(find("dz:bidder:coin"), "White", 3, play)
+            assert(setBid("White", 3))
             Decks.tick(play, 30)
         """)
         words = self.words("White")
@@ -53,8 +53,8 @@ class BidJournalTest(unittest.TestCase):
         self.table.execute("""
             for i = 1, 12 do
                 local color = i % 2 == 1 and "White" or "Red"
-                Decks.number(find("dz:bidder:coin"), color, i, play)
-                hammer(color)
+                assert(setBid(color, i))
+                finishBid(color)
             end
         """)
         self.click("White")
@@ -67,7 +67,7 @@ class BidJournalTest(unittest.TestCase):
         self.assertIn("Opened", self.words("White"))
         self.assertNotIn("Bid 12", self.words("White"))
         self.assertIn("Bid 12", self.words("Red"))
-        self.game.hammer("White")
+        self.game.finishBid("White")
         self.assertIn("Opened", self.words("White"))
         self.assertIn("Passed", self.words("Red"))
         self.click("Red", "journal_White_close")
@@ -103,23 +103,22 @@ class BidJournalTest(unittest.TestCase):
 
     def test_late_peeks_and_host_adjustments_stay_in_order(self):
         self.table.execute("""
-            hammer("White")
+            assert(bidOption("Skip bidder"))
             onObjectPeek(lot, "Red")
-            local log = play.auction.history[1].events
-            table.insert(log, {kind="skip",seat=2})
-            table.insert(log, {kind="back",seat=2})
+            assert(bidOption("Back one bidder"))
+            assert(finishBid("White"))
         """)
         self.click("White")
         words = self.words("White")
-        self.assertLess(words.index("Passed"), words.index("Peeked"))
-        self.assertLess(words.index("Peeked"), words.index("Host skipped"))
-        self.assertLess(words.index("Host skipped"), words.index("Turn restored"))
+        self.assertLess(words.index("Host skipped"), words.index("Peeked"))
+        self.assertLess(words.index("Peeked"), words.index("Turn restored"))
+        self.assertLess(words.index("Turn restored"), words.index("Passed"))
 
     def test_restart_after_a_win_keeps_the_earlier_result(self):
         self.table.execute("""
             spiceCases(9)
             win("White")
-            dropOn(find("dz:bidder:coin"), find("dz:faction:2"), "White")
+            assert(bidOption("Restart this lot"))
         """)
         self.click("White")
         words = self.words("White")

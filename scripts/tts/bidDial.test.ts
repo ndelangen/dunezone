@@ -37,7 +37,7 @@ beforeAll(async () => {
   }
 });
 
-test('both hands tuck under the bezel and clear each other throughout a turn', () => {
+test('both hands tuck under the bezel and have the same dark sidewall depth as the case', () => {
   function bounds(part: string) {
     const positions = meshes.get(part)!.geometry.getAttribute('position');
     const radii = [];
@@ -61,10 +61,11 @@ test('both hands tuck under the bezel and clear each other throughout a turn', (
   for (const hand of [clock, leader]) {
     expect(hand.inner).toBeCloseTo(398);
     expect(hand.inner).toBeLessThan(body.outer);
-    expect(hand.bottom).toBeGreaterThan(-19);
+    expect(hand.bottom).toBeGreaterThan(body.bottom);
+    expect(hand.top - hand.bottom - 4.2).toBeCloseTo(18);
     expect(hand.top).toBeLessThan(2);
   }
-  expect(clock.top).toBeLessThan(leader.bottom);
+  expect(clock.top).toBeLessThan(leader.top - 1.2);
   expect(clock.outer).toBeCloseTo(stationDistance - 182);
   expect(leader.outer).toBeCloseTo(858);
 });

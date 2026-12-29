@@ -2,7 +2,44 @@
 -- follows the player, and each hand follows its own movable crest.
 local BidNeedle = {}
 local layers, headings, restored, step = {}, {}, false, 0
-local tau, y, pivot = 2 * math.pi, 5, -4
+-- Mesh and XML share the same buried pivot. The case extends .32 below
+-- its origin. Leave .18 above a full stack on the .68 board surface.
+local tau, y = 2 * math.pi, 10
+local pivot, won, pending
+local function clearance()
+    local top = .68 + 2
+    for _, piece in ipairs(getObjects()) do
+        if (piece.getGMNotes() or ""):match("^dz:troop:") or piece.type == "Stack" then
+            local p = piece.getPosition()
+            if p.x*p.x + p.z*p.z <= 16*16 and not piece.isDestroyed() then
+                local b = piece.getBounds and piece.getBounds() or piece.getBoundsNormalized()
+                top = math.max(top, .68 + b.size.y)
+                if piece.resting and b.center then top = math.max(top, b.center.y + b.size.y/2) end
+            end
+        end
+    end
+    return top + .18 + .32 - y
+end
+
+-- Recheck a merged stack after physics has settled. Never lower the dial
+-- during a lot or bring back a hand hidden after a sale.
+function BidNeedle.stack(piece)
+    if not layers.face or pending or not ((piece.getGMNotes() or ""):match("^dz:troop:") or piece.type == "Stack") then return end
+    local face = layers.face
+    pending = true
+    Wait.frames(function()
+        if face ~= layers.face then return end
+        pending = nil
+        local nextPivot = clearance()
+        if nextPivot <= pivot + .001 then return end
+        pivot = nextPivot
+        for key, object in pairs(layers) do
+            if (key ~= "hand" and key ~= "high" or headings[key]) and not object.isDestroyed() then
+                object.setPosition({0, pivot, 0})
+            end
+        end
+    end, 12)
+end
 
 local function model(name)
     return {
@@ -11,7 +48,7 @@ local function model(name)
         CustomMesh = {
             MeshURL = Pieces.model("/obj/bidder/" .. name .. ".obj"),
             DiffuseURL = "https://dune.zone/obj/bidder/metal.png" .. mediaVersion,
-            ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
+            ColliderURL = Pieces.model("/obj/bidder/collider.obj"),
             MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = false,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
         },
@@ -27,8 +64,16 @@ local function layer(tag, mesh, yaw)
         Transform = {posX = 0, posY = pivot, posZ = 0,
             rotX = 0, rotY = yaw or 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
     }})
-    object.interactable = false
+    object.interactable, object.use_gravity = false, false
     layers[tag] = object
+    local function disable()
+        if object.isDestroyed() or not object.getComponentsInChildren then return end
+        for _, collider in ipairs(object.getComponentsInChildren("Collider")) do
+            collider.set("enabled", false)
+        end
+    end
+    disable()
+    Motion.loaded({object}, function() Wait.frames(disable, 3) end)
     return object
 end
 
@@ -67,7 +112,7 @@ function BidNeedle.clear()
     for _, object in pairs(layers) do
         if not object.isDestroyed() then object.destruct() end
     end
-    layers, headings, step = {}, {}, 0
+    layers, headings, step, won, pending = {}, {}, 0, nil, nil
 end
 
 -- Only the leading half-second of the arc moves each frame. It overlaps
@@ -130,7 +175,7 @@ end
 
 local function point(play, key, seat)
     if not seat then
-        if headings[key] then layers[key].setPosition({0,pivot-3,0}) end
+        if headings[key] then layers[key].setPosition({0,-15,0}) end
         headings[key] = nil
         return
     end
@@ -140,13 +185,50 @@ local function point(play, key, seat)
     rotate(key, yaw)
 end
 
+-- Flash the winning inlay twice. Opening Pay or changing the next opener
+-- redraws the same sale and must not restart the signal.
+local function signal(bid)
+    local hand = layers.high
+    if not hand then return end
+    if bid.turn or not bid.high then
+        if won then hand.setVectorLines({}) end
+        won = nil
+        return
+    end
+    if won == bid then return end
+    won = bid
+    local last
+    Motion.run(0, 1.5, function(_, t)
+        if won ~= bid or hand.isDestroyed() then return false end
+        local level = math.floor(16*math.sin(tau*t)^2 + .5)
+        if level == last then return end
+        last = level
+        local lines = {}
+        if level > 0 then
+            local h, width = y+.036, .32*level/16
+            stroke(lines, "#FFF3BC", width, {{0,h,4.14}, {0,h,8.29}})
+            for _,side in ipairs({-1,1}) do
+                stroke(lines, "#FFE498", width*.7, {{0,h,8.29},{side*.37,h,7.61}})
+            end
+        end
+        hand.setVectorLines(lines)
+    end)
+end
+
 function BidNeedle.show(play, bid, left)
     for _, object in pairs(layers) do
         if object.isDestroyed() then BidNeedle.clear() break end
     end
-    local yaw = Tabletop.seatYaw(play.count, bid.turn or bid.high)
+    local seat = bid.turn or bid.high
+    if not seat then
+        for i, color in ipairs(seats) do
+            if Player[color] and Player[color].host then seat = i break end
+        end
+    end
+    local yaw = Tabletop.seatYaw(play.count, seat or 1)
     if not layers.face then
         BidNeedle.clear()
+        pivot = clearance()
         layer("face", nil, yaw).setVectorLines(dial())
         layer("clock", "case")
         layer("tip")
@@ -154,6 +236,7 @@ function BidNeedle.show(play, bid, left)
     rotate("face", yaw)
     point(play, "hand", bid.turn)
     point(play, "high", bid.high)
+    signal(bid)
     BidNeedle.time(left)
     return layers.face
 end

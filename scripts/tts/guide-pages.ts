@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'The host turns the bidding coin to set the lot count or choose Manual for exceptions. Right-click the coin to turn off the 30-second timer.',
+        body: 'The host adjusts the count on the centre dial, clicks Lay out cards, then Start bidding. Options lets you turn off the timer or bid by hand.',
       },
     ],
   },
@@ -166,7 +166,7 @@ export const guidePages = [
       },
       {
         title: 'Take the card',
-        body: 'The winner or host can pick the next opener. Click Pay, then a crest or Bank. Click Take. If nobody bids, bidding ends and unsold cards return in order.',
+        body: 'The winner or host can pick the next opener. Click Pay and choose a faction or Bank to send spice. Click Take. If all pass, the cards go back in order.',
       },
     ],
   },

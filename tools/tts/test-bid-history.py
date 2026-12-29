@@ -3,6 +3,7 @@
 import json
 import unittest
 from importlib import import_module
+from xml.etree import ElementTree
 
 
 award = import_module("test-award")
@@ -26,19 +27,18 @@ class BidHistoryTest(unittest.TestCase):
             lot.setName("Secret face")
             onObjectPeek(lot, "Red")
             onObjectPeek(lot, "Red")
-            local coin = find("dz:bidder:coin")
-            Decks.number(coin, "White", 8, play)
-            Decks.number(coin, "White", 2, play)
-            hammer("Red")
+            assert(setBid("White", 8))
+            assert(setBid("White", 2))
+            finishBid("Red")
         """)
         self.assertFalse(self.history()[0]["events"])
         self.table.reload()
         self.table.execute("""
-            hammer("White")
-            Decks.number(find("dz:bidder:coin"), "Red", 4, play)
+            finishBid("White")
+            assert(setBid("Red", 4))
             Decks.tick(play, 30)
             onObjectPeek(lot, "White")
-            hammer("White")
+            finishBid("White")
         """)
         self.table.reload()
         self.assertEqual(self.history(), [{
@@ -53,9 +53,9 @@ class BidHistoryTest(unittest.TestCase):
 
     def test_passes_stay_in_order_after_a_raise_reopens_bidding(self):
         self.table.execute("""
-            hammer("White")
-            Decks.number(find("dz:bidder:coin"), "Red", 3, play)
-            hammer("Red")
+            finishBid("White")
+            assert(setBid("Red", 3))
+            finishBid("Red")
             Decks.tick(play, 30)
         """)
         self.assertEqual(self.history()[0]["events"], [
@@ -69,10 +69,10 @@ class BidHistoryTest(unittest.TestCase):
             waiting = card(-21.36)
             onObjectPeek(lot, "Red")
             win("White")
-            hammer("White")
+            finishBid("White")
             onObjectPeek(waiting, "White")
-            hammer("Red")
-            hammer("White")
+            finishBid("Red")
+            finishBid("White")
         """)
         first, second = self.history()
         self.assertEqual((first["number"], first["opener"], first["peeks"]), (1, 1, [2]))
@@ -87,10 +87,15 @@ class BidHistoryTest(unittest.TestCase):
     def test_host_restart_preserves_the_prior_attempt_without_advancing_the_lot(self):
         self.table.execute("""
             spiceCases(9)
-            hammer("White")
-            dropOn(find("dz:bidder:coin"), find("dz:faction:2"), "White")
-            win("Red", 5)
+            finishBid("White")
+            assert(bidOption("Restart this lot"))
         """)
+        face = self.game.find("dz:auction:face")
+        controls = ElementTree.fromstring(f"<root>{face.xml}</root>")
+        button = controls.find('.//*[@tooltip="Start bid at Blue"]')
+        self.game.bidChoice(self.game.Player.White, "-1", button.get("id"))
+        self.game.flush()
+        self.game.win("Red", 5)
         self.table.reload()
         first, second = self.history()
         self.assertEqual((first["number"], first["opener"]), (1, 1))
@@ -101,7 +106,7 @@ class BidHistoryTest(unittest.TestCase):
 
     def test_a_full_challenger_skips_without_recording_a_pass(self):
         self.table.execute("""
-            Decks.number(find("dz:bidder:coin"), "White", 3, play)
+            assert(setBid("White", 3))
             for i = 1, 3 do receive(card(30), "Red") end
             flush()
         """)
@@ -110,14 +115,13 @@ class BidHistoryTest(unittest.TestCase):
         self.assertEqual(entry["events"], [{"seat": 1, "kind": "bid", "amount": 3}])
 
     def test_manual_override_interrupts_an_attempt_and_next_phase_starts_clean(self):
-        self.table.install_bidding_menu()
         self.table.execute("""
-            hammer("White")
-            menu["Bid by hand"]("White")
+            finishBid("White")
+            assert(bidOption("Bid by hand"))
         """)
         self.assertTrue(self.history()[0]["interrupted"])
         self.table.execute("""
-            menu["Use Auto bidding"]("White")
+            assert(bidOption("Use Auto bidding"))
             play.phases[1].id = "revival"
             play.phaseStep = 1
             Decks.phase(play)

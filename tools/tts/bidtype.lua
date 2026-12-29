@@ -38,7 +38,7 @@ function BidType.print(xml, x, y, width, size, color, value, kind)
     for _, glyph in ipairs(run) do
         local offset = (glyph.centre - advance/2) * height
         xml[#xml+1] = string.format(
-            '<Image image="dzBid%s" position="%.2f %d -518" width="%.2f" height="%.2f" color="%s" raycastTarget="false"/>',
+            '<Image image="dzBid%s" position="%.2f %d -1018" width="%.2f" height="%.2f" color="%s" raycastTarget="false"/>',
             glyph.mark.image, x+offset, y, glyph.mark.ratio*height, height, color)
     end
     return true

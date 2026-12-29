@@ -16,7 +16,6 @@ class BidClockTest(unittest.TestCase):
         self.table.new_table()
         self.game = self.table.game
         self.table.execute("Time = {delta_time = 1/60}")
-        self.coin = self.game.find("dz:bidder:coin")
 
     def elapse(self, seconds):
         self.table.execute(f"for frame = 1, {seconds * 60} do onUpdate() end")
@@ -25,10 +24,10 @@ class BidClockTest(unittest.TestCase):
         bid = self.game.play.bidder
         self.assertEqual(bid.seconds, 30)
         self.elapse(17)
-        self.game.Decks.number(self.coin, "White", 4, self.game.play)
-        self.game.turn(self.coin, 15)
+        self.assertTrue(self.game.setBid("White", 4))
+        self.assertTrue(self.game.bidClick("+1", "White"))
         self.assertEqual(bid.amount, 5)
-        self.game.turn(self.coin, -15)
+        self.assertTrue(self.game.bidClick("-1", "White"))
         self.assertAlmostEqual(bid.seconds, 13)
         self.elapse(14)
         self.assertEqual((bid.turn, bid.high, bid.amount), (2, 1, 4))
@@ -44,8 +43,8 @@ class BidClockTest(unittest.TestCase):
         self.elapse(31)
         self.assertEqual(bid.turn, 2)
         self.assertTrue(bid.passed["1"])
-        self.game.Decks.number(self.coin, "Red", 3, self.game.play)
-        self.game.hammer("Red")
+        self.assertTrue(self.game.setBid("Red", 3))
+        self.game.finishBid("Red")
         self.assertEqual(bid.turn, 1)
         self.assertFalse(bid.passed["1"])
         self.assertEqual(bid.seconds, 30)
@@ -53,7 +52,7 @@ class BidClockTest(unittest.TestCase):
     def test_sitting_out_skips_a_previous_passer(self):
         self.game.spiceCases(9)
         self.table.reload()
-        self.game.hammer("White")
+        self.game.finishBid("White")
         bid = self.game.play.bidder
         self.assertTrue(bid.passed["1"])
         self.table.execute('Decks.rotate(find("dz:faction:2"), 180, 0, play, 0, 0, "Red")')
@@ -62,10 +61,10 @@ class BidClockTest(unittest.TestCase):
 
     def test_untimed_auction_waits_for_a_manual_pass(self):
         play = self.game.play
-        play.auction.untimed = True
+        self.assertTrue(self.game.bidOption("Turn off bid timer", "White"))
         self.elapse(35)
         self.assertEqual(play.bidder.turn, 1)
-        self.game.hammer("White")
+        self.game.finishBid("White")
         self.assertEqual(play.bidder.turn, 2)
 
     def test_queue_pauses_the_clock(self):
@@ -78,13 +77,13 @@ class BidClockTest(unittest.TestCase):
     def test_inspection_does_not_pause_another_bidder_or_block_their_raise(self):
         self.table.execute('lot.held_by_color = "Red" lot.resting = false lot.setPosition({30,2,20})')
         self.elapse(20)
-        self.game.Decks.number(self.coin, "White", 5, self.game.play)
+        self.assertTrue(self.game.setBid("White", 5))
         self.elapse(10)
         bid = self.game.play.bidder
         self.assertEqual((bid.turn, bid.high, bid.offers["1"]), (2, 1, 5))
         self.elapse(30)
         self.assertIsNone(bid.turn)
-        self.game.hammer("White")
+        self.game.finishBid("White")
         self.assertFalse(len(self.game.calls))
 
     def test_missing_lot_cannot_trigger_a_pass(self):
@@ -97,18 +96,15 @@ class BidClockTest(unittest.TestCase):
         self.assertEqual(len(self.game.calls), 0)
 
     def test_manual_bidding_keeps_the_card_on_the_table(self):
-        dial = self.game.find("dz:bay:auction")
-        self.game.turn(dial, -15)
-        self.game.turn(dial, -15)
+        self.assertTrue(self.game.bidOption("Bid by hand", "White"))
         self.elapse(35)
         self.assertIsNone(self.game.play.bidder)
         self.assertFalse(self.game.lot.isDestroyed())
         self.assertEqual(len(self.game.calls), 0)
 
     def test_paid_lot_waits_for_the_winner(self):
-        hammer = self.table.sale()
-        self.game.turn(hammer, 15)
-        self.game.dropOn(hammer, self.table.red)
+        self.table.sale()
+        self.assertTrue(self.game.payBid("Pay Blue", "White"))
         self.elapse(65)
         self.table.balances(6, 9)
         self.assertEqual(len(self.game.calls), 0)

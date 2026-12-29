@@ -1,5 +1,5 @@
 local BidJournal = {}
-local active, lastXml
+local active, lastXml, payment
 local viewers = {}
 local pageSize = 9
 
@@ -114,26 +114,39 @@ local function draw(redraw)
             end
         end
     end
+    if payment then
+        ids[#ids+1] = "bidPayment"
+        xml[#xml+1] = payment.xml
+    end
     local content = table.concat(xml)
     if content == "" then
         -- A phase change may already have opened another prompt.
-        if lastXml and (not UI.getXml or UI.getXml():find("bidJournal_", 1, true)) then Prompt.clear() end
+        if lastXml then
+            local mounted = UI.getXml and UI.getXml() or lastXml
+            if mounted:find("bidJournal_", 1, true) or mounted:find("bidPayment", 1, true) then Prompt.clear() end
+        end
         lastXml = nil
     elseif redraw or content ~= lastXml then
-        Prompt.mount(content, not lastXml and ids or nil)
+        Prompt.mount(content, not lastXml and ids or nil, payment and payment.assets)
         lastXml = content
     end
 end
 
-function BidJournal.update(play, stations)
+-- The history and payment prompt share TTS's one global XML document.
+function BidJournal.update(play, stations, picker)
     local current = stations and play or nil
-    if current ~= active then viewers, active = {}, current end
+    if current ~= active then
+        viewers, active = {}, current
+        -- A save can include the player's prompt without its live callbacks.
+        if current and UI.getXml then lastXml = UI.getXml() end
+    end
+    payment = picker
     draw()
 end
 
 function BidJournal.changed(color)
-    if not next(viewers) then return end
-    if color then viewers[color] = nil end
+    if not next(viewers) and not payment then return end
+    if color then viewers[color], payment = nil, nil end
     -- Hotseat resolves visibility after the turn callback.
     Wait.frames(function() draw(true) end, 2)
 end

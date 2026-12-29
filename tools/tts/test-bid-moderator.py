@@ -1,4 +1,4 @@
-"""Exercise the host's actual hammer menu through the compiled auction."""
+"""Exercise the host's private options through the central bidder."""
 
 from importlib import import_module
 import unittest
@@ -19,11 +19,21 @@ class ModeratorTest(unittest.TestCase):
         self.execute = self.table.execute
 
     def menu(self):
-        return self.game.find("dz:bidder:coin").menu
+        self.execute("""
+            local previous = Player.White.showOptionsDialog
+            Player.White.showOptionsDialog = function(_, labels, _, respond)
+                menu = {}
+                for index, label in ipairs(labels) do
+                    menu[label] = function(color) respond(label, index, color) end
+                end
+            end
+            assert(bidClick("Options", "White", 0))
+            Player.White.showOptionsDialog = previous
+        """)
+        return self.game.menu
 
     def control(self, label, player="White"):
-        self.menu()[label](player)
-        self.game.flush()
+        self.assertEqual(self.game.bidOption(label, player), player == "White")
 
     def test_only_host_can_pause_resume_and_correct(self):
         for label in ["Pause bidding", "Skip bidder", "Restart this lot", "End bidding without a sale"]:
@@ -37,14 +47,52 @@ class ModeratorTest(unittest.TestCase):
         self.control("Resume bidding", "Red")
         self.assertTrue(bid.paused)
 
-    def test_pause_blocks_hammer_and_clock_across_reload(self):
-        self.execute('Decks.tick(play, 9) Decks.number(find("dz:bidder:coin"), "White", 3, play)')
+    def test_setup_and_manual_mode_offer_settings_without_lot_corrections(self):
+        self.execute('lot.destruct() Decks.phase(play) flush()')
+        settings = {"Use Auto bidding", "Auto deal one fewer lot", "Turn off bid timer"}
+        self.assertEqual(set(self.menu().keys()), settings | {"Bid by hand"})
+        self.control("Auto deal one fewer lot")
+        self.assertTrue(self.game.play.auction.fewer)
+        self.control("Bid by hand")
+        self.assertEqual(self.game.play.auction.count, 0)
+        self.assertEqual(set(self.menu().keys()), settings)
+        self.control("Use Auto bidding")
+        self.assertFalse(self.game.play.auction.fewer)
+        self.assertIsNone(self.game.play.auction.count)
+
+    def test_prepared_card_has_no_corrections_until_bidding_starts(self):
+        self.execute("""
+            lot.destruct()
+            waiting = card(-21.36)
+            Decks.phase(play)
+            assert(bidClick("Lay out cards", "White"))
+        """)
+        self.assertEqual(self.game.play.auction.prepared, self.game.play.phaseStep)
+        self.assertNotIn("Restart this lot", self.menu())
+        self.assertNotIn("Skip bidder", self.menu())
+        self.assertTrue(self.game.bidClick("Start bidding", "White"))
+        self.assertIn("Skip bidder", self.menu())
+
+    def test_dialog_expires_on_handoff_or_loss_of_host(self):
+        bid = self.game.play.bidder
+        stale = self.menu()["Pause bidding"]
+        self.game.Decks.tick(self.game.play, 30)
+        stale("White")
+        self.assertEqual(bid.turn, 2)
+        self.assertFalse(bid.paused)
+        pause = self.menu()["Pause bidding"]
+        self.game.Player.White.host = False
+        pause("White")
+        self.assertFalse(bid.paused)
+
+    def test_pause_blocks_bids_and_clock_across_reload(self):
+        self.execute('Decks.tick(play, 9) setBid("White", 3)')
         self.control("Pause bidding")
         self.table.reload()
         self.execute("""
             Decks.tick(play, 50)
-            Decks.number(find("dz:bidder:coin"), "White", 9, play)
-            hammer("White")
+            setBid("White", 9)
+            finishBid("White")
         """)
         bid = self.game.play.bidder
         self.assertEqual((bid.amount, bid.turn, bid.seconds), (3, 1, 21))
@@ -56,7 +104,7 @@ class ModeratorTest(unittest.TestCase):
     def test_flip_while_paused_defers_the_draft_until_resume(self):
         self.game.spiceCases(9)
         self.table.reload()
-        self.execute('Decks.tick(play, 9) Decks.number(find("dz:bidder:coin"), "White", 3, play)')
+        self.execute('Decks.tick(play, 9) setBid("White", 3)')
         self.control("Pause bidding")
         self.game.flip(self.game.find("dz:faction:1"))
         self.table.reload()
@@ -71,7 +119,7 @@ class ModeratorTest(unittest.TestCase):
         self.assertEqual(events[1].amount, 3)
 
     def test_last_challenger_fills_while_paused(self):
-        self.execute('Decks.number(find("dz:bidder:coin"), "White", 5, play)')
+        self.execute('setBid("White", 5)')
         self.control("Pause bidding")
         self.execute('for i=1,3 do receive(card(30), "Red") end flush()')
         bid = self.game.play.bidder
@@ -97,12 +145,12 @@ class ModeratorTest(unittest.TestCase):
         self.assertFalse(bid.paused)
 
     def test_back_reopens_an_opportunity_and_skip_keeps_the_high_bid(self):
-        self.game.hammer("White")
+        self.game.finishBid("White")
         self.control("Back one bidder")
         bid = self.game.play.bidder
         self.assertEqual(bid.turn, 1)
         self.assertFalse(bid.passed["1"])
-        self.execute('Decks.number(find("dz:bidder:coin"), "White", 4, play)')
+        self.execute('setBid("White", 4)')
         self.control("Accept this bid")
         self.assertEqual((bid.turn, bid.high, bid.amount), (2, 1, 4))
         self.control("Back one bidder")
@@ -114,7 +162,7 @@ class ModeratorTest(unittest.TestCase):
         self.assertEqual([row.kind for row in events.values()], ["pass", "back", "bid", "skip"])
 
     def test_confirm_settles_without_taking_or_paying(self):
-        self.execute('Decks.number(find("dz:bidder:coin"), "White", 7, play)')
+        self.execute('setBid("White", 7)')
         self.assertNotIn("End bidding without a sale", self.menu())
         self.control("Confirm winner", "Red")
         self.assertEqual(self.game.play.bidder.turn, 1)
@@ -125,7 +173,7 @@ class ModeratorTest(unittest.TestCase):
         self.assertEqual(self.game.play.auction.history[1].events[1].amount, 7)
         self.assertIsNone(self.game.play.auction.payment)
         self.assertEqual(len(self.game.calls), 0)
-        self.game.hammer("White")
+        self.game.finishBid("White")
         self.assertEqual(len(self.game.calls), 1)
 
     def test_back_skips_full_and_flipped_seats_in_storm_order(self):
@@ -139,11 +187,11 @@ class ModeratorTest(unittest.TestCase):
         self.table.reload()
         self.execute("""
             for seat = 1, 5 do Ring.sectors()[seat] = 5-seat end
-            Decks.number(find("dz:bidder:coin"), "White", 5, play)
-            hammer("White")
-            hammer("Red")
-            hammer("Orange")
-            hammer("Green")
+            setBid("White", 5)
+            finishBid("White")
+            finishBid("Red")
+            finishBid("Orange")
+            finishBid("Green")
             assert(play.bidder.turn == 5)
             spawnObjectData({data={Name="Custom_Tile",GMNotes="dz:faction:4",
                 Transform={posX=16,posY=1,posZ=1,rotZ=180}}})
@@ -159,10 +207,10 @@ class ModeratorTest(unittest.TestCase):
         self.assertTrue(bid.passed["4"])
 
     def test_restart_same_card_keeps_preceding_lots_and_ignores_stale_menu(self):
-        self.execute('waiting=card(-21.36) win("White") hammer("White")')
+        self.execute('waiting=card(-21.36) win("White") finishBid("White")')
         bid = self.game.play.bidder
         stale = self.menu()["End bidding without a sale"]
-        self.execute('Decks.number(find("dz:bidder:coin"), "Red", 3, play)')
+        self.execute('setBid("Red", 3)')
         stale("White")
         self.assertEqual(bid.amount, 3)
         self.control("Restart this lot")
@@ -176,11 +224,7 @@ class ModeratorTest(unittest.TestCase):
     def test_paid_sale_cannot_be_restarted_with_an_old_menu(self):
         self.table.sale()
         restart = self.menu()["Restart this lot"]
-        self.execute("""
-            local coin = find("dz:bidder:coin")
-            turn(coin, 15)
-            dropOn(coin, find("dz:faction:2"), "White", 0)
-        """)
+        self.assertTrue(self.game.payBid("Pay Blue", "White"))
         self.assertIsNotNone(self.game.play.auction.payment)
         restart("White")
         self.assertIsNone(self.game.play.bidder.turn)

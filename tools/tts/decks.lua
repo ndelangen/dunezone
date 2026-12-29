@@ -1,8 +1,6 @@
 local Decks = {}
 local inside, outside, row = 19.03, 21.36, 3.34
-local brass = Pieces.tint(rimTints.brass)
-local coinHeight = 0.64
-local coin, counter, busy, pending, centering, reserve
+local busy, pending, centering, reserve
 local flips = {}
 local move = 0
 local treachery = "dz:supply:treachery"
@@ -339,7 +337,7 @@ local function handLimit(play, color)
     return (play.auction.limits or {})[color] or 4
 end
 
-local moving, update
+local moving, update, deal
 local waitingCrests = {}
 
 -- Only turn back crests that the auction flipped. A player may already
@@ -565,20 +563,13 @@ update = function(play, action, color, value)
         ready, waiting = current(play, color, action)
         if not ready and action ~= "crest" then action = action and "reset" end
     end
-    local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations)
+    local auction = play.auction
+    if not show or auction.prepared ~= play.phaseStep then auction.prepared = nil end
+    local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations, update)
     if show then returnUnsold(play) end
-    Bidder.menu(play, show and play.bidder, busy, update)
-    if show then BidPowers.hint(play, play.bidder) end
-    BidBoard.show(reserve, play, bidding(play) and stations, busy, waiting)
-    local n = play.auction.count or math.max(0, active - (play.auction.fewer and 1 or 0))
-    local text = manual and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
-    if counter and not counter.isDestroyed() then counter.TextTool.setValue(text) end
-    if coin and not coin.isDestroyed() then
-        coin.setName("Bidding   /   " .. text)
-        coin.setDescription(manual
-            and "Bid by hand. The host can right-click for Auto."
-            or "Turn to set the lot count before Bidding. Flip to deal again.\nAuto skips full hands and flipped crests. Right-click to change the timer or bid by hand.")
-    end
+    if show and not auction.prepared then BidPowers.hint(play, play.bidder) end
+    local n = auction.count or math.max(0, active - (auction.fewer and 1 or 0))
+    BidBoard.show(reserve, play, bidding(play) and stations, busy, waiting, n)
     return n, winner
 end
 
@@ -588,7 +579,7 @@ function Decks.tick(play, delta)
     local bid = play.bidder
     if not bid or not bid.turn or bid.paused or not bid.lot or not bid.seconds or not delta
         or busy or play.queue or not play.auction or play.auction.untimed
-        or play.auction.count == 0 or play.auction.current ~= bid.lot or not bidding(play) then return end
+        or play.auction.prepared or play.auction.count == 0 or play.auction.current ~= bid.lot or not bidding(play) then return end
     local lot = getObjectFromGUID(bid.lot)
     if not lot or (lot.resting == false and not inspected(lot)) then return end
     bid.seconds = bid.seconds - delta
@@ -779,10 +770,6 @@ local function relocate(old, queue)
                 end
             elseif tag == "dz:case" and near(p, -19.92, -4.5) then
                 object.setPosition({-inside, p.y, 2 * row})
-            elseif tag == "dz:bay:count" and near(p, -17.52, -5.55) then
-                object.setPosition({-inside, p.y, -row - 1.05})
-            elseif tag == "dz:bay:auction" and near(p, -17.52, -4.5) then
-                object.setPosition({-inside, coinHeight, -row})
             end
         end
     end
@@ -796,8 +783,8 @@ local function placeBay(bay)
     local piece = bay.piece
     piece.setPosition(bay.target)
     piece.setInvisibleTo({})
-    piece.setLock(bay.key ~= "auction")
-    piece.interactable = bay.key == "auction"
+    piece.setLock(true)
+    piece.interactable = false
     piece.memo = ""
 end
 
@@ -811,18 +798,14 @@ local function bays(play, animate, done)
         if from and near(object.getPosition(), from[1], from[2] - 1.95) then
             old[slot] = from
             object.destruct()
+        elseif key == "count" or key == "auction" or tag:match("^dz:bidder:") then
+            -- Saved tables may still have the two hammer controls and captions.
+            object.destruct()
         elseif key == "lines" or wells[key] then
             object.destruct()
         elseif key then existing[key] = object end
     end
     if next(old) then relocate(old, play.queue) end
-    -- Older saves attached the thin card outlines to a backgammon piece.
-    if existing.auction and existing.auction.getGMNotes() == "dz:bay:auction"
-        and not existing.auction.getData().CustomMesh then
-        existing.auction.destruct()
-        if existing.count then existing.count.destruct() end
-        existing.auction, existing.count = nil, nil
-    end
     local function part(key, data)
         local object, t = existing[key], data.Transform
         local bay = {key=key, target={t.posX, t.posY, t.posZ}}
@@ -864,7 +847,7 @@ local function bays(play, animate, done)
                 placeBay(bay)
             end
         else
-            object.interactable = key == "auction"
+            object.interactable = false
         end
         return object
     end
@@ -872,17 +855,6 @@ local function bays(play, animate, done)
         local anchor = part("tray:" .. key, tray(w, key == "current"))
         if key == "reserve" then reserve = anchor end
     end
-    counter = part("count", {
-        Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = brass,
-        Text = {Text = "", colorstate = brass, fontSize = 30},
-        Transform = {posX = -inside, posY = 0.54, posZ = -row - 1.05, rotX = 90, rotY = 0, rotZ = 0,
-            scaleX = 1, scaleY = 1, scaleZ = 1}
-    })
-    local dial = Medal.control("/vector/icon/bidding-phase.svg", 1.72, "#403121", wells.current.tint)
-    dial.Locked, dial.Tooltip = false, true
-    dial.Transform.posX, dial.Transform.posY, dial.Transform.posZ = -inside, coinHeight, -row
-    dial.AttachedVectorLines = {Pieces.trim(0.906, 0.121, 0.021, Pieces.tint(rimTints.seat))}
-    coin = part("auction", dial)
     Motion.reveal(arriving, 0.56, function()
         for _, bay in ipairs(arriving) do
             if not bay.piece.isDestroyed() then placeBay(bay) end
@@ -933,20 +905,6 @@ local function setCount(play, color, count, fewer)
     if count == 0 then move = move + 1 end -- Cancel any offer waiting for a dropped card to settle.
     play.auction.count, play.auction.fewer = count, fewer
     update(play)
-end
-
-local function biddingMenu(play)
-    coin.clearContextMenu()
-    coin.addContextMenuItem("Bid by hand", function(color) setCount(play, color, 0) end)
-    coin.addContextMenuItem("Use Auto bidding", function(color) setCount(play, color, nil) end)
-    coin.addContextMenuItem("Auto deal one fewer lot", function(color) setCount(play, color, nil, true) end)
-    coin.addContextMenuItem(play.auction.untimed and "Use 30s bid timer" or "Turn off bid timer", function(color)
-        if not Player[color] or not Player[color].host then return end
-        play.auction.untimed = not play.auction.untimed
-        if play.bidder then play.bidder.seconds = 30 end
-        biddingMenu(play)
-        update(play)
-    end)
 end
 
 local function checkAuction()
@@ -1087,7 +1045,7 @@ local function awaitHand(play, award)
                 return Wait.frames(check, 6)
             else
                 busy, play.auction.award, play.auction.current = false, nil, nil
-                printToAll("Check the bonus card and draw pile. The host can switch to Bid by hand on the bidding coin.")
+                printToAll("Check the bonus card and draw pile. The host can select Bid by hand under Options on the centre dial.")
                 return update(play)
             end
         end
@@ -1100,7 +1058,7 @@ local function awaitHand(play, award)
                 and pile.getGUID() == award.waiting and pile.getQuantity() == award.size and canDraw(pile) then
                 offer(play, pile)
             elseif award.waiting then
-                printToAll("Check the set-aside cards. Once the bidding space clears, the host can flip the bidding coin to offer the next card.")
+                printToAll("Check the set-aside cards. Once the bidding space clears, the host can offer the next card from the centre dial.")
             end
         end
         update(play)
@@ -1117,7 +1075,6 @@ function Decks.setup(play, initial, done)
     shown = nextStage
     if initial and play.opening then landed(play.opening) end
     bays(play, not initial and shown == "all", function()
-        if shown == "all" and not coin.isDestroyed() then biddingMenu(play) end
         if done then done() end
     end)
 end
@@ -1180,10 +1137,47 @@ local function awardCard(play, owner, color, bonus)
     update(play)
 end
 
+local function options(play, color, id)
+    BidModerator.open(play, color, function(command)
+        if busy or play.queue or not bidding(play) or BidBoard.action(id, play.bidder) ~= "options" then return end
+        local auction = play.auction
+        if command == "manual" then return setCount(play, color, 0) end
+        if command == "auto" or command == "fewer" then
+            return setCount(play, color, nil, command == "fewer" or nil)
+        end
+        if command == "timer" then
+            auction.untimed = not auction.untimed
+            if play.bidder then play.bidder.seconds = 30 end
+            return update(play)
+        end
+        if automated(play) and not auction.prepared then update(play, "moderate", color, command) end
+    end)
+end
+
 function Decks.choose(play, color, id)
-    if busy or play.queue or not play.auction or not automated(play) then return end
+    if busy or play.queue or not play.auction or not bidding(play) then return end
     local action = BidBoard.action(id, play.bidder)
     if not action then return end
+    if action == "options" then return options(play, color, id) end
+    if action == "layout" or action == "start" or action == "auto" or type(action) == "table" and action.count then
+        if not Player[color] or not Player[color].host then
+            return printToColor("Only the host can set up bidding.", color)
+        end
+        if action == "auto" then return setCount(play, color, nil) end
+        if action == "layout" then return deal(play) end
+        if action == "start" then
+            local bid, slots = play.bidder, piles()
+            if play.auction.prepared ~= play.phaseStep or not bid or not bid.turn then return end
+            if slots.conflicts.current or not publicDraw(slots.current) or slots.current.getGUID() ~= bid.lot then
+                return printToColor("Return the first card to its slot before starting.", color)
+            end
+            play.auction.prepared = nil
+            return update(play)
+        end
+        return setCount(play, color, math.max(1, math.min(#available, action.count)))
+    end
+    if not automated(play) then return end
+    if play.auction.prepared and type(action) ~= "number" then return end
     if type(action) == "number" then
         update(play, "opener", color, action)
     elseif action == "amount" then
@@ -1381,47 +1375,39 @@ resumeRefill = function(play)
     Wait.frames(check, 6)
 end
 
-local function deal(play, byFlip, count)
-    if busy or play.queue or not automated(play) or (not byFlip and closed(play)) then return end
-    local round = math.floor((play.phaseStep or 0) / #play.phases)
-    -- Older saves recorded only the last deal. Let the host start an
-    -- earlier auction explicitly when we cannot tell whether it ran.
-    local dealt = play.auction.dealt or {legacyThrough = play.auction.round}
-    if not byFlip and (dealt[tostring(round)] or (dealt.legacyThrough and round <= dealt.legacyThrough)) then return end
+-- Only a deliberate host click may move the draw pile. Loading a save or
+-- revisiting Bidding restores the same lot without cutting the deck again.
+deal = function(play)
+    if busy or play.queue or not automated(play) then return end
     local slots = piles()
     if slots.conflicts.waiting or slots.conflicts.treachery or slots.conflicts.current then
         return printToAll("Stack each pile before dealing.")
     end
+    local auction = play.auction
     if slots.current then
-        if byFlip and closed(play) and slots.current.type == "Card" and publicDraw(slots.current) then
-            play.auction.closed = nil
-            update(play)
+        if closed(play) and slots.current.type == "Card" and publicDraw(slots.current) then
+            auction.closed, auction.prepared = nil, play.phaseStep
         end
-        return
+        return update(play)
     end
     if slots.waiting then
-        if byFlip then
-            if not publicDraw(slots.waiting) then return printToAll("Set aside only face-down treachery cards.") end
-            if closed(play) then play.auction.closed = nil end
-            offer(play, slots.waiting)
-        end
-        return
+        if not publicDraw(slots.waiting) then return printToAll("Set aside only face-down treachery cards.") end
+        auction.closed, auction.prepared = nil, play.phaseStep
+        return offer(play, slots.waiting)
     end
-    count = count or update(play)
+    local count = update(play)
     if count == 0 then return end
     local draw, spent = slots.treachery, slots.spent
     if (draw and not publicDraw(draw)) or (not draw and not spent) then
-        printToAll("Place the treachery deck face down in its slot, then flip the bidding coin.")
+        printToAll("Place the treachery deck face down in its slot, then click Lay out cards.")
         return
     end
     local refill = spent and (not draw or math.max(1, draw.getQuantity()) < count)
     if refill and (slots.conflicts.spent or not canDraw(spent, true) or Tabletop.inHandOrHidden(spent)
         or spent.resting == false or spent.spawning or draw and (draw.resting == false or draw.spawning)) then
-        return printToAll("Check the treachery discards, then flip the bidding coin to deal.")
+        return printToAll("Check the treachery discards, then click Lay out cards.")
     end
-    dealt[tostring(round)] = true
-    if closed(play) then play.auction.closed = nil end
-    play.auction.round, play.auction.dealt = round, dealt
+    auction.closed, auction.prepared = nil, play.phaseStep
     if refill then
         play.auction.refill = {draw=recordPile(draw), spent=recordPile(spent), step=play.phaseStep, count=count}
         spent.setRotation({0, 180, 180})
@@ -1442,24 +1428,13 @@ function Decks.tryRotate(object, flip, oldFlip, play, color)
         printToColor("This crest turns back when the faction has room for a card.", color)
         return false
     end
-    if not coin or coin.isDestroyed() or object.getGUID() ~= coin.getGUID() then return true end
-    if not Player[color] or not Player[color].host or busy or play.queue then return false end
-    if flip ~= oldFlip and play.auction.count == 0 then
-        printToColor("Bidding is manual. Turn the coin or right-click for Auto.", color)
-        return false
-    end
-    if flip ~= oldFlip and not bidding(play) then
-        printToColor("Turn to set the count. Flip during Bidding to deal.", color)
-        return false
-    end
     return true
 end
 
 function Decks.phase(play)
     if not bidding(play) then carried = {} end
     if not play.auction then return end
-    local count = (update(play))
-    if automated(play) then deal(play, false, count) end
+    update(play)
 end
 
 refreshHands = function(play)
@@ -1471,6 +1446,10 @@ refreshHands = function(play)
         if bidding(play) then update(play) end
     end
     Wait.frames(refresh, 3)
+end
+
+function Decks.manualPayment(play, payer)
+    if Bidder.manual(play, payer) then refreshHands(play) end
 end
 
 function Decks.cancelPayment(play)
@@ -1515,22 +1494,10 @@ function Decks.number(object, color, number, play)
             return true
         end
     end
-    if Bidder.owns(object) then
-        update(play, "type", color, number)
-        return true
-    end
 end
 
-function Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
-    if not coin or coin.isDestroyed() then return end
-    if Bidder.owns(object) then
-        if flip ~= oldFlip then
-            local _, winner = update(play, "flip", color)
-            if winner then awardCard(play, winner, color) end
-        elseif spin and oldSpin and spin ~= oldSpin then
-            update(play, "turn", color, (spin - oldSpin) % 360 > 180 and -1 or 1)
-        end
-    elseif (object.getGMNotes() or ""):match("^dz:faction:%d+$") then
+function Decks.rotate(object, flip, oldFlip, play)
+    if (object.getGMNotes() or ""):match("^dz:faction:%d+$") then
         if flip ~= oldFlip and bidding(play) then
             -- TTS reports the requested face before the crest finishes turning.
             local id, change = object.getGUID(), {down = flip % 360 == 180}
@@ -1544,20 +1511,6 @@ function Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
         else
             Wait.frames(function() update(play) end, flip == oldFlip and 1 or 22)
         end
-    elseif object.getGUID() == coin.getGUID() and Player[color] and Player[color].host then
-        if flip ~= oldFlip then
-            deal(play, true)
-        elseif spin and oldSpin and spin ~= oldSpin then
-            local active = (participants(play))
-            local step = (spin - oldSpin) % 360 > 180 and -1 or 1
-            -- When nobody qualifies, Auto 0 and Manual need separate stops.
-            local low = active == 0 and -1 or 0
-            local dial = play.auction.count == 0 and low or play.auction.count or active
-            local count = low + (dial - low + step) % (#available + 1 - low)
-            setCount(play, color, count ~= active and math.max(count, 0) or nil)
-        end
-        local token = coin
-        Wait.frames(function() Motion.home(token, nil, {0, 0, 0}) end, 16)
     end
 end
 
@@ -1565,11 +1518,6 @@ function Decks.drop(object, play, color)
     if not play.auction then return end
     if (play.auction.fullCrests or bidding(play)) and (object.getGMNotes() or ""):match("^dz:faction:%d+$") then
         Wait.frames(function() update(play) end, 1)
-        return
-    end
-    if Bidder.owns(object) then return update(play, "drop", color) end
-    if coin and not coin.isDestroyed() and object.getGUID() == coin.getGUID() then
-        Motion.home(coin, {-inside, coinHeight, -row})
         return
     end
     if not card(object) then return end

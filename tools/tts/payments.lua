@@ -607,8 +607,7 @@ local function offer(coins, crest, play, to, color)
     end)
 end
 
--- The dial specifies a recipient directly. The hammer and typed payments
--- identify one by position. Never substitute a nearby crest for a choice.
+-- Bid payments use the chosen recipient. A typed payment uses the drop position.
 local function transfer(p, order, play, seat, color, confirm)
     local to, receiver
     for _, piece in ipairs(getObjects()) do
@@ -633,8 +632,6 @@ local function transfer(p, order, play, seat, color, confirm)
     else
         if receiver then
             destination = find("dz:purse:" .. receiver, auction)
-        elseif auction then
-            destination = find("dz:bank", true)
         else
             destination = to
         end
@@ -669,11 +666,11 @@ local function send(token, order, play, seat, color)
     return transfer(p, order, play, seat, color)
 end
 
-function Payments.auction(point, play, seat, amount, confirm, payee)
+function Payments.auction(play, seat, amount, payee, confirm)
     if orders[seat] then
         return Tabletop.notify("Cancel the payment on your crest first.", seats[seat])
     end
-    return transfer(point, {amount=amount, payee=payee}, play, seat, seats[seat], confirm)
+    return transfer(nil, {amount=amount, payee=payee}, play, seat, seats[seat], confirm)
 end
 
 -- Dropping a crest on the board collects only the nearest unheld spice pile under it.

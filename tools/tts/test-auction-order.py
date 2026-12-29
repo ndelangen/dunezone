@@ -96,7 +96,7 @@ end
 
 function passBid(frames)
     assert(play.bidder.turn)
-    hammer(play.bidder.turn == 1 and "White" or "Red", frames)
+    assert(finishBid(play.bidder.turn == 1 and "White" or "Red", frames))
 end
 """
 
@@ -118,7 +118,7 @@ class AuctionOrderTest(unittest.TestCase):
         game.pack("reserve", 2, 200000)
         game.play.auction.count = count
         game.Decks.phase(game.play)
-        game.flush(frames)
+        game.dealLots(frames)
         self.cards = [str(100001 + i) for i in range(size)]
         if frames is None:
             self.assert_offer(0, count or 2)
@@ -132,6 +132,12 @@ class AuctionOrderTest(unittest.TestCase):
             state.play.moving = nil
             return Decks,""")
         self.table.reload()
+
+    def start_prepared(self):
+        play = self.game.play
+        self.assertEqual(play.auction.prepared, play.phaseStep)
+        self.assertTrue(self.game.bidClick("Start bidding", "White"))
+        self.assertIsNone(play.auction.prepared)
 
     def order(self, slot):
         pile = self.game.at(slot)
@@ -172,6 +178,45 @@ class AuctionOrderTest(unittest.TestCase):
                     self.game.takeLot()
                     self.assert_offer(index, 4)
 
+    def test_prepared_cards_wait_for_the_host_even_after_reload(self):
+        self.open(8, 4, frames=240)
+        self.assertEqual(self.game.play.auction.prepared, self.game.play.phaseStep)
+        self.table.reload()
+        self.table.execute("""
+            assert(bidClick("Start bidding", "Red"))
+            Decks.tick(play, 30)
+            Decks.tick(play, 30)
+            flush()
+            assert(not bidButton("Pass") and not bidButton("Lay out cards"))
+        """)
+        self.assertEqual(self.order("current"), self.cards[:1])
+        self.assertEqual(self.order("waiting"), self.cards[1:4])
+        self.assertEqual(self.order("treachery"), self.cards[4:])
+        stale = self.game.bidButton("Start bidding")
+        self.start_prepared()
+        self.assert_offer(0, 4)
+        self.assertEqual(self.game.play.bidder.seconds, 30)
+        self.game.Decks.tick(self.game.play, 7)
+        self.game.Decks.choose(self.game.play, "White", stale)
+        self.game.flush()
+        self.assertEqual(self.game.play.bidder.seconds, 23)
+        self.assert_offer(0, 4)
+
+    def test_start_rejects_a_replacement_first_card(self):
+        self.open(8, 4, frames=240)
+        self.table.execute("""
+            local initial = at("current")
+            initial.setPosition({30,2,20})
+            local other = pack("current", 1, 400000)
+            assert(bidClick("Start bidding", "White"))
+            assert(play.auction.prepared == play.phaseStep)
+            assert(play.bidder.lot == initial.getGUID() and not bidButton("Pass"))
+            other.setPosition({33,2,20})
+            initial.setPosition({-19.03,1,0})
+        """)
+        self.start_prepared()
+        self.assert_offer(0, 4)
+
     def test_two_passes_return_the_lot_above_the_waiting_cards_and_the_draw(self):
         for size, count in ((1, 1), (2, 1), (6, 1), (2, 2), (3, 2), (6, None), (6, 3), (6, 5), (6, 6)):
             with self.subTest(size=size, count=count):
@@ -184,8 +229,8 @@ class AuctionOrderTest(unittest.TestCase):
     def test_last_challenger_fills_their_hand_during_a_raise(self):
         self.open(8, 4)
         self.table.execute("""
-            if play.bidder.turn == 2 then hammer("Red") end
-            Decks.number(find("dz:bidder:coin"), "White", 4, play)
+            if play.bidder.turn == 2 then finishBid("Red") end
+            assert(setBid("White", 4))
             assert(play.bidder.high == 1 and not play.bidder.passed["2"])
             for i = 1, 3 do receive(card(30), "Red") end
             flush()
@@ -201,10 +246,9 @@ class AuctionOrderTest(unittest.TestCase):
         self.table.execute("""
             for i = 1, 3 do receive(card(30), "Red") end
             flush()
-            local coin = find("dz:bidder:coin")
-            Decks.number(coin, "White", 4, play)
+            assert(setBid("White", 4))
             Decks.tick(play, 5)
-            Decks.number(coin, "White", 6, play)
+            assert(setBid("White", 6))
         """)
         bid = self.game.play.bidder
         self.assertEqual((bid.turn, bid.amount, bid.seconds), (1, 6, 25))
@@ -222,7 +266,7 @@ class AuctionOrderTest(unittest.TestCase):
                 receive(lot, color)
             end
             win("White")
-            hammer("White")
+            assert(finishBid("White"))
         """)
         self.assertEqual(self.game.hands.White[2].getGUID(), self.cards[0])
         self.assert_returned(1)
@@ -280,6 +324,7 @@ class AuctionOrderTest(unittest.TestCase):
                 with self.subTest(count=count, frames=frames, fresh=fresh):
                     self.open(9, count, fresh=fresh, frames=frames)
                     self.reload_flight()
+                    self.start_prepared()
                     self.assert_offer(0, count)
                     self.table.execute("passBid() passBid()")
                     self.assert_returned()
@@ -314,6 +359,7 @@ class AuctionOrderTest(unittest.TestCase):
                             end, 2)
                             return Decks,""")
                         self.table.reload()
+                        self.start_prepared()
                         self.assert_offer(0, count)
                         self.table.execute("passBid() passBid()")
                         self.assert_returned()
@@ -333,6 +379,7 @@ class AuctionOrderTest(unittest.TestCase):
                         self.assertEqual(self.order("waiting"), [])
                         self.assertEqual(self.order("treachery"), self.cards)
                     else:
+                        self.start_prepared()
                         self.assert_offer(0, count)
 
     def test_reload_waits_for_a_pending_native_cut_without_repeating_it(self):
@@ -345,6 +392,7 @@ class AuctionOrderTest(unittest.TestCase):
             Wait.frames(function() cut(5) end, 4)
             return Decks,""")
         self.table.reload()
+        self.start_prepared()
         self.assert_offer(0, 4)
 
     def test_reload_leaves_changed_halves_in_the_draw_slot(self):
@@ -407,10 +455,10 @@ class AuctionOrderTest(unittest.TestCase):
         self.table.execute("""
             Decks.phase(play)
             flush()
-            rotate(find("dz:bay:auction"), 0, true, "Red")
+            assert(bidClick("Lay out cards", "Red"))
         """)
         self.assert_returned()
-        self.table.execute('flip(find("dz:bay:auction"))')
+        self.game.dealLots()
         self.assert_offer(0, 4)
         self.assertIsNone(self.game.play.auction.closed)
 
@@ -435,25 +483,28 @@ class AuctionOrderTest(unittest.TestCase):
                 self.open(8, 4)
                 self.table.execute("passBid() passBid()")
                 card = self.game.pack(slot, 1, 300000)
-                dial = self.game.find("dz:bay:auction")
                 card.setLock(True)
-                self.game.flip(dial)
+                self.game.dealLots()
                 self.assertEqual(self.game.play.auction.closed, self.game.play.phaseStep)
                 self.assertIsNone(self.game.play.auction.current)
                 card.setLock(False)
-                self.game.flip(dial)
+                self.game.dealLots()
                 self.assertIsNone(self.game.play.auction.closed)
                 self.assertEqual(self.game.play.bidder.lot, card.getGUID())
                 self.assertEqual(self.order("treachery"), self.cards)
 
-    def test_next_round_still_deals_automatically_after_everyone_passed(self):
+    def test_next_round_waits_for_host_to_lay_out_cards_after_everyone_passed(self):
         self.open(8, 4)
         self.table.execute("""
             passBid() passBid()
             play.phaseStep = play.phaseStep + #play.phases
             Decks.phase(play)
             flush()
+            assert(not at("current") and not at("waiting"))
+            assert(bidButton("Lay out cards"))
         """)
+        self.assertEqual(self.order("treachery"), self.cards)
+        self.game.dealLots()
         self.assert_offer(0, 4)
 
     def test_a_manual_lot_cannot_pull_an_unrelated_pile_into_the_draw(self):
@@ -462,7 +513,7 @@ class AuctionOrderTest(unittest.TestCase):
         table.execute("""
             waiting = card(-21.36)
             printToAll = function(text) notice = text end
-            for i = 1, 2 do hammer(play.bidder.turn == 1 and "White" or "Red") end
+            for i = 1, 2 do assert(finishBid(play.bidder.turn == 1 and "White" or "Red")) end
             assert(not Decks.dealing() and not play.auction.closed)
             assert(not lot.isDestroyed() and lot.getPosition().x == -19.03)
             assert(not waiting.isDestroyed() and waiting.getPosition().x == -21.36)

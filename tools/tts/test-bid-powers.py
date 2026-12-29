@@ -22,6 +22,7 @@ class BidPowersTest(unittest.TestCase):
         self.execute = self.table.execute
         self.execute("""
             notices = {}
+            UI.getXml = function() return stormXml end
             function printToColor(message, color)
                 notices[#notices+1] = {message=message, color=color}
             end
@@ -38,7 +39,16 @@ class BidPowersTest(unittest.TestCase):
     def markup(self):
         return self.game.find("dz:auction:face").xml
 
+    def panels(self):
+        root = ElementTree.fromstring(f"<root>{self.game.stormXml or ''}</root>")
+        return {panel.get("id"): panel for panel in root.findall("Panel")}
+
     def button(self, text):
+        if text in ("Bank", "Cancel") or text.startswith("Pay "):
+            modal = self.panels()["bidPayment"]
+            button = next(node for node in modal.iter("Button") if node.text == text or node.get("tooltip") == text)
+            self.assertEqual(button.get("onClick"), "bidChoice")
+            return button.get("id")
         nodes = ElementTree.fromstring(f"<root>{self.markup()}</root>")
         button = next(node for node in nodes if node.text == text or node.get("tooltip") == text)
         self.assertEqual(button.get("onClick"), "Global/bidChoice")
@@ -64,15 +74,44 @@ class BidPowersTest(unittest.TestCase):
         self.click("Pay")
         self.table.balances()
         self.assertIsNone(self.game.play.auction.payment)
-        self.assertIn("Pay Blue", self.markup())
-        self.assertNotIn("Pay Amber", self.markup())
+        self.assertIn("Pay Blue", self.game.stormXml)
+        self.assertNotIn("Pay Amber", self.game.stormXml)
         self.click("Bank")
         self.table.balances(white=6, bank=23)
+        self.assertIn(">Paid</Text>", self.markup())
+
+    def test_modal_is_private_and_preserves_history_and_the_shared_opener(self):
+        self.execute("""
+            find("dz:faction:2").data.CustomImage = {
+                ImageURL="https://dune.zone/api/tts/v1/images/faction-tokens/blue/token.png"
+            }
+            waiting = card(-21.36)
+            win("White")
+            bidHistory(Player.Red, "-1", "bidHistoryOpen")
+            bidHistory(Player.White, "-1", "bidHistoryOpen")
+        """)
+        shared = self.markup()
+        self.click("Pay")
+        self.assertEqual(self.markup(), shared)
+        self.assertIn("Start bid at", shared)
+        self.assertNotIn("Pay Blue", shared)
+        modal = self.panels()["bidPayment"]
+        self.assertEqual(modal.get("visibility"), "White")
+        self.assertEqual(modal.get("rectAlignment"), "MiddleCenter")
+        self.assertEqual([node.text for node in modal.iter("Text")], ["Pay 3 spice", "Blue"])
+        self.assertEqual(modal.find(".//Image").get("image"), "bidCrest2")
+        self.assertIn("bidCrest2", [asset.name for asset in self.game.uiAssets.values()])
+        target = self.button("Pay Blue")
+        self.game.bidHistory(self.game.Player.Red, "-1", "journal_Red_close")
+        self.assertEqual(set(self.panels()), {"bidPayment", "bidJournal_White"})
+        self.send(target)
+        self.assertEqual(set(self.panels()), {"bidJournal_White"})
+        self.table.balances(white=6, red=9)
 
     def test_only_the_winner_can_choose_and_pay_once(self):
         self.game.win("White")
         self.click("Pay", "Red")
-        self.assertNotIn("Pay Blue", self.markup())
+        self.assertNotIn("bidPayment", self.panels())
         self.click("Pay")
         target = self.button("Pay Blue")
         self.send(target, "Red")
@@ -86,12 +125,37 @@ class BidPowersTest(unittest.TestCase):
         self.click("Take")
         self.table.balances(white=6, red=9)
 
-    def test_back_does_not_change_the_opener_or_authorize_a_late_click(self):
+    def test_dial_shows_payment_progress_until_delivery(self):
+        self.game.win("White")
+        self.click("Pay")
+        self.game.bidChoice(self.game.Player.White, "-1", self.button("Pay Blue"))
+        self.game.flush(1)
+        self.assertNotIn("bidPayment", self.panels())
+        self.assertIn(">Paying</Text>", self.markup())
+        self.game.flush()
+        self.assertIn(">Paid</Text>", self.markup())
+        self.table.balances(white=6, red=9)
+
+    def test_phase_exit_leaves_the_next_prompt_alone(self):
+        self.game.win("White")
+        self.click("Pay")
+        stale = self.button("Pay Blue")
+        self.execute("""
+            play.phases[1].id = "prediction"
+            UI.setXml('<Panel id="predictionPad"/>')
+            Decks.phase(play)
+        """)
+        self.send(stale)
+        self.assertEqual(self.game.stormXml, '<Panel id="predictionPad"/>')
+        self.table.balances()
+
+    def test_cancel_does_not_change_the_opener_or_authorize_a_late_click(self):
         self.execute('waiting = card(-21.36) win("White")')
         self.click("Start bid at Amber")
         self.click("Pay")
         target = self.button("Pay Blue")
-        self.click("Back")
+        self.click("Cancel")
+        self.assertNotIn("bidPayment", self.panels())
         self.send(target)
         self.table.balances()
         self.assertEqual(self.game.play.auction.nextOpener.seat, 1)
@@ -144,10 +208,6 @@ class BidPowersTest(unittest.TestCase):
         self.click("Pay")
         self.click("Bank")
         self.assertIsNone(self.game.play.auction.payment)
-        hammer = self.game.find("dz:bidder:coin")
-        self.game.turn(hammer, 15)
-        self.game.dropOn(hammer, bank)
-        self.assertIsNone(self.game.play.auction.payment)
         self.assertEqual((bank.getQuantity(), copy.getQuantity()), (20, 20))
         self.table.balances()
         self.click("Pay")
@@ -185,18 +245,50 @@ class BidPowersTest(unittest.TestCase):
         self.click("Pay")
         self.table.reload()
         self.assertIn(">Pay</Text>", self.markup())
-        self.assertNotIn("Pay Blue", self.markup())
+        self.assertNotIn("bidPayment", self.panels())
         self.table.balances()
 
-    def test_the_hammer_and_picker_cannot_pay_the_same_sale_twice(self):
+    def test_reopening_payment_rejects_the_previous_recipient_buttons(self):
         self.game.win("White")
         self.click("Pay")
         old = self.button("Bank")
-        hammer = self.game.find("dz:bidder:coin")
-        self.game.turn(hammer, 15)
-        self.game.dropOn(hammer, self.game.find("dz:faction:2"))
+        self.click("Cancel")
+        self.click("Pay")
         self.send(old)
+        self.table.balances()
+        self.click("Pay Blue")
         self.table.balances(white=6, red=9)
+
+    def test_cancelled_host_options_leave_the_winners_payment_open(self):
+        self.game.win("Red")
+        self.click("Pay", "Red")
+        target = self.button("Pay Amber")
+        self.execute("""
+            Player.White.showOptionsDialog = function(_, _, _, respond)
+                respond(nil, nil, "White")
+                respond("Restart this lot", 1, "White")
+            end
+            assert(bidClick("Options", "White"))
+        """)
+        self.assertEqual(self.panels()["bidPayment"].get("visibility"), "Red")
+        self.assertIsNone(self.game.play.auction.payment)
+        self.table.balances()
+        self.send(target, "Red")
+        self.table.balances(white=12, red=3)
+
+    def test_host_restart_rejects_a_late_payment_for_the_same_card(self):
+        self.game.win("Red")
+        self.click("Pay", "Red")
+        target = self.button("Pay Amber")
+        self.assertTrue(self.game.bidOption("Restart this lot", "White"))
+        self.assertNotIn("bidPayment", self.panels())
+        self.game.win("Red")
+        self.click("Pay", "Red")
+        self.send(target, "Red")
+        self.assertIsNone(self.game.play.auction.payment)
+        self.table.balances()
+        self.click("Bank", "Red")
+        self.table.balances(red=3, bank=23)
 
     def test_disconnect_closes_the_picker_before_the_seat_is_reused(self):
         self.game.win("White")
@@ -205,6 +297,7 @@ class BidPowersTest(unittest.TestCase):
         self.game.Player.White.seated = False
         self.game.onPlayerDisconnect(self.game.Player.White)
         self.game.flush()
+        self.assertNotIn("bidPayment", self.panels())
         self.assertIn(">Pay</Text>", self.markup())
         self.game.Player.White.seated = True
         self.send(stale)
@@ -218,7 +311,8 @@ class BidPowersTest(unittest.TestCase):
         self.assertTrue(self.game.onObjectNumberTyped(token, "White", 1))
         self.game.dropOn(token, self.game.find("dz:faction:2"))
         self.assertNotIn(">Pay</Text>", self.markup())
-        self.assertNotIn("Pay Blue", self.markup())
+        self.assertIn(">Check payment</Text>", self.markup())
+        self.assertNotIn("bidPayment", self.panels())
         self.send(stale)
         self.table.balances(white=8, red=7)
 
@@ -240,7 +334,7 @@ class BidPowersTest(unittest.TestCase):
         self.assertEqual(self.game.notices[2].color, "Red")
         self.assertIn("bonus", self.game.notices[2].message)
         self.assertEqual(len(self.game.calls), 0)
-        self.game.hammer("Red")
+        self.game.finishBid("Red")
         self.assertEqual(len(self.game.calls), 1)
         self.assertEqual(len(self.game.notices), 3)
         self.assertEqual(self.game.notices[3].color, "White")

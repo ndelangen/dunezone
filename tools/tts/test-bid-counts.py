@@ -40,6 +40,12 @@ function showSale()
     BidNeedle.show = function() return anchor end
     BidBoard.show(anchor, play, stations, false, true)
 end
+function showPayees()
+    seats = {"White"}
+    showSale()
+    Bidder.sync(play, {}, "pay", "White", nil, stations)
+    BidBoard.show(anchor, play, stations, false, true)
+end
 function choice(id) return BidBoard.action(id, play.bidder) end
 """
 
@@ -83,6 +89,32 @@ class BidCountsTest(unittest.TestCase):
                     bounds.append((x, y, radius))
                 for (x, y, radius), (a, b, other) in combinations(bounds, 2):
                     self.assertGreaterEqual(max(abs(x - a), abs(y - b)), radius + other)
+
+    def test_payment_buttons_fit_and_identify_every_other_faction(self):
+        for count in range(2, self.game.maxSeats + 1):
+            with self.subTest(count=count):
+                self.game.layout(count)
+                self.game.showPayees()
+                modal = ElementTree.fromstring(self.game.stormXml)
+                self.assertEqual(modal.get("visibility"), "White")
+                frame = modal.find("./Panel/Panel")
+                boxes, seats = [], []
+                for row in frame.findall("Panel"):
+                    button = row.find("Button")
+                    if button is None:
+                        continue
+                    seat = self.game.choice(button.get("id")).payee
+                    seats.append(seat)
+                    self.assertEqual(row.find("Image").get("image"), f"bidCrest{seat}")
+                    self.assertEqual(row.find("Text").text, f"Faction {seat}")
+                    x, y, _ = map(float, row.get("position").split())
+                    w, h = int(button.get("width")), int(button.get("height"))
+                    self.assertLessEqual(abs(x) + w/2, int(frame.get("width"))/2)
+                    self.assertLessEqual(abs(y) + h/2, int(frame.get("height"))/2 - 60)
+                    boxes.append((x, y, w, h))
+                self.assertEqual(sorted(seats), list(range(2, count+1)))
+                for (x, y, w, h), (a, b, c, d) in combinations(boxes, 2):
+                    self.assertTrue(abs(x-a) >= (w+c)/2 or abs(y-b) >= (h+d)/2)
 
     def test_sizes_and_hit_targets(self):
         for count in range(2, self.game.maxSeats + 1):
