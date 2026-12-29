@@ -771,7 +771,9 @@ local function supplies(play, animate)
         if well and (not object.held_by_color or object.held_by_color == "") then
             local p = object.getPosition()
             if not visible(well) then
-                if near(p, well.x, well.z) then Motion.stow(object) end
+                -- Older saves parked every deck beyond the rim. Its memo
+                -- still identifies the pile even when it is far from its slot.
+                if Motion.stowed(object) or near(p, well.x, well.z) then Motion.stow(object) end
             elseif well == wells.treachery and s then
                 -- Only move the draw pile between its two stations. Never
                 -- gather hands, discards or cards set aside for a faction.

@@ -626,9 +626,12 @@ class AwardTest(unittest.TestCase):
         self.assertGreater(parked["tray:spice"].getPosition().y, -1)
         self.assertLess(last.getPosition().y, -4)
         stock = [game.find("dz:supply:" + role) for role in ("spice", "storm")]
-        self.assertTrue(all(o.getPosition().y < -3 and o.getLock() for o in stock))
+        for deck in stock:
+            self.assertTrue(deck.getPosition().y < 0 and deck.getLock())
+            self.assertLessEqual(max(deck.getScale().values()), 0.001)
         game.flush(32)
         self.assertTrue(all(o.getPosition().y > 1.15 and o.getLock() for o in stock))
+        self.assertTrue(all(o.getScale().x == 1 for o in stock))
         self.assertGreater(last.getPosition().y, -1)
         self.assertLess(last.getPosition().x, 21.36)
         self.assertEqual(game.completions, 1)

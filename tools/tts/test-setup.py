@@ -668,7 +668,9 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(packs.setdefault(role, deck.getGUID()), deck.getGUID())
                 if role not in visible:
                     self.assert_parked(deck)
+                    self.check_hidden_pile(deck)
                     continue
+                self.assertEqual(to_python(deck.getScale()), dict(x=0.9, y=0.9, z=0.9))
                 self.assertTrue(deck.is_face_down and deck.interactable)
                 self.assertFalse(deck.getLock())
                 self.assertNotIn("Grey", deck.hidden.values())
@@ -698,6 +700,58 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(g.find(piece.getGMNotes()).getGUID(), piece.getGUID())
             self.assertFalse(list(piece.hidden.values()))
             self.assertGreater(piece.getPosition().y, 0)
+
+    def check_hidden_pile(self, deck):
+        # A Hotseat switch can drop the visibility mask. The pile must
+        # still fit inside the table, clear of the felt and the rim.
+        p = deck.getPosition()
+        self.assertLess(p.x**2 + p.z**2, 27**2)
+        self.assertTrue(-2 < p.y < 0)
+        self.assertLessEqual(max(deck.getScale().values()), 0.001)
+
+    def test_reload_moves_old_off_table_decks_inside_without_losing_their_scale(self):
+        fixtures = setup_data()
+        wells = {"treachery": (-19.03, 3.34), "storm": (19.03, -3.34), "spice": (19.03, 6.68)}
+        for role in wells:
+            fixtures["assets/deck/" + role]["members"][0]["count"] = 4
+        self.new_table(fixtures)
+        self.check_deal()
+        g = self.game
+        decks = {d.getGMNotes().split("|")[0].split(":")[-1]: d for d in g.getObjects().values()
+                 if d.getGMNotes().startswith("dz:supply:")}
+        self.assertCountEqual(decks, wells)
+        for role, deck in decks.items():
+            self.check_hidden_pile(deck)
+            deck.memo = "dz:stowed:" + json.dumps([1.15, False, "", *wells[role]])
+            deck.setPosition({1: 42, 2: -5, 3: 42})
+            deck.setScale({1: 0.8, 2: 0.9, 3: 1.0})
+
+        for _ in range(2):
+            saved = g.onSave()
+            g.interrupt()
+            for deck in decks.values():
+                deck.setInvisibleTo({})
+                deck.interactable = True
+            self.load(saved)
+            g.flush()
+            for deck in decks.values():
+                self.assert_parked(deck)
+                deck.setInvisibleTo({})
+                self.check_hidden_pile(deck)
+
+        g.turn(g.find("dz:setup:coin"), 15)
+        draw = decks["treachery"]
+        self.assertEqual(to_python(draw.getScale()), dict(x=0.8, y=0.9, z=1.0))
+        self.assertEqual((draw.getPosition().x, draw.getPosition().z), (0, 4))
+        for role in ("storm", "spice"):
+            self.check_hidden_pile(decks[role])
+        g.turn(g.find("dz:setup:coin"), 15)
+        for role, deck in decks.items():
+            self.assertFalse(deck.isDestroyed() or deck.getLock())
+            self.assertTrue(deck.interactable and deck.is_face_down)
+            self.assertEqual(deck.getQuantity(), 4)
+            self.assertEqual(to_python(deck.getScale()), dict(x=0.8, y=0.9, z=1.0))
+            self.assertEqual((deck.getPosition().x, deck.getPosition().z), wells[role])
 
     def start_draw_flight(self, *, tech=False):
         fixtures = setup_data()

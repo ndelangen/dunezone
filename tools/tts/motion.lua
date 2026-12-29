@@ -141,22 +141,34 @@ function Motion.stowed(piece)
     return (piece.memo or ""):sub(1, #storage) == storage
 end
 
--- A spawning piece may not have a GUID yet. Keep its original height and
--- lock on the object itself, as Motion.stage does for the other stations.
+-- A spawning piece may not have a GUID yet. Keep its destination and lock
+-- on the object itself, as Motion.stage does for the other stations.
 function Motion.stow(piece, locked, original)
     Motion.resumeSpawn(piece)
     Motion.cancel(piece)
-    local p = piece.getPosition()
+    local p, saved = piece.getPosition()
     if not Motion.stowed(piece) then
         if locked == nil then locked = piece.getLock() end
         local x, y, z = p.x, p.y, p.z
         if original then x, y, z = table.unpack(original) end
-        piece.memo = storage .. JSON.encode({y < 0 and y + 5 or y, locked, piece.memo or "", x, z})
+        saved = {y < 0 and y + 5 or y, locked, piece.memo or "", x, z}
     end
     piece.setLock(true)
     piece.interactable = false
     piece.setInvisibleTo(hidden)
-    if p.y >= 0 then piece.setPosition({p.x, p.y - 5, p.z}) end
+    if piece.type == "Deck" or piece.type == "Card" then
+        -- Hotseat can show a hidden deck after a seat change. Shrink the
+        -- stack inside the table, halfway between its slot and the centre.
+        saved = saved or JSON.decode(piece.memo:sub(#storage+1))
+        local x, z = tonumber(saved[4]) or p.x, tonumber(saved[5]) or p.z
+        saved[4], saved[5] = x, z
+        saved[6] = saved[6] or xyz(piece.getScale())
+        piece.setScale({0.001, 0.001, 0.001})
+        piece.setPosition({x/2, -0.75, z/2})
+    elseif p.y >= 0 then
+        piece.setPosition({p.x, p.y - 5, p.z})
+    end
+    if saved then piece.memo = storage .. JSON.encode(saved) end
 end
 
 -- Opening decks can move to a new station while still hidden. Restore
@@ -166,6 +178,7 @@ function Motion.unstow(piece, interactive, beforeShow)
     local saved, p = JSON.decode(piece.memo:sub(#storage+1)), piece.getPosition()
     piece.memo = saved[3]
     piece.setPosition({saved[4] or p.x, saved[1], saved[5] or p.z})
+    if saved[6] then piece.setScale(saved[6]) end
     piece.interactable = interactive
     piece.setLock(saved[2])
     if beforeShow then beforeShow(piece) end
