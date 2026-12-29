@@ -80,11 +80,6 @@ local function yaw(play, seat)
     return -(seat - 1) * 360 / play.count
 end
 
-function Alliance.open(play)
-    local s = play.opening
-    return not (s and s.steps and s.steps[s.index or 1])
-end
-
 -- Match loose cards from older saves by the faction ID on the published
 -- face, even when the owner has handed the card to another player.
 local function restoreCard(object)
@@ -257,7 +252,7 @@ end
 -- The original tag stays with the stand. Each plate accepts the stand
 -- that belongs there now, including after a pair changes or separates.
 local function arrange(play, focus, moved)
-    if not play.alliances or not Alliance.open(play) or play.queue then return end
+    if not play.alliances or not Tabletop.stationsOpen(play) or play.queue then return end
     if moved and #play.alliances.offers == 0 then return end
     local pieces, nextDocks = {}, destinations(play.alliances)
     for _, piece in ipairs(getObjects()) do pieces[piece.getGMNotes() or ""] = piece end
@@ -338,7 +333,7 @@ local function later(play, seat, piece)
     Wait.time(function()
         if returns[key] ~= ticket then return end
         returns[key] = nil
-        if piece.isDestroyed() or held(piece) or piece.getLock() or Motion.busy(piece) or not Alliance.open(play) then return end
+        if piece.isDestroyed() or held(piece) or piece.getLock() or Motion.busy(piece) or not Tabletop.stationsOpen(play) then return end
         arrange(play, seat)
     end, 10)
 end
@@ -477,14 +472,14 @@ end
 
 function Alliance.contact(play, piece, other)
     if not other or not flights[piece.getGUID()] or not standSeat(other) then return end
-    if not play.alliances or play.queue or not Alliance.open(play) or held(piece) or Motion.busy(piece) then return end
+    if not play.alliances or play.queue or not Tabletop.stationsOpen(play) or held(piece) or Motion.busy(piece) then return end
     meet(play, piece, other)
 end
 
 function Alliance.drop(object, play, color)
     local from = standSeat(object)
     if not from or not Tabletop.participating(color) then return end
-    if not play.alliances or play.queue or not Alliance.open(play) then return end
+    if not play.alliances or play.queue or not Tabletop.stationsOpen(play) then return end
     local p, target, contact = object.getPosition()
     local dock = docks[from] or {}
     if dock.offer then dock.offer.remaining = nil end

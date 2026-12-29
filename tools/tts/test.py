@@ -116,9 +116,9 @@ UI = {setXml=function(xml, assets)
     stormXml = xml
     if assets then uiAssets = assets end
 end, setValue=noop}
-function answerStorm()
+function answerStorm(second)
     -- Nine each makes a full circuit, keeping the weather fixture at sector index 5.
-    for _, player in ipairs({Player.White, Player.Red}) do
+    for _, player in ipairs({Player.White, second or Player.Red}) do
         local id = stormXml:match('id="(storm_%d+_' .. player.color .. '_confirm)"')
         local minus = stormXml:match('id="(storm_%d+_' .. player.color .. '_minus)"')
         assert(id and minus)
@@ -735,6 +735,18 @@ def reach_placement(game):
     raise AssertionError("Setup did not reach placement")
 
 
+def finish_setup(game, other="Red"):
+    """Settle the initial storm so the private planners land at their stations."""
+    reach_placement(game)
+    player = game.Player[other]
+    seated = player.seated
+    player.seated = True
+    game.turn(game.find("dz:setup:coin"), 15)
+    game.answerStorm(player)
+    game.flush()
+    player.seated = seated
+
+
 def check_opening(game):
     setup = game.find("dz:setup:coin")
     heading = game.find("dz:phase:title").data.Text
@@ -787,6 +799,9 @@ def check_opening(game):
     game.answerStorm()
     game.flush()
     game.Player.Red.seated = False
+    assert game.find("dz:dial:White:1").data.ColorDiffuse.r == 0x77 / 255
+    spice = game.find("dz:bank").data.ContainedObjects[1]
+    assert spice.ColorDiffuse.r == game.find("dz:dial:White:0").data.ColorDiffuse.r < 1
     assert not first.getLock() and heading.Text.startswith("Turn 1")
     assert setup.isDestroyed()
     assert game.find("dz:alliance:1").data.ColorDiffuse.r == 0x77 / 255
@@ -808,7 +823,7 @@ def check_pieces(game):
     plate = game.find("dz:reserve:1:1")
     assert plate.data.Name == "Custom_Model" and plate.getLock()
     assert (troop.getPosition().x, troop.getPosition().z) == (plate.getPosition().x, plate.getPosition().z)
-    for tag in ("dz:troop:1:1", "dz:faction:1", "dz:dial:White:1"):
+    for tag in ("dz:troop:1:1", "dz:faction:1"):
         assert game.find(tag).data.ColorDiffuse.r == 0x77 / 255
     assert not any(o.getGMNotes().startswith("dz:alliance:") for o in objects)
     bank = game.find("dz:bank")
@@ -827,7 +842,6 @@ def check_pieces(game):
             assert abs(abs(case.getPosition().z) - (32.75 - 3.48)) < .001
     spice = bank.data.ContainedObjects[1]
     assert spice.Name == "Custom_Tile" and spice.GMNotes == "dz:spice"
-    assert spice.ColorDiffuse.r == game.find("dz:dial:White:0").data.ColorDiffuse.r < 1
     assert game.find("dz:shield:1").data.CustomMesh.MeshURL.split("?")[0].endswith("/shield.obj")
     assert game.find("dz:shield:1").data.CustomMesh.DiffuseURL.endswith("?v=" + "d" * 64)
 

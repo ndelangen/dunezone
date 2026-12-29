@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, reach_placement, responses, to_python
+from test import TABLE, finish_setup, responses, to_python
 
 
 class CommitmentTest(unittest.TestCase):
@@ -51,6 +51,7 @@ class CommitmentTest(unittest.TestCase):
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
         game.flip(game.find("dz:swap:start"))
+        finish_setup(game)
         self.discs = {
             int(o.getGMNotes().split(":")[-1]): o for o in game.getObjects().values()
             if o.getGMNotes().startswith("dz:dial:White:")
@@ -103,7 +104,6 @@ class CommitmentTest(unittest.TestCase):
             definition["troops"].extend([dict(art, troopId="pair"), dict(art, troopId="single")])
 
         self.deal("advanced", free=True, plain=1, configure=supply)
-        reach_placement(self.game)
         self.assertEqual(self.game.find("dz:troop:1:1").getQuantity(), 499)
         tags = {o.getGMNotes() for o in self.game.getObjects().values()}
         self.assertNotIn("dz:troop:1:2", tags)

@@ -90,22 +90,21 @@ function Layout.reserveTag(tag)
         or tag:match("^dz:reserve:%d+:%d+$") or tag:match("^dz:reserves:%d+$"))
 end
 
--- The public alliance cards and payment inlays arrive
--- together after the opening storm. Faction crests, purses and the bank
--- stay available throughout setup.
+-- Bring out the private planners, alliance cards and payment inlays
+-- together after the storm. Crests, purses and the bank stay available.
 local function station(tag)
     if not tag then return end
-    if tag:match("^dz:alliance:%d+$") then return "token" end
+    if tag:match("^dz:alliance:%d+$") or tag:match("^dz:wheel:") or tag:match("^dz:dial:") then return "token" end
+    if tag:match("^dz:mount:") then return "mount" end
     if tag:match("^dz:offerLabel:%d+$") or tag:match("^dz:alliancePlate:%d+$")
         or tag:match("^dz:bribes:%d+$") or tag:match("^dz:receive:%d+$") then return "scenery" end
 end
 
 function Layout.deferStation(play, tag)
-    return not Alliance.open(play) and station(tag) ~= nil
+    return not Tabletop.stationsOpen(play) and station(tag) ~= nil
 end
 
--- Load the board and the main decks behind the player stations. Hold
--- back the alliance cards until the storm and any custom traitor step.
+-- Load the board and the main decks behind the player stations.
 function Layout.batch(play, plan)
     local ready, preload, later = {}, {}, {}
     local s = play.opening
@@ -128,7 +127,7 @@ function Layout.batch(play, plan)
 end
 
 function Layout.stations(play)
-    local closed = not Alliance.open(play)
+    local closed = not Tabletop.stationsOpen(play)
     if closed then
         for _, data in ipairs(play.queue or {}) do
             if station(data.GMNotes) and data.Transform.posY >= 0 then
@@ -140,8 +139,13 @@ function Layout.stations(play)
     for _, piece in ipairs(pieces) do
         local role = station(piece.getGMNotes())
         if role then
-            if closed then Motion.stow(piece)
-            else Motion.unstow(piece, role == "token") end
+            if closed then
+                Motion.stow(piece)
+            elseif Motion.stowed(piece) then
+                Motion.unstow(piece, role == "token")
+                -- An inert mount is outside native fog. Restore its owner's view.
+                if role == "mount" then Tabletop.onlyFor(piece, piece.getGMNotes():match("^dz:mount:(%a+):")) end
+            end
         end
     end
     if not closed and not play.queue then Alliance.restoreWells(play, pieces, place) end

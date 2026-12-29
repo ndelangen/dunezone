@@ -9,7 +9,7 @@ from string import ascii_lowercase
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, finish_setup, responses, to_python
 
 
 SIZES = (3, 5, 6, 8)
@@ -253,6 +253,7 @@ class LeaderTest(unittest.TestCase):
 
     def test_wheel_holds_the_original_leader_across_reload_until_the_owner_picks_it_up(self):
         game = self.deal()
+        finish_setup(game)
         wheel = game.find("dz:wheel:White:advanced")
         tile = self.tiles[self.faces["White"][1]]
         wheel.zones = tile.zones = self.lua.table(self.zones["White"])

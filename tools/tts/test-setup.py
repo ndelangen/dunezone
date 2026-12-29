@@ -12,6 +12,8 @@ from test import TABLE, responses, to_python
 
 SEATS = ("White", "Red")
 LEADERS = ("One", "Two", "Three")
+PLANNERS = {f"{role}:{color}:{key}" for color in SEATS
+            for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))}
 
 
 def setup_data():
@@ -31,8 +33,7 @@ def inventory():
     pieces = {"map", "bank", "traitors", "setup:coin"}
     for i, color in enumerate(SEATS, 1):
         pieces.update({
-            f"private:{color}", f"shield:{i}", f"wheel:{color}:advanced",
-            f"dial:{color}:0", f"dial:{color}:1",
+            f"private:{color}", f"shield:{i}",
             f"purse:{i}", f"items:{i}", f"faction:{i}",
         })
         pieces.update(f"leader:{i}:{name}" for name in LEADERS)
@@ -125,7 +126,7 @@ class SetupTest(unittest.TestCase):
         game.fetch = lambda key: json.dumps(fixtures.pop(key))
         game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         game.encode = lambda value: json.dumps(to_python(value))
-        game.expected = lua.table_from(dict.fromkeys(inventory(), True))
+        game.expected = lua.table_from(dict.fromkeys(inventory() | PLANNERS, True))
         lua.execute(TABLE + DELAY)
         for data in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
@@ -148,7 +149,10 @@ class SetupTest(unittest.TestCase):
     def check_deal(self, with_skills=False):
         game = self.game
         game.flush(2000)
-        self.assertNotIn("queue", json.loads(game.onSave()))
+        saved = json.loads(game.onSave())
+        self.assertNotIn("queue", saved)
+        later = [data["GMNotes"].removeprefix("dz:") for data in saved["later"]]
+        self.assertCountEqual([key for key in later if key in PLANNERS], PLANNERS)
         self.assertFalse(list(game.pending.keys()))
         self.assertIsNone(game.premature, f"Setup began while {game.premature} was still loading")
         started = list(game.started.values())
@@ -169,7 +173,6 @@ class SetupTest(unittest.TestCase):
         for i, color in enumerate(SEATS, 1):
             privacy = started.index(f"private:{color}")
             shield = started.index(f"shield:{i}")
-            self.assertLess(max(privacy, shield), started.index(f"wheel:{color}:advanced"))
             self.assertLess(max(privacy, shield), started.index("traitors"))
             for name in LEADERS:
                 self.assertLess(max(privacy, shield), started.index(f"leader:{i}:{name}"))
@@ -976,6 +979,41 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(to_python(deck.getPosition()), position)
         self.assertEqual(deck.getQuantity(), len(LEADERS) * len(SEATS))
 
+    def start_planner_deal(self):
+        self.check_deal()
+        g = self.game
+        g.Player.Red.seated = True
+        tile = g.find("dz:setup:coin")
+        for _ in json.loads(g.onSave())["opening"]["steps"][:-1]:
+            g.turn(tile, 15)
+        self.assertTrue(PLANNERS.isdisjoint(g.started.values()))
+        g.answerStorm()
+
+    def test_reload_during_planner_arrival_releases_the_temporary_cover(self):
+        self.start_planner_deal()
+        g = self.game
+        for _ in range(600):
+            g.flush(1)
+            waiting = [piece for piece in g.pending.values() if piece.getGMNotes().startswith("dz:wheel:")]
+            if waiting:
+                break
+        else:
+            self.fail("No wheel awaiting its spawn callback")
+        for wheel in waiting:
+            self.assertLess(wheel.getPosition().y, 0)
+            self.assertIn("Grey", wheel.hiders["dz:landing"].values())
+        saved = g.onSave()
+        g.interrupt()
+        self.load(saved)
+        g.flush(2000)
+        self.assertCountEqual([key for key in g.started.values() if key in PLANNERS], PLANNERS)
+        for wheel in waiting:
+            self.assertFalse(wheel.isDestroyed())
+            self.assertGreater(wheel.getPosition().y, 0)
+            self.assertTrue(wheel.getLock())
+            self.assertTrue(wheel.interactable)
+            self.assertIsNone(wheel.hiders["dz:landing"])
+
     def test_private_models_load_below_the_table_and_land_under_owner_cover(self):
         self.execute("""
             enableClock()
@@ -1002,9 +1040,13 @@ class SetupTest(unittest.TestCase):
                 return object
             end
         """)
-        self.check_deal()
+        self.start_planner_deal()
+        g = self.game
+        g.flush(2000)
+        self.assertCountEqual(g.started.values(), inventory() | PLANNERS)
+        self.assertFalse(list(g.pending.keys()))
         for i, color in enumerate(SEATS, 1):
-            for tag in (f"wheel:{color}:advanced", f"dial:{color}:1", f"leader:{i}"):
+            for tag in (f"wheel:{color}:advanced", f"dial:{color}:0", f"dial:{color}:1", f"leader:{i}"):
                 piece = self.game.find("dz:" + tag)
                 self.assertLess(piece.initialY, 0)
                 for hidden in [piece.firstLanding, piece.inFlight]:

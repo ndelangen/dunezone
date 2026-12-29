@@ -14,6 +14,7 @@ TANK_HEIGHTS = {
     "dz:tanks:rim": -0.5, "dz:tanks:1": -0.5, "dz:tanks:2": -0.5,
     "dz:revival:coin": 0.516,
 }
+PLANNER_TAGS = ("dz:wheel:", "dz:mount:", "dz:dial:")
 
 
 class SceneryTest(unittest.TestCase):
@@ -309,8 +310,28 @@ class SceneryTest(unittest.TestCase):
         self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
         self.assertTrue(g.find("Storm"))
 
+    def check_planners(self, visible):
+        pieces = [piece for piece in self.game.getObjects().values()
+                  if piece.getGMNotes().startswith(PLANNER_TAGS)]
+        if visible:
+            self.assertCountEqual([piece.getGMNotes() for piece in pieces], [
+                f"dz:{role}:{owner}:{key}" for owner in ("White", "Red")
+                for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))
+            ])
+        for piece in pieces:
+            tag = piece.getGMNotes()
+            _, role, owner, _ = tag.split(":")
+            hidden = set(piece.hidden.values()) if piece.hidden else set()
+            self.assertEqual(piece.getPosition().y > 0, visible, tag)
+            self.assertEqual(owner not in hidden, visible, tag)
+            self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
+            self.assertEqual(piece.interactable, visible and role != "mount", tag)
+            if not visible or role == "mount":
+                self.assertTrue({"Grey", "Black", "White", "Red"} - {owner} <= hidden, tag)
+
     def check_stations(self, visible, legacy=False):
         g = self.game
+        self.check_planners(visible)
         for key in ("dz:bank", "dz:purse:1", "dz:faction:1"):
             self.assertGreater(g.find(key).getPosition().y, 0, key)
         by_tag = {piece.getGMNotes(): piece for piece in g.getObjects().values()}
@@ -342,6 +363,21 @@ class SceneryTest(unittest.TestCase):
         self.assertEqual(g.find("dz:bribes:1").getGUID(), well.getGUID())
         self.assertIs(well.interactable, False)
         g.turn(crest, -15)
+
+    def test_battle_planners_wait_until_the_storm_stops_moving(self):
+        g = self.game
+        g.flush()
+        g.Player.Red.seated = True
+        self.check_planners(False)
+        self.show_map()
+        self.check_planners(False)
+        g.turn(g.find("dz:setup:coin"), 15)
+        g.answerStorm()
+        g.flush(150)
+        self.assertTrue(json.loads(g.onSave())["opening"]["spinning"])
+        self.check_planners(False)
+        g.flush()
+        self.check_planners(True)
 
     def test_stations_wait_for_the_end_of_the_opening_storm_across_reload(self):
         g = self.game
@@ -444,14 +480,18 @@ class SceneryTest(unittest.TestCase):
     def test_old_storm_save_hides_exposed_stations_and_restores_the_original_pieces(self):
         g = self.game
         g.flush()
+        g.Player.Red.seated = True
         self.show_map()
         g.turn(g.find("dz:setup:coin"), 15)
-        # Older saves already had physical stations before the storm finished.
+        # Pair the old storm prompt with a table that already has its stations.
         saved = json.loads(g.onSave())
-        original = {}
-        for data in saved.pop("later"):
-            piece = g.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
-            original[piece.getGMNotes()] = (piece.getGUID(), piece.getPosition().y)
+        tags = {data["GMNotes"] for data in saved.pop("later")}
+        g.answerStorm()
+        g.flush()
+        self.check_planners(True)
+        original = {piece.getGMNotes(): (piece.getGUID(), piece.getPosition().y)
+                    for piece in g.getObjects().values()
+                    if piece.getGMNotes() in tags or piece.getGMNotes().startswith(PLANNER_TAGS)}
         self.reload(json.dumps(saved))
         self.check_stations(False, legacy=True)
         saved = json.loads(g.onSave())
@@ -488,10 +528,10 @@ class SceneryTest(unittest.TestCase):
             self.assertTrue(piece.getLock(), piece.getGMNotes())
             self.assertIs(piece.interactable, False, piece.getGMNotes())
 
-        # Interactive pieces stay available beside the fixed dial mounts.
+        # Players can use these pieces while placing troops.
         self.assertTrue(game.find("dz:phase:1").getLock())
         for name in ("Storm", "dz:setup:coin", "dz:bank",
-                     "dz:purse:1", "dz:wheel:White:advanced", "dz:shield:1",
+                     "dz:purse:1", "dz:shield:1",
                      "dz:faction:1", "dz:items:1", "dz:reserve:1:1"):
             self.assertIsNot(game.find(name).interactable, False, name)
 

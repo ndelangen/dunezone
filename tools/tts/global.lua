@@ -409,7 +409,8 @@ local function deal(play, resuming, nextStep)
     local restored = {}
     if resuming and play.queue then
         for _, piece in ipairs(getObjects()) do
-            local owner = not play.ring and Tabletop.dealOwner(piece.getGMNotes())
+            -- The private dials can still be landing after the ring is in place.
+            local owner = Tabletop.dealOwner(piece.getGMNotes())
             if owner then Tabletop.shieldDeal(piece, owner, true) end
             Motion.resumeSpawn(piece)
             if (piece.getGMNotes() or ""):match("^dz:") and (piece.spawning or piece.loading_custom) then
@@ -1095,10 +1096,12 @@ function onObjectDrop(color, object)
         if Result.drop(object, play, color) then return end
         if Revival.drop(object, play, color) then return end
         if Order.drop(object, play) then return end
-        Plan.change(object, color)
-        if Wheel.drop(object, play, color) then
-            Decks.releaseCard(play, object, true)
-            return
+        if Tabletop.stationsOpen(play) then
+            Plan.change(object, color)
+            if Wheel.drop(object, play, color) then
+                Decks.releaseCard(play, object, true)
+                return
+            end
         end
         if Decks.handDrop(object, play, color) then return end
         Opening.drop(object, play, color)
@@ -1251,6 +1254,7 @@ function onLoad(saved)
         data.moving = nil
         -- onUpdate can run while the base or the saved pieces are still loading.
         state = {play = data, restoring = true}
+        if not Tabletop.stationsOpen(data) then Layout.stations(data) end
         if Layout.beforeForces(data) then Layout.cover(data) end
         Phase.resume(data)
         Discoveries.start(data, Decks.stage(data) == "all")

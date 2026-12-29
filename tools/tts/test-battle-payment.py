@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, reach_placement, responses, to_python
+from test import TABLE, finish_setup, responses, to_python
 
 
 class BattlePaymentTest(unittest.TestCase):
@@ -48,7 +48,7 @@ class BattlePaymentTest(unittest.TestCase):
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
         game.flip(game.find("dz:swap:start"))
-        reach_placement(game)
+        finish_setup(game)
         play = self.state()
         play.pop("opening")
         play["phaseStep"] = next(i for i, phase in enumerate(play["phases"]) if phase["id"] == "battle")

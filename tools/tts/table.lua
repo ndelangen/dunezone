@@ -96,6 +96,12 @@ local function otherPlayers(owner)
     return hidden
 end
 
+-- The first storm finishes the last opening step once the marker lands.
+function Tabletop.stationsOpen(play)
+    local s = play.opening
+    return not (s and s.steps and s.steps[s.index or 1])
+end
+
 -- A player can move a hidden zone. Keep private pieces hidden even outside it.
 function Tabletop.shieldPiece(object, key, owner)
     object.attachInvisibleHider(key, true, otherPlayers(owner))

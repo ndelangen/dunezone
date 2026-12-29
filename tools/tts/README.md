@@ -251,8 +251,8 @@ Anyone can right-click the gold phase icon and choose **Show storm prompts**
 to reopen the prompts for those two players.
 The storm spins and lands the combined number of sectors counterclockwise from
 where it started. If the table reloads before both players answer, both choose again.
-Once the storm settles, the alliance stands and payment areas appear beside
-the shields.
+Once the storm settles, your battle wheel and dials appear behind your shield.
+Alliance stands and payment areas appear in front.
 
 Turn 1 skips the regular Storm phase. Homebrew steps scheduled before Storm still run.
 

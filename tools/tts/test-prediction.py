@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, choose_prediction, prediction_buttons, responses, to_python
+from test import TABLE, choose_prediction, finish_setup, prediction_buttons, responses, to_python
 
 
 class PredictionTest(unittest.TestCase):
@@ -295,6 +295,7 @@ class PredictionTest(unittest.TestCase):
                 choose_prediction(game, owner, "confirm")
                 self.assertFalse(first.isDestroyed())
                 second = game.find("dz:prediction:2:seal")
+                finish_setup(game, owner)
                 rows = json.loads(game.onSave())["predictions"]["rows"]
                 self.assertEqual([(r["turn"], r["choice"]) for r in rows if r["sealed"]], [(1, 1), (9, count)])
                 zone = next(o for o in game.getObjects().values()
