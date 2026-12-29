@@ -776,6 +776,7 @@ local function turn(key, step)
 end
 
 function onPlayerTurn()
+    BidJournal.changed()
     if state.play then
         FirstStorm.changed(state.play, true)
         Prediction.changed(state.play)
@@ -790,6 +791,7 @@ function onPlayerConnect()
 end
 
 function onPlayerChangeColor(color)
+    BidJournal.changed(color)
     CrestMenu.changed(color)
     if state.play then
         Battle.check(state.play, color)
@@ -816,6 +818,7 @@ function onPlayerChangeColor(color)
 end
 
 function onPlayerDisconnect(player)
+    BidJournal.changed(player.color)
     CrestMenu.changed(player.color)
     if state.stage == "swap" then Swapping.check(state, player.color) end
     if state.play then
@@ -896,6 +899,10 @@ end
 
 function bidChoice(player, button, id)
     if state.play and (button == "-1" or button == "1") then Decks.choose(state.play, player.color, id) end
+end
+
+function bidHistory(player, button, id)
+    if state.play and (button == "-1" or button == "1") then BidJournal.click(state.play, player.color, id) end
 end
 
 function onObjectPeek(object, color)

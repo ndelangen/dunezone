@@ -50,6 +50,12 @@ function Bidder.owns(object)
     return parts and parts.coin and not parts.coin.isDestroyed() and object.getGUID() == parts.coin.getGUID()
 end
 
+function Bidder.menu(play, bid, busy, update)
+    if parts and parts.coin and not parts.coin.isDestroyed() then
+        BidModerator.menu(parts.coin, play, bid, busy, update)
+    end
+end
+
 local function open(lot, first)
     return {lot = lot, opener = first, turn = first, amount = 0, passed = {}, offers = {}, seconds = 30}
 end
@@ -61,12 +67,13 @@ local function pointAt(station, raised)
     if crest then crest.highlightOn(raised and gold or mint) end
 end
 
-local function nextSeat(play, eligible, after)
+local function nextSeat(play, eligible, after, backwards)
     local ring = Storm.ring()
     local function rank(seat)
         return Storm.distance(seat, play.storm, play.count, ring)
     end
     local function before(a, b)
+        if backwards then a, b = b, a end
         if rank(a) == rank(b) then return a < b end
         return rank(a) < rank(b)
     end
@@ -96,11 +103,17 @@ local function allFull(stations)
     return true
 end
 
-local function advance(play, bid, eligible)
+local function advance(play, bid, eligible, action)
+    local event
     if bid.start then
         bid.offers = bid.offers or {}
         bid.offers[tostring(bid.turn)] = bid.amount
+        event = {kind = "bid", seat = bid.turn, amount = bid.amount}
+    elseif action and bid.high ~= bid.turn then
+        bid.passed[tostring(bid.turn)] = true
+        event = {kind = action == "skip" and "skip" or "pass", seat = bid.turn}
     end
+    if event and action == "timeout" then event.timeout = true end
     bid.start = nil
     local remaining = {}
     for seat, station in pairs(eligible) do
@@ -108,6 +121,44 @@ local function advance(play, bid, eligible)
     end
     bid.turn = nextSeat(play, remaining, bid.turn)
     bid.seconds = 30
+    return event
+end
+
+local function moderate(play, bid, eligible, command, color)
+    if command == "restart" then
+        local first = eligible[bid.opener] and bid.opener or nextSeat(play, eligible, bid.opener)
+        return open(bid.lot, first), nil, true
+    end
+    if command == "close" and not bid.high then
+        bid.turn, bid.paused, bid.unsold = nil, nil, true
+        return bid
+    end
+    if not bid.turn then return bid end
+    local event
+    if command == "pause" then bid.paused = true
+    elseif command == "resume" then bid.paused = nil
+    elseif command == "skip" then
+        event = advance(play, bid, eligible, command)
+    elseif command == "confirm" and bid.high then
+        if bid.start then event = advance(play, bid, eligible) end
+        bid.turn = nil
+    elseif command == "back" then
+        -- Restore a missed opportunity, never the high bidder or a full hand.
+        local candidates = {}
+        for seat, station in pairs(eligible) do
+            if seat ~= bid.high and seat ~= bid.turn then candidates[seat] = station end
+        end
+        local seat = nextSeat(play, candidates, bid.turn, true)
+        if not seat then
+            printToColor("No other bidder is available.", color)
+        else
+            if bid.start then event = advance(play, bid, eligible) end
+            bid.passed[tostring(seat)] = nil
+            bid.turn, bid.seconds = seat, 30
+            event = event or {kind="back", seat=seat}
+        end
+    end
+    return bid, event
 end
 
 local function change(bid, amount)
@@ -170,7 +221,7 @@ local function display(play, bid)
         title, hint = "No bidders", "Flip a crest to join"
     elseif bid.turn then
         if bid.high then high = bid.amount .. "   /   " .. name(bid.high) end
-        hint = bid.start and "Flip to hand over" or "Turn to bid   /   Flip to pass"
+        hint = bid.paused and "Paused by host" or bid.start and "Flip to hand over" or "Turn to bid   /   Flip to pass"
     end
     if bid.lot and bid.high and not bid.turn and not play.auction.award then
         local paid = receipt(play, bid.lot)
@@ -233,6 +284,7 @@ end
 function Bidder.sync(play, eligible, action, color, value, stations)
     if not parts then findParts() end
     if not eligible or not play.tanks then
+        BidHistory.sync(play)
         pointAt(nil)
         for _, piece in pairs(parts) do if not piece.isDestroyed() then piece.destruct() end end
         parts, play.bidder, armed = {}, nil, nil
@@ -246,7 +298,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
     local sold = lot and bid and bid.lot == lot and not bid.turn and bid.high and bid.amount > 0
     local claim = action == "flip" and sold
     if not sold or armed ~= bid or action == "reset" then armed = nil end
-    local winner
+    local winner, event, opened
     if not lot then
         if bid.turn then bid.high, bid.amount = nil, 0 end
         bid.lot, bid.turn, bid.start = nil, nil, nil
@@ -260,10 +312,11 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         end
     elseif not bid or bid.lot ~= lot or (not bid.opener and not bid.unsold and next(eligible)) then
         bid = open(lot, nextSeat(play, eligible, bid and bid.opener))
+        opened = true
     elseif bid.turn and not eligible[bid.turn] then
-        advance(play, bid, eligible)
+        event = advance(play, bid, eligible)
     elseif bid.turn and not (bid.start and bid.start.solo) and not contested(bid, eligible) then
-        advance(play, bid, eligible)
+        event = advance(play, bid, eligible)
     end
     -- A hand can fill on the same frame as a click or timeout. Never apply
     -- that action to the player who just inherited the turn.
@@ -271,19 +324,34 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         local coin = parts.coin
         local host = Player[color] and Player[color].host
         local won = sold and color == seats[bid.high] and Player[color] and Player[color].seated
-        if action == "drop" or action == "reset" then
+        if action == "moderate" then
+            if host and not paid and not bid.unsold then
+                bid, event, opened = moderate(play, bid, eligible, value, color)
+                armed = nil
+            end
+        elseif action == "drop" or action == "reset" then
             if armed == bid and won then
                 armed = nil
                 if action == "drop" and not paid then
                     pay(play, bid, coin.getPosition())
                 end
-            elseif not armed and action == "drop" and host and not paid then
+            elseif not armed and action == "drop" and host and not paid and not bid.paused then
                 local seat = underCoin(eligible)
-                if seat then bid = open(lot, seat) end
+                if seat then bid, opened = open(lot, seat), true end
             end
             Motion.home(coin, {x, 0.67, z}, {0, 45, 0})
+        elseif action == "pay" and won and not paid then
+            local _, destination = BidPowers.payment(play, bid)
+            if destination then
+                armed = nil
+                pay(play, bid, destination)
+            else
+                printToColor("Check the recipient or use the hammer to pay.", color)
+            end
         elseif action == "turn" and won and not paid then
             if armed == bid then armed = nil else armed = bid end
+        elseif bid.paused then
+            printToColor("Bidding is paused.", color)
         elseif bid.turn or claim then
             local owner = seats[bid.turn or bid.high]
             local holder = Player[owner]
@@ -294,8 +362,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
                 armed = nil
                 winner = owner
             elseif action == "flip" or action == "timeout" then
-                if bid.high ~= bid.turn then bid.passed[tostring(bid.turn)] = true end
-                advance(play, bid, eligible)
+                event = advance(play, bid, eligible, action)
             else
                 change(bid, action == "type" and value or bid.amount + value)
             end
@@ -307,16 +374,8 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         end
     end
     play.bidder = bid
-    if bid.lot then
-        local auction = play.auction
-        if auction.lotStep ~= play.phaseStep then
-            auction.lotStep, auction.lotGuid, auction.number = play.phaseStep, nil, 0
-        end
-        if auction.lotGuid ~= bid.lot then
-            auction.lotGuid, auction.number = bid.lot, (auction.number or 0) + 1
-        end
-        bid.seconds = bid.seconds or 30
-    end
+    if not bid.turn then bid.paused = nil end
+    if bid.lot then bid.seconds = bid.seconds or 30 end
     -- Let a lone bidder edit their price. If a challenger joins and then
     -- leaves or fills their hand, the standing bid wins immediately.
     if bid.start then bid.start.solo = not contested(bid, eligible) end
@@ -325,6 +384,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
             bid.unsold = true
         end
     end
+    BidHistory.sync(play, bid, not opened and event, opened)
     pointAt(eligible[bid.turn], bid.start)
     display(play, bid)
     return winner

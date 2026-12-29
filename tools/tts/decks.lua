@@ -55,7 +55,7 @@ function Decks.prepare(kits)
         local color = seats[kit.seat]
         limits[color] = kit.definition.data.rules.handLimit or 4
     end
-    return {limits = limits}
+    return BidPowers.prepare(kits, {limits = limits})
 end
 
 -- Saves from before the setup reorder may place troops before dealing treachery.
@@ -129,8 +129,8 @@ local function piles(except)
 end
 
 -- A stack keeps its name when someone adds a traitor. Only the cards can vouch for it.
-local function canDraw(pile)
-    if not pile or pile.isDestroyed() or not pile.is_face_down or pile.getLock() then return false end
+local function canDraw(pile, discard)
+    if not pile or pile.isDestroyed() or (discard ~= true and not pile.is_face_down) or pile.getLock() then return false end
     if pile.held_by_color and pile.held_by_color ~= "" then return false end
     if pile.type == "Card" then return counts(pile.getGMNotes()) end
     if pile.type ~= "Deck" then return false end
@@ -556,6 +556,8 @@ update = function(play, action, color, value)
     if show and not current(play, color) and action ~= "crest" then action = action and "reset" end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations)
     if show then returnUnsold(play) end
+    Bidder.menu(play, show and play.bidder, busy, update)
+    if show then BidPowers.hint(play, play.bidder) end
     BidBoard.show(reserve, play, bidding(play) and stations, busy)
     local n = play.auction.count or math.max(0, active - (play.auction.fewer and 1 or 0))
     local text = manual and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
@@ -573,18 +575,18 @@ end
 -- current bidder, pauses during physical transfers and persists across saves.
 function Decks.tick(play, delta)
     local bid = play.bidder
-    if not bid or not bid.turn or not bid.lot or not bid.seconds or not delta
+    if not bid or not bid.turn or bid.paused or not bid.lot or not bid.seconds or not delta
         or busy or play.queue or not play.auction or play.auction.untimed
         or play.auction.count == 0 or play.auction.current ~= bid.lot or not bidding(play) then return end
     local lot = getObjectFromGUID(bid.lot)
     if not lot or (lot.resting == false and not inspected(lot)) then return end
-    local before = math.ceil(bid.seconds)
+    local before = math.ceil(bid.seconds*2)
     bid.seconds = bid.seconds - delta
     if bid.seconds <= 0.00001 then
         bid.seconds = 30
         update(play, "timeout", seats[bid.turn])
-    elseif math.ceil(bid.seconds) ~= before then
-        BidBoard.time(reserve, bid.seconds)
+    elseif math.ceil(bid.seconds*2) ~= before then
+        BidBoard.time(bid.seconds)
     end
 end
 
@@ -1043,7 +1045,7 @@ function Decks.setup(play, initial, done)
     end)
 end
 
-local resumeSplit
+local resumeSplit, resumeRefill
 
 function Decks.start(play)
     carried = {}
@@ -1056,6 +1058,7 @@ function Decks.start(play)
     Decks.setup(play, true)
     if busy then awaitHand(play, play.auction.award)
     elseif play.auction.returning then returnUnsold(play)
+    elseif play.auction.refill then resumeRefill(play)
     elseif play.auction.split then resumeSplit(play)
     elseif play.auction.flight then
         local flight, slots = play.auction.flight, piles()
@@ -1101,7 +1104,25 @@ function Decks.choose(play, color, id)
     if busy or play.queue or not play.auction or not automated(play) then return end
     local action = BidBoard.action(id, play.bidder)
     if not action then return end
-    if action == "raise" or action == "lower" then
+    if action == "amount" then
+        local bid, actor = play.bidder, Player[color]
+        local owner = seats[bid.turn]
+        if not actor or not bid.turn or color ~= owner and not (actor.host and Player[owner] and not Player[owner].seated) then
+            return printToColor("Wait for your turn to bid.", color)
+        end
+        local minimum = (bid.start or bid).amount + 1
+        actor.showInputDialog("Bid at least " .. minimum .. " spice", tostring(bid.amount + 1), function(value, sender)
+            if sender ~= color or busy or play.queue or not automated(play)
+                or BidBoard.action(id, play.bidder) ~= "amount" then return end
+            local amount = tonumber(value)
+            if not amount or amount < minimum or amount % 1 ~= 0 or amount > 999 then
+                return printToColor("Choose a whole number from " .. minimum .. " to 999.", color)
+            end
+            update(play, "type", color, amount)
+        end)
+    elseif action == "pay" then
+        update(play, "pay", color)
+    elseif action == "raise" or action == "lower" then
         update(play, "turn", color, action == "raise" and 1 or -1)
     else
         local _, winner = update(play, "flip", color)
@@ -1193,6 +1214,79 @@ resumeSplit = function(play)
     Wait.frames(reconcile, 2)
 end
 
+-- The discards can change order when TTS turns them over and shuffles.
+-- Count duplicate faces separately, including cards without assigned GUIDs.
+local function sameCards(pile, record)
+    if not publicDraw(pile) or pile.getGUID() ~= record.guid then return false end
+    local cards = cardsIn(pile)
+    if #cards ~= #record.cards then return false end
+    local seen = {}
+    for _, card in ipairs(record.cards) do
+        local id = card.guid and card.guid ~= "" and card.guid or card.id
+        if not id then return false end
+        seen[id] = (seen[id] or 0) + 1
+    end
+    for _, card in ipairs(cards) do
+        -- TTS can assign a missing member GUID during the shuffle. Only a
+        -- card that started without one can be matched by printed face.
+        local id = seen[card.guid] and card.guid or card.id
+        if not seen[id] or seen[id] == 0 then return false end
+        seen[id] = seen[id] - 1
+    end
+    return true
+end
+
+-- Save the shuffle separately from the merge. Reloading must never shuffle a
+-- second time or put the same cards under a replacement draw pile.
+resumeRefill = function(play)
+    local auction, refill = play.auction, play.auction.refill
+    moving()
+    local pending = 0
+    local function stop()
+        auction.refill = nil
+        checkAuction()
+    end
+    local function check()
+        if auction.refill ~= refill then return end
+        local slots = piles()
+        if play.queue or not automated(play) or closed(play) or refill.step ~= play.phaseStep
+            or slots.current or slots.waiting then return stop() end
+        local draw, spent = slots.treachery, slots.spent
+        if refill.order then
+            -- A merged deck can share the draw slot with a consumed piece
+            -- for a few frames. Only verify the order, never repeat the merge.
+            if not spent and not slots.conflicts.treachery and draw and not draw.spawning
+                and publicDraw(draw) and inOrder(draw, refill.order) then
+                auction.refill, busy = nil, false
+                return open(play, draw, refill.count)
+            end
+            pending = pending + 1
+            if pending < 20 then return Wait.frames(check, 3) end
+            return stop()
+        end
+        if slots.conflicts.spent or slots.conflicts.treachery or not matches(draw, refill.draw)
+            or not sameCards(spent, refill.spent) then return stop() end
+        refill.order = cardsIn(draw)
+        for _, card in ipairs(cardsIn(spent)) do refill.order[#refill.order+1] = card end
+        -- Native putObject uses relative height to choose top or bottom.
+        -- Keep the old draw higher, even when either pile is a single card.
+        if draw then
+            local p = position("treachery")
+            p[2] = p[2] + (draw.getBoundsNormalized().size.y + spent.getBoundsNormalized().size.y)/2 + 0.3
+            draw.setPosition(p)
+        end
+        spent.setPosition(position("treachery"))
+        if draw then
+            local merged
+            if spent.type == "Card" and draw.type == "Deck" then merged = draw.putObject(spent)
+            else merged = spent.putObject(draw) end
+            if not merged then return stop() end
+        end
+        Wait.frames(check, 4)
+    end
+    Wait.frames(check, 6)
+end
+
 local function deal(play, byFlip, count)
     if busy or play.queue or not automated(play) or (not byFlip and closed(play)) then return end
     local round = math.floor((play.phaseStep or 0) / #play.phases)
@@ -1221,14 +1315,26 @@ local function deal(play, byFlip, count)
     end
     count = count or update(play)
     if count == 0 then return end
-    if not publicDraw(slots.treachery) then
+    local draw, spent = slots.treachery, slots.spent
+    if (draw and not publicDraw(draw)) or (not draw and not spent) then
         printToAll("Place the treachery deck face down in its slot, then flip the bidding coin.")
         return
+    end
+    local refill = spent and (not draw or math.max(1, draw.getQuantity()) < count)
+    if refill and (slots.conflicts.spent or not canDraw(spent, true) or Tabletop.inHandOrHidden(spent)
+        or spent.resting == false or spent.spawning or draw and (draw.resting == false or draw.spawning)) then
+        return printToAll("Check the treachery discards, then flip the bidding coin to deal.")
     end
     dealt[tostring(round)] = true
     if closed(play) then play.auction.closed = nil end
     play.auction.round, play.auction.dealt = round, dealt
-    open(play, slots.treachery, count)
+    if refill then
+        play.auction.refill = {draw=recordPile(draw), spent=recordPile(spent), step=play.phaseStep, count=count}
+        spent.setRotation({0, 180, 180})
+        if spent.type == "Deck" then spent.shuffle() end
+        return resumeRefill(play)
+    end
+    open(play, draw, count)
 end
 
 function Decks.dealing()

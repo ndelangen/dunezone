@@ -1,0 +1,112 @@
+"""Check the compact treachery grid at every table size in the TTS build."""
+
+import json
+import subprocess
+import unittest
+from itertools import combinations
+from pathlib import Path
+from xml.etree import ElementTree
+
+from lupa.lua52 import LuaRuntime
+
+from test import TABLE, to_python
+
+
+FIXTURE = """
+maxSeats = #available
+loads, renders = 0, 0
+anchor = {isDestroyed=function() return false end, UI={setXml=function(xml, assets)
+    if assets then loads = loads + 1; catalogue = assets end
+    renders, markup = renders+1, xml
+end}}
+function layout(count)
+    play = {count=count, storm=1, tanks={}}
+    stations = {}
+    for seat=1,count do
+        local face = Pieces.image("/published/faction-tokens/" .. seat .. "/token.jpg?v=one")
+        local crest = {getData=function() return {CustomImage={ImageURL=face}} end}
+        stations[tostring(seat)] = {faction=crest, held=seat}
+        play.tanks[seat] = {seat=seat, name="Faction " .. seat}
+    end
+    BidCounts.show(anchor, play, stations)
+end
+function refreshCounts() BidCounts.show(anchor, play, stations) end
+function closeCounts() BidCounts.show(anchor, play, nil) end
+function dialFaces() return BidCounts.show(nil, play, stations) end
+"""
+
+
+class BidCountsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.script = save["LuaScript"] + FIXTURE
+
+    def setUp(self):
+        self.lua = LuaRuntime()
+        self.game = self.lua.globals()
+        self.game.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
+        self.game.encode = lambda value: json.dumps(to_python(value))
+        self.lua.execute(TABLE)
+        self.lua.execute(self.script)
+
+    def controls(self):
+        return ElementTree.fromstring(f"<root>{self.game.markup}</root>")
+
+    def test_sizes_and_hit_targets(self):
+        for count in range(2, self.game.maxSeats + 1):
+            with self.subTest(count=count):
+                self.game.layout(count)
+                controls = self.controls()
+                self.assertEqual(len(controls.findall("Image")), count)
+                self.assertEqual([item.get("id") for item in controls if item.get("raycastTarget") != "false"],
+                                 ["bidHistoryOpen"])
+                self.assertEqual(controls.find("Text[@id='bidHistoryOpen']").get("onClick"), "Global/bidHistory")
+                for seat in range(1, count+1):
+                    self.assertEqual(controls.find(f"Text[@id='bidHeld{seat}']").text, str(seat))
+                boxes = []
+                for item in controls:
+                    x, y, _ = map(float, item.get("position").split())
+                    w, h = int(item.get("width")), int(item.get("height"))
+                    self.assertLessEqual(abs(x-117) + w/2, 168)
+                    self.assertGreaterEqual(y-h/2, -500)
+                    self.assertLessEqual(y+h/2, -182.9)
+                    boxes.append((x, y, w, h))
+                for (x,y,w,h), (a,b,c,d) in combinations(boxes, 2):
+                    self.assertTrue(abs(x-a) >= (w+c)/2 - 0.1 or abs(y-b) >= (h+d)/2 - 0.1)
+                if count == 6:
+                    self.assertEqual(len({item.get("position").split()[1] for item in controls.findall("Image")}), 3)
+
+    def test_assets_reused_after_count_or_storm_change(self):
+        self.game.layout(6)
+        self.assertEqual(len(self.game.catalogue), 6)
+        self.assertTrue(self.game.catalogue[1].url.endswith("/token.png?v=one&shape=plan"))
+        first = self.controls().find("Image").get("image")
+        self.game.refreshCounts()
+        self.assertEqual(self.game.renders, 1)
+        self.lua.execute('stations["1"].held = 4; play.storm = 10; refreshCounts()')
+        self.assertEqual(self.game.renders, 2)
+        self.assertNotEqual(first, self.controls().find("Image").get("image"))
+        self.assertEqual(self.game.loads, 1)
+        self.game.closeCounts()
+        self.assertFalse(self.game.markup)
+        self.game.refreshCounts()
+        self.assertEqual(self.controls().find("Text[@id='bidHeld1']").text, "4")
+
+    def test_dial_shares_the_same_fronts_if_the_tray_or_a_token_is_missing(self):
+        self.game.layout(6)
+        assets, faces, key = self.game.dialFaces()
+        self.assertEqual(len(assets), 6)
+        self.assertEqual(faces[1], "bidCrest1")
+        self.lua.execute('stations["1"].faction=nil; stations["2"].down=true; refreshCounts()')
+        assets, faces, updated = self.game.dialFaces()
+        self.assertNotEqual(updated, key)
+        self.assertEqual(len(assets), 5)
+        self.assertIsNone(faces[1])
+        self.assertEqual(faces[2], "bidCrest2")
+        self.assertEqual(self.controls().find("Text[@id='bidMark1']").text, "FA")
+
+
+if __name__ == "__main__":
+    unittest.main()

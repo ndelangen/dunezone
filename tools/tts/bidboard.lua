@@ -1,8 +1,7 @@
--- Use the reserve tray's fixed origin. Its collider stays below the table
--- and only the action words accept clicks. No extra tokens to pick up.
 local BidBoard = {}
-local paper, gold, quiet = "#F4E9CE", "#F8C574", "#BEB4A1"
+local paper, gold = "#FFF3D5", "#FFD285"
 local actions, serial = {}, 0
+local face, current, catalogue
 
 local function label(value)
     return (tostring(value):gsub("[%[%]<>%z\1-\31\127]", ""):gsub("&", "&amp;"))
@@ -12,111 +11,96 @@ local function seconds(left)
     return tostring(math.ceil(left)) .. "s"
 end
 
-function BidBoard.time(anchor, left)
-    if anchor and not anchor.isDestroyed() and anchor.UI.setValue and not anchor.UI.loading then
-        anchor.UI.setValue("bidClock", seconds(left))
+function BidBoard.time(left)
+    BidNeedle.time(left)
+    if not face or face.isDestroyed() or face.UI.loading then return end
+    if face.UI.setValue then face.UI.setValue("bidClock", seconds(left)) end
+    if left <= 5 and face.UI.setAttribute then
+        face.UI.setAttribute("bidClock", "color", math.ceil(left*2)%2 == 0 and "#FF7456" or paper)
     end
 end
 
 function BidBoard.action(id, bid)
     local command = actions[id]
-    if command and command.bid == bid and bid and command.turn == bid.turn
-        and command.lot == bid.lot and command.amount == bid.amount then return command.action end
+    if command and bid and current and current.bid == bid and current.turn == bid.turn
+        and current.lot == bid.lot and current.amount == bid.amount then return command end
 end
 
-local function inOrder(play)
-    local rows, names, rank = {}, {}, {}
-    local ring = Storm.ring()
-    for _, row in ipairs(play.tanks or {}) do
-        rows[#rows+1], names[row.seat] = row, row.name
-        rank[row.seat] = Storm.distance(row.seat, play.storm, play.count, ring)
-    end
-    table.sort(rows, function(a,b)
-        if rank[a.seat] == rank[b.seat] then return a.seat < b.seat end
-        return rank[a.seat] < rank[b.seat]
-    end)
-    return rows, names
+local function hide()
+    face, current, catalogue, actions = nil, nil, nil, {}
+    BidNeedle.clear()
 end
 
 function BidBoard.show(anchor, play, stations, busy)
-    actions = {}
-    if not anchor or anchor.isDestroyed() then return end
-    if not stations or not play.tanks then return anchor.UI.setXml("") end
+    BidJournal.update(play, stations)
+    local assets, faces, key = BidCounts.show(anchor, play, stations)
     local auction, bid = play.auction, play.bidder
-    local rows, names = inOrder(play)
-    local lot = bid and bid.lot and bid.lot == auction.current and bid
-    local seen = {}
-    for _, seat in ipairs(BidPeeks.names(play, auction.current)) do seen[seat] = true end
-    local xml = {}
-    local function strip(y, width, height, color)
-        xml[#xml+1] = string.format('<Panel position="117 %d -106" width="%d" height="%d" color="%s" raycastTarget="false" />',
-            -183-y, width, height, color)
+    if not stations or not bid or not bid.lot or bid.lot ~= auction.current
+        or not (bid.turn or bid.high) or auction.returning then return hide() end
+
+    local left = bid.turn and not bid.paused and not auction.untimed and bid.seconds or nil
+    busy = busy or bid.paused
+    local nextFace = BidNeedle.point(play, bid.turn or bid.high, left)
+    local receipt = auction.payment
+    local settled = receipt and receipt.step == play.phaseStep and receipt.lot == bid.lot
+    local payment = not settled and not bid.turn and BidPowers.payment(play, bid)
+    if face == nextFace and catalogue == key and current and current.bid == bid and current.turn == bid.turn
+        and current.amount == bid.amount and current.lot == bid.lot and current.busy == busy
+        and current.payment == payment and current.paused == bid.paused and current.untimed == auction.untimed and current.high == bid.high then return end
+    if face ~= nextFace then catalogue = nil end
+    face, actions = nextFace, {}
+    current = {bid=bid, turn=bid.turn, lot=bid.lot, amount=bid.amount, high=bid.high,
+        busy=busy, paused=bid.paused, untimed=auction.untimed, payment=payment}
+
+    local names, xml = {}, {}
+    for _, row in ipairs(play.tanks) do names[row.seat] = row.name end
+    local function click(action)
+        if busy or not action then return 'raycastTarget="false"' end
+        serial = serial + 1
+        local id = "bid" .. serial
+        actions[id] = action
+        return 'id="' .. id .. '" raycastTarget="true" onClick="Global/bidChoice"'
     end
-    local function text(x, y, width, size, color, value, align, action)
-        local attr = 'raycastTarget="false"'
-        if action == "clock" then
-            attr = attr .. ' id="bidClock"'
-        elseif action then
-            serial = serial + 1
-            local id = "bid" .. serial
-            actions[id] = {action=action, bid=bid, turn=bid.turn, lot=bid.lot, amount=bid.amount}
-            attr = 'id="' .. id .. '" raycastTarget="true" onClick="Global/bidChoice"'
-        end
+    local function text(x, y, width, size, color, value, action)
+        local attr = action == "clock" and 'id="bidClock" raycastTarget="false"' or click(action)
         xml[#xml+1] = string.format(
-            '<Text position="%d %d -109" width="%d" height="42" fontSize="%d" fontStyle="Bold" alignment="%s" color="%s" %s>%s</Text>',
-            117+x, -183-y, width, size, align or "MiddleCenter", color, attr, label(value))
+            '<Text position="%d %d -516" width="%d" height="%d" fontSize="%d" fontStyle="Bold" color="%s" %s>%s</Text>',
+            x, y, width, math.max(90, size+40), size, color, attr, label(value))
     end
-    local manual = auction.count == 0
-    local title = manual and "Manual bidding" or auction.closed and auction.closed == play.phaseStep and "Bidding closed" or "Bidding"
-    if lot and lot.opener then title = "Lot " .. (auction.number or 1) .. "  /  " .. names[lot.opener] .. " opens" end
-    local spacing = math.min(47, math.floor(310 / math.max(1,#rows)))
-    local bottom = 85 + #rows*spacing
-    strip(math.floor((bottom+54)/2), 466, bottom+54, "#11141AF5")
-    strip(0, 446, 2, "#94744D")
-    text(-42, 28, 340, math.min(23, math.floor(615/#title)), gold, title, "MiddleLeft")
-    if lot and lot.turn then
-        text(173, 28, 86, auction.untimed and 18 or 25, paper, auction.untimed and "No timer" or seconds(bid.seconds), nil, "clock")
+
+    local title = bid.turn and names[bid.turn] .. " to bid" or names[bid.high] .. " wins"
+    local titleWidth = bid.turn and 346 or 470
+    text(bid.turn and -55 or 0, 216, titleWidth, math.min(47,math.floor(titleWidth*1.72/#title)), gold, title)
+    if bid.turn then
+        text(185, 216, 112, left and 49 or 25, left and left <= 5 and "#FF7456" or paper,
+            bid.paused and "Paused" or left and seconds(left) or "No timer", "clock")
     end
-    text(-121, 66, 182, 18, quiet, "Faction", "MiddleLeft")
-    text(5, 66, 64, 18, quiet, "Hand")
-    text(79, 66, 84, 18, quiet, "Peek")
-    text(168, 66, 94, 18, quiet, "Bid", "MiddleRight")
-    for i, row in ipairs(rows) do
-        local key = tostring(row.seat)
-        local station = stations[key]
-        local active, high = lot and bid.turn == row.seat, lot and bid.high == row.seat
-        local last = lot and bid.offers and bid.offers[key]
-        local passed = lot and bid.passed and bid.passed[key]
-        local status = station.full and "Full" or station.down and "Flipped" or passed and "Pass" or ""
-        local amount = high and bid.amount or last
-        if amount then status = tostring(amount) .. (status ~= "" and "  " .. status or "") end
-        local y = 85 + math.floor((i-.5)*spacing)
-        local ink = active and gold or (station.down or station.full) and quiet or paper
-        local size = math.min(22, spacing-6)
-        if active then strip(y, 446, spacing-2, "#453523") end
-        text(-121, y, 182, math.min(size, math.floor(323/math.max(1,#row.name))), ink, row.name, "MiddleLeft")
-        text(5, y, 64, size-1, ink, station.held .. "/" .. station.limit)
-        if seen[row.seat] then text(79, y, 84, size-2, gold, "Seen") end
-        local bidSize = math.min(high and size+3 or size-2, math.floor(177/math.max(1,#status)))
-        text(164, y, 102, bidSize, high and gold or ink, status, "MiddleRight")
+
+    -- The pointer follows the turn. The centre keeps the leading faction's
+    -- crest until someone outbids them, even if they turn their token over.
+    local crest = faces[bid.high or bid.turn]
+    if crest then
+        xml[#xml+1] = string.format('<Image image="%s" position="-137 4 -513" width="246" height="246" %s/>',
+            crest, click(bid.turn and "raise"))
     end
-    strip(bottom, 430, 1, "#826D50")
-    local result = lot and lot.high and (names[lot.high] .. "   " .. lot.amount .. " spice") or "No bids"
-    if manual then result = "Bid by hand"
-    elseif auction.returning then result = "Returning cards"
-    elseif lot and lot.unsold then result = "Put the card back"
-    elseif not lot then result = auction.closed and auction.closed == play.phaseStep and "No sale" or "Waiting for a card"
-    elseif not lot.opener then result = "No eligible bidders" end
-    text(-103, bottom+27, 218, math.min(21, math.floor(384/#result)), paper, result, "MiddleLeft")
-    if not busy and lot and lot.turn then
-        -- TTS's object font drops the Unicode minus sign.
-        if bid.start then text(36, bottom+27, 51, 24, gold, "-1", nil, "lower") end
-        text(92, bottom+27, 52, 24, gold, "+1", nil, "raise")
-        text(167, bottom+27, 95, 22, gold, bid.start and "Confirm" or "Pass", nil, "finish")
-    elseif not busy and lot and lot.high then
-        text(167, bottom+27, 95, 22, gold, "Take", nil, "finish")
+    local amount = bid.high and tostring(bid.amount) or "Bid"
+    local caption = bid.high and names[bid.high] or "Set amount"
+    local x = crest and 133 or 0
+    text(x, 35, 261, math.min(151,math.floor(402/#amount)), paper, amount, bid.turn and "amount")
+    text(x, -88, 256, math.min(38,math.floor(449/#caption)), gold, caption, bid.turn and "amount")
+    if bid.turn then
+        text(-177, -210, 105, 57, bid.start and gold or "#856E52", "-1", bid.start and "lower")
+        text(-53, -210, 107, 57, gold, "+1", "raise")
+        text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
+    elseif payment and not busy then
+        text(-85, -210, 264, 38, gold, payment, "pay")
+        text(145, -210, 154, 48, paper, "Take", "finish")
+    else
+        text(0, -210, 270, 54, paper, busy and "Dealing" or "Take", "finish")
     end
-    anchor.UI.setXml(table.concat(xml))
+    if catalogue ~= key then face.UI.setXml(table.concat(xml), assets)
+    else face.UI.setXml(table.concat(xml)) end
+    catalogue = key
 end
 
 return BidBoard

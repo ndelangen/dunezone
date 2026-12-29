@@ -1,4 +1,4 @@
-"""Use the actual XML controls on the reserve tray of the compiled table."""
+"""Exercise the centre bidder and the hand counts beside the draw pile."""
 
 from importlib import import_module
 import unittest
@@ -17,10 +17,24 @@ class BidBoardTest(unittest.TestCase):
         self.table = award.AwardTest()
         self.table.new_table()
         self.game = self.table.game
-        self.anchor = self.game.find("dz:bay:tray:reserve")
+        self.active_color = self.held_label(1).get("color")
+
+    @property
+    def anchor(self):
+        return self.game.find("dz:bay:tray:reserve")
+
+    def held_label(self, seat):
+        counts = ElementTree.fromstring(f"<root>{self.anchor.xml}</root>")
+        return counts.find(f".//Text[@id='bidHeld{seat}']")
+
+    def assert_hand(self, seat, count, inactive=False):
+        label = self.held_label(seat)
+        self.assertEqual(label.text, str(count))
+        self.assertEqual(label.get("color") != self.active_color, inactive)
 
     def labels(self):
-        return ElementTree.fromstring(f"<root>{self.anchor.xml}</root>").findall("Text")
+        face = self.game.find("dz:auction:face")
+        return ElementTree.fromstring(f"<root>{face.xml}</root>").findall(".//Text")
 
     def words(self):
         return [label.text for label in self.labels() if label.text]
@@ -49,14 +63,16 @@ class BidBoardTest(unittest.TestCase):
         self.click("+1", "Red")
         self.click("Confirm", "Red")
         self.assertEqual(self.game.play.bidder.offers["2"], 2)
-        self.assertIn("1", self.words())
+        self.assertEqual(self.game.play.auction.history[1].events[1].amount, 1)
+        self.assertIn("2", self.words())
+        self.assertIn("Blue", self.words())
         self.click("Pass")
         self.assertEqual(self.game.play.bidder.high, 2)
         self.click("Take")
         self.assertFalse(len(self.game.calls))
         self.click("Take", "Red")
         self.assertEqual(len(self.game.calls), 1)
-        self.assertIn("1/3", self.words())
+        self.assert_hand(2, 1)
 
     def test_only_treachery_counts_and_the_peeker_are_public(self):
         self.table.execute("""
@@ -66,13 +82,14 @@ class BidBoardTest(unittest.TestCase):
             flush()
             onObjectPeek(lot, "White")
         """)
-        self.assertIn("0/2", self.words())
-        self.assertIn("1/3", self.words())
-        self.assertIn("Seen", self.words())
+        self.assert_hand(1, 0)
+        self.assert_hand(2, 1)
+        self.assertEqual(list(self.game.play.auction.history[1].peeks.values()), [1])
         self.assertNotIn("Secret face", self.anchor.xml)
+        self.assertNotIn("Secret face", self.words())
         self.assertNotIn(self.game.lot.getGUID(), self.words())
         self.table.execute('receive(card(30), "Red") receive(card(30), "Red") flush()')
-        self.assertIn("Full", self.words())
+        self.assert_hand(2, 3, inactive=True)
         self.table.execute('play.phases[1].id = "battle" Decks.phase(play)')
         self.assertFalse(self.anchor.xml)
 
@@ -84,7 +101,7 @@ class BidBoardTest(unittest.TestCase):
             flush()
         """)
         before = self.words()
-        self.assertIn("1/2", before)
+        self.assert_hand(1, 1)
         # TTS can still report the card in hand on the frame it reaches the wheel.
         self.table.execute("""
             play.plans = {White={
@@ -95,12 +112,14 @@ class BidBoardTest(unittest.TestCase):
             flush()
         """)
         self.assertEqual(self.words(), before)
+        self.assert_hand(1, 1)
         self.table.execute("""
             table.remove(hands.White)
             Decks.handChange({type="Hand"}, weapon, play)
             flush()
         """)
         self.assertEqual(self.words(), before)
+        self.assert_hand(1, 1)
         self.assertNotIn("Secret weapon", self.anchor.xml)
         self.assertNotIn(self.game.weapon.getGUID(), self.words())
 
@@ -115,8 +134,7 @@ class BidBoardTest(unittest.TestCase):
             onObjectLeaveZone(hand, weapon)
             flush()
         """)
-        self.assertIn("2/2", self.words())
-        self.assertIn("Full", self.words())
+        self.assert_hand(1, 2, inactive=True)
 
     def test_a_lifted_plan_card_counts_until_public_drop(self):
         self.table.execute("""
@@ -130,15 +148,14 @@ class BidBoardTest(unittest.TestCase):
             onObjectPeek(lot, "Red")
             flush()
         """)
-        self.assertIn("Seen", self.words())
-        self.assertIn("2/2", self.words())
+        self.assertEqual(list(self.game.play.auction.history[1].peeks.values()), [2])
+        self.assert_hand(1, 2, inactive=True)
         self.table.execute("""
             weapon.held_by_color = nil
             onObjectDrop("White", weapon)
             flush()
         """)
-        self.assertIn("1/2", self.words())
-        self.assertNotIn("Full", self.words())
+        self.assert_hand(1, 1)
 
     def test_private_plan_fills_the_last_slot_and_skips_the_bidder(self):
         self.table.execute("""
@@ -146,8 +163,7 @@ class BidBoardTest(unittest.TestCase):
             receive(card(30), "White")
             flush()
         """)
-        self.assertIn("2/2", self.words())
-        self.assertIn("Full", self.words())
+        self.assert_hand(1, 2, inactive=True)
         self.assertEqual(self.game.find("dz:bay:count").data.Text.Text, "Auto 1")
         self.assertEqual(self.game.play.bidder.turn, 2)
 
@@ -166,11 +182,10 @@ class BidBoardTest(unittest.TestCase):
             onObjectPeek(lot, "Red")
             flush(15)
         """)
-        self.assertIn("2/2", self.words())
+        self.assert_hand(1, 2, inactive=True)
         self.game.flush()
         self.assertIsNone(self.game.play.handDrops)
-        self.assertIn("1/2", self.words())
-        self.assertNotIn("Full", self.words())
+        self.assert_hand(1, 1)
 
     def test_card_dropped_after_bidding_is_not_carried_into_the_next_auction(self):
         self.table.execute("""
@@ -186,8 +201,7 @@ class BidBoardTest(unittest.TestCase):
             receive(card(30), "White")
             flush()
         """)
-        self.assertIn("1/2", self.words())
-        self.assertNotIn("Full", self.words())
+        self.assert_hand(1, 1)
 
     def test_take_checks_the_private_plan_again_after_winning(self):
         self.table.execute("""
@@ -205,13 +219,21 @@ class BidBoardTest(unittest.TestCase):
     def test_a_standing_price_does_not_hide_the_bidders_status(self):
         self.game.spiceCases(9)
         self.table.reload()
-        self.anchor = self.game.find("dz:bay:tray:reserve")
         self.click("+1")
         self.click("Confirm")
-        self.table.execute('Decks.rotate(find("dz:faction:1"), 180, 0, play, 0, 0, "White")')
-        self.assertIn("1  Flipped", self.words())
+        crest = self.game.find("dz:faction:1")
+        self.game.flip(crest)
+        self.assertTrue(crest.is_face_down)
+        self.assert_hand(1, 0, inactive=True)
+        self.assertIn("Amber", self.words())
+        self.assertIn("1", self.words())
+        self.game.flip(crest)
+        self.assert_hand(1, 0)
         self.table.execute('receive(card(30), "White") receive(card(30), "White") flush()')
-        self.assertIn("1  Full", self.words())
+        self.assertTrue(crest.is_face_down)
+        self.assert_hand(1, 2, inactive=True)
+        self.assertIn("Amber", self.words())
+        self.assertIn("1", self.words())
 
     def test_host_can_use_fewer_lots_and_disable_the_clock(self):
         self.table.install_bidding_menu()
@@ -230,8 +252,11 @@ class BidBoardTest(unittest.TestCase):
     def test_manual_keeps_counts_and_removes_the_controls(self):
         self.table.install_bidding_menu()
         self.table.execute('menu["Bid by hand"]("White")')
-        self.assertIn("0/2", self.words())
-        self.assertFalse(any(label.get("onClick") for label in self.labels()))
+        self.assert_hand(1, 0)
+        self.assertIn("Global/bidHistory", self.anchor.xml)
+        self.assertNotIn("Global/bidChoice", self.anchor.xml)
+        self.assertFalse(any(piece.getGMNotes() == "dz:auction:face"
+                             for piece in self.game.getObjects().values()))
 
 
 if __name__ == "__main__":
