@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, reach_placement, responses, to_python
+from test import TABLE, pick_factions, reach_placement, responses, start_draft, to_python
 
 
 OLD = "a" * 64
@@ -92,7 +92,8 @@ class SkinTest(unittest.TestCase):
         game = self.load(OLD, OLD)
         mesh = game.find("dz:draft:skin").data.ChildObjects[1].CustomMesh
         self.assertTrue(mesh.MeshURL.endswith("boards/b/0-skin.obj"))
-        game.flip(game.find("dz:draft:start"))
+        pick_factions(game)
+        start_draft(game)
         for seat in (1, 2):
             game.flip(game.find(f"dz:swap:crest:{seat}"))
         self.board["skinFingerprint"] = NEW
@@ -136,7 +137,10 @@ class SkinTest(unittest.TestCase):
         fixtures["boards/ridge"] = {**fixtures["boards/plain"], **next_board, "skinFingerprint": NEW}
         pending = {}
         game = self.load(OLD, NEW, supplement=True, fixtures=fixtures, pending=pending)
-        game.turn(game.find("dz:draft:supply"), -15)
+        supply = game.find("dz:draft:supply")
+        self.assertFalse(supply.getLock())
+        self.assertGreater(supply.getPosition().y, 0)
+        game.turn(supply, -15)
         pending["plain.json"]()
         game.flush()
         pending["t.json"]()

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
 POINTERS = """
@@ -63,7 +63,8 @@ class TradeLines(unittest.TestCase):
         game.onLoad(json.dumps(dict(stage="draft", count=count, rule="kiss")))
         game.flush()
         self.assertIsNotNone(game.trade)
-        game.flip(game.find("dz:draft:start"), None if wait else 0)
+        pick_factions(game, count)
+        start_draft(game, duration=None if wait else 0)
         self.before = self.picks()
         return game
 

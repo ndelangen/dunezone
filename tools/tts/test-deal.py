@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
 CLOCK = """
@@ -58,6 +58,7 @@ class DealTest(unittest.TestCase):
         lua.execute(self.save["LuaScript"])
         game.onLoad(json.dumps(dict(stage="draft", count=count, rule="kiss")))
         game.flush()
+        pick_factions(game, count)
         names = {f'{v["name"]} / {v["variantName"]}': v["id"] for v in variants}
         self.drafts = {
             names[o.data.Nickname]: (o.getGUID(), o.getScale().x, len(o.getVectorLines()))
@@ -67,7 +68,7 @@ class DealTest(unittest.TestCase):
             names[o.data.Nickname]: (o.getPosition().x, o.getPosition().z)
             for o in game.getObjects().values() if o.getGMNotes().startswith("dz:draft:crest:")
         }
-        game.flip(game.find("dz:draft:start"), 0)
+        start_draft(game, duration=0)
         self.assignments = self.picks()
         self.assertEqual(len(self.assignments), count)
         return game

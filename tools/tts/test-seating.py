@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
 COLORS = "White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum".split()
@@ -88,9 +88,8 @@ class SeatingTest(unittest.TestCase):
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
         self.load(dict(stage="draft", count=len(rows), rule="kiss"))
         self.positions = [game.hand(color).getPosition() for color in COLORS[:len(rows)]]
-        game.flip(game.find("dz:draft:start"), 0)
-        if finish:
-            game.flush()
+        pick_factions(game, len(rows))
+        start_draft(game, duration=None if finish else 0)
         return game
 
     def load(self, saved):
@@ -340,8 +339,7 @@ class SeatingTest(unittest.TestCase):
         for _ in range(2):
             game.flip(game.find("dz:swap:redraft"))
         self.assertEqual(self.state()["stage"], "draft")
-        game.flip(game.find("dz:draft:start"))
-        game.flush()
+        start_draft(game)
         self.assertEqual(len(game.attempts), 1)
         for i, color in enumerate(self.check_players(), 1):
             game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
