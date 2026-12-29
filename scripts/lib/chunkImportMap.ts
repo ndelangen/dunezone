@@ -20,7 +20,7 @@ const MAP_RESOLVE = `${NATIVE_RESOLVE}
 			if (importMap[specifier]) return new URL(importMap[specifier], location.href);`;
 
 /** The preload helper with the import map lookup added to its fallback; throws when Vite's helper no longer reads as expected. */
-export function withImportMapFallback(helper: string): string {
+function withImportMapFallback(helper: string): string {
   if (!helper.includes(NATIVE_RESOLVE)) {
     throw new Error(
       "Vite's preload helper changed: it no longer resolves preload keys with import.meta.resolve as chunkImportMap.ts expects."
