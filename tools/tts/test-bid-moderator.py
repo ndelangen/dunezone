@@ -53,6 +53,49 @@ class ModeratorTest(unittest.TestCase):
         self.game.Decks.tick(self.game.play, 21)
         self.assertEqual((bid.amount, bid.turn, bid.seconds), (3, 2, 30))
 
+    def test_flip_while_paused_defers_the_draft_until_resume(self):
+        self.game.spiceCases(9)
+        self.table.reload()
+        self.execute('Decks.tick(play, 9) Decks.number(find("dz:bidder:coin"), "White", 3, play)')
+        self.control("Pause bidding")
+        self.game.flip(self.game.find("dz:faction:1"))
+        self.table.reload()
+        bid = self.game.play.bidder
+        self.assertEqual((bid.turn, bid.seconds, bid.paused), (1, 21, True))
+        self.assertIsNotNone(bid.start)
+        events = self.game.play.auction.history[1].events
+        self.assertEqual(len(events), 0)
+        self.control("Resume bidding")
+        self.assertEqual((bid.turn, bid.seconds, bid.high), (2, 30, 1))
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[1].amount, 3)
+
+    def test_last_challenger_fills_while_paused(self):
+        self.execute('Decks.number(find("dz:bidder:coin"), "White", 5, play)')
+        self.control("Pause bidding")
+        self.execute('for i=1,3 do receive(card(30), "Red") end flush()')
+        bid = self.game.play.bidder
+        self.assertEqual((bid.turn, bid.paused), (1, True))
+        self.assertFalse(bid.start.solo)
+        history = self.game.play.auction.history[1]
+        self.assertFalse(history.winner)
+        self.assertEqual(len(history.events), 0)
+        self.control("Resume bidding")
+        self.assertIsNone(bid.turn)
+        self.assertEqual((history.winner, history.amount), (1, 5))
+
+    def test_host_can_correct_a_full_seat_during_pause(self):
+        self.control("Pause bidding")
+        self.execute('receive(card(30), "White") receive(card(30), "White") flush()')
+        bid = self.game.play.bidder
+        self.assertEqual((bid.turn, bid.paused), (1, True))
+        self.control("Skip bidder")
+        self.assertEqual((bid.turn, bid.paused), (2, True))
+        self.assertEqual(self.game.play.auction.history[1].events[1].kind, "skip")
+        self.control("Resume bidding")
+        self.assertEqual(bid.turn, 2)
+        self.assertFalse(bid.paused)
+
     def test_back_reopens_an_opportunity_and_skip_keeps_the_high_bid(self):
         self.game.hammer("White")
         self.control("Back one bidder")

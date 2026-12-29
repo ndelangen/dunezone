@@ -407,6 +407,11 @@ end
 
 -- A freshly built deck has empty member GUIDs. CardID survives the first
 -- draw. Once TTS assigns a GUID, it distinguishes copies of the same card.
+local function faceAt(data, index)
+    local card = data.ContainedObjects and data.ContainedObjects[index]
+    return card and card.CardID or data.DeckIDs and data.DeckIDs[index]
+end
+
 local function cardsIn(pile)
     if not pile then return {} end
     local data = pile.getData()
@@ -414,8 +419,7 @@ local function cardsIn(pile)
     local result = {}
     for i, member in ipairs(pile.getObjects()) do
         local index = member.index and member.index+1 or i
-        local card = data.ContainedObjects and data.ContainedObjects[index]
-        result[index] = {guid=member.guid, id=card and card.CardID or data.DeckIDs and data.DeckIDs[index]}
+        result[index] = {guid=member.guid, id=faceAt(data, index)}
     end
     return result
 end
@@ -1000,13 +1004,54 @@ local function offer(play, pile)
         rotation={0,180,180}, smooth=false, callback_function=deliver})
 end
 
+-- Some newly built decks assign a GUID only after extraction. In that case
+-- distinguish the new card from copies of its face already in the hand.
+local function bonusCopies(owner, top)
+    local player, matching = Player[owner], {}
+    local function consider(guid, id)
+        if not guid or guid == "" then return end
+        if top.guid and top.guid ~= "" then
+            if guid == top.guid then matching[guid] = true end
+        elseif top.id and top.id == id then matching[guid] = true end
+    end
+    for zone = 1, player.getHandCount() do
+        for _, piece in ipairs(player.getHandObjects(zone)) do
+            if piece.type == "Card" and counts(piece.getGMNotes()) then
+                consider(piece.getGUID(), piece.getData().CardID)
+            elseif piece.type == "Deck" then
+                local data = piece.getData()
+                for i, member in ipairs(piece.getObjects()) do
+                    if counts(member.gm_notes or member.GMNotes) then
+                        consider(member.guid, faceAt(data, member.index and member.index+1 or i))
+                    end
+                end
+            end
+        end
+    end
+    return matching
+end
+
+local function receivedBonus(award, top)
+    for guid in pairs(bonusCopies(award.owner, top)) do
+        if not award.before[guid] then return true end
+    end
+    return false
+end
+
+local function canBonus(play, owner, slots, count, needed)
+    local draw, order = slots.treachery, play.auction.order
+    return BidPowers.bonus(play, play.bidder) and seats[play.bidder.high] == owner
+        and count + needed <= handLimit(play, owner) and checkPiles(order, slots, needed == 1 and "current" or nil)
+        and draw and draw.resting ~= false and draw.use_hands ~= false
+end
+
 -- A saved transfer can finish but must never deal twice. Wait for this exact
 -- card in the winner's hand before touching the pile that was set aside.
 local function awaitHand(play, award)
     local tries = 0
     local function check()
         if play.auction.award ~= award then return end
-        local _, received = held(award.owner, award.lot)
+        local count, received = held(award.owner, award.lot, play)
         local slots = received and piles()
         local pile = slots and slots.waiting
         -- Native hand membership can change before the card finishes moving.
@@ -1014,6 +1059,31 @@ local function awaitHand(play, award)
         local settling = pile and pile.getGUID() == award.waiting and pile.resting == false
         tries = tries + 1
         if tries < 20 and (not received or departing or settling) then return Wait.frames(check, 6) end
+        if received and award.bonus and play.phaseStep == award.step and automated(play) then
+            local order, draw = play.auction.order, slots.treachery
+            local cards = order and order.treachery and order.treachery.cards
+            if award.bonus == "requested" then
+                -- Recheck after the auction card arrives. The player can fill
+                -- their last slot or another player can move the draw pile.
+                if not departing and not settling and canBonus(play, award.owner, slots, count, 1) then
+                    award.before = bonusCopies(award.owner, cards[1])
+                    award.bonus = "sent"
+                    tries = 0
+                    draw.deal(1, award.owner)
+                    return Wait.frames(check, 6)
+                end
+                Tabletop.notify("Check your hand and the draw pile. No bonus card was dealt.", award.owner)
+            elseif cards and not slots.conflicts.treachery and (not draw or publicDraw(draw) and draw.resting ~= false)
+                and inOrder(draw, cards, 2) and award.before and receivedBonus(award, cards[1]) then
+                order.treachery = recordPile(draw)
+            elseif tries < 20 then
+                return Wait.frames(check, 6)
+            else
+                busy, play.auction.award, play.auction.current = false, nil, nil
+                printToAll("Check the bonus card and draw pile. The host can switch to Bid by hand on the bidding coin.")
+                return update(play)
+            end
+        end
         busy, play.auction.award = false, nil
         if not received then
             printToAll("Check the winner's hand before offering the next card.")
@@ -1073,7 +1143,7 @@ function Decks.start(play)
     end
 end
 
-local function awardCard(play, owner, color)
+local function awardCard(play, owner, color, bonus)
     if busy or play.queue or not automated(play) then return end
     local player = Player[owner]
     if not player or not player.getHandObjects or player.getHandCount() == 0 then
@@ -1091,7 +1161,10 @@ local function awardCard(play, owner, color)
         or (waiting and (not canDraw(waiting) or waiting.resting == false)) then
         return printToColor("Check the face-down treachery piles before taking the card.", color)
     end
-    local award = {owner = owner, lot = lot.getGUID(), step = play.phaseStep,
+    if bonus and not canBonus(play, owner, slots, count, 2) then
+        return printToColor("Check the draw pile and your hand limit, or use Take without the bonus.", color)
+    end
+    local award = {owner = owner, lot = lot.getGUID(), step = play.phaseStep, bonus = bonus and "requested" or nil,
         waiting = waiting and waiting.getGUID(), size = waiting and waiting.getQuantity()}
     moving()
     play.auction.award = award
@@ -1126,7 +1199,7 @@ function Decks.choose(play, color, id)
         update(play, "turn", color, action == "raise" and 1 or -1)
     else
         local _, winner = update(play, "flip", color)
-        if winner then awardCard(play, winner, color) end
+        if winner then awardCard(play, winner, color, action == "bonus") end
     end
 end
 
@@ -1246,23 +1319,32 @@ resumeRefill = function(play)
         auction.refill = nil
         checkAuction()
     end
+    local function retry(check)
+        pending = pending + 1
+        if pending < 20 then return Wait.frames(check, 3) end
+        return stop()
+    end
+    local function unsettled(piece)
+        return piece and (piece.spawning or piece.resting == false)
+    end
     local function check()
         if auction.refill ~= refill then return end
         local slots = piles()
         if play.queue or not automated(play) or closed(play) or refill.step ~= play.phaseStep
             or slots.current or slots.waiting then return stop() end
         local draw, spent = slots.treachery, slots.spent
+        -- A reload can restore a pile's GUID and contents before physics
+        -- finishes moving it. Wait before either merging or drawing.
+        if unsettled(draw) or unsettled(spent) then return retry(check) end
         if refill.order then
             -- A merged deck can share the draw slot with a consumed piece
             -- for a few frames. Only verify the order, never repeat the merge.
-            if not spent and not slots.conflicts.treachery and draw and not draw.spawning
+            if not spent and not slots.conflicts.treachery and draw
                 and publicDraw(draw) and inOrder(draw, refill.order) then
                 auction.refill, busy = nil, false
                 return open(play, draw, refill.count)
             end
-            pending = pending + 1
-            if pending < 20 then return Wait.frames(check, 3) end
-            return stop()
+            return retry(check)
         end
         if slots.conflicts.spent or slots.conflicts.treachery or not matches(draw, refill.draw)
             or not sameCards(spent, refill.spent) then return stop() end

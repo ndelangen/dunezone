@@ -124,6 +124,14 @@ local function advance(play, bid, eligible, action)
     return event
 end
 
+local function reconcile(play, bid, eligible)
+    if not bid.turn then return end
+    local solo = bid.start and bid.start.solo
+    if not eligible[bid.turn] or (not solo and not contested(bid, eligible)) then
+        return advance(play, bid, eligible)
+    end
+end
+
 local function moderate(play, bid, eligible, command, color)
     if command == "restart" then
         local first = eligible[bid.opener] and bid.opener or nextSeat(play, eligible, bid.opener)
@@ -136,7 +144,9 @@ local function moderate(play, bid, eligible, command, color)
     if not bid.turn then return bid end
     local event
     if command == "pause" then bid.paused = true
-    elseif command == "resume" then bid.paused = nil
+    elseif command == "resume" then
+        bid.paused = nil
+        event = reconcile(play, bid, eligible)
     elseif command == "skip" then
         event = advance(play, bid, eligible, command)
     elseif command == "confirm" and bid.high then
@@ -313,10 +323,10 @@ function Bidder.sync(play, eligible, action, color, value, stations)
     elseif not bid or bid.lot ~= lot or (not bid.opener and not bid.unsold and next(eligible)) then
         bid = open(lot, nextSeat(play, eligible, bid and bid.opener))
         opened = true
-    elseif bid.turn and not eligible[bid.turn] then
-        event = advance(play, bid, eligible)
-    elseif bid.turn and not (bid.start and bid.start.solo) and not contested(bid, eligible) then
-        event = advance(play, bid, eligible)
+    elseif not bid.paused and action ~= "moderate" then
+        -- While paused, only an explicit host command can submit a draft.
+        -- Resume considers the current hands and crests in a single pass.
+        event = reconcile(play, bid, eligible)
     end
     -- A hand can fill on the same frame as a click or timeout. Never apply
     -- that action to the player who just inherited the turn.
@@ -378,7 +388,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
     if bid.lot then bid.seconds = bid.seconds or 30 end
     -- Let a lone bidder edit their price. If a challenger joins and then
     -- leaves or fills their hand, the standing bid wins immediately.
-    if bid.start then bid.start.solo = not contested(bid, eligible) end
+    if bid.start and not bid.paused then bid.start.solo = not contested(bid, eligible) end
     if bid.lot and not bid.turn and not bid.high and not paid then
         if (previous and bid.opener) or (not bid.opener and allFull(stations)) then
             bid.unsold = true

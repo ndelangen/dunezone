@@ -62,6 +62,13 @@ function BidPowers.payment(play, bid)
     if target then return bank and "Pay bank" or "Pay Emperor", target.getPosition() end
 end
 
+function BidPowers.bonus(play, bid)
+    if not bid or bid.turn or not bid.high or not bid.lot or bid.lot ~= play.auction.current then return false end
+    local order = play.auction.order
+    return order and order.step == play.phaseStep and order.current and order.current.guid == bid.lot
+        and order.treachery and optionsFor(play).bonus[tostring(bid.high)] == true
+end
+
 function BidPowers.hint(play, bid)
     local auction = play.auction
     if not bid or not bid.lot or bid.lot ~= auction.current or bid.unsold or auction.award then return end
@@ -86,7 +93,7 @@ function BidPowers.hint(play, bid)
             if not seen[seat] then remind(seat, "peek", "A new card is up for bid. Peek now if your rules allow it.") end
         end
     elseif options.bonus[tostring(bid.high)] then
-        remind(bid.high, "bonus", "If your ability is active and you have room, draw your bonus from the Treachery deck after taking your card. The host may need to continue by hand.")
+        remind(bid.high, "bonus", "If offered, choose Take + bonus while your ability is active. Take alone skips the bonus.")
     end
 end
 

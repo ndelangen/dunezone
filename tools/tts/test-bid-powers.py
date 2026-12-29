@@ -70,6 +70,17 @@ class BidPowersTest(unittest.TestCase):
         self.click("Pay bank")
         self.table.balances(white=6, bank=23)
 
+    def test_collector_who_leaves_between_render_and_click_never_redirects_payment(self):
+        self.execute("""
+            configure(kit(1, "Other"), kit(2, "Emperor"))
+            win("White")
+            find("dz:faction:2").held_by_color = "Red"
+        """)
+        self.click("Pay Emperor")
+        self.table.balances()
+        self.assertIsNone(self.game.play.auction.payment)
+        self.assertNotIn("Pay bank", self.game.find("dz:auction:face").xml)
+
     def test_missing_held_duplicate_or_ambiguous_collector_never_pays_the_bank(self):
         self.execute("""
             configure(kit(1, "Emperor"),kit(2, "The Emperor"))

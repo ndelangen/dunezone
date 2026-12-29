@@ -68,6 +68,47 @@ class RefillTest(unittest.TestCase):
                 self.assertFalse(self.game.play.auction.refill)
                 self.orders.assert_offer(0, 4)
 
+    def test_reload_waits_for_both_piles_then_for_the_merged_draw(self):
+        for frames, slot in ((2, "spent"), (2, "treachery"), (8, "treachery")):
+            with self.subTest(frames=frames, slot=slot):
+                self.prepare()
+                self.deal(frames)
+                self.game.unsteady = self.game.at(slot)
+                self.game.unsteady.spawning = True
+                self.game.unsteady.resting = True
+                self.game.saved = self.game.onSave()
+                self.game.discardCallbacks()
+                self.table.execute("""
+                    local size = unsteady.getQuantity()
+                    Wait.frames(function()
+                        assert(not unsteady.isDestroyed() and unsteady.getQuantity() == size)
+                        unsteady.spawning = false
+                        unsteady.resting = false
+                    end, 12)
+                    Wait.frames(function()
+                        assert(play.auction.refill and not unsteady.isDestroyed())
+                        assert(unsteady.getQuantity() == size)
+                        unsteady.resting = true
+                    end, 24)
+                """)
+                self.table.start()
+                self.assertEqual(self.game.shuffles, 1)
+                self.assertFalse(self.game.play.auction.refill)
+                self.orders.assert_offer(0, 4)
+
+    def test_unsettled_piles_release_the_bidder_without_merging_or_dealing(self):
+        for frames in (2, 8):
+            with self.subTest(frames=frames):
+                self.prepare()
+                self.deal(frames)
+                self.game.at("treachery").resting = False
+                self.game.flush(70)
+                self.assertFalse(self.game.Decks.dealing())
+                self.assertFalse(self.game.play.auction.refill)
+                self.assertFalse(self.game.at("current"))
+                expected = self.orders.cards[:2] if frames == 2 else self.orders.cards
+                self.assertEqual(self.orders.order("treachery"), expected)
+
     def test_unrelated_or_ambiguous_cards_never_refill(self):
         for change in (
             'spent.data.ContainedObjects[2].GMNotes = "dz:traitor"',

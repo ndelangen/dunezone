@@ -44,13 +44,16 @@ function BidBoard.show(anchor, play, stations, busy)
     local receipt = auction.payment
     local settled = receipt and receipt.step == play.phaseStep and receipt.lot == bid.lot
     local payment = not settled and not bid.turn and BidPowers.payment(play, bid)
+    local winner = not bid.turn and stations[tostring(bid.high)]
+    local bonus = winner and winner.held + 2 <= winner.limit and BidPowers.bonus(play, bid)
     if face == nextFace and catalogue == key and current and current.bid == bid and current.turn == bid.turn
         and current.amount == bid.amount and current.lot == bid.lot and current.busy == busy
-        and current.payment == payment and current.paused == bid.paused and current.untimed == auction.untimed and current.high == bid.high then return end
+        and current.payment == payment and current.bonus == bonus and current.paused == bid.paused
+        and current.untimed == auction.untimed and current.high == bid.high then return end
     if face ~= nextFace then catalogue = nil end
     face, actions = nextFace, {}
     current = {bid=bid, turn=bid.turn, lot=bid.lot, amount=bid.amount, high=bid.high,
-        busy=busy, paused=bid.paused, untimed=auction.untimed, payment=payment}
+        busy=busy, paused=bid.paused, untimed=auction.untimed, payment=payment, bonus=bonus}
 
     local names, xml = {}, {}
     for _, row in ipairs(play.tanks) do names[row.seat] = row.name end
@@ -92,6 +95,10 @@ function BidBoard.show(anchor, play, stations, busy)
         text(-177, -210, 105, 57, bid.start and gold or "#856E52", "-1", bid.start and "lower")
         text(-53, -210, 107, 57, gold, "+1", "raise")
         text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
+    elseif bonus and not busy then
+        if payment then text(0, -184, 320, 32, gold, payment, "pay") end
+        text(-132, -238, 110, 36, paper, "Take", "finish")
+        text(56, -238, 235, 34, paper, "Take + bonus", "bonus")
     elseif payment and not busy then
         text(-85, -210, 264, 38, gold, payment, "pay")
         text(145, -210, 154, 48, paper, "Take", "finish")
