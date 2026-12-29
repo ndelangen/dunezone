@@ -933,6 +933,21 @@ class AwardTest(unittest.TestCase):
         self.assertTrue(game.payBid("Bank", "White"))
         self.balances(6, 6, 23)
 
+    def test_helper_gets_a_private_failure_notice_without_the_winners_balance(self):
+        self.sale(funds=2)
+        self.execute("""
+            notices = {}
+            printToColor = function(text, color) notices[color] = text end
+        """)
+        for payee in ("Bank", "Pay Blue"):
+            with self.subTest(payee=payee):
+                self.execute("notices = {}")
+                self.assertTrue(self.game.payBid(payee, "Red"))
+                self.assertEqual(self.game.notices.Red, "Payment failed. No spice moved.")
+                self.assertEqual(self.game.notices.White, "There isn't enough loose spice in that case.")
+                self.assertIsNone(self.game.play.auction.payment)
+                self.balances(2)
+
     def test_insufficient_spice_can_be_paid_after_receiving_funds(self):
         self.sale(funds=2)
         game = self.game

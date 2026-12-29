@@ -349,9 +349,10 @@ slot sit below both piles.
 
 ### Declare a result
 
-Drop a winner's crest from the turn track on the wreath. The crest returns to the track
-and a small copy stays by the wreath. Add each winning ally the same way. Move a copy
-away to remove it, or turn the wreath to clear all nominations.
+During Mentat Pause, drop a winner's small turn crest on the wreath. In sudden death,
+use the large crest on the rim in any phase. Finish any battle in progress first.
+The crest returns to its spot and a small copy stays by the wreath. Add each winning
+ally the same way. Move a copy away to remove it, or turn the wreath to clear all nominations.
 
 Anyone can edit the nominations or flip the wreath to announce the result.
 Flipping it empty declares no winner. The phase track pauses until someone

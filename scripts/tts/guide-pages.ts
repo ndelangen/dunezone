@@ -253,7 +253,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Name the winners',
-        body: "Drop each winner's turn crest on the wreath. Move a copy away to remove it or turn the wreath to clear them all.",
+        body: "Drop each winner's turn crest on the wreath. In sudden death, use the rim crest. Turn the wreath to clear all picks.",
       },
       {
         title: 'Announce the result',

@@ -552,7 +552,11 @@ function Payments.auction(play, seat, amount, payee, confirm, color)
     if typedAmount(seat, color) then
         return Tabletop.notify("Flip the crest to cancel your typed payment first.", color)
     end
-    return transfer(nil, {amount=amount, payee=payee}, play, seat, seats[seat], confirm)
+    -- Details about the spice case stay with its owner.
+    local owner = seats[seat]
+    local started = transfer(nil, {amount=amount, payee=payee}, play, seat, owner, confirm)
+    if not started and color ~= owner then Tabletop.notify("Payment failed. No spice moved.", color) end
+    return started
 end
 
 -- Dropping a crest on the board collects only the nearest unheld spice pile under it.
