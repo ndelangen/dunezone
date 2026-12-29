@@ -254,8 +254,6 @@ local function home(coin, target)
     coin.setRotation({0, 0, 0})
     coin.setPosition(target)
     coin.setLock(true)
-    coin.setVelocity({0, 0, 0})
-    coin.setAngularVelocity({0, 0, 0})
 end
 
 function Phase.start(play)
