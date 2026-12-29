@@ -73,28 +73,32 @@ function BattlePlace.choose(play, point, above)
     if above == nil then above = point.z <= 0 end
     local side = above and 1 or -1
     local goal = math.max(px, side * point.z + 250 * px)
-    local minimum = math.max(px, side * point.z + (above and foot or top) + markerHalf)
+    -- Strike.show draws the pointer from the panel edge facing the pin.
+    local root = side * point.z + (above and foot or top)
+    local minimum = math.max(px, root + markerHalf)
     local blocked = obstacles(point)
-    local best, distance
+    local best, score
     local function try(depth)
         if depth < minimum - 0.0001 then return end
-        local offset = math.abs(depth - goal)
-        if best and best.x == 0 and distance <= offset then return end
+        -- Spending an extra inch of board space should buy at least two
+        -- degrees of improvement in the angle from vertical.
+        local offset = 2 * math.abs(depth - goal)
+        if score and score <= offset then return end
         local z = depth * side
-        local x = nearest(blocked, 0, z)
-        if x and (not best or math.abs(x) < math.abs(best.x)
-            or math.abs(x) == math.abs(best.x) and offset < distance) then
-            best, distance = {x=x, y=0.93, z=z}, offset
+        local x = nearest(blocked, point.x, z)
+        if not x then return end
+        local angle = math.deg(math.atan(math.abs(x - point.x) / (depth - root)))
+        if not best or angle + offset < score then
+            best, score = {x=x, y=0.93, z=z}, angle + offset
         end
     end
 
-    -- Keep the panel on the centre line where possible. A clear row can be
-    -- arbitrarily narrow between stacks or between a stack and the rim.
+    -- Check exact boundaries first. A clear row can be arbitrarily
+    -- narrow between stacks or between a stack and the rim.
     try(goal)
-    if best and best.x == 0 then return best end
+    if score == 0 then return best end
     try(minimum)
     local function atRim(x)
-        if best and math.abs(x) > math.abs(best.x) then return end
         local limit = radius
         for _, area in ipairs(areas) do
             local edge = math.abs(x) + area.half
@@ -105,12 +109,16 @@ function BattlePlace.choose(play, point, above)
         try(limit)
     end
     atRim(0)
+    atRim(point.x)
     for _, box in ipairs(blocked) do
         try(side * box.low)
         try(side * box.high)
         atRim(box.left)
         atRim(box.right)
     end
+    -- At the sides of the map, the best angle can lie between boundaries
+    -- as the rim curves away from the pin.
+    for depth = minimum + .25, radius, .25 do try(depth) end
     return best
 end
 

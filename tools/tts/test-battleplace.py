@@ -29,9 +29,26 @@ class BattlePlaceTest(unittest.TestCase):
         piece.getBounds = lambda: self.lua.table(center=piece.getPosition(), size=size)
         return piece
 
-    def test_web_placement_centers_the_panel_and_crosses_the_midline(self):
-        for z, target in ((-8, 0.024), (8, -0.024), (-2.5, 3.5), (1, -5), (0, 6)):
-            self.assertEqual(to_python(self.choose(10, z)), dict(x=0, y=0.93, z=target))
+    def test_clear_panel_aligns_with_the_pin_and_crosses_the_midline(self):
+        for z, target in ((-8, 0.024), (8, -0.024), (-2.5, 3.5), (1, -5.53), (0, 6)):
+            for x in (-2, 2):
+                center = self.choose(x, z)
+                self.assertEqual((center.x, center.y), (x, 0.93))
+                self.assertAlmostEqual(center.z, target)
+                self.assertTrue(self.place.clear(self.play, center))
+
+    def test_tueks_sietch_and_reflections_allow_more_reach_to_reduce_the_angle(self):
+        for x in (-10.6614, 10.6614):
+            for z, edge, max_angle in ((-5.5093, 3.576, 41), (5.5093, 2.688, 30)):
+                with self.subTest(x=x, z=z):
+                    center = self.choose(x, z)
+                    self.assertTrue(self.place.clear(self.play, center))
+                    self.assertGreater(center.x * math.copysign(1, x), 7)
+                    self.assertLess(center.z * z, 0)
+                    run = abs(center.z - z) - edge
+                    drift = abs(center.x - x)
+                    self.assertLess(math.degrees(math.atan2(drift, run)), max_angle)
+                    self.assertLess(math.hypot(drift, run), 6)
 
     def test_center_pin_reserves_the_revealed_card_row_before_anyone_claims(self):
         below = self.choose(0, 0, False)
@@ -42,7 +59,7 @@ class BattlePlaceTest(unittest.TestCase):
     def test_explicit_side_keeps_the_pointer_on_the_selected_edge(self):
         for z, above in ((1, True), (-1, False), (-12, True), (12, False)):
             center = self.choose(1.5, z, above)
-            self.assertEqual(center.x, 0)
+            self.assertEqual(center.x, 1.5)
             if above:
                 self.assertGreaterEqual(center.z - 3.576, z + 1)
             else:
@@ -64,8 +81,10 @@ class BattlePlaceTest(unittest.TestCase):
         for x in (-14, 14):
             for above, side, edge in ((True, 1, 3.576), (False, -1, 2.688)):
                 center = self.choose(x, 0, above)
-                self.assertEqual(center.x, 0)
-                self.assertEqual(center.z, 6 * side)
+                self.assertGreater(center.x * x, 0)
+                self.assertGreater(center.z * side, 6)
+                run = center.z * side - edge
+                self.assertLess(math.hypot(center.x - x, run), abs(x))
                 self.assertTrue(self.place.clear(self.play, center))
                 too_close = self.lua.table(x=0, z=side * (edge + 1.07))
                 self.assertFalse(self.place.clear(self.play, too_close))
@@ -147,8 +166,9 @@ class BattlePlaceTest(unittest.TestCase):
             self.piece("dz:troop:2:1", 0.33 + side * 6.51, 0, width=0.8, depth=30)
         center = self.choose(1.3, -9)
         self.assertEqual(center.z, 0.024)
-        self.assertAlmostEqual(center.x, 0.30)
+        self.assertAlmostEqual(center.x, 0.36)
         self.assertTrue(self.place.clear(self.play, center))
+        self.assertAlmostEqual(self.choose(-1.3, -9).x, 0.30)
 
     def test_exact_row_between_foot_and_cards(self):
         self.piece("scenario", 0, -4.8, 30, 10.4)
