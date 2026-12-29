@@ -98,6 +98,14 @@ class ManualBidTest(unittest.TestCase):
             assert(bidClick("Close") and Turns.turn_color == "Red")
         """)
 
+    def test_picker_keeps_the_current_hotseat_host(self):
+        self.execute("""
+            Player.Red.host = true
+            Turns = {enable=true, turn_color="Red"}
+            assert(bidOption("Manual","Red"))
+            assert(not play.bidder and Turns.turn_color == "Red")
+        """)
+
     def test_ignore_unrelated_payments_and_finish_transfers_before_close(self):
         self.outside()
         self.execute("""

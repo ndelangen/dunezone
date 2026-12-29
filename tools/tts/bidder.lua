@@ -226,6 +226,9 @@ function Bidder.settling(play)
 end
 
 local function seatedHost()
+    -- In hotseat several seats can belong to the host. Keep the current one.
+    local current = Turns.turn_color
+    if current and Player[current] and Player[current].seated and Player[current].host then return current end
     for _, color in ipairs(seats) do
         if Player[color] and Player[color].seated and Player[color].host then return color end
     end
@@ -257,7 +260,6 @@ function Bidder.handoff(play, busy, elapsed)
     if not Player[color] or not Player[color].seated then
         -- The host can act for an empty seat until its owner joins.
         retry = .5
-        if native and Player[native] and Player[native].seated and Player[native].host then return end
         color = seatedHost()
     end
     if not color or color == native then return end
