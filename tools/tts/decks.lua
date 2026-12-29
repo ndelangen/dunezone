@@ -167,22 +167,51 @@ local function current(play, color)
     return play.auction.current and lot.resting ~= false and play.bidder and play.bidder.lot == play.auction.current
 end
 
--- A deck in a hand may also contain traitors, alliance cards or faction extras.
-local function held(color, wanted)
+-- The public count includes private battle cards until reveal. Only a
+-- native hand can confirm delivery of an auction win.
+local carried = {}
+local function held(color, wanted, play)
     local player = Player[color]
     local n, found = 0, false
     if not player or not player.getHandObjects then return n end
+    local seen = {}
+    local function count(guid)
+        if guid and guid ~= "" then
+            if seen[guid] then return end
+            seen[guid] = true
+        end
+        n = n + 1
+    end
     for zone = 1, player.getHandCount() do
         for _, object in ipairs(player.getHandObjects(zone)) do
             if object.type == "Card" and counts(object.getGMNotes()) then
-                n = n + 1
+                count(object.getGUID())
                 if wanted and object.getGUID() == wanted then found = true end
             elseif object.type == "Deck" then
                 for _, entry in ipairs(object.getObjects()) do
                     if counts(entry.gm_notes) then
-                        n = n + 1
+                        count(entry.guid)
                         if wanted and entry.guid == wanted then found = true end
                     end
+                end
+            end
+        end
+    end
+    if play then
+        local function privateCard(guid)
+            if seen[guid] then return end
+            local piece = Motion.find(guid)
+            if piece and piece.type == "Card" and counts(piece.getGMNotes()) then count(guid) end
+        end
+        for _, item in ipairs(PlanPieces.list(play, color)) do
+            if item.kind == "card" then privateCard(item.guid) end
+        end
+        for guid, owner in pairs(carried) do
+            if owner == color then
+                if inspected(getObjectFromGUID(guid)) or (play.handDrops and play.handDrops[guid] == owner) then
+                    privateCard(guid)
+                else
+                    carried[guid] = nil
                 end
             end
         end
@@ -210,6 +239,7 @@ local function handDropOwner(piece)
 end
 
 local handTransit = "dz:hand-drop"
+local refreshHands
 
 -- A native deal can finish after a reload. Resume watching the original
 -- card, without issuing another deal or showing its face during the flight.
@@ -220,6 +250,10 @@ local function watchHandDrop(play, guid, owner, piece)
         active = false
         play.handDrops[guid] = nil
         if not next(play.handDrops) then play.handDrops = nil end
+        if carried[guid] == owner then
+            carried[guid] = nil
+            refreshHands(play)
+        end
         if piece and not piece.isDestroyed() then piece.attachInvisibleHider(handTransit, false) end
     end
     if not piece then finish() return end
@@ -250,6 +284,9 @@ end
 
 local function sendToHand(piece, play, owner, hand)
     local guid = piece.getGUID()
+    -- A plan return stays in the count while it moves. An unrelated
+    -- incoming card only consumes a slot once the hand accepts it.
+    if hand and bidding(play) then carried[guid] = owner end
     play.handDrops = play.handDrops or {}
     play.handDrops[guid] = owner
     local finish = watchHandDrop(play, guid, owner, piece)
@@ -324,7 +361,7 @@ local function participants(play)
         station.down = sittingOut(station.faction)
         if show then
             local color = seats[tonumber(seat)]
-            station.held, station.limit = held(color), handLimit(play, color)
+            station.held, station.limit = held(color, nil, play), handLimit(play, color)
             station.full = station.held >= station.limit
         end
         if not station.down and not station.full then
@@ -977,6 +1014,7 @@ end
 local resumeSplit
 
 function Decks.start(play)
+    carried = {}
     for guid, owner in pairs(play.handDrops or {}) do
         watchHandDrop(play, guid, owner, Motion.find(guid))
     end
@@ -1006,7 +1044,7 @@ local function awardCard(play, owner, color)
     if not player or not player.getHandObjects or player.getHandCount() == 0 then
         return printToColor("Check the winner's hand zone before taking the card.", color)
     end
-    local count, received = held(owner, play.bidder.lot)
+    local count, received = held(owner, play.bidder.lot, play)
     if received or count >= handLimit(play, owner) then
         return printToColor("Check the winning hand before taking the card.", color)
     end
@@ -1180,21 +1218,44 @@ function Decks.tryRotate(object, flip, oldFlip, play, color)
 end
 
 function Decks.phase(play)
+    if not bidding(play) then carried = {} end
     if not play.auction then return end
     local count = (update(play))
     if automated(play) then deal(play, false, count) end
 end
 
-function Decks.handChange(zone, object, play)
-    if not play.auction or play.auction.award or pending or not bidding(play) or not card(object) then return end
-    if zone.type ~= "Hand" and zone.getGMNotes() ~= "dz:hand" then return end
+refreshHands = function(play)
+    if not play.auction or play.auction.award or pending or not bidding(play) then return end
     pending = true
     local function refresh()
         if busy then return Wait.frames(refresh, 4) end
         pending = false
-        update(play)
+        if bidding(play) then update(play) end
     end
     Wait.frames(refresh, 3)
+end
+
+-- Dragging between the hand and wheel must neither expose a draft nor
+-- give a full faction a temporary turn. The drop chooses the destination.
+function Decks.liftCard(play, object, owner)
+    if not bidding(play) or object.type ~= "Card" or not counts(object.getGMNotes()) then return end
+    local guid = object.getGUID()
+    if guid and guid ~= "" then carried[guid] = owner end
+end
+
+function Decks.releaseCard(play, object, planChanged)
+    if object.type == "Card" and (planChanged or carried[object.getGUID()]) then refreshHands(play) end
+end
+
+function Decks.handChange(zone, object, play, leaving)
+    if not bidding(play) or not card(object) then return end
+    if zone.type ~= "Hand" and zone.type ~= "HandTrigger" and zone.getGMNotes() ~= "dz:hand" then return end
+    if leaving and inspected(object) then
+        Decks.liftCard(play, object, zone.getData().FogColor)
+    elseif object.getGUID() then
+        carried[object.getGUID()] = nil
+    end
+    refreshHands(play)
 end
 
 function Decks.number(object, color, number, play)

@@ -871,7 +871,9 @@ end
 function onObjectPickUp(color, object)
     if state.play then
         Payments.pick(object)
-        if PlanPieces.pick(state.play, object, color) then return end
+        local blocked, owner = PlanPieces.pick(state.play, object, color)
+        if blocked then return end
+        if owner then Decks.liftCard(state.play, object, owner) end
         Returns.pick(state.play, object, color)
         Snaps.bind(object)
         Tanks.pick(object, state.play)
@@ -975,7 +977,7 @@ function onObjectLeaveZone(zone, object)
     Tabletop.handPrivacy(zone, object, false)
     OpeningRail.change(state.play, object)
     if state.play and zone.getGMNotes() == "dz:private" then Plan.hide(object) end
-    if state.play then Decks.handChange(zone, object, state.play) end
+    if state.play then Decks.handChange(zone, object, state.play, true) end
 end
 
 function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
@@ -1038,7 +1040,10 @@ function Phase.request(play, coin, color, delta)
 end
 
 function onObjectDrop(color, object)
-    if state.play then PlanPieces.drop(state.play, object, color, onObjectDrop) end
+    if state.play then
+        Decks.releaseCard(state.play, object)
+        PlanPieces.drop(state.play, object, color, onObjectDrop)
+    end
     OpeningRail.change(state.play, object)
     if state.play then Tanks.release(object, state.play) end
     if Motion.busy(object) then return end
@@ -1054,7 +1059,10 @@ function onObjectDrop(color, object)
         if Revival.drop(object, play, color) then return end
         if Order.drop(object, play, color) then return end
         Plan.change(object, color)
-        if Wheel.drop(object, play, color) then return end
+        if Wheel.drop(object, play, color) then
+            Decks.releaseCard(play, object, true)
+            return
+        end
         if Decks.handDrop(object, play, color) then return end
         Opening.drop(object, play, color)
         Phase.drop(object, play)
@@ -1160,7 +1168,8 @@ function onObjectDestroy(object)
     Motion.cancel(object)
     Rulebooks.destroy(object)
     if state.play then
-        PlanPieces.pick(state.play, object, nil, true)
+        local _, owner = PlanPieces.pick(state.play, object, nil, true)
+        Decks.releaseCard(state.play, object, owner ~= nil)
         Plan.hide(object)
         Battle.destroy(object, state.play)
         Alliance.destroy(object, state.play)

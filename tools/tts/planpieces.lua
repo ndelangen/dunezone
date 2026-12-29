@@ -259,6 +259,7 @@ function PlanPieces.pick(play, piece, color, destroyed)
         if item.kind == "leader" then lift(play, piece, items, index) end
     end
     closeGap(play, owner, item)
+    return false, owner
 end
 
 -- A native Draw can go straight to the hand without a pickup event.

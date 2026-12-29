@@ -298,7 +298,8 @@ The host can right-click the coin to turn off the timer.
 
 The bidding table beside the Treachery draw pile follows storm order.
 **Flipped** means your ring crest is face down. Flip it up to rejoin.
-**Full** means you have no room in hand. Either status skips your turn.
+**Full** means you have no room in hand. Treachery cards on your private
+battle wheel still count until you reveal them. Either status skips your turn.
 Your standing bid still counts.
 
 Click **Pass** to skip your turn. To raise, click **+1** until you reach your bid,
