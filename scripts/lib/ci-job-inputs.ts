@@ -69,9 +69,8 @@ export const NO_JOB_READS: readonly string[] = [
 /* Tests and stories outside a job's own suite, which it neither runs nor imports. */
 const OTHER_SUITES: readonly string[] = ['**/*.test.*', '**/*.spec.*'];
 
-/* What a build of the application never reads: the test suites, the stories and the tools beside it. */
+/* Neither application builds nor publisher assembly read these suites and stories. */
 const NOT_THE_BUILD: readonly string[] = [
-  'tools/**',
   'e2e/**',
   'infra/**',
   '.storybook/**',
@@ -105,13 +104,19 @@ export const JOB_INPUTS = {
   /* Builds the whole application for the publisher's assets, so everything counts but what no build or publisher check reads. */
   publisher_release: {
     include: ['**'],
-    /* The tutorial runs the game engine under src/shared in the page; the build reads no Worker host code, but workers/game stays counted, all but its tests. */
-    exclude: [...NOT_THE_BUILD, 'workers/game/**/*.test.*'],
+    /* The publisher builds the TTS starter from TypeScript and Lua. Its Python simulations run in the unit job. */
+    exclude: [
+      ...NOT_THE_BUILD,
+      'tools/svg-authoring/**',
+      'tools/tts/*.py',
+      'tools/tts/requirements-ci.txt',
+      'workers/game/**/*.test.*',
+    ],
   },
   /* The generators, the production build, the generated-source drift check and the local Convex isolation proof. */
   generate_and_build: {
     include: ['**'],
-    exclude: [...NOT_THE_BUILD, 'workers/**/*.test.*'],
+    exclude: [...NOT_THE_BUILD, 'tools/**', 'workers/**/*.test.*'],
   },
   /* Every unit test and the authoring tool's tests; many read files by path, so the job counts every file but what no job reads. */
   test: {

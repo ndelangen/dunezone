@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { PUBLICATION_MAX_PICKUP } from '../src/shared/asset-publishing/publication';
 import { compareCodeUnits } from '../src/shared/compareText';
+import { pngDimensions } from '../workers/publisher/image-inspection';
 import { PUBLISHER_RENDERER_CONTRACT } from '../workers/publisher/renderer-contract';
 import { rendererManifest } from '../workers/publisher/renderer-manifest.generated';
 import { assertActiveDeployment } from './cloudflare-deployment';
@@ -84,14 +85,11 @@ async function checkPublishedRulebookReader(fetcher: typeof fetch): Promise<void
   }
 }
 
-/** A healthy reader costs one request; three attempts bound transient errors and edge propagation. */
-export async function verifyPublishedRulebookReader(
-  fetcher: typeof fetch = fetch,
-  pause: () => Promise<void> = () => delay(1000)
-): Promise<void> {
+/** Allow three attempts for transient errors and edge propagation. */
+async function retryPublicCheck(check: () => Promise<void>, pause: () => Promise<void> = () => delay(1000)) {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      await checkPublishedRulebookReader(fetcher);
+      await check();
       return;
     } catch (error) {
       if (attempt === 2) {
@@ -100,6 +98,118 @@ export async function verifyPublishedRulebookReader(
       await pause();
     }
   }
+}
+
+export function verifyPublishedRulebookReader(fetcher: typeof fetch = fetch, pause?: () => Promise<void>) {
+  return retryPublicCheck(() => checkPublishedRulebookReader(fetcher), pause);
+}
+
+const TTS_DOWNLOAD = '/downloads/dune-zone.json';
+const MAX_TTS_BYTES = 8 * 1024 * 1024;
+
+export async function verifyTtsStarter(
+  expectedStarter: Uint8Array,
+  fetcher: typeof fetch = fetch
+): Promise<string | null> {
+  const signal = AbortSignal.timeout(45_000);
+  const api = '/api/tts/v1/';
+  const request = (path: string, method = 'GET') =>
+    fetcher(APPLICATION_ORIGIN + path, { method, redirect: 'error', signal });
+  const read = async (path: string, limit: number, fetched?: Response) => {
+    const response = fetched ?? (await request(path));
+    try {
+      invariant(response.status === 200, `${path} returned HTTP ${response.status}`);
+      invariant(response.body, `${path} returned no body`);
+      if (path === TTS_DOWNLOAD) {
+        invariant(
+          response.headers.get('Content-Disposition') === 'attachment; filename="Dune Zone.json"',
+          'The TTS download must save as Dune Zone.json'
+        );
+      }
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      for await (const chunk of response.body) {
+        length += chunk.byteLength;
+        invariant(length <= limit, `${path} exceeded ${limit} bytes`);
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks);
+    } finally {
+      if (!response.bodyUsed) {
+        await response.body?.cancel();
+      }
+    }
+  };
+  const json = async (path: string) => object(JSON.parse((await read(path, MAX_TTS_BYTES)).toString('utf8')), path);
+  const downloaded = await read(TTS_DOWNLOAD, MAX_TTS_BYTES);
+  invariant(downloaded.equals(expectedStarter), 'The TTS download differs from the assembled release');
+  const starter = object(JSON.parse(downloaded.toString('utf8')), TTS_DOWNLOAD);
+  const pieces = starter.ObjectStates;
+  invariant(
+    !('LuaScriptState' in starter) &&
+      object(starter.Hands, 'TTS hands').Enable === true &&
+      Array.isArray(pieces) &&
+      pieces.length === 1 &&
+      pieces[0]?.Name === 'HandTrigger',
+    'The TTS download must start a fresh table with one hand'
+  );
+  invariant(
+    typeof starter.LuaScript === 'string' &&
+      starter.LuaScript.includes(APPLICATION_ORIGIN + api) &&
+      !/file:\/\/|\/(?:Users|home|tmp)\/|\b[a-z]:\\\\|localhost|127\.0\.0\.1/i.test(JSON.stringify(starter)),
+    'The TTS starter must use the public catalogue and contain no local paths'
+  );
+  const mesh = (await read('/obj/ruleset/collider.obj', 64 * 1024)).toString('utf8');
+  invariant(/^v -?\d/m.test(mesh) && /^f \d/m.test(mesh), 'The ruleset collider needs OBJ vertices and faces');
+
+  const { rulesets } = await json(api + 'catalogue.json');
+  invariant(Array.isArray(rulesets), 'Missing TTS rulesets');
+  const id = rulesets.find((row) => row?.ready === true)?.id;
+  const publicId = /^[a-z0-9]{32}$/;
+  invariant(typeof id === 'string' && publicId.test(id), 'Missing playable TTS ruleset');
+  const { ruleset, factions } = await json(api + 'rulesets/' + id + '.json');
+  invariant(object(ruleset, 'TTS ruleset').id === id && Array.isArray(factions), 'Missing TTS draft');
+  // Readiness checks the board and decks. A ruleset can use editions outside its own list.
+  const published = factions.filter((row) => row?.published === true && typeof row.linked === 'boolean');
+  const pick = published.find((row) => row.linked === true) ?? published[0];
+  invariant(typeof pick?.id === 'string' && publicId.test(pick.id), 'Missing published TTS faction');
+  const kit = await json(api + 'factions/' + pick.id + '.json');
+  const token = '/published/faction-tokens/' + pick.id;
+  invariant(
+    object(kit.faction, 'TTS faction').id === pick.id &&
+      typeof object(kit.data, 'TTS faction data').name === 'string' &&
+      [pick.token, kit.token].every((url) => typeof url === 'string' && url.split('?')[0] === token + '/token.jpg') &&
+      typeof kit.tokenBack === 'string' &&
+      kit.tokenBack.split('?')[0] === token + '.back/token.jpg',
+    'The TTS faction kit must match the draft and include both token faces'
+  );
+
+  // Published editions may still be waiting for artwork. Try at most three fronts.
+  const candidates = [pick, ...published.filter((row) => row.id !== pick.id)].slice(0, 3);
+  for (const candidate of candidates) {
+    invariant(typeof candidate.id === 'string' && publicId.test(candidate.id), 'Invalid TTS faction ID');
+    const front = '/published/faction-tokens/' + candidate.id + '/token.jpg';
+    invariant(typeof candidate.token === 'string' && candidate.token.split('?')[0] === front, 'Invalid TTS token URL');
+    const png = api + 'images/faction-tokens/' + candidate.id + '/token.png' + candidate.token.slice(front.length);
+    const response = await request(png);
+    if (response.status === 404) {
+      await response.body?.cancel();
+      const original = await request(front, 'HEAD');
+      await original.body?.cancel();
+      if (original.status === 404) {
+        continue;
+      }
+      invariant(original.status === 200, `${front} returned HTTP ${original.status}`);
+      throw new Error(`${png} is missing for a published JPEG`);
+    }
+    const bytes = await read(png, MAX_TTS_BYTES, response);
+    invariant(response.headers.get('Content-Type')?.split(';')[0] === 'image/png', `${png} must serve image/png`);
+    const { widthPx, heightPx } = pngDimensions(bytes);
+    invariant(widthPx > 0 && heightPx > 0, `${png} must have positive dimensions`);
+    invariant(bytes.subarray(-12).equals(Buffer.from('0000000049454e44ae426082', 'hex')), `${png} is incomplete`);
+    return png;
+  }
+  return null;
 }
 
 /* The homepage links each of its faction tokens (six base factions and the Space Orks) besides its showcase cards, so the selection is larger than eight. */
@@ -522,6 +632,18 @@ async function run(): Promise<void> {
     console.log('Published Rulebook reader smoke passed within its metadata query budget.');
     await verifyHomepageShowcases();
     console.log('Homepage showcase destinations passed their bounded production checks.');
+    const starterPath = path.join('workers/publisher/dist', TTS_DOWNLOAD);
+    invariant(statSync(starterPath).size <= MAX_TTS_BYTES, 'The assembled TTS starter exceeds the download budget');
+    const expectedStarter = readFileSync(starterPath);
+    await retryPublicCheck(async () => {
+      const png = await verifyTtsStarter(expectedStarter);
+      if (png) {
+        console.log(`Verified TTS faction token ${png}`);
+      } else {
+        console.warn('::warning::The sampled TTS factions have no published token artwork yet.');
+      }
+    });
+    console.log('The TTS starter matches the release. Its ruleset model and faction kit passed the production check.');
     return;
   }
   throw new Error('Expected command: preflight or smoke');
