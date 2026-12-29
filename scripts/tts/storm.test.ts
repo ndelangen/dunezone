@@ -32,11 +32,13 @@ beforeAll(async () => {
   }
 });
 
-test('one continuous fan spans exactly one sector and stops inside the brass lip', () => {
+test('one continuous fan spans exactly one sector and ends under the brass lip', () => {
   const pos = sector.geometry.getAttribute('position');
   expect(pos.count).toBe(3 * stormArt.segments);
   expect(stormArt.alpha).toBe(STORM_SECTOR_FILL_OPACITY);
-  expect(stormArt.radius).toBeLessThan(14.83);
+  const chordMidpoint = stormArt.radius * Math.cos(STORM_SECTOR_ANGLE / (2 * stormArt.segments));
+  expect(chordMidpoint).toBeGreaterThan(14.91);
+  expect(stormArt.radius).toBeLessThan(15.04);
   for (let i = 0; i < pos.count; i++) {
     expect(sector.geometry.getAttribute('normal').getY(i)).toBeCloseTo(1);
     const x = -pos.getX(i) / 100;

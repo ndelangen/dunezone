@@ -392,7 +392,7 @@ class CrestRing(unittest.TestCase):
         return [[game.map.positionToWorld(p) for p in line.points.values()]
                 for line in game.map.getVectorLines().values()]
 
-    def test_eighteen_dashed_sector_lines_and_solid_storm_outline(self):
+    def test_eighteen_dashed_sector_lines_and_borderless_storm(self):
         angles = [math.radians(20 * i) for i in range(18)]
         radius = 242.5 / 487.06
         lines = self.sector_lines([
@@ -411,7 +411,7 @@ class CrestRing(unittest.TestCase):
                     self.assertGreater(p[2], 0.65)
         storm = self.game.find("dz:storm")
         self.assertFalse(storm.interactable)
-        self.assertEqual(len(storm.getVectorLines()), 1)
+        self.assertEqual(len(storm.getVectorLines()), 0)
         sector, banner = storm.data.ChildObjects[1], storm.data.ChildObjects[2]
         self.assertAlmostEqual(sector.ColorDiffuse.a, .28)
         self.assertAlmostEqual(sector.Transform.posY - .5, .664)
@@ -421,8 +421,12 @@ class CrestRing(unittest.TestCase):
             self.assertFalse(layer.CustomMesh.CastShadows)
             self.assertIn("/obj/copperplate/collider.obj", layer.CustomMesh.ColliderURL)
             self.assertLess(layer.Transform.posY - .5 - 254 * layer.Transform.scaleY, 0)
-        outline = storm.getVectorLines()[1]
-        self.assertEqual(len({p[2] for p in outline.points.values()}), 1)
+
+        storm.setVectorLines(self.lua.table_from([{"thickness": .034}], recursive=True))
+        self.game.begin(self.game.encode(self.game.play))
+        self.assertEqual(self.game.find("dz:storm").getGUID(), storm.getGUID())
+        self.assertEqual(len(storm.getVectorLines()), 0)
+        self.assertEqual(len(self.game.map.getVectorLines()), 18)
 
     def test_polar_cuts_clip_dashes_without_restarting_the_pattern(self):
         def segment(start, end):

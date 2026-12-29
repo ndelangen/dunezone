@@ -22,7 +22,8 @@ const outer = STORM_MARKER_OUTER_X * scale;
 const width = STORM_MARKER_TANGENTIAL_WIDTH * scale;
 
 export const stormArt = {
-  radius: 14.79,
+  // Tuck the tint under the raised brass lip, which spans 14.91 to 15.04.
+  radius: 14.96,
   segments: 48,
   tint: playUiColors.stormSector,
   alpha: STORM_SECTOR_FILL_OPACITY,

@@ -117,17 +117,6 @@ local function layer(name, height, tint, texture)
     }
 end
 
-local function border()
-    local y = 0.5 + Pieces.board.wedge + 0.0015
-    local points = {{0, y, 0}}
-    for i = 0, stormArt.segments do
-        local a = step * i / stormArt.segments
-        points[#points + 1] = {stormArt.radius * math.cos(a), y, -stormArt.radius * math.sin(a)}
-    end
-    points[#points + 1] = {0, y, 0}
-    return {{points = points, color = Pieces.tint(stormArt.tint), thickness = 0.034}}
-end
-
 local function aim(index)
     if wedge and not wedge.isDestroyed() then wedge.setRotation({0, index * 360 / count, 0}) end
 end
@@ -156,7 +145,8 @@ local function drawStorm(play)
         play.wedgeGuid = wedge.getGUID()
     end
     wedge.interactable = false
-    wedge.setVectorLines(border())
+    -- Older saves keep the red outline on the storm's parent object.
+    wedge.setVectorLines({})
     aim(play.storm)
 end
 
