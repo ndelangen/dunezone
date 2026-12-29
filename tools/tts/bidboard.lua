@@ -8,10 +8,12 @@ local function label(value)
 end
 
 function BidBoard.action(id, bid)
-    if not current or current.bid ~= bid then return end
-    if current.setup then return actions[id] end
-    if not bid or current.turn ~= bid.turn or current.high ~= bid.high
-        or current.lot ~= bid.lot or current.amount ~= bid.amount then return end
+    local view = current
+    if not view then return end
+    if view.bid ~= bid then return end
+    if view.setup then return actions[id] end
+    if not bid or view.turn ~= bid.turn or view.high ~= bid.high
+        or view.lot ~= bid.lot or view.amount ~= bid.amount then return end
     if picker and picker.choice == Bidder.choosing(bid) and picker.actions[id] then
         return picker.actions[id]
     end
@@ -195,6 +197,12 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
         catalogue = key
     end
     if setup then
+        if prepared and bid and bid.lot and not bid.turn then
+            text(0, 216, 460, 46, gold, "Cards ready", nil, "title")
+            text(0, 30, 488, 40, paper, "Waiting for players", nil, "title")
+            text(0, -65, 466, 30, gold, "Flip a crest to join", nil, "title")
+            return draw()
+        end
         local manual = auction.count == 0
         text(0, 216, 458, 46, gold, finished and "Bidding over" or "Treachery", nil, "title")
         if manual then

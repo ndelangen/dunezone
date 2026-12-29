@@ -217,6 +217,73 @@ class AuctionOrderTest(unittest.TestCase):
         self.start_prepared()
         self.assert_offer(0, 4)
 
+    def test_prepared_card_stays_bound_through_drops_and_reload(self):
+        self.open(8, 4, frames=240)
+        self.table.execute("""
+            first = at("current")
+            first.setPosition({30,2,20})
+            Decks.drop(first, play, "White")
+            flush()
+            assert(not at("current") and not bidButton("Lay out cards"))
+            other = pack("current", 1, 400000)
+            Decks.drop(other, play, "White")
+            flush()
+        """)
+        for reload in (False, True):
+            if reload:
+                self.table.reload()
+            self.assertTrue(self.game.bidClick("Start bidding", "White"))
+            self.assertEqual(self.game.play.auction.prepared, self.game.play.phaseStep)
+            self.assertEqual(self.game.play.bidder.lot, self.cards[0])
+            self.assertEqual(self.game.play.auction.order.current.guid, self.cards[0])
+            self.assertEqual(self.order("waiting"), self.cards[1:4])
+        self.table.execute("""
+            other.setPosition({33,2,20})
+            Decks.drop(other, play, "White")
+            first.setPosition({-19.03,1,0})
+            Decks.drop(first, play, "White")
+            flush()
+        """)
+        self.start_prepared()
+        self.table.execute("passBid() passBid()")
+        self.assert_returned()
+
+    def test_prepared_opener_follows_eligibility_without_recording_passes(self):
+        self.open(8, 4, frames=240)
+        self.table.execute("""
+            spiceCases(9)
+            assert(play.bidder.turn == 2)
+            red, white = find("dz:faction:2"), find("dz:faction:1")
+            entries = #(play.auction.history or {})
+            rotate(red, 0, true, "Red")
+            assert(play.bidder.turn == 1 and play.bidder.opener == 1)
+            assert(find("dz:auction:face").xml:find("Start bid at"))
+            flip(white)
+            assert(not play.bidder.turn and not play.bidder.opener)
+            assert(find("dz:auction:face").xml:find("Waiting for players"))
+            assert(not bidButton("Start bidding") and not bidButton("Lay out cards"))
+            assert(not play.auction.closed and not play.bidder.unsold)
+            assert(#(play.auction.history or {}) == entries)
+        """)
+        self.table.reload()
+        self.assert_offer(0, 4)
+        self.table.execute("""
+            assert(find("dz:auction:face").xml:find("Waiting for players"))
+            rotate(red, 0, true, "Red")
+            flip(white)
+            assert(play.bidder.opener == 2 and play.bidder.turn == 2)
+            assert(not next(play.bidder.passed))
+            assert(#(play.auction.history or {}) == entries)
+        """)
+        self.start_prepared()
+        self.table.execute("""
+            local history = play.auction.history
+            assert(#history == entries + 1 and history[#history].opener == play.bidder.turn)
+            assert(not next(history[#history].events))
+            passBid() passBid()
+        """)
+        self.assert_returned()
+
     def test_two_passes_return_the_lot_above_the_waiting_cards_and_the_draw(self):
         for size, count in ((1, 1), (2, 1), (6, 1), (2, 2), (3, 2), (6, None), (6, 3), (6, 5), (6, 6)):
             with self.subTest(size=size, count=count):

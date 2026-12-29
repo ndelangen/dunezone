@@ -40,6 +40,7 @@ end
 function Bidder.canOpen(play, bid)
     if not bid or not bid.turn or bid.turn ~= bid.opener or bid.paused or bid.high
         or bid.start or next(bid.passed or {}) or next(bid.offers or {}) then return false end
+    if play.auction.prepared then return true end
     -- A host correction can clear the last pass without erasing its history.
     local history = play.auction.history
     local attempt = history and history[#history]
@@ -230,12 +231,29 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
+    -- Until the host starts the clock the pointer is only a preview. Losing
+    -- the last eligible seat must not count as a pass or return these cards.
+    if lot and play.auction.prepared then
+        if not bid or bid.lot ~= lot then
+            bid = open(lot, Bidder.nextSeat(play, eligible, bid and bid.opener))
+            play.bidder, play.auction.nextOpener = bid, nil
+        elseif not eligible[bid.turn] then
+            bid.turn = Bidder.nextSeat(play, eligible, bid.turn)
+        end
+        bid.opener = bid.turn
+        if action == "opener" then
+            chooseOpener(play, bid, value, eligible, color, Player[color] and Player[color].host)
+        end
+        pointAt(eligible[bid.turn])
+        return
+    end
     local previous = bid and bid.turn
     local paid = receipt(play, lot)
     local sold = lot and bid and bid.lot == lot and not bid.turn and bid.high and bid.amount > 0
     local claim = action == "finish" and sold
     if not sold or paid or action == "reset" then choosing = nil end
     local winner, event, opened
+    if action == "start" then action, opened = nil, true end
     if not lot then
         if bid.turn then bid.high, bid.amount = nil, 0 end
         bid.lot, bid.turn, bid.start = nil, nil, nil

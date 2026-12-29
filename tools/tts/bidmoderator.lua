@@ -1,10 +1,10 @@
 local BidModerator = {}
-local current
+local current = 0
 
 -- Only a live, unpaid card can be corrected. The deal settings are also
 -- available before the first bid and when the host runs the auction by hand.
 local function correcting(play, auction, bid)
-    if auction.count == 0 or auction.prepared == play.phaseStep or not bid or not bid.lot
+    if auction.count == 0 or (auction.prepared and auction.prepared == play.phaseStep) or not bid or not bid.lot
         or bid.lot ~= auction.current or bid.unsold or auction.award or auction.returning then return false end
     local payment = auction.payment
     return not (payment and payment.step == play.phaseStep and payment.lot == bid.lot)
@@ -39,13 +39,13 @@ function BidModerator.open(play, color, choice)
 
     -- A countdown or a hand change can advance the auction while the host
     -- reads the dialog. Never apply an old choice to another bidder or lot.
-    local ticket = {}
-    current = ticket
+    current = current + 1
+    local ticket = current
     local step, lot, prepared = play.phaseStep, auction.current, auction.prepared
     local turn, amount, paused = bid and bid.turn, bid and bid.amount, bid and bid.paused
     player.showOptionsDialog("Bidding options", labels, 1, function(label, _, sender)
         if current ~= ticket or sender ~= color or not Player[color] or not Player[color].host then return end
-        current = nil
+        current = current + 1
         local selected = commands[label]
         if not selected or play.queue or play.phaseStep ~= step or play.auction ~= auction
             or auction.current ~= lot or auction.prepared ~= prepared or play.bidder ~= bid

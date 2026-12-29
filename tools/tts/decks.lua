@@ -151,6 +151,15 @@ end
 local function current(play, color, action)
     if busy then return false end
     if closed(play) then play.auction.current = nil return false end
+    local auction = play.auction
+    -- Removing the first card before Start is an inspection, never a sale.
+    -- Older saves can recover its identity from the recorded deal.
+    if auction.prepared then
+        local order = auction.order
+        local original = order and order.step == play.phaseStep and order.current
+        auction.preparedLot = auction.preparedLot or (original and original.guid) or auction.current
+        auction.current = auction.preparedLot
+    end
     local previous = play.auction.current and getObjectFromGUID(play.auction.current)
     if inspected(previous) then
         -- The active player and clock can still bid during inspection.
@@ -160,9 +169,10 @@ local function current(play, color, action)
     end
     local slots = piles()
     local lot = slots.current
-    play.auction.current = not slots.conflicts.current and lot and lot.type == "Card"
+    local guid = not slots.conflicts.current and lot and lot.type == "Card"
         and canDraw(lot) and lot.getGUID() or nil
-    local ready = play.auction.current and lot.resting ~= false and play.bidder and play.bidder.lot == play.auction.current
+    if not auction.prepared then auction.current = guid end
+    local ready = guid and guid == auction.current and lot.resting ~= false and play.bidder and play.bidder.lot == guid
     local waiting = slots.waiting and not slots.conflicts.waiting and canDraw(slots.waiting)
     if ready and action == "opener" and not play.bidder.turn and not waiting then return false end
     return ready, waiting
@@ -554,8 +564,10 @@ end
 
 update = function(play, action, color, value)
     local active, bidders, stations = participants(play)
-    local manual = play.auction.count == 0
+    local auction = play.auction
+    local manual = auction.count == 0
     local show = not manual and bidding(play)
+    if not show or auction.prepared ~= play.phaseStep then auction.prepared, auction.preparedLot = nil, nil end
     if manual then play.auction.current = nil end
     -- Hotkeys and containers can take a card without an onObjectDrop event.
     local ready, waiting
@@ -563,8 +575,6 @@ update = function(play, action, color, value)
         ready, waiting = current(play, color, action)
         if not ready and action ~= "crest" then action = action and "reset" end
     end
-    local auction = play.auction
-    if not show or auction.prepared ~= play.phaseStep then auction.prepared = nil end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations, update)
     if show then returnUnsold(play) end
     if show and not auction.prepared then BidPowers.hint(play, play.bidder) end
@@ -1166,13 +1176,17 @@ function Decks.choose(play, color, id)
         if action == "auto" then return setCount(play, color, nil) end
         if action == "layout" then return deal(play) end
         if action == "start" then
-            local bid, slots = play.bidder, piles()
-            if play.auction.prepared ~= play.phaseStep or not bid or not bid.turn then return end
-            if slots.conflicts.current or not publicDraw(slots.current) or slots.current.getGUID() ~= bid.lot then
+            local bid, slots, auction = play.bidder, piles(), play.auction
+            if auction.prepared ~= play.phaseStep or not bid or not bid.turn then return end
+            if slots.conflicts.current or not publicDraw(slots.current) or slots.current.resting == false
+                or slots.current.getGUID() ~= auction.preparedLot or bid.lot ~= auction.preparedLot then
                 return printToColor("Return the first card to its slot before starting.", color)
             end
-            play.auction.prepared = nil
-            return update(play)
+            local opener = bid.turn
+            update(play)
+            if bid ~= play.bidder or bid.turn ~= opener then return end
+            auction.prepared, auction.preparedLot = nil, nil
+            return update(play, "start", color)
         end
         return setCount(play, color, math.max(1, math.min(#available, action.count)))
     end
@@ -1378,7 +1392,7 @@ end
 -- Only a deliberate host click may move the draw pile. Loading a save or
 -- revisiting Bidding restores the same lot without cutting the deck again.
 deal = function(play)
-    if busy or play.queue or not automated(play) then return end
+    if busy or play.queue or not automated(play) or play.auction.preparedLot then return end
     local slots = piles()
     if slots.conflicts.waiting or slots.conflicts.treachery or slots.conflicts.current then
         return printToAll("Stack each pile before dealing.")
@@ -1387,6 +1401,7 @@ deal = function(play)
     if slots.current then
         if closed(play) and slots.current.type == "Card" and publicDraw(slots.current) then
             auction.closed, auction.prepared = nil, play.phaseStep
+            auction.preparedLot = slots.current.getGUID()
         end
         return update(play)
     end
@@ -1395,7 +1410,7 @@ deal = function(play)
         auction.closed, auction.prepared = nil, play.phaseStep
         return offer(play, slots.waiting)
     end
-    local count = update(play)
+    local count = (update(play))
     if count == 0 then return end
     local draw, spent = slots.treachery, slots.spent
     if (draw and not publicDraw(draw)) or (not draw and not spent) then
@@ -1536,7 +1551,7 @@ function Decks.drop(object, play, color)
         object.setRotation({0, 180, object.is_face_down and 180 or 0})
     end
     if not automated(play) then return end
-    if slot == "current" then
+    if slot == "current" or play.auction.prepared then
         Wait.frames(function()
             if automated(play) then update(play) end
         end, 8)
