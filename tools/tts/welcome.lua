@@ -4,7 +4,7 @@ local models = welcomeRoot .. "/obj/books/"
 local brass, parchment = "#BD9D62", "#DACDAF"
 local entries, status, active, sign, heading = {}, nil, nil, nil, nil
 local bannerZ, capacity, pages = 6.9, 8, 1
-local scope
+local scope = nil
 
 function Welcome.bannerZ() return bannerZ end
 local browse = "Turn to show all rulebooks   ·   Flip to play"
@@ -28,12 +28,12 @@ local function put(data, item)
     return object
 end
 
-local function text(title, size, x, y, z)
+local function text(title, size, x, y, z, ink)
     local t = transform(x,y,z,1,1,1)
     t.rotX = 90
     return {
         Name = "3DText", Transform = t, Locked = true, Tooltip = false, Hands = false,
-        Text = {Text = title, fontSize = size, colorstate = Pieces.tint(parchment)}
+        Text = {Text = title, fontSize = size, colorstate = Pieces.tint(ink or parchment)}
     }
 end
 
@@ -47,8 +47,8 @@ local function cloth()
             TypeIndex=4, Convex=false, CastShadows=false,
             CustomShader={SpecularIntensity=0,SpecularSharpness=2,FresnelStrength=0}}
     })
-    heading = put(text("Choose a ruleset", 48, 0, 0.53, bannerZ-2.07))
-    status = put(text("", 43, 0, 0.54, -bannerZ-0.58))
+    heading = put(text("Choose a ruleset", Lettering.heading.size, 0, 0.53, bannerZ-2.07, Lettering.heading.ink))
+    status = put(text("", Lettering.instruction.size, 0, 0.54, -bannerZ-0.58, Lettering.instruction.ink))
 end
 
 function Welcome.message(message)
@@ -138,6 +138,13 @@ local function coin(title, x, z, step)
     Pieces.relief(object,symbol,1.27,0.165,Pieces.tint("#261811"),step * 90)
 end
 
+local function filter(z)
+    local control = put(Flat.shape(0, z, 7.6))
+    control.setGMNotes("dz:welcome:scope")
+    scope = control
+    Flat.enable(control)
+end
+
 function Welcome.toggle(s, object, color)
     if not scope or scope ~= object or s ~= active or s.busy or not Tabletop.participating(color) then return end
     if Welcome.held() then return Welcome.message("Set down the tokens first.") end
@@ -172,11 +179,8 @@ function Welcome.create(s)
     if canExpand then
         local z = -bannerZ - 2.5
         local title = s.allRulesets and "Show ready rulesets" or "Show all rulesets"
-        local control = put(Flat.shape(0, z, 7.6))
-        control.setGMNotes("dz:welcome:scope")
-        scope = control
-        Flat.enable(control)
-        put(Flat.caption(title, 43, 0, z))
+        filter(z)
+        put(Flat.caption(title, 0, z))
     end
     if count == 0 then
         coin("Flip to reload the catalogue",0,-1.7,0)
@@ -229,6 +233,13 @@ end
 
 function Welcome.destroy(s, object)
     if active ~= s then return end
+    if scope == object then
+        local previous = entries
+        scope = nil
+        return Wait.frames(function()
+            if active == s and entries == previous then filter(-bannerZ-2.5) end
+        end, 1)
+    end
     local item, key = locate(object)
     if not item then return end
     local previous = entries
@@ -262,6 +273,7 @@ function Welcome.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
 end
 
 function Welcome.drop(s, color, object)
+    if object == scope then return Motion.home(object, {0, Flat.y, -bannerZ-2.5}, {0,0,0}) end
     local item = (locate(object))
     if not item then return end
     local p = object.getPosition()

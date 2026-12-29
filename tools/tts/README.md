@@ -197,7 +197,7 @@ including what happens during a Nexus.
 ## Set up the board
 
 The spice bank sits just left of the first phase on each track. During the
-two card deals, click the words between the gold arrows to deal to everyone
+two card deals, click the grey Deal control to deal to everyone
 still waiting. Click a crest for one faction's hand. When the deal finishes,
 the lettering changes to a pale caption such as **Traitors dealt**.
 
@@ -217,9 +217,10 @@ see the returned and kept counts below your setup crest. If you see **0 kept**
 and meant to keep a card, put it back in your hand or behind your shield
 before advancing.
 
-To restart the deal, right-click the gold phase icon and choose
-**Reset traitor deck**. This collects every traitor, including cards in
-hands and behind shields.
+Click **Redo traitors** to remove all traitors from the table, hands and
+shields. A fresh shuffled deck appears in the center. Click **Deal** when
+you want to deal again. Leader Skills stay where they are.
+
 When you advance, the table gathers the public cards into **More decks
 and tokens**, one deck each for the remaining traitors and Leader Skills.
 

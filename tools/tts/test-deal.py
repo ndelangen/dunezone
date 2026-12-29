@@ -371,6 +371,24 @@ class DealTest(unittest.TestCase):
         game.flip(self.piece("crest:1"))
         game.find("dz:map")
 
+    def test_ready_survives_a_repaired_control_or_an_early_click_with_a_crest_held(self):
+        for action in ("repair", "holding"):
+            with self.subTest(action=action):
+                game = self.deal(2)
+                game.flush()
+                game.flip(self.piece("crest:1"))
+                game.flip(self.piece("crest:2"), 15)
+                if action == "repair":
+                    self.piece("start").destruct()
+                else:
+                    crest = self.piece("crest:1")
+                    crest.held_by_color = "White"
+                    start_trade(game, duration=80)
+                    self.assertEqual(json.loads(game.onSave())["stage"], "swap")
+                    crest.held_by_color = None
+                game.flush()
+                game.find("dz:map")
+
     def test_start_play_removes_trade_paths_and_keeps_seat_inlays(self):
         game = self.deal(2)
         game.flush()

@@ -1,6 +1,6 @@
 -- The same shallow shape as a battle choice. TTS picks the mesh itself.
 -- A separate text label follows the top face and never receives input.
-local Flat = {y=.53, ink="#F2EEE3"}
+local Flat = {y=.53}
 
 function Flat.shape(x, z, width, primary)
     local mesh = Pieces.model("/obj/battle/choice.obj")
@@ -17,11 +17,12 @@ function Flat.shape(x, z, width, primary)
     }
 end
 
-function Flat.caption(text, size, x, z)
+function Flat.caption(text, x, z)
+    local size = Lettering.action.size
     local offset = size * (text:find("[fgjpqy]") and .01095 or .00935)
     return {
         Name="3DText", Locked=true, Tooltip=false, DragSelectable=false,
-        Text={Text=text,fontSize=size,colorstate=Pieces.tint(Flat.ink)},
+        Text={Text=text,fontSize=size,colorstate=Pieces.tint(Lettering.action.ink)},
         Transform={posX=x,posY=.567,posZ=z+offset,rotX=90,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
     }
 end

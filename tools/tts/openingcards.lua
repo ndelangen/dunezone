@@ -318,16 +318,24 @@ function OpeningCards.pack(play, done)
     end, 3)
 end
 
-local function reset(s, cards, done)
-    if not s.traitorSource or #s.traitorSource ~= s.traitors then
+function OpeningCards.canReset(s)
+    return s.traitorSource and #s.traitorSource > 0 and #s.traitorSource == s.traitors
+end
+
+local function reset(play, cards, done)
+    local s = play.opening
+    if not OpeningCards.canReset(s) then
         return done("This save needs all the original traitors to restore the deck.")
     end
     local pile = spawnObjectData({data=traitorDeck(s)})
     if not pile then return done("Could not restore the deck. Check the traitor cards.") end
+    Returns.leave(play)
     for _, old in ipairs(cards.piles) do old.destruct() end
     s.dealt.traitors = {}
+    s.traitorsPlaced, s.centralTraitors = true, nil
     Wait.frames(function()
         if pile.isDestroyed() then return done("Check the restored traitor deck.") end
+        if pile.type == "Deck" then pile.shuffle() end
         done()
     end, 12)
 end
@@ -373,7 +381,7 @@ function OpeningCards.act(play, action, seat, done)
     local dealt = s.dealt[key]
     local cards, issue = scan(role, action, not s.traitorsPlaced and not next(dealt))
     if not cards then return done(issue) end
-    if action == "reset" then return reset(s, cards, done) end
+    if action == "reset" then return reset(play, cards, done) end
     local orders, wanted = recipients(s, key, seat, cards.held)
     if not orders then return done(wanted) end
     if wanted == 0 then return done() end

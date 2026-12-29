@@ -275,6 +275,13 @@ class RulebookTest(unittest.TestCase):
         game = self.game
         ready = {1, 3, 4, 5, 6, 7, 8, 9}
         self.assertEqual(self.cover_indices(), ready)
+        scope = game.find("dz:welcome:scope")
+        original = to_python(scope.getPosition())
+        game.dropOn(scope, game.find(WELCOME))
+        self.assertEqual(to_python(scope.getPosition()), original)
+        scope.destruct()
+        game.flush()
+        self.assertEqual(to_python(game.find("dz:welcome:scope").getPosition()), original)
         game.flip(game.find("dz:welcome:coin:1"))
         self.assertEqual(self.cover_indices(), {10, 11})
         old = self.toggle_rulesets("Red")

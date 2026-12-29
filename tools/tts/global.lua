@@ -847,6 +847,7 @@ end
 
 local function fixedControl(play, object)
     if stationControl(object) then return true end
+    if OpeningRail.action(object) then return true end
     if Phase.isCoin(object) or Revival.isTile(object) or (play.battle and BattleRail.key(object)) then return true end
     local opening = play.opening
     return opening and opening.steps[opening.index] and object.getGMNotes() == "dz:setup:coin"
@@ -890,6 +891,12 @@ function onPlayerAction(player, action, targets)
         -- A group drag must never activate a control or change a private plan.
         if #targets == 1 and not state.play.queue then
             local object = targets[1]
+            local key, seat = OpeningRail.action(object)
+            if key and not seat then
+                Flat.flash(object)
+                Opening.press(state.play, object, player.color)
+                return false
+            end
             if Revival.isTile(object) then
                 Revival.click(object, player.color, state.play)
                 return false
@@ -1045,6 +1052,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     end
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
+        if OpeningRail.action(object) then return false end
         if PlanPieces.owner(state.play, object) then return false end
         if Phase.turn(object, state.play, color, spin, flip, oldSpin, oldFlip) then return false end
         if object.getGMNotes():match("^dz:beacon") then
@@ -1128,6 +1136,7 @@ function onObjectDrop(color, object)
     if state.play then
         local play = state.play
         if play.queue then return end
+        if OpeningRail.drop(object) then return end
         if Returns.drop(play, object, color) then return end
         if Battle.drop(object, play, color) then return end
         if Prediction.drop(object, play) then return end

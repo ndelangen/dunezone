@@ -44,7 +44,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Choose your traitors',
-        body: 'Click the gold text to deal to everyone, or a crest for one faction. Keep your choices in hand or behind your shield. Return the rest face down.',
+        body: 'Click Deal to give cards to everyone, or a crest for one faction. Keep your choices in hand or behind your shield. Return the rest face down.',
       },
       {
         title: 'Deal treachery',

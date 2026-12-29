@@ -1,5 +1,7 @@
 local Swapping = {}
-local gold, pale, jade = "#CEAF72", "#EAE0BD", "#98C1BC"
+local gold, pale = "#CEAF72", "#EAE0BD"
+local instruction, status = Lettering.instruction, Lettering.status
+local jade = status.ink
 local sun = "/vector/generic/sun.svg"
 local ring = 11.55
 local objects, active, redraft = {}, nil, false
@@ -249,7 +251,7 @@ local function showOffers(s, target, incoming)
     if #incoming > 0 then
         if not objects[hint] then
             label(hint, "F to accept   /   Q or E to decline", position(target, radius - 7.16 * scale, 0.56),
-                math.floor(36 * scale), gold, yaw(target))
+                math.floor(instruction.size * scale), instruction.ink, yaw(target))
         end
     else
         remove(hint)
@@ -299,7 +301,7 @@ end
 
 local function refresh(s)
     if repair then return end
-    redraft, warning, advance = false, nil, nil
+    redraft, warning = false, nil
     local incoming, outgoing = {}, {}
     for i = 1, #seats do incoming[i] = {} end
     for _, offer in ipairs(s.offers) do
@@ -337,6 +339,7 @@ local function refresh(s)
         write("help", "Flip your crest to reopen trades.")
         Swapping.message("All factions ready")
     else
+        advance = nil
         write("how", "Drop your crest on another to offer a trade.")
         write("reply", #s.offers > 0 and "Flip an offer to accept. Turn to decline." or "Turn your crest to read your sheet.")
         if #missing == 1 then
@@ -748,8 +751,8 @@ function Swapping.press(s, object)
     local _, key = locate(object)
     if key ~= "start" and key ~= "redraft" then return end
     Swapping.check(s)
-    advance = nil
     if Swapping.held() then return Swapping.message("Set all crests down first.") end
+    advance = nil
     if key == "redraft" then
         if redraft then return "redraft" end
         if warning then refresh(s) end
@@ -802,15 +805,15 @@ function Swapping.whenReady(s, start)
     local ticket = {}
     advance = ticket
     local function check()
-        if advance ~= ticket or active ~= s or s.busy or repair or dealing then return end
-        if Swapping.held() then return Wait.time(check, .2) end
+        if advance ~= ticket or active ~= s or s.busy or dealing then return end
+        if repair or Swapping.held() then return Wait.time(check, .2) end
         if Swapping.press(s, objects.start.object) == "start" then start() end
     end
     Wait.time(check, 1.2)
 end
 
 function Swapping.clear(keepInlays, sameDeal)
-    advance = nil
+    if not sameDeal then advance = nil end
     rulers, warning = {}, nil
     active, objects, occupants, comparisons, dealing, repair = nil, {}, {}, {}, nil, nil
     if not sameDeal then Seating.cancel() end
@@ -831,19 +834,19 @@ function Swapping.create(s, restoring, savedGuests, draw)
     checkSeats(s, savedGuests)
     expire(s, function(offer) return not valid(s, offer) end)
     put("lines", Lettering.support(0, 0), {0, -0.5, 0})
-    label("title", "Faction trades", {0, 0.55, 4.6}, 62, gold)
-    label("how", "", {0, 0.55, 3.21}, 38, pale)
-    label("reply", "", {0, 0.55, 2.21}, 33, jade)
+    label("title", "Faction trades", {0, 0.55, 4.6}, Lettering.heading.size, Lettering.heading.ink)
+    label("how", "", {0, 0.55, 3.21}, instruction.size, instruction.ink)
+    label("reply", "", {0, 0.55, 2.21}, instruction.size, instruction.ink)
     local function action(key, title, caption, x)
         local tile = put(key, Flat.shape(x, 0, 4.12, key=="start"), {x, Flat.y, 0})
         if not dealing then Flat.enable(tile.object) end
-        local data = Flat.caption(caption, 44, x, 0)
+        local data = Flat.caption(caption, x, 0)
         put(title, data, {x, data.Transform.posY, data.Transform.posZ})
     end
     action("redraft", "back", "Redraft", -2.26)
     action("start", "startTitle", "Start", 2.26)
-    label("help", "", {0, 0.55, -3.27}, 36, pale)
-    label("status", "", {0, 0.55, -4.55}, 43, jade)
+    label("help", "", {0, 0.55, -3.27}, instruction.size, instruction.ink)
+    label("status", "", {0, 0.55, -4.55}, status.size, status.ink)
     local radius = Tabletop.radius(#seats)
     for i in ipairs(seats) do
         local angle = yaw(i)
@@ -855,8 +858,8 @@ function Swapping.create(s, restoring, savedGuests, draw)
         -- The crest keeps its full diameter even at the narrowest seat.
         local title = math.max(2.99, 3.32 * scale)
         label("name:" .. i, "", position(i, radius - title, 0.56), math.floor(38 * scale), pale, angle)
-        label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(35 * scale), jade, angle)
-        label("read:" .. i, "", position(i, radius - 6.12 * scale, 0.56), math.floor(33 * scale), pale, angle)
+        label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(status.size * scale), status.ink, angle)
+        label("read:" .. i, "", position(i, radius - 6.12 * scale, 0.56), math.floor(instruction.size * scale), instruction.ink, angle)
         showCrest(s, i, draw and draw.claim)
     end
     if dealing then reveal(s, draw.origins) else

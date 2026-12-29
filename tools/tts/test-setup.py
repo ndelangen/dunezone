@@ -181,7 +181,8 @@ class SetupTest(unittest.TestCase):
         g = self.game
         control = g.find("dz:opening:" + key)
         self.assertEqual((control.getPosition().x, control.getPosition().z), (x, -4.8))
-        g.openingAction(control, color, False)
+        # A completed deal leaves only a noninteractive status caption.
+        self.assertEqual(g.press(control, color), not control.interactable)
         g.flush()
 
     def check_packed(self, remaining, role="dz:traitors"):
@@ -257,7 +258,8 @@ class SetupTest(unittest.TestCase):
         self.assertIn("Flip (F) or rotate right (E)", tile.data.Description)
         self.assertIn("number", tile.data.Description)
         controls = [o.getGMNotes() for o in g.getObjects().values() if o.getGMNotes().startswith("dz:opening:")]
-        self.assertFalse(any(key in tag for key in ("collect", "delete", "proceed", "reset") for tag in controls))
+        self.assertFalse(any(key in tag for key in ("collect", "delete", "proceed") for tag in controls))
+        self.assertIn("dz:opening:reset", controls)
         self.assertIsNotNone(tile.menu["Reset traitor deck"])
         self.assertFalse(any(piece.getGMNotes() in ("dz:setup:title", "dz:setup:hint")
                              for piece in g.getObjects().values()))
@@ -471,7 +473,7 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(advance.isDestroyed())
         self.assertIn("Place troops", guide.data.Text.Text)
         self.assertGreater(guide.getPosition().z, 20)
-        self.assertEqual(guide.data.Text.fontSize, 31)
+        self.assertEqual(guide.data.Text.fontSize, 38)
         reserve = g.find("dz:troop:1:1")
         self.assertFalse(reserve.getLock())
         self.assertFalse(list(reserve.hidden.values()))

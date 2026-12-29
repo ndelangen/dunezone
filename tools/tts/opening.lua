@@ -4,7 +4,7 @@ local traitor, treachery = "dz:traitors", "dz:supply:treachery"
 local gold = Pieces.tint("#EABA71")
 local medal, busy = nil, false
 local edition = "dz:setup:medallion" .. mediaVersion
-local traitorHelp = "Click the gold text to deal to everyone or a crest for one faction. Type a number over the gold phase icon to change the count. Keep chosen cards in hand or behind your shield."
+local traitorHelp = "Click Deal to give cards to everyone or a crest for one faction. Type a number over the gold phase icon to change the count. Keep chosen cards in hand or behind your shield."
 local treacheryHelp = "Click Deal starting hands for everyone or a crest for one faction."
 local stormLabel = "Place the storm"
 local stormHelp = "The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total."
@@ -121,7 +121,8 @@ local function tooltip(play, step)
     if step.kind == "traitors" or step.kind == "treachery" then
         local hint = step.text .. "\nFlip (F) or rotate right (E) on the gold phase icon to continue."
         if step.kind == "traitors" then
-            hint = hint .. " Drop unwanted cards face down on the table. Right-click to reset the full traitor deck."
+            hint = hint .. " Drop unwanted cards face down on the table."
+            if OpeningCards.canReset(play.opening) then hint = hint .. " Click Redo traitors for a fresh deck." end
         end
         return hint
     end
@@ -185,7 +186,7 @@ local function present(play, piece, symbol, title, description, flip, turn)
                 Prediction.phase(play, true)
             end
         end)
-    elseif step and step.kind == "traitors" then
+    elseif step and step.kind == "traitors" and OpeningCards.canReset(play.opening) then
         piece.addContextMenuItem("Reset traitor deck", function(color)
             if medal ~= piece or piece.isDestroyed() or stepOf(play.opening) ~= step
                 or play.phaseStep ~= phase or not Tabletop.participating(color) or play.queue or busy or Decks.dealing() then return end
@@ -425,7 +426,7 @@ function Opening.press(play, object, color)
     if not key then return end
     if seat then key = step.kind == "traitors" and "deal" or "treachery" end
     if (step.kind == "treachery" and (key == "treachery" or (key == "fate" and play.opening.fate and not seat))) or
-        (step.kind == "traitors" and (key == "deal" or (key == "skills" and not seat))) then
+        (step.kind == "traitors" and (key == "deal" or key == "reset" or (key == "skills" and not seat))) then
         cards(play, key, seat, color)
     end
 end

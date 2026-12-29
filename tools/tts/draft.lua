@@ -1,6 +1,6 @@
 local Draft = {}
 local objects, active = {}, nil
-local brass, pale, jade = "#CEAF72", "#EAE0BD", "#A9BBBD"
+local brass, pale = "#CEAF72", "#EAE0BD"
 local spotX, spotZ = -DraftLayout.sideX, DraftLayout.sideZ
 local function variant(family)
     return family.rows[family.index]
@@ -197,6 +197,10 @@ local function label(key, text, size, color, x, z, y, angle)
         Text = {Text = text, fontSize = size, colorstate = Pieces.tint(color)},
         Transform = {rotX = 90, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
     }, x, y or 0.9, z, angle)
+end
+
+local function line(key, text, style, x, z)
+    label(key, text, style.size, style.ink, x, z, .55)
 end
 
 local function write(key, text)
@@ -565,8 +569,8 @@ local function inspection()
     local eye = Medal.mark("/vector/icon/eye.svg", 2.9, brass)
     eye.Locked, eye.Tooltip = true, false
     put("eye", eye, spotX, DraftLayout.controlY, spotZ)
-    label("read", "Drop a crest here", 37, pale, spotX, spotZ - 2.28, 0.55)
-    label("sheet", "", 32, brass, spotX, spotZ - 6.72, 0.55)
+    line("read", "Drop a crest here", Lettering.instruction, spotX, spotZ - 2.28)
+    line("sheet", "", Lettering.status, spotX, spotZ - 6.72)
 end
 
 -- Only the original ruleset determines whether a source selector is needed.
@@ -593,37 +597,37 @@ function Draft.create(s)
     inspection()
     local heading = Lettering.caption(s.rules.ruleset.name, 9.6, 0.013, 0, 15.15)
     if heading then put("ruleHeading", heading, 0, heading.Transform.posY, 15.15).parked = false end
-    label("title", "", 52, pale, 0, 15.15, 0.55)
-    label("choose", "Click or flip a crest to add or remove it.", 46, pale, 0, 13.68, 0.55)
-    label("gesture", "", 40, pale, 0, 12.52, 0.55)
-    label("status", "", 46, brass, 0, 10.96, 0.55)
-    label("empty", "", 39, jade, 0, DraftLayout.drawZ, .54)
+    line("title", "", Lettering.heading, 0, 15.15)
+    line("choose", "Click or flip a crest to add or remove it.", Lettering.instruction, 0, 13.68)
+    line("gesture", "", Lettering.instruction, 0, 12.52)
+    line("status", "", Lettering.status, 0, 10.96)
+    line("empty", "", Lettering.status, 0, DraftLayout.drawZ)
     local x = 12.35
-    local function action(key, title, caption, size, x, z, width)
+    local function action(key, title, caption, x, z, width)
         local tile = put(key, Flat.shape(x, z, width, key=="start"), x, Flat.y, z)
         Flat.enable(tile.object)
-        local data = Flat.caption(caption, size, x, z)
+        local data = Flat.caption(caption, x, z)
         put(title, data, x, data.Transform.posY, data.Transform.posZ)
     end
-    action("start", "startTitle", "Start", 49, x, 13.64, 5.2)
-    action("random", "randomTitle", "Add random", 40, x, 12.02, 5.2)
+    action("start", "startTitle", "Start", x, 13.64, 5.2)
+    action("random", "randomTitle", "Add random", x, 12.02, 5.2)
     control("prev", "Previous factions", -16.25, DraftLayout.searchZ)
     control("next", "More factions", 16.25, DraftLayout.searchZ)
-    label("page", "", 36, jade, 0, DraftLayout.searchZ - 1.08, 0.55)
-    label("detail", "", 35, pale, 0, DraftLayout.focusZ, 0.55)
+    line("page", "", Lettering.status, 0, DraftLayout.searchZ - 1.08)
+    line("detail", "", Lettering.status, 0, DraftLayout.focusZ)
     local sx, sz = DraftLayout.searchX, DraftLayout.searchZ
     local input = put("search", Lettering.support(sx, sz), sx, -.65, sz)
     DraftLayout.field(input.object, s.search)
-    action("scope", "toggle", "Show all factions", 43, DraftLayout.switchX, sz, 7.55)
+    action("scope", "toggle", "Show all factions", DraftLayout.switchX, sz, 7.55)
     control("rule", "Change ruleset", -DraftLayout.sideX, skinZ)
-    label("ruleValue", "Rulesets", 36, jade, -DraftLayout.sideX, 11.49, 0.55)
+    line("ruleValue", "Rulesets", Lettering.status, -DraftLayout.sideX, 11.49)
     control("count", "Seats", -16.35, skinZ)
-    label("countValue", "", 36, jade, -16.35, 11.49, 0.55)
-    label("skinValue", "", 36, jade, skinX, 11.49, 0.55)
+    line("countValue", "", Lettering.status, -16.35, 11.49)
+    line("skinValue", "", Lettering.status, skinX, 11.49)
     local request = missing(s)
     if request then
         control("supply", request, DraftLayout.sideX, skinZ)
-        label("supplyValue", "", 36, jade, DraftLayout.sideX, 11.49, 0.55)
+        line("supplyValue", "", Lettering.status, DraftLayout.sideX, 11.49)
     end
     Draft.show(s, nil, 1)
     -- Bring the printed tokens for the other pages into the table once.

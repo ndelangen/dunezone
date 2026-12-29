@@ -3,7 +3,7 @@
 import unittest
 from importlib import import_module
 
-from test import check_control, click_control
+from test import check_control, click_control, to_python
 
 cards = import_module("test-opening-cards")
 
@@ -70,7 +70,7 @@ class OpeningRailTest(unittest.TestCase):
 
     def assert_no_old_controls(self):
         present = {piece.getGMNotes() for piece in self.g.getObjects().values()}
-        for key in ("reset", "collect", "delete", "proceed"):
+        for key in ("collect", "delete", "proceed"):
             self.assertNotIn("dz:opening:" + key, present)
             self.assertNotIn("dz:opening:" + key + ":label", present)
 
@@ -81,6 +81,14 @@ class OpeningRailTest(unittest.TestCase):
     def reset_traitors(self, color="White"):
         self.g.find("dz:setup:coin").menu["Reset traitor deck"](color)
         self.g.flush()
+
+    def assert_redo_tile(self):
+        tile = self.g.find("dz:opening:reset")
+        self.assertEqual(tile.getName(), "Redo traitors")
+        self.assert_tile(tile, 6.4)
+        self.assertEqual(tile.getPosition().x, 0)
+        guide = self.g.find("dz:opening:guide")
+        self.assertLess(tile.getPosition().z + .6, guide.getPosition().z)
 
     def test_two_rows_keep_the_center_stack_clear_of_crests_and_instructions(self):
         self.execute("""
@@ -98,6 +106,7 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual(self.g.find("dz:opening:seat16").getPosition().z, -top)
         control = self.g.find("dz:opening:deal")
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -5.95))
+        self.assert_redo_tile()
         self.assert_no_old_controls()
 
     def test_guest_can_deal_to_another_crest_then_everyone_without_redealing(self):
@@ -106,6 +115,7 @@ class OpeningRailTest(unittest.TestCase):
         pile = g.find("dz:traitors")
         self.press("seat1", "Green")
         self.press("deal", "Green")
+        self.press("reset", "Green")
         self.reset_traitors("Green")
         self.press("seat2", "Red", True)
         self.assertFalse(pile.isDestroyed())
@@ -122,6 +132,41 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual(self.label(1), "0 returned\n2 kept")
         self.assertFalse(g.find("dz:opening:seat1").interactable)
         self.assertTrue(g.find("dz:opening:seat1").getLock())
+
+    def test_redo_clears_traitor_counts_and_leaves_skills_and_treachery_alone(self):
+        g = self.g
+        self.execute("""
+            play.opening.skillBeside = true
+            pile("dz:supply:leaderSkills", 5, 15)
+            rail()
+        """)
+        self.press("skills")
+        skills = [card for hand in (g.hands.White, g.hands.Red) for card in hand.values()]
+        self.assertEqual(len(skills), 4)
+        self.press("deal")
+        self.execute('onObjectDrop("White", table.remove(hands.White)); flush()')
+        self.assertEqual(self.label(1), "1 returned\n1 kept")
+        self.assertEqual(self.label(2), "0 returned\n2 kept")
+        self.assert_redo_tile()
+        shuffles = g.shuffles
+        self.press("reset", "Red")
+        self.assertEqual(g.shuffles, shuffles + 1)
+        self.assert_missing("seat1:count")
+        self.assert_missing("seat2:count")
+        self.assertTrue(g.find("dz:opening:seat1").interactable)
+        self.assertTrue(g.find("dz:opening:seat2").interactable)
+        self.assertEqual(g.traits(), (8, 1))
+        deck = g.find("dz:traitors")
+        self.assertTrue(deck.is_face_down)
+        self.assertTrue(all(not card.isDestroyed() for card in skills))
+        self.assertEqual(g.find("dz:opening:skills").data.Text.Text, "Leader skills dealt")
+        self.assertFalse(g.supply.isDestroyed())
+        self.assertEqual(g.supply.getQuantity(), 3)
+        self.assert_tile(g.find("dz:opening:deal"), 8)
+        self.press("deal", "Red")
+        self.assertEqual(deck.getQuantity(), 4)
+        self.assertEqual(self.label(1), "0 returned\n2 kept")
+        self.assertEqual(self.label(2), "0 returned\n2 kept")
 
     def test_deck_in_hidden_area_and_hand_is_counted_once(self):
         self.press("deal")
@@ -180,6 +225,7 @@ class OpeningRailTest(unittest.TestCase):
         self.execute('find("dz:opening:seat1:count").setInvisibleTo({}); railModule.restore()')
         self.assertEqual(report.data.Text.Text, "")
         self.assertIn("White", report.hidden.values())
+        self.assertTrue(report.isDestroyed())
         self.g.rail()
         self.assertEqual(self.label(1), "0 returned\n2 kept")
         self.assertEqual(self.label(2), "0 returned\n2 kept")
@@ -219,6 +265,8 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual(deal.data.Nickname, "Deal 2 traitors each")
         self.assert_tile(deal)
         label = self.g.find("dz:opening:deal:label")
+        reset = self.g.find("dz:opening:reset")
+        self.assertLess(reset.data.ColorDiffuse.r, deal.data.ColorDiffuse.r)
         self.execute("""
             for _, key in ipairs({"reset","collect","delete","proceed","deal"}) do
                 for _, suffix in ipairs({"",":label"}) do
@@ -230,6 +278,8 @@ class OpeningRailTest(unittest.TestCase):
         """)
         self.assertTrue(deal.isDestroyed())
         self.assertTrue(label.isDestroyed())
+        self.assertTrue(reset.isDestroyed())
+        self.assert_redo_tile()
         self.assert_tile(self.g.find("dz:opening:deal"))
         self.g.openingAction(deal, "Red", False)
         self.g.flush()
@@ -238,6 +288,8 @@ class OpeningRailTest(unittest.TestCase):
         self.execute("play.opening.index=2; rail()")
         self.assert_missing("deal")
         self.assert_missing("deal:label")
+        self.assert_missing("reset")
+        self.assert_missing("reset:label")
         control = self.g.find("dz:opening:treachery")
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -4.8))
         self.assert_tile(control)
@@ -251,12 +303,23 @@ class OpeningRailTest(unittest.TestCase):
         self.assertAlmostEqual(piece.getScale().z * .768, 1.2)
         self.assertFalse(piece.lines and len(piece.lines))
 
-    def test_selecting_a_group_does_not_deal(self):
+    def test_selecting_a_group_does_not_deal_or_reset(self):
         deal = self.g.find("dz:opening:deal")
+        reset = self.g.find("dz:opening:reset")
         crest = self.g.find("dz:opening:seat1")
-        for first, last in ((deal, crest), (crest, deal)):
+        for first, last in ((deal, crest), (crest, deal), (reset, crest), (crest, reset)):
             self.assertFalse(self.g.press(first, "Red", last))
             self.g.flush()
+            self.assertEqual(len(self.g.calls), 0)
+            self.assertFalse(self.g.left.isDestroyed() or self.g.right.isDestroyed())
+
+    def test_forced_drags_return_the_control_to_its_caption_without_acting(self):
+        for key in ("reset", "deal"):
+            tile = self.g.find("dz:opening:" + key)
+            original = to_python(tile.getPosition())
+            self.g.dropOn(tile, self.g.find("dz:opening:seat1"))
+            self.assertEqual(to_python(tile.getPosition()), original)
+            self.assertFalse(self.g.left.isDestroyed() or self.g.right.isDestroyed())
             self.assertEqual(len(self.g.calls), 0)
 
     def test_treachery_tile_deals_each_factions_starting_hand_once(self):
@@ -272,6 +335,11 @@ class OpeningRailTest(unittest.TestCase):
 
     def test_finished_deal_replaces_the_tile_with_plain_text(self):
         deal = self.g.find("dz:opening:deal")
+        guide = self.g.find("dz:opening:guide").data.Text
+        advance = self.g.find("dz:opening:advance").data.Text
+        self.assertEqual((guide.fontSize, advance.fontSize), (38, 38))
+        self.assertEqual(to_python(guide.colorstate), to_python(advance.colorstate))
+        self.assertEqual(self.g.find("dz:opening:deal:label").data.Text.fontSize, 42)
         self.press("deal", "Red")
         self.assertTrue(deal.isDestroyed())
         self.assert_missing("deal:label")
@@ -280,9 +348,15 @@ class OpeningRailTest(unittest.TestCase):
         self.assertIsNone(done.button)
         self.assertFalse(done.lines and len(done.lines))
         self.assertEqual(done.data.Text.Text, "Traitors dealt")
+        self.assertEqual(done.data.Text.fontSize, 34)
         self.assertIn("face down", self.g.find("dz:opening:guide").data.Text.Text)
         self.press("deal", "Red")
         self.assertEqual(len(self.g.calls), 2)
+
+    def test_no_redo_when_a_manual_setup_has_no_deck_to_reprint(self):
+        self.execute("play.opening.manualTraitors=true; play.opening.traitors=0; play.opening.traitorSource={}; rail()")
+        self.assert_missing("reset")
+        self.assert_missing("reset:label")
 
     def test_instructions_match_manual_deals_fate_and_extra_steps(self):
         def guide():
@@ -291,8 +365,16 @@ class OpeningRailTest(unittest.TestCase):
         self.execute("play.opening.manualTraitors=true; rail()")
         self.assert_missing("deal")
         self.assertIn("by hand", guide())
+        self.assert_redo_tile()
+        self.press("reset", "Red")
+        self.assertEqual(self.g.traits(), (8, 1))
+        self.assertEqual(self.g.shuffles, 1)
+        self.assert_missing("deal")
+        self.assertIn("by hand", guide())
         self.execute("play.opening.index=2; play.opening.treachery=0; play.opening.fate=true; rail()")
         self.assert_missing("treachery")
+        self.assert_missing("reset")
+        self.assert_missing("reset:label")
         self.assert_tile(self.g.find("dz:opening:fate"))
         self.assertIn("Fate", guide())
         self.execute('play.opening.steps[2]={kind="instruction",text="Choose a leader.",ready=true}; rail()')
@@ -353,7 +435,10 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual(self.g.packCalls, 1)
         self.g.gesture(False)
         self.press("deal")
+        pile = self.g.find("dz:traitors")
+        self.press("reset")
         self.reset_traitors()
+        self.assertFalse(pile.isDestroyed())
         self.assertEqual(self.g.packCalls, 1)
         self.assertEqual(len(self.g.calls), 0)
         self.g.packDone("Set the cards down first.")

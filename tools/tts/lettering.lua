@@ -1,5 +1,11 @@
 local Lettering = {}
 
+-- World-space setup type, in TTS 3DText units. A line's job determines
+-- its treatment, including when a later phase reuses the same position.
+Lettering.heading = {size=50, ink="#EABA71"}
+Lettering.action = {size=42, ink="#F2EEE3"}
+Lettering.instruction = {size=38, ink="#F5E9CE"}
+Lettering.status = {size=34, ink="#A8C7C5"}
 -- TTS indexes UTF-16 units. The Lua 5.2 test runner indexes UTF-8 bytes.
 function Lettering.characters(text)
     if not string.unicode then return text:gmatch("()([%z\1-\127\194-\244][\128-\191]*)") end
@@ -198,14 +204,6 @@ function Lettering.caption(text, width, em, x, z)
         Transform = {posX = x, posY = -0.59, posZ = z, rotX = 0, rotY = 0, rotZ = 0,
             scaleX = 1, scaleY = 1, scaleZ = 1},
     }
-end
-
--- A clickable caption needs one baseline and a hit area as wide as its ink.
-function Lettering.action(text, limit, em, x, z)
-    local span = measure(text:upper())
-    if not span then return end
-    local scale = math.min(em, (limit - .01) / span)
-    return Lettering.caption(text, limit, scale, x, z), span * scale
 end
 
 function Lettering.support(x, z)
