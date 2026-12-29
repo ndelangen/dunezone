@@ -769,7 +769,7 @@ function Draft.drop(s, color, object)
         return home(item)
     end
     local p = object.getPosition()
-    if not s.busy and item.family and Player[color] and (Player[color].host or Player[color].seated) then
+    if not s.busy and item.family and Tabletop.participating(color) then
         if Draft.held() then home(item) return Draft.message("Set all crests down first.") end
         if math.abs(math.abs(p.x) - spotX) <= 2.04 and math.abs(p.z - spotZ) <= 2.46 then
             home(item)
@@ -797,7 +797,7 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     Wait.frames(function()
         if objects[item.key] == item and not object.isDestroyed() and not Motion.busy(object) then home(item) end
     end, 16)
-    if s.busy or not Player[color] or not (Player[color].host or Player[color].seated) or
+    if s.busy or not Tabletop.participating(color) or
         (spin == oldSpin and flip == oldFlip) then return end
     if Draft.held() then return Draft.message("Set all crests down first.") end
     local key = item.key
@@ -815,7 +815,6 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         if #family.rows == 1 then return Draft.message("This faction has one variant.") end
         return turnVariant(s, item, step)
     end
-    if key ~= "prev" and key ~= "next" and not Player[color].host then return end
     if key == "start" and flip == oldFlip then return Draft.draw(s) end
     if symbols[key] then return key, step end
 end

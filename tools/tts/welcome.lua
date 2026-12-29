@@ -195,7 +195,7 @@ local function returnHome(object, item)
 end
 
 local function choose(s, item, color, direction)
-    if s.busy or not color or not Player[color] or not Player[color].host then return end
+    if s.busy or not Tabletop.participating(color) then return end
     if Welcome.held(item) then return Welcome.message("Set down the tokens first.") end
     if item.index then return item.index end
     if item.step == 0 then return "retry" end
@@ -235,7 +235,7 @@ function Welcome.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     end,16)
     local reverse = flip == oldFlip and (spin - oldSpin) % 360 > 180
     if flip == oldFlip and item.index then
-        if spin ~= oldSpin and not s.busy and Player[color] and (Player[color].host or Player[color].seated) then
+        if spin ~= oldSpin and not s.busy and Tabletop.participating(color) then
             return "read", {rule = s.catalogue.rulesets[item.index], direction = reverse and -1 or 1}
         end
         return

@@ -3,7 +3,7 @@ local gold, pale, jade = "#CEAF72", "#EAE0BD", "#98C1BC"
 local sun = "/vector/generic/sun.svg"
 local ring = 11.55
 local objects, active, redraft = {}, nil, false
-local occupants = {}
+local occupants, departed = {}, {}
 local comparisons = {}
 local dealing, repair, warning
 local rulers = {}
@@ -23,19 +23,6 @@ local function short(name, limit)
     name = name:gsub("[%[%]<>]", ""):gsub("%s+", " ")
     if #name <= limit then return name end
     return name:sub(1, limit - 1):gsub("[\194-\244][\128-\191]*$", "") .. "…"
-end
-
-local function canAct(color, seat)
-    local holder = Player[seats[seat]]
-    if holder and holder.seated then return seats[seat] == color end
-    return Player[color] and Player[color].host
-end
-
--- The offer identifies both factions. Hotseat reports the active color
--- even when someone else is moving the receiving crest.
-local function canAccept(color)
-    local player = Player[color]
-    return player and (player.seated or player.host)
 end
 
 local function held(object)
@@ -151,8 +138,8 @@ end
 local function cancelLines(a, b)
     if not next(rulers) then return end
     if a then
-        rulers[seats[a]] = nil
-        if b then rulers[seats[b]] = nil end
+        rulers[a] = nil
+        if b then rulers[b] = nil end
     end
     if not a or not next(rulers) then rulers = {} end
     drawLines()
@@ -202,7 +189,7 @@ local function showCrest(s, i, claim)
     local crest = Medal.crest(pick, 4.1, false)
     local target = Medal.crest(pick, 3.12, false)
     crest.Description = "Drop your crest on another crest to offer a trade, or on an incoming offer to accept. Turn to read your sheet. Flip when ready." ..
-        "\nFor a direct swap, bind Trade line to Tab in Game Keys. Start on your own crest and hold Tab over each other's crest for 0.6 seconds."
+        "\nFor a direct swap, bind Trade line to Tab in Game Keys. Start on opposite crests and hold Tab over the other crest for 0.6 seconds."
     if dealing then crest.Nickname, target.Nickname = "", "" end
     put("crest:" .. i, crest, position(i, Tabletop.radius(#seats), 0.75), 180 + yaw(i),
         {concealed = dealing, claim = claim, id = pick.id}).seat = i
@@ -295,10 +282,25 @@ local function showOffers(s, target, incoming)
     end
 end
 
+local function waiting(s)
+    local missing = {}
+    for i, pick in ipairs(s.picks) do
+        if not pick.ready then missing[#missing + 1] = i end
+    end
+    return missing
+end
+
+local function showWaiting(s, missing)
+    local first = missing[1]
+    local name = short(s.picks[first].name, 16) .. " (" .. seats[first] .. ")"
+    write("help", (#seats - #missing) .. " of " .. #seats .. " ready")
+    Swapping.message("Waiting for " .. name .. (#missing > 1 and "  +" .. (#missing - 1) or ""))
+end
+
 local function refresh(s)
     if repair then return end
     redraft, warning = false, nil
-    local ready, incoming, outgoing = 0, {}, {}
+    local incoming, outgoing = {}, {}
     for i = 1, #seats do incoming[i] = {} end
     for _, offer in ipairs(s.offers) do
         table.insert(incoming[offer.target], offer)
@@ -309,7 +311,6 @@ local function refresh(s)
         local pick = s.picks[i]
         local count = #incoming[i]
         showOffers(s, i, incoming[i])
-        if pick.ready then ready = ready + 1 end
         local accent = pick.ready and jade or (count > 0 and gold or "#89653D")
         objects["rim:" .. i].object.setColorTint(Pieces.tint(accent))
         objects["base:" .. i].object.setColorTint(Pieces.tint(accent))
@@ -329,20 +330,25 @@ local function refresh(s)
         readingHint(s, i)
     end
     routes(incoming, outgoing)
-    if ready == #seats then
+    local missing = waiting(s)
+    if #missing == 0 then
         write("how", "")
         write("reply", "")
         write("help", "Flip your crest to reopen trades.")
-        Swapping.message("Host, flip the sun to begin")
+        Swapping.message("Flip the sun to begin")
     else
         write("how", "Drop your crest on another to offer a trade.")
         write("reply", #s.offers > 0 and "Flip an offer to accept. Turn to decline." or "Turn your crest to read your sheet.")
-        write("help", "Flip your crest when ready.")
-        Swapping.message(ready .. " of " .. #seats .. " ready")
+        if #missing == 1 then
+            showWaiting(s, missing)
+        else
+            write("help", "Flip a crest when ready.")
+            Swapping.message((#seats - #missing) .. " of " .. #seats .. " ready")
+        end
     end
 end
 
--- A timed-out color change can still land. Let the host keep the current
+-- A timed-out color change can still land. Let the table keep the current
 -- seats deliberately before any private cards are assigned to those colors.
 local function confirmColors()
     local move = Seating.pending()
@@ -367,10 +373,9 @@ local function confirmColors()
 end
 
 local function seatPlayers(s)
-    Seating.assign(s.picks, function(unexpected)
+    Seating.assign(s.picks, function()
         if active ~= s then return end
         if repair then return Swapping.create(s, true) end
-        for color in pairs(unexpected or {}) do Swapping.check(s, color) end
         Swapping.check(s)
         if dealing then
             dealing = nil
@@ -495,14 +500,13 @@ function Swapping.guest(i)
     if holder and holder.seated and not holder.host then return true end
 end
 
-local function checkSeats(s, color, savedGuests)
+local function checkSeats(s, savedGuests)
     local changed = {}
     for i, name in ipairs(seats) do
         local current = Seating.occupant(name)
-        -- With no ID, a color selection is our evidence of a replacement.
+        -- Hotseat can announce the same color again when control changes.
         if (savedGuests and (savedGuests[i] or Swapping.guest(i)))
-            or (occupants[i] ~= nil and occupants[i] ~= current)
-            or (name == color and current == true) then
+            or (occupants[i] ~= nil and occupants[i] ~= current) then
             changed[i], s.picks[i].ready = true, false
         end
         occupants[i] = current
@@ -515,7 +519,14 @@ local function checkSeats(s, color, savedGuests)
     return true
 end
 
-function Swapping.check(s, color)
+function Swapping.check(s, color, disconnected)
+    -- A disconnect can precede the roster update, including during a trade.
+    -- Remember the departure until the next check, even for an anonymous seat.
+    if disconnected then
+        for i, name in ipairs(seats) do
+            if name == color then occupants[i] = departed end
+        end
+    end
     if color then cancelLines() end
     local reseated = Seating.observe(color)
     if Seating.busy() or active ~= s then return end
@@ -526,7 +537,7 @@ function Swapping.check(s, color)
         cancelLines()
     end
     local resolved = warning and warning.move ~= Seating.pending()
-    if (checkSeats(s, color) or reseated or resolved) and not dealing then refresh(s) end
+    if (checkSeats(s) or reseated or resolved) and not dealing then refresh(s) end
 end
 
 local function valid(s, offer)
@@ -627,7 +638,7 @@ end
 -- Poll only while a seated player is holding Trade line over the table.
 local function canMeasure(s, i)
     local item = objects["crest:" .. i]
-    return occupants[i] and not s.picks[i].ready and item and not item.object.isDestroyed()
+    return not s.picks[i].ready and item and not item.object.isDestroyed()
         and not held(item.object) and not item.object.getLock()
 end
 
@@ -658,19 +669,19 @@ local function measure(s, batch)
     Swapping.check(s)
     if rulers ~= batch then return end
     local now, changed = Time.time, false
-    for color, ruler in pairs(batch) do
-        local i = ruler.seat
-        if seats[i] ~= color or not canMeasure(s, i) or now - ruler.started > 12 then
-            batch[color], changed = nil, true
+    for i, ruler in pairs(batch) do
+        local player = Player[ruler.player]
+        if not player or not player.seated or not canMeasure(s, i) or now - ruler.started > 12 then
+            batch[i], changed = nil, true
         else
-            changed = aim(ruler, Player[color].getPointerPosition(), now) or changed
+            changed = aim(ruler, player.getPointerPosition(), now) or changed
         end
     end
     -- Sample both pointers before testing a pair. Passing over another
     -- player's crest, or releasing a line, never leaves an offer behind.
-    for _, ruler in pairs(batch) do
-        local a, b = ruler.seat, ruler.target
-        local other = b and b ~= a and batch[seats[b]]
+    for a, ruler in pairs(batch) do
+        local b = ruler.target
+        local other = b and b ~= a and batch[b]
         if other and other.target == a and now - math.max(ruler.since, other.since) >= 0.6 then
             accept(s, proposal(s, a, b))
             if Seating.busy() then return cancelLines() end
@@ -682,22 +693,25 @@ local function measure(s, batch)
 end
 
 local function tradeLine(color, hovered, p, released)
-    if released then
-        if rulers[color] then cancelLines(rulers[color].seat) end
-        return
+    -- A pointer draws one line. The two endpoints identify the trade.
+    for seat, ruler in pairs(rulers) do
+        if ruler.player == color then
+            if released then cancelLines(seat) end
+            return
+        end
     end
     local s = active
-    if not s or dealing or repair or s.busy or Seating.busy() or rulers[color] or not p then return end
+    if released or not s or dealing or repair or s.busy or Seating.busy() or not p then return end
     Swapping.check(s)
     local i, q, radius = droppedOn(p, true)
-    if not i or seats[i] ~= color or not canMeasure(s, i) then return end
+    if not i or rulers[i] or not canMeasure(s, i) then return end
     if hovered then
         local _, key = locate(hovered)
         if key and key ~= "crest:" .. i and key ~= "target:" .. i
             and key ~= "rim:" .. i and key ~= "base:" .. i then return end
     end
     local start = not next(rulers)
-    rulers[color] = {seat=i, start=q, radius=radius, color=stringColorToRGB(color), started=Time.time}
+    rulers[i] = {player=color, start=q, radius=radius, color=stringColorToRGB(color), started=Time.time}
     if start then measure(s, rulers) end
 end
 
@@ -713,17 +727,17 @@ function Swapping.drop(s, color, object)
     Swapping.check(s)
     if objects[key] ~= item then return end
     local p, original = object.getPosition(), item.object
-    if not s.busy and item.offer and canAct(color, item.offer.target) and valid(s, item.offer) then
+    if not s.busy and item.offer and valid(s, item.offer) then
         local seat = item.offer.target
         local q = position(seat, Tabletop.radius(#seats), 0)
         if (p.x - q[1])^2 + (p.z - q[3])^2 <= 2.45^2 then
             read(s, seat, color, item.offer)
         end
-    elseif not s.busy and item.seat and canAccept(color) then
+    elseif not s.busy and item.seat then
         local target = (droppedOn(p))
         local offer = incomingAt(s, item.seat, p, target)
         if offer then accept(s, offer)
-        elseif target and target ~= item.seat and canAct(color, item.seat) then propose(s, item.seat, target) end
+        elseif target and target ~= item.seat then propose(s, item.seat, target) end
     end
     -- A reciprocal offer already sent the crest to its new seat.
     if item.object == original then home(item) end
@@ -742,23 +756,23 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if s.busy or Seating.busy() then return end
     local seat, offer = item.seat, item.offer
     if offer then
-        if flip ~= oldFlip and canAccept(color) then return accept(s, offer) end
-        if spin ~= oldSpin and flip == oldFlip and (canAct(color, offer.origin) or canAct(color, offer.target)) then
+        if flip ~= oldFlip then return accept(s, offer) end
+        if spin ~= oldSpin then
             expire(s, function(other) return other == offer end)
             refresh(s)
         end
         return
     end
     if flip == oldFlip then
-        if seat and spin ~= oldSpin and canAct(color, seat) then read(s, seat, color) end
+        if seat and spin ~= oldSpin then read(s, seat, color) end
         return
     end
-    if seat and canAct(color, seat) then
+    if seat then
         s.picks[seat].ready = not s.picks[seat].ready
         cancelLines(seat)
         expire(s, function(other) return other.origin == seat or other.target == seat end)
         refresh(s)
-    elseif Player[color].host and (key == "start" or key == "redraft") then
+    elseif key == "start" or key == "redraft" then
         if Swapping.held() then return Swapping.message("Set all crests down first.") end
         if key == "redraft" then
             if redraft then return "redraft" end
@@ -767,9 +781,8 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
             return Swapping.message("Flip Redraft again to undo the deal.")
         end
         redraft = false
-        for _, pick in ipairs(s.picks) do
-            if not pick.ready then return Swapping.message("Flip your crest when ready.") end
-        end
+        local missing = waiting(s)
+        if #missing > 0 then return showWaiting(s, missing) end
         if confirmColors() then return "start" end
     end
 end
@@ -792,7 +805,7 @@ function Swapping.create(s, restoring, savedGuests, draw)
     Swapping.clear(false, sameDeal)
     active, occupants, s.offers = s, previous, s.offers or {}
     if not restoring then dealing = objects end
-    checkSeats(s, nil, savedGuests)
+    checkSeats(s, savedGuests)
     expire(s, function(offer) return not valid(s, offer) end)
     put("lines", {
         Name = "BlockSquare", Locked = true, Tooltip = false,

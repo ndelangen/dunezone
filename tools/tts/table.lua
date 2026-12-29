@@ -53,6 +53,12 @@ function Tabletop.wheelX(count)
     return Tabletop.privateWidth(count) / 2 - 2.8
 end
 
+-- Public controls use the piece to identify the faction, even in hotseat.
+function Tabletop.participating(color)
+    local player = color and Player[color]
+    return player and (player.seated or player.host)
+end
+
 function Tabletop.canAct(seat, color)
     local owner = seats[seat]
     return owner and color and (color == owner or

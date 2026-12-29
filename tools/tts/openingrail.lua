@@ -123,7 +123,7 @@ local function seatsFor(play, traitors)
         data.Transform.rotY = 180
         local piece = place(key, data, x, .64, z, enabled)
         local title = "Deal to " .. row.name
-        local hint = "The host or " .. seats[seat] .. " can deal this hand."
+        local hint = "Deal this hand to " .. seats[seat] .. "."
         bind(piece, title, hint, enabled)
         if dealt and kept and seats[seat] then
             local owner = seats[seat]

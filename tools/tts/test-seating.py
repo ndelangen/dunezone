@@ -148,6 +148,47 @@ class SeatingTest(unittest.TestCase):
                 self.assertEqual(game.Turns.turn_color, actor)
                 self.check_players()
 
+    def test_one_player_can_ready_both_occupied_crests_and_either_can_start(self):
+        for helper, starter in (("White", "Red"), ("Red", "White")):
+            with self.subTest(helper=helper, starter=starter):
+                game = self.deal([{}, {}])
+                game.Turns = self.lua.table(enable=True, turn_color=helper)
+                for seat in (1, 2):
+                    game.rotate(game.find(f"dz:swap:crest:{seat}"), 0, True, helper)
+                self.assertTrue(all(p["ready"] for p in self.state()["picks"]))
+                game.rotate(game.find("dz:swap:start"), 0, True, starter)
+                self.assertIn("map", self.state())
+                self.assertEqual(sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()), 1)
+
+    def test_start_names_the_last_unready_seat_and_keeps_the_count(self):
+        game = self.deal([{}, {}])
+        game.flip(game.find("dz:swap:crest:1"))
+        game.rotate(game.find("dz:swap:start"), 0, True, "Red")
+        self.assertEqual(self.state()["stage"], "swap")
+        self.assertIn("Red", game.find("dz:swap:status").data.Text.Text)
+        self.assertIn("1 of 2 ready", game.find("dz:swap:help").data.Text.Text)
+
+    def test_hotseat_focus_preserves_anonymous_occupants_ready_crests(self):
+        game = self.deal([{}, {}])
+        for seat, color in enumerate(("White", "Red"), 1):
+            game.Player[color].steam_id = None
+            game.onPlayerChangeColor(color)
+            game.rotate(game.find(f"dz:swap:crest:{seat}"), 0, True, color)
+            game.onPlayerChangeColor(color)
+            game.flush()
+        self.assertTrue(all(p["ready"] for p in self.state()["picks"]))
+        game.Player.Red.seated = False
+        game.onPlayerChangeColor("Grey")
+        game.flush()
+        self.assertEqual({p["seat"] for p in self.state()["picks"] if p["ready"]}, {1})
+
+    def test_another_player_can_offer_or_cancel_for_two_occupied_seats(self):
+        game = self.deal([{}, {}, {}])
+        game.dropOn(game.find("dz:swap:crest:1"), game.find("dz:swap:crest:2"), "Orange")
+        self.assertEqual(len(self.state()["offers"]), 1)
+        game.turn(game.find("dz:swap:offer:1:2"), 15, "Orange")
+        self.assertFalse(self.state()["offers"])
+
     def test_contested_first_choice_uses_authored_alternative(self):
         self.deal([dict(preferredColors=["Green", "Teal"], color="#da1918"), "Green", "Navy"])
         self.assertEqual(self.by_faction(), {"a": "Teal", "b": "Green", "c": "Navy"})
@@ -229,7 +270,7 @@ class SeatingTest(unittest.TestCase):
         private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
         self.assertEqual(private, set(colors))
 
-    def test_begin_waits_for_guest_or_explicit_host_override(self):
+    def test_begin_waits_for_guest_or_explicit_confirmation(self):
         for arrives in (False, True):
             with self.subTest(arrives=arrives):
                 game = self.deal(["Plum", "Sky"], finish=False)
@@ -246,15 +287,13 @@ class SeatingTest(unittest.TestCase):
                 game.rotate(begin, 0, True, colors[0])
                 self.assertEqual(self.state()["stage"], "swap")
                 self.assertIn("keep Red", game.find("dz:swap:status").data.Text.Text)
-                game.rotate(begin, 0, True, "Red")
-                self.assertEqual(self.state()["stage"], "swap")
                 if arrives:
                     game.deferred[2]()
                     game.flush()
                     colors[1] = destination
                     self.assertEqual(self.check_players(), colors)
                     self.assertNotIn("keep Red", game.find("dz:swap:status").data.Text.Text)
-                game.rotate(begin, 0, True, colors[0])
+                game.rotate(begin, 0, True, colors[1])
                 self.assertIn("map", self.state())
                 private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
                 self.assertEqual(private, set(colors))
@@ -498,6 +537,7 @@ class SeatingTest(unittest.TestCase):
         game.rotate(game.find("dz:swap:crest:3"), 0, True, third)
         self.assertTrue(any(p["ready"] for p in self.state()["picks"]))
         self.trade(finish=False)
+        game.onPlayerDisconnect(game.Player[third])
         game.onPlayerChangeColor(third)
         game.flush()
         self.assertFalse(any(p["ready"] for p in self.state()["picks"]))

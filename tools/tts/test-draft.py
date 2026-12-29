@@ -394,7 +394,35 @@ class DraftTest(unittest.TestCase):
         self.assertTrue(game.find("House 71 / Drift Moon").highlighted)
         self.assertIn({"id": "a" * 32, "enabled": True}, self.state()["draft"])
 
-    def test_only_the_host_can_reveal_setup_and_its_board(self):
+    def test_seated_nonhost_can_choose_rules_by_token_or_link(self):
+        game = self.game
+        for method in ("token", "link"):
+            with self.subTest(method=method):
+                self.load(dict(stage="welcome", page=1))
+                game.Player.Red.seated = True
+                self.assertFalse(game.Player.Red.host)
+                if method == "token":
+                    game.rotate(game.find("KISS"), 0, True, "Red")
+                else:
+                    game.onChat("https://dune.zone/rulesets/kiss", game.Player.Red)
+                    game.flush()
+                self.assertEqual(self.state()["stage"], "draft")
+
+    def test_seated_nonhost_can_resize_the_table(self):
+        game = self.game
+        game.Player.Red.seated = True
+        game.turn(game.find("dz:draft:settings"), 15, "Red")
+        game.onObjectNumberTyped(game.find("dz:draft:count"), "Red", 3)
+        game.flush()
+        self.assertEqual(self.state()["count"], 3)
+
+    def test_seated_nonhost_can_deal_with_the_sun(self):
+        game = self.game
+        game.Player.Red.seated = True
+        game.rotate(game.find("dz:draft:start"), 0, True, "Red")
+        self.assertEqual(len(self.state()["picks"]), 2)
+
+    def test_seated_players_can_reveal_setup_and_its_board(self):
         game = self.game
         setup = game.find("dz:draft:settings")
         lamp = game.find("Rules token")
@@ -403,7 +431,6 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(setup.getScale().x, lamp.getScale().x)
         self.assertIn("/obj/generic/gear.obj", setup.data.ChildObjects[1].CustomMesh.MeshURL)
         start = self.state()
-        game.Player.Red.seated = True
         game.turn(setup, 15, "Red")
         game.rotate(setup, 0, True, "Red")
         controls = ("rule", "supply", "count")
@@ -425,7 +452,8 @@ class DraftTest(unittest.TestCase):
                 self.assertEqual(len(piece.hidden), 18, key)
 
         check_parked()
-        game.turn(setup, 15)
+        game.Player.Red.seated = True
+        game.turn(setup, 15, "Red")
         items["skin"] = game.find("dz:draft:skin")
         for key, piece in items.items():
             self.assertGreater(piece.getPosition().y, -1, key)

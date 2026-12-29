@@ -218,7 +218,7 @@ function Seating.assign(picks, done)
         Wait.frames(function()
             if changing ~= request then return end
             changing = nil
-            done(request.unexpected)
+            done()
         end, 2)
     end
     local function step(index, undo)

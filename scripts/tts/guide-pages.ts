@@ -6,15 +6,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Pick a ruleset',
-        body: 'Turn a token to see all its rulebooks. Turn it again to close them. The host flips the token to play.',
+        body: 'Turn a token to see all its rulebooks. Turn it again to close them. Flip the token to play.',
       },
       {
         title: 'Change the defaults',
-        body: 'The host can turn or flip the Setup gear to set 2 to 16 seats, pick a map skin, change rulesets or borrow missing pieces.',
+        body: 'Turn or flip the Setup gear to set 2 to 16 seats, pick a map skin, change rulesets or borrow missing pieces.',
       },
       {
         title: 'Pick factions and deal',
-        body: 'Search by faction or variant. Turn to change variants. Flip to add or remove a crest. The host flips the sun to deal at random.',
+        body: 'Search by faction or variant. Turn to change variants. Flip to add or remove a crest. Flip the sun to deal at random.',
       },
     ],
   },
@@ -29,11 +29,11 @@ export const guidePages = [
       },
       {
         title: 'Swap with two lines',
-        body: "In Game Keys, bind Trade line to Tab. Each player holds Tab over their own crest, then points at the other's crest. Keep both lines in place for 0.6 seconds.",
+        body: 'In Game Keys, bind Trade line to Tab. Start on opposite crests. Hold Tab and point at the other crest. Keep both lines in place for 0.6 seconds.',
       },
       {
         title: 'Finish trading',
-        body: 'Anyone can press F on the offer or drop the receiving crest on it to accept. Turn the offer to decline. Flip your crest when ready. The host flips the sun to start.',
+        body: 'Press F on an offer or drop the receiving crest on it to accept. Turn to decline. Anyone can flip a crest to mark it ready. Once all are ready, flip the sun.',
       },
     ],
   },
@@ -44,15 +44,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Choose your traitors',
-        body: 'Click your crest for traitors. The host can deal 4 traitors each and 2 leader-skills each. Keep your choices in hand or behind your shield. Drop the rest in public.',
+        body: 'Click a crest to deal to that faction or deal to everyone at once. Keep your choices in hand or behind your shield. Drop the rest in public.',
       },
       {
         title: 'Deal treachery',
-        body: 'Turn the gold medallion to pack returned cards. In Dreamrules, deal one Fate card each first. Click your crest for treachery or have the host deal all.',
+        body: 'Turn the gold medallion to pack returned cards. In Dreamrules, deal one Fate card each first. Click a crest for treachery or deal to everyone.',
       },
       {
         title: 'Place troops',
-        body: 'Turn your crest to find reserves and starting areas. Type a number on a stack to draw troops. Flip your crest when ready. During play, press E or Q over the gold medallion to change phase.',
+        body: 'Turn a crest to find reserves and starting areas. Type a number on a stack to draw troops. Flip each crest when ready. During play, press E or Q over the gold medallion to change phase.',
       },
     ],
   },

@@ -75,7 +75,7 @@ class ReaderTest(unittest.TestCase):
         before = self.state()
         self.assertEqual(len(before["offers"]), 1)
         game.dropOn(offer, self.own, "Red")
-        self.sheets()
+        self.sheets((OWN, "c"), (OTHER, "b"))
         game.dropOn(offer, self.own)
         self.sheets((OWN, "c"), (OTHER, "b"))
         self.assertEqual(self.state(), before)
@@ -90,12 +90,10 @@ class ReaderTest(unittest.TestCase):
         self.assertNotIn("queue", self.state())
         return game.find("dz:faction:1"), game.find("dz:shield:1")
 
-    def test_turn_own_crest_to_read_without_readying(self):
+    def test_either_player_can_turn_a_public_crest_to_read_without_readying(self):
         game = self.game
         before = self.state()
         game.turn(self.own, 15, "Red")
-        self.sheets()
-        game.turn(self.own, 15)
         self.sheets((OWN, "c"))
         game.turn(self.own, -15)
         self.sheets()

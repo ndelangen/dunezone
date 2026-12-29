@@ -313,7 +313,7 @@ local function show(play)
         local pos, yaw = spot(i, #turns.sequence, done)
         local crest = place(row, crests[row.seat], pos, yaw, done)
         crests[row.seat] = crest
-        local status, hint = done and "Ready" or "Waiting", "Flip when ready."
+        local status, hint = done and "Ready" or "Waiting", "Flip to mark this faction ready."
         crest.setName(crestName(row) .. "   /   " .. status)
         if done then hint = "Flip to undo." end
         if placing(play) then
@@ -425,43 +425,33 @@ function Order.seat(object)
     if crest and not crest.isDestroyed() and crest.getGUID() == object.getGUID() then return seat end
 end
 
-local function owner(object, play, color)
-    if not play.turns then return end
-    local seat = Order.seat(object)
-    if not seat then return end
-    if Tabletop.canAct(seat, color) then
-        for i, row in ipairs(play.order) do if row.seat == seat then return i end end
-    end
-    printToColor("Only " .. seats[seat] .. " can move this crest.", color)
-    return false
-end
-
-function Order.drop(object, play, color)
+function Order.drop(object, play)
     if not play.turns then
         local seat = object.getGMNotes():match("^dz:order:(%d+)$")
         if seat then park(object, seat) return true end
         return
     end
-    if owner(object, play, color) == nil then return end
+    if not Order.seat(object) then return end
     show(play)
     return true
 end
 
+local function turnId(play, seat)
+    for id, row in ipairs(play.order) do if row.seat == seat then return id end end
+end
+
 function Order.sharedFlip(play, object, color, flip, oldFlip)
-    if Ring.tracking(play.turns) and flip ~= oldFlip and Player[color]
-        and (Player[color].seated or Player[color].host) then
+    if Ring.tracking(play.turns) and flip ~= oldFlip and Tabletop.participating(color) then
         return tonumber(object.getGMNotes():match("^dz:faction:(%d+)$"))
     end
 end
 
 function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     local turns = play.turns
-    local id = owner(object, play, color)
-    local seat = Order.sharedFlip(play, object, color, flip, oldFlip)
-    if seat then
-        for i, row in ipairs(play.order) do if row.seat == seat then id = i end end
-    end
-    if id == nil then return end
+    if not turns or turns.revival then return end
+    local seat = Order.seat(object) or Order.sharedFlip(play, object, color, flip, oldFlip)
+    if not seat then return end
+    local id = Tabletop.participating(color) and turnId(play, seat)
     if id and flip ~= oldFlip then
         mark(play, id)
     elseif id and spin ~= oldSpin and placing(play) and not Layout.revealing(play) then

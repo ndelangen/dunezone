@@ -155,15 +155,29 @@ class MusterTest(unittest.TestCase):
         self.game.paintBasin(saved)
         self.assertEqual(to_python(basin.getVectorLines()), original)
 
-    def test_only_the_second_player_can_turn_their_crest(self):
+    def test_turning_a_tablemates_crest_shows_their_starting_positions(self):
         self.table("Start in Basin.")
         red = self.game.find("dz:order:2")
         self.assertTrue(red.data.Description.startswith(SECOND))
         self.game.turn(red, -15, "White")
-        self.highlights()
-        self.game.turn(red, 15, "Red")
         self.highlights(2, ["Arrakeen"])
         self.assertEqual(len(self.play.turns.done), 0)
+
+    def test_guest_can_ready_another_seat_and_undo_after_a_drop(self):
+        self.table("Place 4 in Basin.")
+        red = self.game.find("dz:order:2")
+        self.game.rotate(self.crest, 0, True, "Red")
+        self.assertEqual(list(self.play.turns.done.values()), [1])
+        self.assertTrue(self.crest.is_face_down)
+        self.assertFalse(red.is_face_down)
+        home = dict(self.crest.getPosition())
+        self.game.dropOn(self.crest, red, "Red")
+        self.assertEqual(dict(self.crest.getPosition()), home)
+        self.assertTrue(self.crest.is_face_down)
+        self.game.rotate(self.crest, 0, True, "Red")
+        self.assertFalse(self.crest.is_face_down)
+        self.assertEqual(len(self.play.turns.done), 0)
+        self.highlights()
 
     def test_flip_still_marks_ready_and_undoes_it(self):
         self.table("Place 4 in Basin.")

@@ -1,7 +1,7 @@
 local state = {stage = "welcome", page = 1}
 local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 
--- Only the host chooses a ruleset and deals. Leave the other cameras alone.
+-- Frame the host's view without moving the other cameras.
 local function frameSetup(stage, gathering)
     Rulebooks.start(stage, state.library)
     if not Player.getPlayers then return end
@@ -57,7 +57,7 @@ local function assetPath(entry)
 end
 
 -- Each Begin gets a fresh token. A seat change cancels it, even if the
--- host starts again before the old requests finish.
+-- table starts again before the old requests finish.
 local function building(attempt)
     if state.busy ~= attempt then return false end
     Swapping.check(state)
@@ -828,7 +828,7 @@ end
 function onPlayerDisconnect(player)
     BidJournal.changed(player.color)
     CrestMenu.changed(player.color)
-    if state.stage == "swap" then Swapping.check(state, player.color) end
+    if state.stage == "swap" then Swapping.check(state, player.color, true) end
     if state.play then
         Battle.check(state.play, player.color)
         Plan.seatChange(player.color)
@@ -925,7 +925,9 @@ end
 function onObjectNumberTyped(object, color, number)
     if Motion.busy(object) then return true end
     if state.stage == "draft" and object.getGMNotes() == "dz:draft:count" then
-        if Draft.setupOpen() and not state.busy and Player[color].host and not Draft.held() then protect(resize, number) end
+        if Draft.setupOpen() and not state.busy and Tabletop.participating(color) and not Draft.held() then
+            protect(resize, number)
+        end
         return true
     end
     if state.play then
@@ -1097,7 +1099,7 @@ function onObjectDrop(color, object)
         if Alliance.drop(object, play, color) then return end
         if Result.drop(object, play, color) then return end
         if Revival.drop(object, play, color) then return end
-        if Order.drop(object, play, color) then return end
+        if Order.drop(object, play) then return end
         Plan.change(object, color)
         if Wheel.drop(object, play, color) then
             Decks.releaseCard(play, object, true)
@@ -1166,7 +1168,7 @@ end
 -- Chat only selects an existing catalogue record. It can never set a network destination.
 function searchFactions(object, color, value, editing)
     if state.stage ~= "draft" or not Draft.isSearch(object) then return end
-    if not Player[color] or not (Player[color].host or Player[color].seated) or state.busy or Draft.held() then
+    if not Tabletop.participating(color) or state.busy or Draft.held() then
         return object.editInput({index=0, value=state.search})
     end
     protect(Draft.search, state, value, editing)
@@ -1183,7 +1185,7 @@ function onChat(text, sender)
     local kind, slug = text:match("^https://dune%.zone/(%a+)/([%w%-]+)/?$")
     if state.stage == "draft" and kind == "factions" and (sender.host or sender.seated) then
         if not Draft.add(state, slug) then printToColor("That variant is unavailable.", sender.color) end
-    elseif state.stage == "welcome" and kind == "rulesets" and state.catalogue and sender.host then
+    elseif state.stage == "welcome" and kind == "rulesets" and state.catalogue and (sender.host or sender.seated) then
         local index = indexFor(state.catalogue.rulesets, slug)
         if index then rules(index) else message("That ruleset is unavailable.") end
     end

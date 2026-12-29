@@ -124,6 +124,39 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(len(game.play.turns.done), 0)
         self.assertEqual(game.play.phaseStep, 2)
 
+    def test_guest_can_ready_another_faction_and_undo_after_reload(self):
+        game = self.game
+        red = game.find("dz:order:2")
+        game.rotate(red, 0, True, "Orange")
+        self.assertEqual(to_python(game.play.turns.done), [2])
+        self.assertTrue(red.is_face_down)
+        self.assertFalse(game.find("dz:order:3").is_face_down)
+        self.assertIsNone(game.play.ending)
+        self.reload()
+        game.rotate(red, 0, True, "White")
+        self.assertFalse(red.is_face_down)
+        self.assertEqual(len(game.play.turns.done), 0)
+
+    def test_extra_vote_uses_the_crest_even_when_its_player_is_away(self):
+        game = self.game
+        # Red sits in seat two but goes first in storm order.
+        order = game.play.order
+        order[1], order[2] = order[2], order[1]
+        game.play.phases[2].allPlayersMustBeReady = True
+        game.phase(1)
+        game.Player.Red.seated = False
+        red = game.find("dz:order:2")
+        game.rotate(red, 0, True, "Orange")
+        self.assertEqual(to_python(game.play.turns.done), [1])
+        self.assertTrue(red.is_face_down)
+
+    def test_an_unseated_color_cannot_change_a_ready_vote(self):
+        game = self.game
+        red = game.find("dz:order:2")
+        game.rotate(red, 0, True, "Blue")
+        self.assertFalse(red.is_face_down)
+        self.assertEqual(len(game.play.turns.done), 0)
+
     def test_order_crests_stay_parked_across_reload_and_return_for_the_next_vote(self):
         game = self.game
         crests = [game.find(f"dz:order:{i}") for i in (1, 2, 3)]

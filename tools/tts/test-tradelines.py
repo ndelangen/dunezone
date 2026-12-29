@@ -143,7 +143,17 @@ class TradeLines(unittest.TestCase):
         self.assertEqual(self.picks(), self.before)
         self.assertFalse(self.state()["offers"])
 
-    def test_only_a_seated_owner_can_start_on_their_own_crest(self):
+    def test_helpers_can_draw_both_sides_of_a_trade_for_other_seats(self):
+        game = self.deal(count=4)
+        self.press("White", "target:3")
+        self.press("Red", "crest:4")
+        self.aim("White", "target:4")
+        self.aim("Red", "target:3")
+        game.flush(60)
+        self.assertEqual(self.picks(), self.before[:2] + self.before[2:][::-1])
+        self.assertFalse(self.strokes())
+
+    def test_missing_pointer_cannot_complete_a_trade(self):
         game = self.deal()
         self.press("White", "target:2")
         self.press("Red", "start")

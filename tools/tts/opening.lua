@@ -114,21 +114,29 @@ local function weather(play)
     if not phase.before and (phase.id == "storm" or phase.id == "spice-blow") then return phase end
 end
 
+local function skipHint(step)
+    if step.kind == "prediction" then return "The host can turn the setup medallion to skip this step." end
+    return "Turn the setup medallion to skip this step."
+end
+
 local function tooltip(play, step)
     if step.kind == "storm" then return stormHelp end
     if step.kind == "traitors" or step.kind == "treachery" then
-        local hint = step.text .. "\nThe host flips or turns this medallion to continue."
+        local hint = step.text .. "\nFlip or turn this medallion to continue."
         if step.kind == "traitors" then
-            hint = hint .. " Unchosen cards go back in the deck case. Right-click to reset the full traitor deck."
+            hint = hint .. " Unchosen cards go back in the deck case. The host can right-click to reset the full traitor deck."
         end
         return hint
     end
-    local who = step.seat and seats[step.seat] or "Host"
+    if step.kind == "prediction" then
+        local who = step.seat and seats[step.seat] or "Host"
+        return step.text .. "\n" .. who .. " flips to continue. " .. skipHint(step)
+    end
     local hint = step.text
     if needsReady(step) and play.turns and #play.turns.done < #play.order then
         hint = hint .. "\nFlip your crest above the phase track when ready."
     end
-    return hint .. "\n" .. who .. " flips to continue. The host can turn the medallion to skip."
+    return hint .. "\nFlip to continue. Turn to skip this step."
 end
 
 function Opening.ready(play)
@@ -330,7 +338,7 @@ finish = function(play, problem)
     if not step then busy = false return end
     if problem then
         busy = false
-        printToAll(problem .. " The host can turn the setup medallion to skip this step.", gold)
+        printToAll(problem .. " " .. skipHint(step), gold)
         return show(play)
     end
     local completed = false
@@ -407,7 +415,7 @@ local function perform(play, skip)
     if not skip then
         if not Prediction.ready(play) then return finish(play, "The predicting faction still needs to lock its choice.") end
         if needsReady(step) and not Order.ready(play) then
-            return finish(play, "Everyone needs to flip their crest first.")
+            return finish(play, "Flip the remaining crests first.")
         end
     end
     finish(play)
@@ -415,14 +423,10 @@ end
 
 function Opening.press(play, object, color)
     local step = stepOf(play.opening)
-    local player = Player[color]
-    if not player or not step or play.queue or busy or Decks.dealing() then return end
+    if not Tabletop.participating(color) or not step or play.queue or busy or Decks.dealing() then return end
     if step.kind ~= "traitors" and step.kind ~= "treachery" then return end
     local key, seat = OpeningRail.action(object)
     if not key then return end
-    if not player.host and not (seat and player.seated and seats[seat] == color) then
-        return printToColor("Click your own crest to deal your hand. The host manages the deck.", color)
-    end
     if seat then key = step.kind == "traitors" and "deal" or "treachery" end
     if (step.kind == "treachery" and (key == "treachery" or (key == "fate" and play.opening.fate and not seat))) or
         (step.kind == "traitors" and (key == "deal" or (key == "skills" and not seat))) then
@@ -442,7 +446,7 @@ function Opening.canAdvance(play, color)
         printToColor("Wait for both storm choices. Right-click the medallion to show the prompts again.", color)
         return false
     end
-    printToColor("Finish setup first. The host can turn the setup medallion to skip a step.", color)
+    printToColor("Finish setup first. " .. skipHint(step), color)
     return false
 end
 
@@ -461,7 +465,7 @@ function Opening.number(object, color, number, play)
     if not isMedal(object) then return end
     local s = play.opening
     local step = stepOf(s)
-    if not busy and Player[color].host and step and step.kind == "traitors" and not s.manualTraitors and number > 0 then
+    if not busy and Tabletop.participating(color) and step and step.kind == "traitors" and not s.manualTraitors and number > 0 then
         s.count = number
         show(play)
     end
@@ -490,7 +494,7 @@ function Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
             local function refresh()
                 if current == play.phaseStep and medal then show(play) end
             end
-            if Player[color] and (Player[color].host or Player[color].seated) then
+            if Tabletop.participating(color) then
                 if flip ~= oldFlip then
                     Decks.weatherFlip(play, refresh, Storm.advance)
                 else
@@ -502,12 +506,18 @@ function Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
         return
     end
     busy = true
-    local allowed = Player[color].host or (step.seat and seats[step.seat] == color and flip ~= oldFlip)
+    local allowed = Tabletop.participating(color)
+    if step.kind == "prediction" then
+        allowed = Player[color] and (Player[color].host or (step.seat and seats[step.seat] == color and flip ~= oldFlip))
+    end
     after(play, 18, function()
         home(play, object)
         if not allowed then
             busy = false
-            return printToColor("The host handles setup. You can also confirm your faction's step.", color)
+            if step.kind == "prediction" then
+                return printToColor("The predicting faction or host can flip to continue. " .. skipHint(step), color)
+            end
+            return printToColor("Take a seat to help with setup.", color)
         end
         perform(play, flip == oldFlip)
     end)
@@ -517,8 +527,7 @@ function Opening.drop(object, play, color)
     if not isMedal(object) or busy then return end
     local position = object.getPosition()
     home(play, object)
-    local player = Player[color]
-    if not stepOf(play.opening) and weather(play) and player and (player.host or player.seated)
+    if not stepOf(play.opening) and weather(play) and Tabletop.participating(color)
         and Decks.weatherDrop(play, position) then show(play) end
 end
 

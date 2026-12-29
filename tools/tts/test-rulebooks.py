@@ -270,7 +270,7 @@ class RulebookTest(unittest.TestCase):
         self.game.flip(self.game.find("dz:welcome:coin:-1"))
         self.assertIn("1", visible())
 
-    def test_welcome_shows_all_books_in_publication_order_without_selecting(self):
+    def test_turn_previews_all_books_and_either_player_can_flip_to_select(self):
         self.fixtures[INDEX] = dict(books=BOOKS)
         game = self.game
         self.assertNotIn(INDEX, self.requests)
@@ -283,10 +283,10 @@ class RulebookTest(unittest.TestCase):
             self.assertEqual(self.state()["stage"], "welcome")
         self.assertEqual(self.requests.count(INDEX), 1)
         game.turn(token, -15, "Red")
-        game.rotate(token, 0, True, "Red")
         self.pages(public=BOOKS)
         self.assertEqual(self.state()["stage"], "welcome")
-        game.flip(token)
+        game.rotate(token, 0, True, "Red")
+        self.assertEqual(self.state()["stage"], "draft")
         self.assertEqual(self.state()["rule"], "kiss")
         self.controls(PUBLIC)
         self.pages()

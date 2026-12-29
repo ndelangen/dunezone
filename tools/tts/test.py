@@ -604,6 +604,8 @@ def check_seat_changes(game, load, pending):
 
     game.flip(crest(1))
     game.flip(crest(2))
+    assert ready() == {1, 2}
+    game.rotate(crest(2), 0, True, "Red")
     assert ready() == {1}
     game.rotate(crest(2), 0, True, "Red")
     assert ready() == {1, 2}
@@ -638,7 +640,9 @@ def check_seat_changes(game, load, pending):
     game.flip(game.find("dz:swap:start"))
     assert "boards/plain" in pending and ready() == {1}
     game.rotate(crest(2), 0, True, "Red")
-    game.onPlayerChangeColor("Red")  # A new occupant without a Steam ID.
+    game.onPlayerChangeColor("Red")  # Focus changed, but the same seat is still occupied.
+    assert ready() == {1, 2}
+    game.onPlayerDisconnect(red)  # The roster can lag a disconnect by a frame.
     assert ready() == {1}
 
     # Restart while the old requests are in flight, then replace Red again
@@ -769,7 +773,7 @@ def check_opening(game):
     game.flip(game.find("dz:order:1"))
     assert "1 of 2 ready" in heading.Text
     game.flip(game.find("dz:order:2"))
-    assert "2 of 2 ready" in heading.Text and "Host flips" in setup.data.Description
+    assert "2 of 2 ready" in heading.Text and "Flip to continue" in setup.data.Description
     game.flip(game.find("dz:order:2"))
     assert "1 of 2 ready" in heading.Text and "Turn your crest" in setup.data.Description
     game.flip(game.find("dz:order:2"))

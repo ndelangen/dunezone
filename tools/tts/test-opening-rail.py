@@ -91,17 +91,22 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -5.95))
         self.assert_no_old_controls()
 
-    def test_guest_click_and_host_deal_skip_existing_hand(self):
+    def test_guest_can_deal_to_another_crest_then_everyone_without_redealing(self):
         g = self.g
         g.medallion()
-        self.press("seat1", "Red")
-        self.press("deal", "Red")
+        pile = g.find("dz:traitors")
+        self.press("seat1", "Green")
+        self.press("deal", "Green")
         self.reset_traitors("Red")
         self.press("seat2", "Red", True)
+        self.assertFalse(pile.isDestroyed())
         self.assertEqual(len(g.calls), 0)
-        self.press("seat2", "Red")
+        self.press("seat1", "Red")
+        self.assertEqual((len(g.hands.Red), len(g.hands.White)), (0, 2))
+        self.assertEqual(self.label(1), "0 returned\n2 kept")
+        self.press("seat1", "Red")
+        self.press("deal", "Red")
         self.assertEqual(self.label(2), "0 returned\n2 kept")
-        self.press("seat2", "Red")
         self.press("deal")
         self.assertEqual(len(g.calls), 2)
         self.assertEqual((len(g.hands.Red), len(g.hands.White)), (2, 2))
@@ -219,7 +224,7 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -4.8))
         self.assert_no_old_controls()
 
-    def test_leader_skills_beside_traitors_are_a_host_action(self):
+    def test_guests_can_deal_leader_skills_beside_traitors(self):
         self.execute("""
             play.opening.skillBeside = true
             rail()
@@ -235,9 +240,9 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual((deal.getPosition().x, skills.getPosition().x), (-3, 3))
         self.assertEqual((deal.getPosition().z, skills.getPosition().z), (-4.8, -4.8))
         self.assertEqual(skills.data.Nickname, "Deal 2 leader-skills each")
-        self.press("skills", "Red")
+        self.press("skills", "Green")
         self.assertIsNone(self.g.skillCalls)
-        self.press("skills")
+        self.press("skills", "Red")
         self.assertEqual(self.g.skillCalls, 1)
         self.execute("play.opening.index=2; rail()")
         self.assert_missing("skills")
@@ -253,10 +258,10 @@ class OpeningRailTest(unittest.TestCase):
         medal = self.g.find("dz:setup:coin")
         self.assertEqual(set(medal.menu), {"Flip to continue", "Turn to continue", "Reset traitor deck"})
         self.assertNotIn("Flip to deal", medal.data.Description)
-        self.g.gesture(True, "Red")
+        self.g.gesture(True, "Green")
         self.g.flush()
         self.assertIsNone(self.g.packCalls)
-        self.g.gesture(True)
+        self.g.gesture(True, "Red")
         self.g.flush()
         self.assertEqual(self.g.play.opening.index, 1)
         self.assertEqual(self.g.packCalls, 1)
@@ -268,7 +273,7 @@ class OpeningRailTest(unittest.TestCase):
         self.g.packDone("Set the cards down first.")
         self.g.flush()
         self.assertEqual(self.g.play.opening.index, 1)
-        self.g.gesture(False)
+        self.g.gesture(False, "Red")
         self.g.flush()
         self.assertEqual(self.g.packCalls, 2)
         self.g.packDone()

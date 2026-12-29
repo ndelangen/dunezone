@@ -12,7 +12,7 @@ pass control to the next player. The gold medallion still controls the Dune phas
 
 1. The welcome table shows rulesets ready to play. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
-   To choose the ruleset, the host flips its token, drops it on **DUNE** or pastes a link
+   To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
    such as https://dune.zone/rulesets/kiss in chat.
 2. The table starts with six seats. Turn **Setup** to see more options. Turn **Seats** or
    type a number from 2 to 16. Clear any occupied seats before removing them.
@@ -33,31 +33,32 @@ pass control to the next player. The gold medallion still controls the Dune phas
    on the other eye. Drop the same variant on its eye again to close the sheet.
 6. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
-   factions, the host flips the sun to deal one at random to each seat.
+   factions, flip the sun to deal one at random to each seat.
 7. Turn your large faction crest to read your sheet. Drop it on another player's crest to
    offer a swap. If someone offers you a trade, drop their offer on your crest to see
    both sheets. Yours is on the left. Turn your crest to close them.
 8. To accept, press **F** on the small offer or drop the receiving faction's large crest
-   on the offer or the sender's crest. Anyone at the table can do this without switching
-   colors. Either player can turn the offer to cancel it. Flip your large crest when ready.
-   The host flips the sun to start or flips **Redraft** twice to undo the deal.
+   on the offer or the sender's crest. Turn the offer to cancel it.
+9. Anyone can flip a large crest to mark that faction ready or flip it again to reopen
+   trading. Once all are ready, flip the sun to start. If a faction still needs to
+   confirm, look below the sun for its name and seat color. Flip **Redraft** twice
+   to undo the deal.
 
 For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
-Point at your own crest and hold **Tab**. Keep holding it while you point at the other
-player's crest. They do the same from theirs to yours. The swap happens once both lines
-stay in place for 0.6 seconds. Release early to cancel. If you're already marked ready,
-flip your crest to reopen trading first.
+Start on opposite crests. Each player holds **Tab** and points at the other crest.
+The swap happens once both lines stay in place for 0.6 seconds. Release early to
+cancel. If either crest is already marked ready, flip it to reopen trading first.
 
 After the deal and each trade, TTS tries to give you one of your faction's preferred
 colors. You keep your place at the table. If factions want the same color, the table
 checks their other choices and looks for a close match. Keep your hands empty until
 trading ends. If all 16 colors are occupied, everyone keeps their current color.
 
-If TTS is still switching colors when the host flips **Begin**, wait for the switch
+If TTS is still switching colors when someone flips **Begin**, wait for the switch
 or follow the prompt to keep the current seats. If TTS completes the switch later,
 return to the color shown in the prompt to recover your hand.
 
-The host can trade and confirm for empty seats. If a seat changes hands, its offers and
+Anyone can trade and confirm for another player or an empty seat. If a seat changes hands, its offers and
 ready status clear, even while the board loads. Guests confirm again and renew any offers
 after a reload.
 
@@ -175,40 +176,40 @@ including what happens during a Nexus.
 
 ## Set up the board
 
-The spice bank sits just left of the first phase on each track. The host flips
-or turns the gold medallion to advance each setup step.
+The spice bank sits just left of the first phase on each track. Anyone can
+flip or turn the gold medallion to advance public setup steps.
 
 **Traitors** starts with four cards per faction. Type a different count over the
-gold medallion before dealing if your rules call for it. Click your crest for
-your hand, or have the host click **Deal 4 traitors each** for every faction
+gold medallion before dealing if your rules call for it. Click a crest to deal
+to that faction, or click **Deal 4 traitors each** for every faction
 still waiting. If your ruleset has a Leader Skill deck, it sits beside the
-traitors. The host can click **Deal 2 leader-skills each**.
+traitors. Click **Deal 2 leader-skills each** to deal them.
 
 Leave the traitors you want in your hand or behind your shield. Drop the rest
 in public. They land face down just inside your ring crest. Only you can see
 the counts below your setup crest. If you see **0 kept** and meant to keep a card, put it
-back in your hand or behind your shield before the host advances.
+back in your hand or behind your shield before advancing.
 
 To restart the deal, the host right-clicks the setup medallion. Restarting
 collects every traitor, including cards in hands and behind shields.
-When the host advances, the table gathers the public cards into **More decks
+When you advance, the table gathers the public cards into **More decks
 and tokens**, one deck each for the remaining traitors and Leader Skills.
 
 **Treachery** puts the draw deck in the center. If your ruleset has a Fate
-deck, it appears alongside Treachery. In Dreamrules, the host clicks
+deck, it appears alongside Treachery. In Dreamrules, click
 **Deal 1 fate to each** before the Ixians inspect the Treachery deck.
 Fate cards do not count toward your starting hand.
 
-Click your crest for your faction's starting Treachery cards, or have
-the host click **Deal starting hands** for every faction still waiting.
-When the host advances, spare Fate cards go back into the case. The card
+Click a crest to deal that faction's starting Treachery cards, or click
+**Deal starting hands** for every faction still waiting.
+When you advance, spare Fate cards go back into the case. The card
 slots slide into place. The remaining Treachery cards land on the draw slot
 and shuffle. The Tleilaxu Tanks rise next, then the case moves to their right.
 
 The map and reserves appear at **Place troops**. Territory names appear last.
 
-During **Place troops**, hover over your crest to read your faction's starting
-instructions. Turn the crest to highlight your reserves and territories named in the
+During **Place troops**, hover over any crest to read that faction's starting
+instructions. Turn the crest to highlight its reserves and territories named in the
 text. You decide which locations and conditions apply.
 
 Your reserves sit in front of your shield. Each type of troop starts on its assigned
@@ -218,8 +219,8 @@ no planets, the symbols on the brass wells show which troops belong there.
 Take troops by hand or type a number on a stack to set that many aside on the left.
 Drop troops on your faction token to return them to their starting spot.
 
-Each troop type snaps to its own reserve and faces you there. Flip your crest
-when ready. Once the opening storm settles, the alliance stand and payment
+Each troop type snaps to its own reserve and faces you there. Anyone can flip
+a crest when that faction is ready. Once the opening storm settles, the alliance stand and payment
 areas appear beside each shield.
 
 At **Place the storm**, the two seated players whose crests are closest to the
@@ -264,6 +265,7 @@ death. The track repeats **Fremen revival**, **Shipment and Movement** and
 **Q** on the first phase takes you back to the end of the previous turn. Moving back changes the phase only. Players
 keep the pieces and cards they moved.
 
+Anyone can flip a ready crest for another player or flip it again to undo the choice.
 If any crests are still waiting, the host can repeat the same move to continue.
 During Revival, any seated player can confirm their own move.
 
