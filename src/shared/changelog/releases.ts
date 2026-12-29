@@ -56,7 +56,7 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-29',
-    title: 'Old faction sheet links keep working',
+    title: 'Old sheet links and older browsers fixed',
     changes: [
       {
         kind: 'fixed',
