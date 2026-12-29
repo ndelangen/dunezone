@@ -183,6 +183,15 @@ local function restoreSwap(saved)
     return true
 end
 
+local borrowRetry = "Source unavailable. Flip to retry or turn to choose another."
+
+-- Keep state.pending intact so saving on the retry screen preserves the trade.
+local function retrySave()
+    state.catalogue = nil
+    Welcome.create(state)
+    return fail("Flip the coin to retry this save.")
+end
+
 local function rules(index, supplement, saved)
     local rule = state.catalogue.rulesets[index]
     if not supplement and not saved and rule.ready ~= true and not state.allRulesets then
@@ -192,28 +201,43 @@ local function rules(index, supplement, saved)
         saved = state.pending
     end
     -- The previous board's preview may finish while the supplement loads.
+    local failed = state.failedExtra
+    local retry
+    if supplement and failed and failed.index == index then retry = failed.restore end
     local selected = saved and saved.skin or (supplement and state.skin and state.skin.id)
+    if retry and not state.rules.board then selected = retry.skin end
     state.busy = true
     message("Loading " .. rule.name)
     get("rulesets/" .. rule.id, function(data)
-        if not data then
-            if saved then
-                state.catalogue = nil
-                Welcome.create(state)
-                return fail("Flip the coin to retry this save.")
-            end
+        -- A draft can choose a replacement. A trade must retry the save to
+        -- keep the factions already assigned to seats.
+        if not data and (not supplement or (saved and saved.stage == "swap")) then
+            if saved then return retrySave() end
             return fail("Ruleset unavailable. Flip to retry.")
         end
         if supplement then
-            state.supplement, state.extraIndex = data, data and index or 0
+            -- Browse past a failed source without replacing the one in use.
+            -- On reload the saved slug has already resolved to its new index.
+            if data then
+                state.supplement, state.extraIndex, state.failedExtra = data, index, nil
+            else
+                -- The source is not active yet. Keep its saved settings across
+                -- retries without applying the skin to a different board.
+                local restore = saved and {extra = saved.extra, skin = saved.skin} or retry
+                state.failedExtra = {index = index, restore = restore}
+                if not saved then return fail(borrowRetry) end
+            end
         else
             state.rules = data
             state.borrowDecks = rule.ready == false or (saved and saved.extra ~= nil)
             state.library = {slug = rule.slug, name = rule.name, cover = rule.cover, index = index, books = rule.books}
             state.supplement, state.extraIndex = nil, 0
             Draft.prepare(state, saved)
-            local extra = saved and saved.extra and indexFor(state.catalogue.rulesets, saved.extra)
-            if extra then return rules(extra, true, saved) end
+            if saved and saved.extra then
+                local extra = indexFor(state.catalogue.rulesets, saved.extra)
+                if extra then return rules(extra, true, saved) end
+                if saved.stage == "swap" then return retrySave() end
+            end
         end
         boardChoice(selected)
         -- New tables show the first skin offered by this board. A saved
@@ -237,7 +261,9 @@ local function rules(index, supplement, saved)
         frameSetup("draft")
         preview()
         state.pending = nil
-        if saved and saved.extra and not state.supplement then
+        if state.failedExtra then
+            message(borrowRetry)
+        elseif saved and saved.extra and not state.supplement then
             message("The extra ruleset is unavailable. Turn the top right symbol to choose another.")
         elseif saved and saved.stage == "swap" then
             message(state.board and "A faction changed. Check the pool and deal again." or
@@ -763,9 +789,10 @@ local function turn(key, step)
         frameSetup("welcome")
         return Welcome.create(state)
     elseif key == "supply" then
-        local index = (state.extraIndex + step) % (#state.catalogue.rulesets + 1)
+        local current = state.failedExtra and state.failedExtra.index or state.extraIndex
+        local index = (current + step) % (#state.catalogue.rulesets + 1)
         if index > 0 then return rules(index, true) end
-        state.supplement, state.extraIndex = nil, 0
+        state.supplement, state.extraIndex, state.failedExtra = nil, 0, nil
         boardChoice(state.skin and state.skin.id)
         preview()
     elseif key == "count" then return resize(2 + (#seats - 2 + step) % (#available - 1))
@@ -1347,11 +1374,15 @@ function onSave()
     for i, item in pairs(state.picks or {}) do
         picks[#picks + 1] = {seat = i, id = item.id, ready = item.ready, guest = Swapping.guest(i)}
     end
+    local restore = state.failedExtra and state.failedExtra.restore or {}
+    local skin = state.skin and state.skin.id
+    if not state.board then skin = restore.skin end
     return JSON.encode({
         count = #seats, seats = seats, draft = Draft.save(state), search = state.search, allFactions = state.allFactions,
         stage = state.stage, offers = state.offers, picks = picks, page = state.page, browsePage = state.browsePage,
         allRulesets = state.allRulesets,
-        skin = state.skin and state.skin.id,
-        rule = state.rules and state.rules.ruleset.slug, extra = state.supplement and state.supplement.ruleset.slug
+        skin = skin,
+        rule = state.rules and state.rules.ruleset.slug,
+        extra = state.supplement and state.supplement.ruleset.slug or restore.extra
     })
 end

@@ -40,7 +40,9 @@ local function searchMatch(family, term)
     local best, score = nil, 0
     for i, name in ipairs(family.search) do
         local rank = 0
-        if name.label == term or name.edition == term or name.slug == term then rank = 2
+        -- Two published editions can share a label. The slug identifies one.
+        if name.slug == term then rank = 3
+        elseif name.label == term or name.edition == term then rank = 2
         elseif name.label:find(term, 1, true) or name.slug:find(term, 1, true) then rank = 1 end
         if rank > score or (rank > 0 and rank == score and i == family.index) then
             best, score = i, rank
@@ -797,6 +799,7 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if Draft.held() then return Draft.message("Set all crests down first.") end
     local key = item.key
     local step = flip == oldFlip and (spin - oldSpin) % 360 > 180 and -1 or 1
+    if key == "supply" and flip ~= oldFlip and s.failedExtra then return key, 0 end
     if flip ~= oldFlip and key == "prev" then step = -1 end
     if (key == "prev" or key == "next") and #s.pages == 1 then
         local single = s.matches == 1 and s.pages[1][1]

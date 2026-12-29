@@ -171,8 +171,10 @@ function Welcome.create(s)
         if rule.ready == true or s.allRulesets then visible[#visible+1] = i end
     end
     pages = math.max(1, math.ceil(#visible/capacity))
-    s.page = math.max(1,math.min(pages,s.page or 1))
-    local first = 1 + (s.page-1)*capacity
+    -- The loading screen has no covers yet. Keep the saved page until they arrive.
+    local page = math.max(1, math.min(pages, s.page or 1))
+    if s.catalogue then s.page = page end
+    local first = 1 + (page-1)*capacity
     local count = math.min(capacity,#visible-first+1)
     bannerZ = count > 4 and 10.8 or 6.9
     cloth()

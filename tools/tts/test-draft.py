@@ -43,7 +43,7 @@ class DraftTest(unittest.TestCase):
         lua = LuaRuntime()
         self.execute = lua.execute
         game = self.game = lua.globals()
-        fixtures = responses()
+        fixtures = self.fixtures = responses()
         self.rules = fixtures["rulesets/r"]
         self.rows = self.rules["factions"] = catalogue()
         self.requests = []
@@ -437,6 +437,18 @@ class DraftTest(unittest.TestCase):
         game.turn(game.find("dz:draft:next"), 15)
         self.assertEqual(self.pieces()[0].getStateId(), 2)
 
+    def test_exact_slug_beats_a_matching_label_in_the_same_family(self):
+        self.rows[71].update(slug="old-print", variantName="Gold")
+        self.rows[-1].update(slug="house-71-gold", variantName="Gold")
+        self.rows.append(dict(self.rows[-1], id="b" * 32, slug="copper", variantName="Copper"))
+        self.load(dict(stage="draft", count=2, rule="kiss"))
+        before = self.state()["draft"]
+        self.search("house-71-gold")
+        self.assertEqual(self.state()["draft"], before)
+        self.assertIn("State 3", self.game.find("dz:draft:gesture").data.Text.Text)
+        self.game.turn(self.pieces()[0], 15)
+        self.assertIn("factions/house-71-gold", self.pieces()[0].data.Description)
+
     def test_filter_changes_the_hint_even_when_the_same_tokens_stay_on_the_table(self):
         self.rows.append(dict(self.rows[70], id="c" * 32, slug="silver-second", linked=False, variantName="Drift Fog"))
         self.load(dict(stage="draft", count=2, rule="kiss"))
@@ -763,6 +775,102 @@ class DraftTest(unittest.TestCase):
                 self.assertGreater(supply.getPosition().y, 0)
                 self.assertEqual(supply.getName(), label)
                 self.assertEqual(self.game.find("dz:draft:supplyValue").data.Text.Text, label)
+
+    def borrow_sources(self):
+        board = self.rules.pop("board")
+        for slug in ("first", "broken", "last"):
+            rule = dict(id=slug, name=slug.title(), slug=slug, ready=False)
+            self.fixtures["catalogue"]["rulesets"].append(rule)
+            self.fixtures["rulesets/" + slug] = dict(ruleset=rule, slots=[], board=board)
+        recovered = self.fixtures["rulesets/broken"]
+        self.fixtures["rulesets/broken"] = None
+        return recovered
+
+    def test_borrow_turns_pass_a_failed_source_both_ways_and_flip_retries_it(self):
+        recovered = self.borrow_sources()
+        self.load(dict(stage="draft", count=2, rule="kiss", extra="first"))
+        g = self.game
+        supply = g.find("dz:draft:supply")
+        for direction, current, target in ((15, "first", "last"), (-15, "last", "first")):
+            g.turn(supply, direction)
+            self.assertEqual(self.requests[-1], "rulesets/broken")
+            self.assertEqual(self.state()["extra"], current)
+            self.assertIn("retry", g.find("dz:draft:status").data.Text.Text)
+            g.turn(supply, direction)
+            self.assertEqual(self.state()["extra"], target)
+        g.turn(supply, 15)
+        self.fixtures["rulesets/broken"] = recovered
+        g.flip(supply)
+        self.assertEqual(self.state()["extra"], "broken")
+        g.flip(supply)
+        self.assertEqual(self.state()["extra"], "last")
+        g.turn(supply, 15)
+        self.assertNotIn("extra", self.state())
+
+    def test_borrow_reloads_by_slug_and_can_replace_an_unavailable_saved_source(self):
+        recovered = self.borrow_sources()
+        self.load(dict(stage="draft", count=2, rule="kiss", extra="broken", draft=self.linked_picks()))
+        self.assertEqual(self.state()["stage"], "draft")
+        self.assertEqual(self.state()["extra"], "broken")
+        self.assertEqual([row for row in self.state()["draft"] if row["enabled"]], self.linked_picks())
+        self.game.turn(self.game.find("dz:draft:supply"), 15)
+        self.assertEqual(self.state()["extra"], "last")
+        saved = self.state()
+        self.fixtures["rulesets/broken"] = recovered
+        rules = self.fixtures["catalogue"]["rulesets"]
+        rules.insert(1, rules.pop())
+        self.load(saved)
+        self.assertEqual(self.state()["extra"], "last")
+        self.game.turn(self.game.find("dz:draft:supply"), 15)
+        self.assertEqual(self.state()["extra"], "first")
+
+    def test_borrow_retry_restores_the_saved_skin_only_on_its_own_board(self):
+        recovered = self.borrow_sources()
+        saved = dict(stage="draft", count=2, rule="kiss", extra="broken", skin="custom")
+        self.load(saved)
+        supply = self.game.find("dz:draft:supply")
+        self.game.flip(supply)
+        self.assertEqual(self.state().get("skin"), "custom")
+        self.load(self.state())
+        self.fixtures["rulesets/broken"] = recovered
+        self.game.flip(self.game.find("dz:draft:supply"))
+        self.assertEqual(self.state()["skin"], "custom")
+        self.assertEqual(self.state()["extra"], "broken")
+
+        self.fixtures["rulesets/broken"] = None
+        self.load(saved)
+        self.game.turn(self.game.find("dz:draft:supply"), 15)
+        self.assertEqual(self.state()["extra"], "last")
+        self.assertNotIn("skin", self.state())
+
+    def test_draft_can_replace_a_source_missing_from_the_catalogue(self):
+        self.borrow_sources()
+        self.load(dict(stage="draft", count=2, rule="kiss", extra="removed", draft=self.linked_picks()))
+        self.assertEqual(self.state()["stage"], "draft")
+        self.assertIn("choose another", self.game.find("dz:draft:status").data.Text.Text)
+        self.game.turn(self.game.find("dz:draft:supply"), -15)
+        self.assertEqual(self.state()["extra"], "last")
+        self.assertEqual([row for row in self.state()["draft"] if row["enabled"]], self.linked_picks())
+
+    def test_failed_borrow_during_trade_reload_keeps_seats_for_retry(self):
+        recovered = self.borrow_sources()
+        picks = [dict(id=row["id"], seat=i, ready=False) for i, row in enumerate(self.rows[:2], 1)]
+        saved = dict(stage="swap", count=2, rule="kiss", extra="broken", picks=picks)
+        rules = self.fixtures["catalogue"]["rulesets"]
+        for missing in ("detail", "catalogue"):
+            with self.subTest(missing=missing):
+                if missing == "catalogue":
+                    rules.remove(recovered["ruleset"])
+                self.load(saved)
+                self.assertEqual(self.state(), saved)
+                if missing == "catalogue":
+                    rules.insert(1, recovered["ruleset"])
+                self.fixtures["rulesets/broken"] = recovered
+                self.game.flip(self.game.find("dz:welcome:coin:0"))
+                self.assertEqual(self.state()["stage"], "swap")
+                self.assertEqual(self.state()["extra"], "broken")
+                self.assertEqual({row["seat"]: row["id"] for row in self.state()["picks"]},
+                                 {row["seat"]: row["id"] for row in picks})
 
     def test_setup_controls_and_small_skin_are_visible_without_a_gear(self):
         game = self.game

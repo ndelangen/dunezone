@@ -266,6 +266,22 @@ class RulebookTest(unittest.TestCase):
         self.game.flip(self.game.find("dz:welcome:coin:-1"))
         self.assertIn(1, self.cover_indices())
 
+    def test_reload_keeps_the_ruleset_page_until_the_catalogue_arrives(self):
+        rules = self.fixtures["catalogue"]["rulesets"]
+        for i in range(1, 12):
+            rules.append(dict(id=str(i), slug=f"set-{i}", name=f"Set {i}", ready=i > 1))
+        self.load("")
+        self.toggle_rulesets()
+        self.game.flip(self.game.find("dz:welcome:coin:1"))
+        saved = self.game.onSave()
+        self.load(saved)
+        self.assertEqual(self.state()["page"], 2)
+        self.assertEqual(self.cover_indices(), {9, 10, 11, 12})
+        del rules[6:]
+        self.load(saved)
+        self.assertEqual(self.state()["page"], 1)
+        self.assertEqual(self.cover_indices(), set(range(1, 7)))
+
     def test_changing_the_ruleset_filter_returns_to_page_one_and_ignores_old_clicks(self):
         rules = self.fixtures["catalogue"]["rulesets"]
         rules.append(dict(id="old", slug="old", name="Older catalogue"))

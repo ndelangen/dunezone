@@ -27,7 +27,8 @@ the Dune phase.
    Players keep their colors and hands.
 3. Turn the miniature map to try each skin. Hold **Alt** over it for a closer look.
    If a map, Spice deck or Treachery deck is missing, turn the symbol at the
-   top right to borrow it from another ruleset.
+   top right to borrow it from another ruleset. If that ruleset fails to load,
+   press **F** on the symbol to retry or **Q** or **E** to try another.
 4. The draft starts empty. Click or flip a crest to add it to the top row or remove it.
    You can also drag a crest up to add it or down to remove it.
    Your picks stay on top while you browse or search.
