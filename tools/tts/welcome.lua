@@ -172,13 +172,11 @@ function Welcome.create(s)
     if canExpand then
         local z = -bannerZ - 2.5
         local title = s.allRulesets and "Show ready rulesets" or "Show all rulesets"
-        local control = put(Lettering.support(0, z))
+        local control = put(Flat.shape(0, z, 7.6))
         control.setGMNotes("dz:welcome:scope")
-        Lettering.button(control, "toggleRulesets", 3.76)
         scope = control
-        local caption = text(title, 43, 0, .536, z + .43)
-        caption.Text.colorstate = Pieces.tint(Lettering.grey)
-        put(caption)
+        Flat.enable(control)
+        put(Flat.caption(title, 43, 0, z))
     end
     if count == 0 then
         coin("Flip to reload the catalogue",0,-1.7,0)

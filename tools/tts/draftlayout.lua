@@ -103,7 +103,8 @@ function DraftLayout.field(o, search)
     end
     lines[#lines+1] = {points=lens, color=ink, thickness=.074}
     lines[#lines+1] = {points={{-3.86,1.21,-.09},{-3.66,1.21,-.29}}, color=ink, thickness=.084}
-    Lettering.button(o, "toggleFactions", 3.48, false, DraftLayout.switchX - DraftLayout.searchX, lines)
+    o.setVectorLines(lines)
+    o.interactable = true
     o.createInput({
         input_function="searchFactions", function_owner=Global, label="Search all factions", value=search,
         position={.1,1.22,-.1}, rotation={0,180,0}, scale={2.15,2.15,2.15}, alignment=3,

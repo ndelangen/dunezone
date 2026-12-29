@@ -5,9 +5,9 @@ local ring = 11.55
 local objects, active, redraft = {}, nil, false
 local occupants, departed = {}, {}
 local comparisons = {}
-local dealing, repair, warning
+local dealing, repair, warning, advance
 local rulers = {}
-local tradeControls = {"title", "back", "start", "redraft", "guide"}
+local tradeControls = {"title", "back", "start", "startTitle", "redraft"}
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -299,7 +299,7 @@ end
 
 local function refresh(s)
     if repair then return end
-    redraft, warning = false, nil
+    redraft, warning, advance = false, nil, nil
     local incoming, outgoing = {}, {}
     for i = 1, #seats do incoming[i] = {} end
     for _, offer in ipairs(s.offers) do
@@ -384,8 +384,8 @@ local function seatPlayers(s)
                 local item = objects[key]
                 Motion.unpark(item.object, item.p, item.rotation)
             end
-            objects.start.object.interactable = true
-            release(objects.redraft.object)
+            Flat.enable(objects.start.object)
+            Flat.enable(objects.redraft.object)
         end
         refresh(s)
     end)
@@ -743,12 +743,19 @@ function Swapping.drop(s, color, object)
     if item.object == original then home(item) end
 end
 
-function Swapping.start(s, object)
+function Swapping.press(s, object)
     if active ~= s or dealing or s.busy or Seating.busy() or not object or object.isDestroyed() then return end
     local _, key = locate(object)
-    if key ~= "start" then return end
+    if key ~= "start" and key ~= "redraft" then return end
     Swapping.check(s)
+    advance = nil
     if Swapping.held() then return Swapping.message("Set all crests down first.") end
+    if key == "redraft" then
+        if redraft then return "redraft" end
+        if warning then refresh(s) end
+        redraft = true
+        return Swapping.message("Click Redraft again to undo the deal.")
+    end
     redraft = false
     local missing = waiting(s)
     if #missing > 0 then return showWaiting(s, missing) end
@@ -758,7 +765,7 @@ end
 function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if dealing then return end
     local item, key = locate(object)
-    if key == "start" and flip ~= oldFlip then return Swapping.start(s, object) end
+    if (key == "start" or key == "redraft") and flip ~= oldFlip then return Swapping.press(s, object) end
     if not item or object.getLock() then return end
     Swapping.check(s)
     if objects[key] ~= item then return end
@@ -785,16 +792,25 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         cancelLines(seat)
         expire(s, function(other) return other.origin == seat or other.target == seat end)
         refresh(s)
-    elseif key == "redraft" then
-        if Swapping.held() then return Swapping.message("Set all crests down first.") end
-        if redraft then return "redraft" end
-        if warning then refresh(s) end
-        redraft = true
-        return Swapping.message("Flip Redraft again to undo the deal.")
+        if s.picks[seat].ready and #waiting(s) == 0 then return "ready" end
     end
 end
 
+-- Arm once on the final flip. A new deal, reopened crest, seat change or
+-- manual action cancels this attempt. A failed build waits for a retry.
+function Swapping.whenReady(s, start)
+    local ticket = {}
+    advance = ticket
+    local function check()
+        if advance ~= ticket or active ~= s or s.busy or repair or dealing then return end
+        if Swapping.held() then return Wait.time(check, .2) end
+        if Swapping.press(s, objects.start.object) == "start" then start() end
+    end
+    Wait.time(check, 1.2)
+end
+
 function Swapping.clear(keepInlays, sameDeal)
+    advance = nil
     rulers, warning = {}, nil
     active, objects, occupants, comparisons, dealing, repair = nil, {}, {}, {}, nil, nil
     if not sameDeal then Seating.cancel() end
@@ -814,20 +830,18 @@ function Swapping.create(s, restoring, savedGuests, draw)
     if not restoring then dealing = objects end
     checkSeats(s, savedGuests)
     expire(s, function(offer) return not valid(s, offer) end)
-    put("lines", {
-        Name = "BlockSquare", Locked = true, Tooltip = false,
-        Transform = {rotX = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
-    }, {0, -0.5, 0})
-    local lamp = Rulebooks.tradeLamp()
-    label("guide", "Drop in the ring for help.", {lamp.x, 0.55, lamp.z + 1.48}, 26, jade)
+    put("lines", Lettering.support(0, 0), {0, -0.5, 0})
     label("title", "Faction trades", {0, 0.55, 4.6}, 62, gold)
     label("how", "", {0, 0.55, 3.21}, 38, pale)
     label("reply", "", {0, 0.55, 2.21}, 33, jade)
-    local start, width = Lettering.action("Start", 4.8, .009, 0, 0)
-    local action = put("start", start, {0, start.Transform.posY, 0})
-    Lettering.button(action.object, "startTrade", width/2 + .47, true)
-    control("redraft", "/vector/icon/hand.svg", 1.64, "#97A6A3", {-4, 0.64, 0}, "Redraft")
-    label("back", "Redraft", {-4, 0.55, -1.32}, 28, jade)
+    local function action(key, title, caption, x)
+        local tile = put(key, Flat.shape(x, 0, 4.12, key=="start"), {x, Flat.y, 0})
+        if not dealing then Flat.enable(tile.object) end
+        local data = Flat.caption(caption, 44, x, 0)
+        put(title, data, {x, data.Transform.posY, data.Transform.posZ})
+    end
+    action("redraft", "back", "Redraft", -2.26)
+    action("start", "startTitle", "Start", 2.26)
     label("help", "", {0, 0.55, -3.27}, 36, pale)
     label("status", "", {0, 0.55, -4.55}, 43, jade)
     local radius = Tabletop.radius(#seats)

@@ -599,12 +599,14 @@ function Draft.create(s)
     label("status", "", 46, brass, 0, 10.96, 0.55)
     label("empty", "", 39, jade, 0, DraftLayout.drawZ, .54)
     local x = 12.35
-    local start, width = Lettering.action("Start", 4.8, .009, x, 13.64)
-    local action = put("start", start, x, start.Transform.posY, 13.64)
-    Lettering.button(action.object, "startDraft", width/2 + .47, true)
-    local random = put("random", Lettering.support(x, 11.83), x, -.65, 11.83)
-    Lettering.button(random.object, "addRandomFaction", 2.46)
-    label("randomTitle", "Add random", 43, Lettering.grey, x, 12.26, .536)
+    local function action(key, title, caption, size, x, z, width)
+        local tile = put(key, Flat.shape(x, z, width, key=="start"), x, Flat.y, z)
+        Flat.enable(tile.object)
+        local data = Flat.caption(caption, size, x, z)
+        put(title, data, x, data.Transform.posY, data.Transform.posZ)
+    end
+    action("start", "startTitle", "Start", 49, x, 13.64, 5.2)
+    action("random", "randomTitle", "Add random", 40, x, 12.02, 5.2)
     control("prev", "Previous factions", -16.25, DraftLayout.searchZ)
     control("next", "More factions", 16.25, DraftLayout.searchZ)
     label("page", "", 36, jade, 0, DraftLayout.searchZ - 1.08, 0.55)
@@ -612,7 +614,7 @@ function Draft.create(s)
     local sx, sz = DraftLayout.searchX, DraftLayout.searchZ
     local input = put("search", Lettering.support(sx, sz), sx, -.65, sz)
     DraftLayout.field(input.object, s.search)
-    label("toggle", "", 47, Lettering.grey, DraftLayout.switchX, sz + .476, .536)
+    action("scope", "toggle", "Show all factions", 43, DraftLayout.switchX, sz, 7.55)
     control("rule", "Change ruleset", -DraftLayout.sideX, skinZ)
     label("ruleValue", "Rulesets", 36, jade, -DraftLayout.sideX, 11.49, 0.55)
     control("count", "Seats", -16.35, skinZ)
@@ -806,6 +808,7 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         if #family.rows == 1 then return Draft.message("This faction has one variant.") end
         return turnVariant(s, item, step)
     end
+    if key == "start" and flip ~= oldFlip then return "start" end
     if symbols[key] then return key, step end
 end
 

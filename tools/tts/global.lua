@@ -852,7 +852,40 @@ local function fixedControl(play, object)
     return opening and opening.steps[opening.index] and object.getGMNotes() == "dz:setup:coin"
 end
 
+local actions = {
+    ["dz:welcome:scope"]="scope", ["dz:draft:scope"]="scope",
+    ["dz:draft:start"]="start", ["dz:draft:random"]="random",
+    ["dz:swap:start"]="start", ["dz:swap:redraft"]="redraft"
+}
+
+local function pressSetup(object, key, color)
+    if state.busy or object.isDestroyed() or not object.interactable or object.getLock() then return end
+    Flat.flash(object)
+    if state.stage == "swap" then
+        local nextStep = Swapping.press(state, object)
+        if nextStep then turn(nextStep) end
+    elseif state.stage == "draft" then
+        if not Draft.isControl(object, key) or not Tabletop.participating(color) then return end
+        if Draft.held() then return Draft.message("Set all crests down first.") end
+        if key == "random" then return Draft.draw(state) end
+        if key == "scope" then return Draft.toggleScope(state) end
+        turn(key)
+    elseif state.stage == "welcome" and Welcome.toggle(state, object, color) then
+        Rulebooks.start("welcome")
+        Welcome.create(state)
+    end
+end
+
 function onPlayerAction(player, action, targets)
+    if action == Player.Action.PickUp and not state.play then
+        for _, object in ipairs(targets) do
+            local key = actions[object.getGMNotes()]
+            if key then
+                if #targets == 1 then protect(pressSetup, object, key, player.color) end
+                return false
+            end
+        end
+    end
     if action == Player.Action.PickUp and state.play then
         -- A group drag must never activate a control or change a private plan.
         if #targets == 1 and not state.play.queue then
@@ -942,7 +975,7 @@ end
 
 function tryObjectEnterContainer(container, object)
     if SharedCase.moving(container) then return false end
-    if object.getGMNotes():match("^dz:rulebook:") or Prediction.identify(container) then return false end
+    if Prediction.identify(container) then return false end
     if state.play then
         local tag = object.getGMNotes()
         if tag:match("^dz:beacon") or tag:match("^dz:battle:") or tag:match("^dz:revival:") then return false end
@@ -1005,6 +1038,11 @@ end
 
 function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if Motion.busy(object) then return false end
+    local key = not state.play and actions[object.getGMNotes()]
+    if key then
+        if flip ~= oldFlip then protect(pressSetup, object, key, color) end
+        return false
+    end
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         if PlanPieces.owner(state.play, object) then return false end
@@ -1087,7 +1125,6 @@ function onObjectDrop(color, object)
     OpeningRail.change(state.play, object)
     if state.play then Tanks.release(object, state.play) end
     if Motion.busy(object) then return end
-    if Rulebooks.drop(object, color) then return end
     if state.play then
         local play = state.play
         if play.queue then return end
@@ -1135,7 +1172,6 @@ end
 
 function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if Motion.busy(object) then return end
-    if Rulebooks.rotate(object, color, spin, flip, oldSpin, oldFlip, get) then return end
     if state.play then
         local play = state.play
         if play.queue then return end
@@ -1162,27 +1198,10 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     end
     local key, step = stages[state.stage].rotate(state, object, spin, flip, color, oldSpin, oldFlip)
     if key == "read" then return Rulebooks.preview(object, step, color, get) end
+    if key == "ready" then
+        return Swapping.whenReady(state, function() protect(turn, "start") end)
+    end
     if key then protect(turn, key, step) end
-end
-
-local function draftAction(object, color, key)
-    if state.stage ~= "draft" or state.busy or not Draft.isControl(object, key)
-        or not Tabletop.participating(color) then return end
-    if Draft.held() then return Draft.message("Set all crests down first.") end
-    if key == "random" then return protect(Draft.draw, state) end
-    protect(turn, key)
-end
-
-function startTrade(object)
-    if state.stage == "swap" and Swapping.start(state, object) then protect(turn, "start") end
-end
-
-function startDraft(object, color)
-    draftAction(object, color, "start")
-end
-
-function addRandomFaction(object, color)
-    draftAction(object, color, "random")
 end
 
 -- Chat only selects an existing catalogue record. It can never set a network destination.
@@ -1192,19 +1211,6 @@ function searchFactions(object, color, value, editing)
         return object.editInput({index=0, value=state.search})
     end
     protect(Draft.search, state, value, editing)
-end
-
-function toggleRulesets(object, color)
-    if state.stage == "welcome" and Welcome.toggle(state, object, color) then
-        Rulebooks.start("welcome")
-        Welcome.create(state)
-    end
-end
-
-function toggleFactions(object, color)
-    if state.stage == "draft" and Draft.isControl(object, "search") and Tabletop.participating(color) then
-        protect(Draft.toggleScope, state)
-    end
 end
 
 function onChat(text, sender)

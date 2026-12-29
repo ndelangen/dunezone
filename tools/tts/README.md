@@ -54,9 +54,9 @@ the Dune phase.
 8. To accept, press **F** on the small offer or drop the receiving faction's large crest
    on the offer or the sender's crest. Turn the offer to cancel it.
 9. Anyone can flip a large crest to mark that faction ready or flip it again to reopen
-   trading. Once all are ready, click **Start**. If a faction still needs to
-   confirm, look below **Start** for its name and seat color. Flip **Redraft** twice
-   to undo the deal.
+   trading. Setup starts automatically once all factions are ready. If only one
+   faction still needs to confirm, its name and seat color appear below the controls.
+   Click **Redraft** twice to undo the deal.
 
 For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
 Start on opposite crests. Each player holds **Tab** and points at the other crest.

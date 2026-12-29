@@ -33,7 +33,7 @@ export const guidePages = [
       },
       {
         title: 'Finish trading',
-        body: 'Press F on an offer or drop the receiving crest on it to accept. Turn to decline. Anyone can flip a crest to mark it ready. Once all are ready, click Start.',
+        body: 'Press F on an offer or drop the receiving crest on it to accept. Turn to decline. Flip each crest when ready. Setup starts automatically after the last flip.',
       },
     ],
   },

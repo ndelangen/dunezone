@@ -136,6 +136,7 @@ const script = [
     'Terrain',
     'Weather',
     'Lettering',
+    'Flat',
     'Storm',
     'Prompt',
     'BidPeeks',
