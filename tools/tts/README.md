@@ -288,37 +288,44 @@ leaves their seat.
 
 ### Bidding
 
-**Auto** deals one lot per face-up crest with room in hand. Before Bidding, the
-host can turn the bidding coin to set a count. For Richese, right-click the
-coin and choose **Auto deal one fewer lot**. Use the spare tray for the cache
-card and run its auction by hand. **Use Auto bidding** restores the usual count.
-Choose **Bid by hand** to handle the whole phase manually.
+The dial opens automatically when Bidding starts. **Auto** offers one card
+per face-up crest with room in hand. The host can adjust the count with **+**
+and **−**, or choose **Options → One fewer** for Richese. Click **Lay out cards**,
+check who opens, then click **Start bidding**.
+
+For **Options → Manual**, click a crest under **Start bid at**. Move any cards
+by hand. After a win, pick the next opener on the winner screen. If everyone
+passes, the crest picker reopens. Advance the phase when you're done.
+
+To auction something in another phase, right-click your Worthless symbol and
+choose **Open bidder**. Every faction can join, even with a full hand or a
+face-down crest. The auctioneer or host can click **Close** to return to the
+same turn. Advancing the phase also closes the bidder.
 
 The long hand points to the player deciding. The short hand points toward
 the high bidder. Click **Pass** to skip. To raise, click **Bid** or the
-current price and enter an amount. You can also use **+1** and **−1**.
+current price and enter an amount. You can also use **+** and **−**.
 Click **Confirm** to raise and clear all passes. You have 30 seconds.
 The rim flashes for the last five. When time runs out, the table confirms
 your raise or passes if you haven't raised. The clock keeps running while
-someone holds the card. The host can turn off the timer on the
-bidding coin and right-click the hammer to pause or correct a turn.
+someone holds the card. In **Options**, the host can choose **Unlimited**,
+pause bidding or correct a turn.
 
-Find hand counts in storm order beside the Treachery draw pile. A brass
+Hand counts appear only during Bidding, in storm order beside the Treachery draw pile. A brass
 underline means a full hand. Treachery cards on the battle wheel count until
 you reveal them. A full hand flips your crest automatically. You can also flip
 your crest to sit out and flip it back to rejoin. Either way, your bid stands.
 Click **History** to see who opened, peeked, bid, passed or won each lot.
 
-After a win, **Start bid at** shows who opens the next card. The winner or
+In **Auto**, **Start bid at** shows who opens the next card. The winner or
 host can click a different crest before **Take**. The host can still change
 the opener on the new card until the first bid or pass. Full hands and
 face-down crests are skipped.
 
 If you win, click **Pay**. Choose a faction crest or **Bank** to send the
-winning bid, or **Back** to cancel. A faction can collect even if it sat out.
-You can also turn the hammer and drop it on the recipient's crest or pay by
-hand. Click **Take** for the card or **Take + bonus** for the Harkonnen extra
-draw when it applies. If nobody bids, bidding ends. The unsold card and
+winning bid, or **Cancel** to go back. A faction can collect even if it sat out.
+In **Auto**, click **Take** for the card or **Take + bonus** for the Harkonnen
+extra draw when it applies. If nobody bids in Auto, bidding ends. The unsold card and
 waiting cards return to the top in their original order.
 
 ### Revival

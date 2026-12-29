@@ -158,15 +158,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Join or sit out',
-        body: 'Full hands sit out. Flip your crest to skip or rejoin. Your bid still stands. History beside the draw pile lists bids, passes and peeks.',
+        body: 'Only Bidding shows hand counts. Full hands sit out. Flip your crest to skip or rejoin. Your bid stands. History lists bids, passes and peeks.',
       },
       {
         title: 'Bid or pass',
         body: 'Click Pass or adjust your bid with + and −, then Confirm. Click the amount to type a bid. Raising clears passes. The rim flashes for the last five seconds.',
       },
       {
-        title: 'Take the card',
-        body: 'The winner or host can pick the next opener. Click Pay and choose a faction or Bank to send spice. Click Take. If all pass, the cards go back in order.',
+        title: 'Finish the auction',
+        body: 'Click Pay and choose a faction or Bank. In Auto, click Take. If all pass, cards return in order. In Manual, move cards by hand and pick the next opener.',
       },
     ],
   },

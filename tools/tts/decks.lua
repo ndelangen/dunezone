@@ -1112,7 +1112,7 @@ local function awaitHand(play, award)
                 return Wait.frames(check, 6)
             else
                 busy, play.auction.award, play.auction.current = false, nil, nil
-                printToAll("Check the bonus card and draw pile. The host can select Bid by hand under Options on the centre dial.")
+                printToAll("Check the bonus card and draw pile. The host can choose Manual under Options on the centre dial.")
                 return update(play)
             end
         end
