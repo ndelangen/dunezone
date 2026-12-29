@@ -108,7 +108,7 @@ function addContextMenuItem(label, callback, keep_open, require_table)
     if not require_table then globalMenu[label] = callback end
 end
 function clearContextMenu() globalMenu = {} end
-Player = {}
+Player = setmetatable({}, {__index = {Action = {PickUp=8, FlipOver=5}}})
 for color in ("White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum"):gmatch("%a+") do
     Player[color] = {host=color=="White", seated=color=="White", color=color, setHandTransform=noop}
 end
@@ -445,6 +445,7 @@ function spawnObjectData(p)
     end
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = v[1], v[2], v[3] end
     o.setColorTint = function(color) d.ColorDiffuse = color end
+    o.getColorTint = function() return d.ColorDiffuse end
     o.menu = {}
     o.clearContextMenu = function() o.menu = {} end
     o.addContextMenuItem = function(name, callback) o.menu[name] = callback end
@@ -472,6 +473,9 @@ function rotate(o, spin, flip, color, duration)
 end
 function flip(o, duration) rotate(o, 0, true, "White", duration) end
 function turn(o, degrees, color) rotate(o, degrees, false, color or "White") end
+function press(o, color, ...)
+    return onPlayerAction(Player[color or "White"], Player.Action.PickUp, {o, ...})
+end
 function dropOn(piece, target, color, duration)
     local p = target.getPosition()
     piece.setPosition({p.x, p.y + 1, p.z})
@@ -486,18 +490,34 @@ def pick_factions(game, count=2):
         game.flip(game.find(f"dz:draft:crest:{i}"))
 
 
-def start_draft(game, color="White", duration=None):
-    deal = game.find("dz:draft:start")
-    assert deal.getLock() and deal.button.click_function == "startDraft"
-    game.startDraft(deal, color, False)
+def click_control(game, tag, color="White", duration=None):
+    piece = game.find(tag)
+    assert piece.interactable and not piece.getLock(), tag
+    assert len(piece.getButtons()) == 0, tag
+    assert game.press(piece, color) is False, tag
     game.flush(duration)
+
+
+def check_control(piece, label, title):
+    assert piece.data.Name == "Custom_Model"
+    assert "/battle/choice.obj" in piece.data.CustomMesh.MeshURL
+    assert piece.interactable and not piece.getLock()
+    assert len(piece.getButtons()) == 0
+    assert not label.interactable and label.data.Text.Text == title
+    face, ink = piece.getPosition(), label.getPosition()
+    assert 0.5 <= face.y < ink.y < 0.75
+    assert abs(face.x - ink.x) < 0.01
+    assert abs(face.z - ink.z) < 0.65
+    color = piece.data.ColorDiffuse
+    assert max(color.r, color.g, color.b) - min(color.r, color.g, color.b) < 0.15
+
+
+def start_draft(game, color="White", duration=None):
+    click_control(game, "dz:draft:start", color, duration)
 
 
 def start_trade(game, color="White", duration=None):
-    start = game.find("dz:swap:start")
-    assert start.getLock() and start.button.click_function == "startTrade"
-    game.startTrade(start, color, False)
-    game.flush(duration)
+    click_control(game, "dz:swap:start", color, duration)
 
 
 def offer_trade(game, check_relief):
@@ -564,8 +584,7 @@ def offer_trade(game, check_relief):
     game.turn(game.find("Amber / Gold"), 15)
     assert game.find("Amber / Silver")
     # Filter the shared rows without disturbing the current pool.
-    game.toggleFactions(game.find("dz:draft:search"), "White", False)
-    game.flush()
+    click_control(game, "dz:draft:scope")
     game.searchFactions(game.find("dz:draft:search"), "White", "Jade", False)
     assert json.loads(game.onSave())["search"] == "Jade"
     blue = game.find("dz:draft:pool:" + "b" * 32)
@@ -614,6 +633,10 @@ def check_seat_changes(game, load, pending):
     def ready():
         return {p["seat"] for p in json.loads(game.onSave())["picks"] if p["ready"]}
 
+    def flip_ready(seat, color="Red"):
+        # Stay in the grace period after the last trade so we can simulate a seat change.
+        game.rotate(crest(seat), 0, True, color, 20)
+
     def pending_map():
         start_trade(game, duration=0)
         for _ in range(10):
@@ -622,7 +645,7 @@ def check_seat_changes(game, load, pending):
             if maps:
                 assert len(maps) == 1
                 return maps[0]
-        raise AssertionError("Begin did not spawn a map.")
+        raise AssertionError("Start did not spawn a map.")
 
     original = game.onSave()
     white, red = game.Player.White, game.Player.Red
@@ -646,11 +669,11 @@ def check_seat_changes(game, load, pending):
     assert not json.loads(game.onSave())["offers"]
 
     game.flip(crest(1))
-    game.flip(crest(2))
+    flip_ready(2, "White")
     assert ready() == {1, 2}
     game.rotate(crest(2), 0, True, "Red")
     assert ready() == {1}
-    game.rotate(crest(2), 0, True, "Red")
+    flip_ready(2)
     assert ready() == {1, 2}
     saved = game.onSave()
     white.steam_id, red.steam_id = red.steam_id, white.steam_id
@@ -661,7 +684,7 @@ def check_seat_changes(game, load, pending):
     white.host, red.host = True, False
     restore(saved)
     assert ready() == {1}
-    game.rotate(crest(2), 0, True, "Red")
+    flip_ready(2)
     game.onPlayerChangeColor("Grey")
     red.seated = False
     game.flush()
@@ -673,7 +696,7 @@ def check_seat_changes(game, load, pending):
     white.seated, game.Player.Grey = False, white
     game.onPlayerChangeColor("Grey")
     for seat in (1, 2):
-        game.rotate(crest(seat), 0, True, "Grey")
+        flip_ready(seat, "Grey")
     solo = game.onSave()
     restore(solo)
     assert ready() == {1, 2}
@@ -682,7 +705,7 @@ def check_seat_changes(game, load, pending):
     red.seated, red.steam_id = True, None
     start_trade(game)
     assert "boards/plain" in pending and ready() == {1}
-    game.rotate(crest(2), 0, True, "Red")
+    flip_ready(2)
     game.onPlayerChangeColor("Red")  # Focus changed, but the same seat is still occupied.
     assert ready() == {1, 2}
     game.onPlayerDisconnect(red)  # The roster can lag a disconnect by a frame.
@@ -692,7 +715,7 @@ def check_seat_changes(game, load, pending):
     # between the map spawn and its callback. Neither attempt may deal pieces.
     old_fetch, replies = game.fetch, responses()
     game.fetch = lambda key: json.dumps(replies[key])
-    game.rotate(crest(2), 0, True, "Red")
+    flip_ready(2)
     start = game.find("dz:swap:start")
     start_trade(game, duration=0)
     red.steam_id = "guest-three"
@@ -704,7 +727,7 @@ def check_seat_changes(game, load, pending):
     assert board.isDestroyed() and not start.isDestroyed() and ready() == {1}
 
     # TTS saves spawned objects, but the callback that starts play won't survive a reload.
-    game.rotate(crest(2), 0, True, "Red")
+    flip_ready(2)
     board = pending_map()
     before_callback = game.onSave()
     game.discardCallbacks()
@@ -724,7 +747,6 @@ def start_play(game, names, pending):
     start_trade(game)
     assert "boards/plain" in pending
     game.flip(game.find("dz:swap:crest:2"))
-    start_trade(game)
     assert not pending
     assert sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()) == 1
 

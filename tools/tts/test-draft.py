@@ -9,7 +9,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, pick_factions, responses, start_draft, to_python
+from test import TABLE, check_control, click_control, pick_factions, responses, start_draft, to_python
 
 
 MOTION = """
@@ -86,16 +86,10 @@ class DraftTest(unittest.TestCase):
             self.game.flush()
 
     def toggle_scope(self, color="White"):
-        field = self.game.find("dz:draft:search")
-        self.assertEqual(field.button.click_function, "toggleFactions")
-        self.game.toggleFactions(field, color, False)
-        self.game.flush()
+        click_control(self.game, "dz:draft:scope", color)
 
     def add_random(self, color="White"):
-        piece = self.game.find("dz:draft:random")
-        self.assertEqual(piece.button.click_function, "addRandomFaction")
-        self.game.addRandomFaction(piece, color, False)
-        self.game.flush()
+        click_control(self.game, "dz:draft:random", color)
 
     def token_guids(self):
         """Check the selected artwork for every family, including the hidden tiles."""
@@ -185,17 +179,12 @@ class DraftTest(unittest.TestCase):
         field = game.find("dz:draft:search")
         self.assertTrue(field.interactable and field.getLock())
         toggle = game.find("dz:draft:toggle")
-        self.assertEqual(toggle.data.Text.Text, "Show all factions")
-        self.assertFalse(toggle.interactable)
-        self.assertAlmostEqual(toggle.getPosition().x,
-                               field.getPosition().x - field.button.position[1])
-        self.assertEqual(field.button.label, "")
-        self.assertEqual(field.button.color[4], 0)
-        self.assertGreater(field.button.hover_color[4], 0)
-        self.assertEqual(len(field.lines), 5)
-        self.assertLess(field.button.position[1], -9)  # TTS mirrors classic button X.
-        self.assertEqual(len(field.getButtons()), 1)
-        self.assertFalse(any(o.getGMNotes() == "dz:draft:scope" for o in game.getObjects().values()))
+        scope = game.find("dz:draft:scope")
+        check_control(scope, toggle, "Show all factions")
+        self.assertAlmostEqual(scope.getPosition().z, field.getPosition().z)
+        self.assertGreater(scope.getPosition().x, field.getPosition().x + 8)
+        self.assertEqual(len(field.lines), 3)
+        self.assertEqual(len(field.getButtons()), 0)
         self.assertFalse(game.find("dz:draft:next").interactable)
         self.toggle_scope("Red")
         self.assertEqual(self.state(), initial)
@@ -696,7 +685,7 @@ class DraftTest(unittest.TestCase):
         start_draft(game, "Red")
         self.assertEqual(len(self.state()["picks"]), 2)
 
-    def test_draft_buttons_ignore_clicks_while_a_crest_is_held(self):
+    def test_draft_controls_ignore_clicks_while_a_crest_is_held(self):
         game = self.game
         pick_factions(game)
         before = self.state()
@@ -706,15 +695,49 @@ class DraftTest(unittest.TestCase):
         start_draft(game)
         self.assertEqual(self.state(), before)
 
-    def test_reloaded_draft_ignores_clicks_from_old_buttons(self):
+    def test_group_drag_never_clicks_a_control(self):
         game = self.game
         pick_factions(game)
-        old = [game.find("dz:draft:" + key) for key in ("random", "start")]
+        before = self.state()
+        crest = self.pieces()[0]
+        self.assertTrue(game.press(crest, "White"))
+        for key in ("scope", "random", "start"):
+            control = game.find("dz:draft:" + key)
+            for first, last in ((control, crest), (crest, control)):
+                self.assertFalse(game.press(first, "White", last))
+                game.flush()
+                self.assertEqual(self.state(), before)
+
+    def test_double_click_restores_the_original_grey_after_the_flash(self):
+        game = self.game
+        scope = game.find("dz:draft:scope")
+        original = to_python(scope.getColorTint())
+        click_control(game, "dz:draft:scope", duration=3)
+        self.assertNotEqual(to_python(scope.getColorTint()), original)
+        click_control(game, "dz:draft:scope")
+        self.assertEqual(to_python(scope.getColorTint()), original)
+        self.assertFalse(self.state().get("allFactions"))
+
+    def test_turning_a_control_keeps_it_under_the_label_and_flip_still_works(self):
+        game = self.game
+        scope = game.find("dz:draft:scope")
+        rotation = to_python(scope.getRotation())
+        game.turn(scope, 15)
+        self.assertFalse(self.state().get("allFactions"))
+        self.assertEqual(to_python(scope.getRotation()), rotation)
+        game.flip(scope)
+        self.assertTrue(self.state()["allFactions"])
+        self.assertEqual(to_python(scope.getRotation()), rotation)
+
+    def test_reloaded_draft_ignores_clicks_from_old_controls(self):
+        game = self.game
+        pick_factions(game)
+        old = [game.find("dz:draft:" + key) for key in ("scope", "random", "start")]
         before = self.state()
         self.load(before)
         for piece in old:
             self.assertTrue(piece.isDestroyed())
-            game[piece.button.click_function](piece, "White", False)
+            game.press(piece, "White")
             game.flush()
             self.assertEqual(self.state(), before)
 
@@ -760,15 +783,9 @@ class DraftTest(unittest.TestCase):
             self.assertEqual(mark.data.ColorDiffuse.a, 0)
             self.assertLess(mark.getScale().y, .3)
             self.assertGreater(len(mark.data.ChildObjects), 0)
-        for key in ("random", "start"):
+        for key, title in (("random", "Add random"), ("start", "Start")):
             piece = game.find("dz:draft:" + key)
-            self.assertTrue(piece.interactable and piece.getLock())
-            self.assertEqual(len(piece.getButtons()), 1)
-            self.assertEqual(piece.data.ColorDiffuse.a, 0)
-            self.assertEqual(piece.button.color[4], 0)
-            self.assertGreater(piece.button.hover_color[4], 0)
-            self.assertEqual(len(piece.lines), 2)
-        self.assertEqual(game.find("dz:draft:randomTitle").data.Text.Text, "Add random")
+            check_control(piece, game.find("dz:draft:" + key + "Title"), title)
         self.assertLess(skin.getScale().x, 2.5)
         self.assertIn("Alt", skin.data.Description)
         self.assertEqual(to_python(skin.data.AltLookAngle), dict(x=0, y=180, z=0))
@@ -902,7 +919,6 @@ class DraftTest(unittest.TestCase):
         self.load(self.state())
         self.assertTrue(old.isDestroyed())
         game.searchFactions(old, "White", "fleet-01", False)
-        game.toggleFactions(old, "White", False)
         self.assertEqual(self.state()["search"], "")
         self.assertEqual(len(self.pieces()), 52)
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, pick_factions, responses, start_draft, to_python
+from test import TABLE, click_control, pick_factions, responses, start_draft, to_python
 
 
 REVISION = "a1" * 16
@@ -67,8 +67,7 @@ class SheetTest(unittest.TestCase):
         game = self.game
         self.drop(1)
         eye = game.find("dz:draft:eye").getPosition()
-        game.toggleFactions(game.find("dz:draft:search"), "White", False)
-        game.flush()
+        click_control(game, "dz:draft:scope")
         game.onChat("!find Jade", game.Player.White)
         self.check_sheet(sheet("a") + "?v=" + REVISION)
         page = game.find("dz:sheet:draft")
@@ -101,8 +100,7 @@ class SheetTest(unittest.TestCase):
     def test_pool_crest_previews_current_variant_without_switching_pages(self):
         game = self.game
         game.flip(game.find("Amber / Gold"))
-        game.toggleFactions(game.find("dz:draft:search"), "White", False)
-        game.flush()
+        click_control(game, "dz:draft:scope")
         game.turn(game.find("dz:draft:crest:1"), 15)
         game.onChat("!find Jade", game.Player.White)
         before = self.state()
@@ -112,8 +110,7 @@ class SheetTest(unittest.TestCase):
 
     def test_invalid_faction_id_never_opens_a_sheet(self):
         game = self.game
-        game.toggleFactions(game.find("dz:draft:search"), "White", False)
-        game.flush()
+        click_control(game, "dz:draft:scope")
         before = self.state()
         self.drop(4)
         self.check_sheet()

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, pick_factions, responses, start_draft, start_trade, to_python
+from test import TABLE, check_control, click_control, pick_factions, responses, start_draft, start_trade, to_python
 
 
 CLOCK = """
@@ -95,16 +95,9 @@ class DealTest(unittest.TestCase):
         self.assertEqual(self.picks(), self.assignments)
         self.assertFalse(any(o.getGMNotes().startswith(("dz:swap:seal:", "dz:swap:retiring"))
                              for o in game.getObjects().values()))
-        start = self.piece("start")
-        self.assertTrue(start.interactable and start.getLock())
-        self.assertEqual(start.data.ColorDiffuse.a, 0)
-        self.assertEqual(start.button.click_function, "startTrade")
-        self.assertLess(start.getPosition().y, 0)
-        self.assertGreater(start.getPosition().y + start.button.position[2], 0)
-        redraft = self.piece("redraft")
-        self.assertTrue(redraft.interactable and not redraft.getLock())
-        for key in ("redraft", "back", "guide"):
-            self.assertGreater(self.piece(key).getPosition().y, 0)
+        check_control(self.piece("start"), self.piece("startTitle"), "Start")
+        check_control(self.piece("redraft"), self.piece("back"), "Redraft")
+        self.assertFalse(any(o.getGMNotes() == "dz:swap:guide" for o in game.getObjects().values()))
         for i, faction in self.assignments.items():
             crest, base = self.piece(f"crest:{i}"), self.piece(f"base:{i}")
             self.assertTrue(crest.interactable and not crest.getLock())
@@ -122,10 +115,10 @@ class DealTest(unittest.TestCase):
         self.assertFalse(self.paths())
         self.assert_locked(self.piece("start"), self.piece("redraft"), self.piece("crest:1"),
                            self.piece("seal:1"), self.piece("target:1"))
-        for key in ("start", "redraft", "back", "guide"):
+        for key in ("start", "startTitle", "redraft", "back"):
             self.assertLess(self.piece(key).getPosition().y, 0)
         status = self.piece("status").data.Text.Text
-        game.startTrade(self.piece("start"), "White", False)
+        game.press(self.piece("start"), "White")
         self.assertEqual(self.piece("status").data.Text.Text, status)
         for i, faction in self.assignments.items():
             face = self.piece(f"target:{i}")
@@ -327,7 +320,7 @@ class DealTest(unittest.TestCase):
         game.flip(target)
         self.assertEqual(len(self.paths()), 12)
 
-    def test_paths_clear_the_lamp_and_all_offers_for_every_table_size(self):
+    def test_paths_clear_all_crests_and_offers_for_every_table_size(self):
         for count in range(2, 17):
             with self.subTest(count=count):
                 game = self.deal(count)
@@ -340,10 +333,10 @@ class DealTest(unittest.TestCase):
                 tokens = []
                 for piece in game.getObjects().values():
                     tag = piece.getGMNotes()
-                    if tag.startswith(("dz:swap:offer:", "dz:swap:target:", "dz:swap:crest:", "dz:rulebook:")):
+                    if tag.startswith(("dz:swap:offer:", "dz:swap:target:", "dz:swap:crest:")):
                         p = piece.getPosition()
                         tokens.append((p.x, p.z, piece.getScale().x, tag))
-                self.assertEqual(len(tokens), 3 * count)
+                self.assertEqual(len(tokens), 3 * count - 1)
                 for line in paths:
                     a, b = line.points[1], line.points[2]
                     dx, dz = b[1] - a[1], b[3] - a[3]
@@ -355,20 +348,35 @@ class DealTest(unittest.TestCase):
                         gap = math.hypot(x - a[1] - t*dx, z - a[3] - t*dz) - radius
                         self.assertGreater(gap, line.thickness / 2, tag)
 
-    def test_redraft_removes_the_trade_paths(self):
+    def test_redraft_requires_two_clicks_and_removes_the_trade_paths(self):
         game = self.deal()
         game.flush()
         lines = self.piece("lines")
-        game.flip(self.piece("redraft"))
-        game.flip(self.piece("redraft"))
+        self.assertFalse(game.press(self.piece("redraft"), "White", self.piece("crest:1")))
+        click_control(game, "dz:swap:redraft")
+        self.assertEqual(self.picks(), self.assignments)
+        self.assertIn("Redraft again", self.piece("status").data.Text.Text)
+        click_control(game, "dz:swap:redraft")
         self.assertTrue(lines.isDestroyed())
+        self.assertEqual(json.loads(game.onSave())["stage"], "draft")
+
+    def test_last_ready_flip_auto_starts_unless_a_crest_reopens_trading(self):
+        game = self.deal(2)
+        game.flush()
+        game.flip(self.piece("crest:1"))
+        game.flip(self.piece("crest:2"), 30)
+        self.assertEqual(json.loads(game.onSave())["stage"], "swap")
+        game.flip(self.piece("crest:1"))
+        self.assertEqual(json.loads(game.onSave())["stage"], "swap")
+        game.flip(self.piece("crest:1"))
+        game.find("dz:map")
 
     def test_start_play_removes_trade_paths_and_keeps_seat_inlays(self):
         game = self.deal(2)
         game.flush()
         lines = self.piece("lines")
-        for i in [1, 2]:
-            game.flip(self.piece(f"crest:{i}"))
+        game.flip(self.piece("crest:1"))
+        game.flip(self.piece("crest:2"), 20)
         self.assertFalse(self.piece("reply").data.Text.Text)
         start_trade(game)
         self.assertTrue(lines.isDestroyed())
