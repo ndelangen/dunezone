@@ -185,7 +185,9 @@ end
 
 local function rules(index, supplement, saved)
     local rule = state.catalogue.rulesets[index]
-    if not supplement and not saved and rule.ready ~= true then return message("This ruleset isn’t ready to play.") end
+    if not supplement and not saved and rule.ready ~= true and not state.allRulesets then
+        return message("Choose Show all rulesets to play with borrowed pieces.")
+    end
     if not supplement and not saved and state.pending and state.pending.rule == rule.slug then
         saved = state.pending
     end
@@ -206,10 +208,11 @@ local function rules(index, supplement, saved)
             state.supplement, state.extraIndex = data, data and index or 0
         else
             state.rules = data
+            state.borrowDecks = rule.ready == false or (saved and saved.extra ~= nil)
             state.library = {slug = rule.slug, name = rule.name, cover = rule.cover, index = index, books = rule.books}
             state.supplement, state.extraIndex = nil, 0
             Draft.prepare(state, saved)
-            local extra = saved and indexFor(state.catalogue.rulesets, saved.extra)
+            local extra = saved and saved.extra and indexFor(state.catalogue.rulesets, saved.extra)
             if extra then return rules(extra, true, saved) end
         end
         boardChoice(selected)
@@ -235,7 +238,7 @@ local function rules(index, supplement, saved)
         preview()
         state.pending = nil
         if saved and saved.extra and not state.supplement then
-            message("The extra ruleset is unavailable. Turn Missing pieces to choose another.")
+            message("The extra ruleset is unavailable. Turn the top right symbol to choose another.")
         elseif saved and saved.stage == "swap" then
             message(state.board and "A faction changed. Check the pool and deal again." or
                 "The board is unavailable. Flip Rulesets to choose another.")
@@ -244,7 +247,8 @@ local function rules(index, supplement, saved)
 end
 
 local function refresh(saved)
-    state = {stage = "welcome", busy = true, pending = saved, page = saved and saved.page or 1}
+    state = {stage = "welcome", busy = true, pending = saved, page = saved and saved.page or 1,
+        allRulesets = saved and saved.allRulesets or nil}
     Welcome.create(state)
     frameSetup("welcome")
     get("catalogue", function(data)
@@ -673,10 +677,13 @@ local function supplies(board, kits)
             if default and not storm then place(default, "storm", decks) end
             for _, entry in ipairs(extra) do take(entry.asset, entry.slot, decks) end
             -- An empty slot may be intentional. A failed publication never is.
-            if failed.card then return fail("Could not load " .. failed.card .. ". Flip Begin to retry.") end
+            if failed.card then return fail("Could not load " .. failed.card .. ". Click Start to retry.") end
             for _, slot in ipairs({"spice", "treachery"}) do
                 if not filled[slot] then
-                    if failed[slot] then return fail("Could not load the " .. slot .. " deck. Flip Begin to retry.") end
+                    if failed[slot] then
+                        state.failedDecks = failed
+                        return fail("Could not load the " .. slot .. " deck. Click Start to retry or Redraft to borrow one.")
+                    end
                     issues[#issues + 1] = "Playing without a " .. slot .. " deck."
                 end
             end
@@ -743,7 +750,7 @@ local function turn(key, step)
         return
     end
     if key == "start" then
-        if not state.board then return fail("Turn Missing pieces to borrow a board.") end
+        if not state.board then return fail("Turn the top right symbol to borrow a map.") end
         local draw = Draft.deal(state)
         if not draw then return end
         state.stage = "swap"
@@ -752,7 +759,7 @@ local function turn(key, step)
         return Draft.clear(draw)
     elseif key == "rule" then
         Draft.clear()
-        state = {stage = "welcome", catalogue = state.catalogue, page = 1}
+        state = {stage = "welcome", catalogue = state.catalogue, page = 1, allRulesets = state.allRulesets}
         frameSetup("welcome")
         return Welcome.create(state)
     elseif key == "supply" then
@@ -1158,17 +1165,44 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if key then protect(turn, key, step) end
 end
 
+local function draftAction(object, color, key)
+    if state.stage ~= "draft" or state.busy or not Draft.isControl(object, key)
+        or not Tabletop.participating(color) then return end
+    if Draft.held() then return Draft.message("Set all crests down first.") end
+    if key == "random" then return protect(Draft.draw, state) end
+    protect(turn, key)
+end
+
+function startTrade(object)
+    if state.stage == "swap" and Swapping.start(state, object) then protect(turn, "start") end
+end
+
+function startDraft(object, color)
+    draftAction(object, color, "start")
+end
+
+function addRandomFaction(object, color)
+    draftAction(object, color, "random")
+end
+
 -- Chat only selects an existing catalogue record. It can never set a network destination.
 function searchFactions(object, color, value, editing)
-    if state.stage ~= "draft" or not Draft.isSearch(object) then return end
+    if state.stage ~= "draft" or not Draft.isControl(object, "search") then return end
     if not Tabletop.participating(color) or state.busy or Draft.held() then
         return object.editInput({index=0, value=state.search})
     end
     protect(Draft.search, state, value, editing)
 end
 
+function toggleRulesets(object, color)
+    if state.stage == "welcome" and Welcome.toggle(state, object, color) then
+        Rulebooks.start("welcome")
+        Welcome.create(state)
+    end
+end
+
 function toggleFactions(object, color)
-    if state.stage == "draft" and Draft.isSearch(object) and Tabletop.participating(color) then
+    if state.stage == "draft" and Draft.isControl(object, "search") and Tabletop.participating(color) then
         protect(Draft.toggleScope, state)
     end
 end
@@ -1296,6 +1330,7 @@ function onSave()
     return JSON.encode({
         count = #seats, seats = seats, draft = Draft.save(state), search = state.search, allFactions = state.allFactions,
         stage = state.stage, offers = state.offers, picks = picks, page = state.page, browsePage = state.browsePage,
+        allRulesets = state.allRulesets,
         skin = state.skin and state.skin.id,
         rule = state.rules and state.rules.ruleset.slug, extra = state.supplement and state.supplement.ruleset.slug
     })

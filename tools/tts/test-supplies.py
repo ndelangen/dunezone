@@ -306,6 +306,9 @@ class SuppliesTest(unittest.TestCase):
         self.data["assets/deck/treachery"]["members"][0]["front"] = None
         self.begin()
         self.check_retry("treachery")
+        for _ in range(2):
+            self.game.flip(self.game.find("dz:swap:redraft"))
+        self.assertEqual(self.game.find("dz:draft:supply").getName(), "Borrow Treachery deck")
 
     def test_missing_supplied_faction_card_blocks_deal(self):
         ref = dict(type="card-homeworld", slug="home", name="Home")

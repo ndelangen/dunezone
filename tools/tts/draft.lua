@@ -112,7 +112,7 @@ end
 function Draft.deal(s)
     local list = pool(s)
     if #list < #seats then
-        Draft.message("Add " .. (#seats - #list) .. " more or turn the sun to draw.")
+        Draft.message("Add " .. (#seats - #list) .. " more or click Add random.")
         return false
     end
     s.picks, s.offers = {}, {}
@@ -209,23 +209,20 @@ function Draft.message(text)
 end
 
 local symbols = {
-    start = "generic/sun", prev = "generic/arrowhead-triangle", next = "generic/arrowhead-triangle",
+    prev = "generic/arrowhead-triangle", next = "generic/arrowhead-triangle",
     rule = "icon/tools", skin = "icon/landscape", supply = "icon/treachery", count = "icon/hand"
 }
 
 local function control(key, title, x, z)
-    local sun = key == "start"
-    local data = Medal.mark("/vector/" .. symbols[key] .. ".svg", sun and 2.45 or 1.75,
-        sun and "#EABA71" or "#D5C49C")
+    local data = Medal.mark("/vector/" .. symbols[key] .. ".svg", 1.75, "#D5C49C")
     data.Nickname = title
     data.Description = "Turn left or right to browse. Flip to advance."
     if key == "prev" or key == "next" then
         data.Description = "Q goes back. E goes forward. Press F to follow the arrow."
     end
-    if sun then data.Description = "Flip to deal at random. Turn to add a random faction." end
     if key == "rule" then data.Description = "Flip to return to the rulesets." end
-    if key == "supply" then data.Description = "Turn to borrow a missing map or deck from another ruleset." end
-    if key == "count" then data.Description = "Type a seat count from 2 to 16, or turn the coin." end
+    if key == "supply" then data.Description = "Press Q or E to choose a ruleset to borrow from." end
+    if key == "count" then data.Description = "Type a seat count from 2 to 16, or press Q or E." end
     return put(key, data, x, DraftLayout.controlY, z, key == "prev" and -90 or key == "next" and 90 or 0)
 end
 
@@ -330,17 +327,16 @@ local function update(s, plan)
     end
     write("title", single and short(variant(single).name, 23) or heading and "" or short(s.rules.ruleset.name, 23))
     Draft.skin(s)
-    local slots = {}
-    for _, entry in ipairs(s.rules.slots) do slots[entry.slot] = true end
-    local missing = not s.board or not slots.spice or not slots.treachery
-    write("supplyValue", s.supplement and short(s.supplement.ruleset.name, 18)
-        or (missing and "Missing pieces" or "Borrow pieces"))
+    local supply = objects.supply
+    if supply then
+        local source = s.supplement and s.supplement.ruleset.name
+        write("supplyValue", source and "From " .. short(source, 15) or supply.object.getName())
+    end
+    write("empty", count == 0 and "Your picks appear here" or "")
     write("countValue", #seats .. " seats")
     local status = count .. " in the draw   ·   " .. #seats .. " seats"
     if count > plan.shown then status = status .. "   ·   " .. plan.shown .. " shown" end
     write("status", status)
-    write("help", count == #seats and "Flip the sun to deal" or
-        count > #seats and "Flip to deal " .. #seats .. " at random" or "Turn to add a faction")
     local gesture = "Press Q or E over a crest to switch variants."
     local info = ""
     if single then
@@ -573,6 +569,24 @@ local function inspection()
     label("sheet", "", 32, brass, spotX, spotZ - 6.72, 0.55)
 end
 
+-- Only the original ruleset determines whether a source selector is needed.
+-- Leave it available while borrowing so players can change their choice.
+local function missing(s)
+    local rules = s.rules
+    local slots = {}
+    for _, entry in ipairs(rules.slots) do
+        slots[entry.slot] = not (s.failedDecks and s.failedDecks[entry.slot])
+    end
+    if not rules.board then
+        if not slots.spice or not slots.treachery then return "Borrow map and decks" end
+        return "Borrow a map"
+    end
+    if not slots.spice and not slots.treachery then return "Borrow decks" end
+    if not slots.spice then return "Borrow Spice deck" end
+    if not slots.treachery then return "Borrow Treachery deck" end
+    if s.borrowDecks then return "Borrow decks" end
+end
+
 function Draft.create(s)
     Draft.clear()
     active = s
@@ -583,25 +597,32 @@ function Draft.create(s)
     label("choose", "Click or flip a crest to add or remove it.", 46, pale, 0, 13.68, 0.55)
     label("gesture", "", 40, pale, 0, 12.52, 0.55)
     label("status", "", 46, brass, 0, 10.96, 0.55)
-    control("start", "Deal factions", 11.85, 13.48)
-    label("help", "", 38, brass, 11.85, 11.49, 0.55)
+    label("empty", "", 39, jade, 0, DraftLayout.drawZ, .54)
+    local x = 12.35
+    local start, width = Lettering.action("Start", 4.8, .009, x, 13.64)
+    local action = put("start", start, x, start.Transform.posY, 13.64)
+    Lettering.button(action.object, "startDraft", width/2 + .47, true)
+    local random = put("random", Lettering.support(x, 11.83), x, -.65, 11.83)
+    Lettering.button(random.object, "addRandomFaction", 2.46)
+    label("randomTitle", "Add random", 43, Lettering.grey, x, 12.26, .536)
     control("prev", "Previous factions", -16.25, DraftLayout.searchZ)
     control("next", "More factions", 16.25, DraftLayout.searchZ)
     label("page", "", 36, jade, 0, DraftLayout.searchZ - 1.08, 0.55)
     label("detail", "", 35, pale, 0, DraftLayout.focusZ, 0.55)
-    local input = put("search", {Name="BlockSquare", Locked=true, Tooltip=false, ColorDiffuse={r=0,g=0,b=0,a=0},
-        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, DraftLayout.searchX,-0.65,DraftLayout.searchZ)
+    local sx, sz = DraftLayout.searchX, DraftLayout.searchZ
+    local input = put("search", Lettering.support(sx, sz), sx, -.65, sz)
     DraftLayout.field(input.object, s.search)
-    -- TTS darkens native button lettering on a transparent background. Put
-    -- the text just below the hit area, aligned with the search baseline.
-    label("toggle", "", 47, DraftLayout.switchInk, DraftLayout.switchX, DraftLayout.searchZ + .476, .536)
+    label("toggle", "", 47, Lettering.grey, DraftLayout.switchX, sz + .476, .536)
     control("rule", "Change ruleset", -DraftLayout.sideX, skinZ)
     label("ruleValue", "Rulesets", 36, jade, -DraftLayout.sideX, 11.49, 0.55)
     control("count", "Seats", -16.35, skinZ)
     label("countValue", "", 36, jade, -16.35, 11.49, 0.55)
     label("skinValue", "", 36, jade, skinX, 11.49, 0.55)
-    control("supply", "Missing pieces", DraftLayout.sideX, skinZ)
-    label("supplyValue", "", 36, jade, DraftLayout.sideX, 11.49, 0.55)
+    local request = missing(s)
+    if request then
+        control("supply", request, DraftLayout.sideX, skinZ)
+        label("supplyValue", "", 36, jade, DraftLayout.sideX, 11.49, 0.55)
+    end
     Draft.show(s, nil, 1)
     -- Bring the printed tokens for the other pages into the table once.
     -- A keystroke only moves existing pieces and reads the local index.
@@ -627,11 +648,15 @@ function Draft.add(s, slug)
 end
 
 function Draft.draw(s)
-    local remaining = {}
+    local remaining, linked = {}, {}
     for _, family in ipairs(s.families) do
-        if not family.enabled then table.insert(remaining, family) end
+        if not family.enabled then
+            remaining[#remaining+1] = family
+            if family.linked then linked[#linked+1] = family end
+        end
     end
     if #remaining == 0 then return Draft.message("Every faction is in the pool.") end
+    if not s.allFactions and #linked > 0 then remaining = linked end
     local family = remaining[math.random(#remaining)]
     family.enabled = true
     reveal(s, family)
@@ -644,9 +669,9 @@ local function locate(object)
     if item and item.object.getGUID() == object.getGUID() then return item end
 end
 
-function Draft.isSearch(object)
+function Draft.isControl(object, key)
     local item = locate(object)
-    return item and item.key == "search"
+    return item and item.key == key
 end
 
 function Draft.destroy(s, object)
@@ -701,13 +726,26 @@ end
 function Draft.pick(color, object)
     local item = locate(object)
     if not item or not item.family or item.arriving or Motion.busy(object) then return end
+    -- A group pickup sends one event per crest, then separate drops.
+    -- Even the last one released is part of the drag.
+    local group = false
+    for _, other in pairs(objects) do
+        if other ~= item and other.family and held(other) and other.object.held_by_color == color then
+            other.press = nil
+            group = true
+        end
+    end
+    if group then item.press = nil return end
     local p = object.getPosition()
     item.press = {color=color, x=p.x, z=p.z, at=Time.time}
 end
 
 function Draft.drop(s, color, object)
     local item = locate(object)
-    if not item or item.arriving or item.parked or object.getLock() or Motion.busy(object) then return end
+    if not item then return end
+    local press = item.press
+    item.press = nil
+    if item.arriving or item.parked or object.getLock() or Motion.busy(object) then return end
     if item.key == "skin" then
         Draft.skin(s)
         return home(item)
@@ -715,8 +753,6 @@ function Draft.drop(s, color, object)
     local p = object.getPosition()
     if not s.busy and item.family and Tabletop.participating(color) then
         if Draft.held() then home(item) return Draft.message("Set all crests down first.") end
-        local press = item.press
-        item.press = nil
         if math.abs(p.x - spotX) <= 4.4 and math.abs(p.z - spotZ) <= 6.1 then
             home(item)
             local row = variant(item.family)
@@ -770,7 +806,6 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         if #family.rows == 1 then return Draft.message("This faction has one variant.") end
         return turnVariant(s, item, step)
     end
-    if key == "start" and flip == oldFlip then return Draft.draw(s) end
     if symbols[key] then return key, step end
 end
 

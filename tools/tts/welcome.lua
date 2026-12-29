@@ -4,6 +4,7 @@ local models = welcomeRoot .. "/obj/books/"
 local brass, parchment = "#BD9D62", "#DACDAF"
 local entries, status, active, sign, heading = {}, nil, nil, nil, nil
 local bannerZ, capacity, pages = 6.9, 8, 1
+local scope
 
 function Welcome.bannerZ() return bannerZ end
 local browse = "Turn to show all rulebooks   ·   Flip to play"
@@ -137,8 +138,15 @@ local function coin(title, x, z, step)
     Pieces.relief(object,symbol,1.27,0.165,Pieces.tint("#261811"),step * 90)
 end
 
+function Welcome.toggle(s, object, color)
+    if not scope or scope ~= object or s ~= active or s.busy or not Tabletop.participating(color) then return end
+    if Welcome.held() then return Welcome.message("Set down the tokens first.") end
+    s.page, s.allRulesets = 1, not s.allRulesets or nil
+    return true
+end
+
 function Welcome.clear()
-    entries, status, active = {}, nil, nil
+    entries, status, active, scope = {}, nil, nil, nil
     for _, object in ipairs(getObjects()) do
         if (object.getGMNotes() or ""):match("^dz:welcome:") then object.destruct() end
     end
@@ -150,16 +158,28 @@ function Welcome.create(s)
     local rules = s.catalogue and s.catalogue.rulesets or {}
     -- Keep original indices so saved drafts and supplemental components can
     -- still refer to rulesets that cannot start a game on their own.
-    local ready = {}
+    local visible, canExpand = {}, false
     for i, rule in ipairs(rules) do
-        if rule.ready == true then ready[#ready+1] = i end
+        if rule.ready ~= true then canExpand = true end
+        if rule.ready == true or s.allRulesets then visible[#visible+1] = i end
     end
-    pages = math.max(1, math.ceil(#ready/capacity))
+    pages = math.max(1, math.ceil(#visible/capacity))
     s.page = math.max(1,math.min(pages,s.page or 1))
     local first = 1 + (s.page-1)*capacity
-    local count = math.min(capacity,#ready-first+1)
+    local count = math.min(capacity,#visible-first+1)
     bannerZ = count > 4 and 10.8 or 6.9
     cloth()
+    if canExpand then
+        local z = -bannerZ - 2.5
+        local title = s.allRulesets and "Show ready rulesets" or "Show all rulesets"
+        local control = put(Lettering.support(0, z))
+        control.setGMNotes("dz:welcome:scope")
+        Lettering.button(control, "toggleRulesets", 3.76)
+        scope = control
+        local caption = text(title, 43, 0, .536, z + .43)
+        caption.Text.colorstate = Pieces.tint(Lettering.grey)
+        put(caption)
+    end
     if count == 0 then
         coin("Flip to reload the catalogue",0,-1.7,0)
         return Welcome.message(s.busy and "Reading the catalogue" or "No rulesets ready. Flip the coin to check again.")
@@ -169,7 +189,7 @@ function Welcome.create(s)
         local width = math.min(4,count-row*4)
         local x = (column - (width-1)/2) * 7.19
         local z = count > 4 and 3.12 - row*8.14 or -0.65
-        local index = ready[first+i]
+        local index = visible[first+i]
         ruleset(rules[index], index, x, z, i * 0.084)
     end
     if pages > 1 then

@@ -7,7 +7,7 @@ local occupants, departed = {}, {}
 local comparisons = {}
 local dealing, repair, warning
 local rulers = {}
-local tradeControls = {"title", "back", "begin", "start", "redraft", "guide"}
+local tradeControls = {"title", "back", "start", "redraft", "guide"}
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -335,7 +335,7 @@ local function refresh(s)
         write("how", "")
         write("reply", "")
         write("help", "Flip your crest to reopen trades.")
-        Swapping.message("Flip the sun to begin")
+        Swapping.message("All factions ready")
     else
         write("how", "Drop your crest on another to offer a trade.")
         write("reply", #s.offers > 0 and "Flip an offer to accept. Turn to decline." or "Turn your crest to read your sheet.")
@@ -367,7 +367,7 @@ local function confirmColors()
         if warning ~= prompt then return end
         prompt.allowed = true
         write("reply", "If TTS moves you later, return to " .. from .. ".")
-        Swapping.message("Flip again to keep " .. from)
+        Swapping.message("Click Start again to keep " .. from)
     end, 2)
     return false
 end
@@ -384,7 +384,7 @@ local function seatPlayers(s)
                 local item = objects[key]
                 Motion.unpark(item.object, item.p, item.rotation)
             end
-            release(objects.start.object)
+            objects.start.object.interactable = true
             release(objects.redraft.object)
         end
         refresh(s)
@@ -392,7 +392,7 @@ local function seatPlayers(s)
 end
 
 -- Turn each chosen print over in its draft slot, gather the sunbursts
--- above the sun and deal from the top. Only the faces move. The saved
+-- at the centre and deal from the top. Only the faces move. The saved
 -- assignments already exist, including any pick outside the visible tray.
 local function gather(stage, i, origin)
     local face, seal = stage["target:" .. i].object, stage["seal:" .. i].object
@@ -743,9 +743,22 @@ function Swapping.drop(s, color, object)
     if item.object == original then home(item) end
 end
 
+function Swapping.start(s, object)
+    if active ~= s or dealing or s.busy or Seating.busy() or not object or object.isDestroyed() then return end
+    local _, key = locate(object)
+    if key ~= "start" then return end
+    Swapping.check(s)
+    if Swapping.held() then return Swapping.message("Set all crests down first.") end
+    redraft = false
+    local missing = waiting(s)
+    if #missing > 0 then return showWaiting(s, missing) end
+    if confirmColors() then return "start" end
+end
+
 function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if dealing then return end
     local item, key = locate(object)
+    if key == "start" and flip ~= oldFlip then return Swapping.start(s, object) end
     if not item or object.getLock() then return end
     Swapping.check(s)
     if objects[key] ~= item then return end
@@ -772,18 +785,12 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         cancelLines(seat)
         expire(s, function(other) return other.origin == seat or other.target == seat end)
         refresh(s)
-    elseif key == "start" or key == "redraft" then
+    elseif key == "redraft" then
         if Swapping.held() then return Swapping.message("Set all crests down first.") end
-        if key == "redraft" then
-            if redraft then return "redraft" end
-            if warning then refresh(s) end
-            redraft = true
-            return Swapping.message("Flip Redraft again to undo the deal.")
-        end
-        redraft = false
-        local missing = waiting(s)
-        if #missing > 0 then return showWaiting(s, missing) end
-        if confirmColors() then return "start" end
+        if redraft then return "redraft" end
+        if warning then refresh(s) end
+        redraft = true
+        return Swapping.message("Flip Redraft again to undo the deal.")
     end
 end
 
@@ -816,10 +823,11 @@ function Swapping.create(s, restoring, savedGuests, draw)
     label("title", "Faction trades", {0, 0.55, 4.6}, 62, gold)
     label("how", "", {0, 0.55, 3.21}, 38, pale)
     label("reply", "", {0, 0.55, 2.21}, 33, jade)
-    control("start", sun, 2.65, "#B99B61", {0, 0.64, 0}, "Flip the sun to begin")
+    local start, width = Lettering.action("Start", 4.8, .009, 0, 0)
+    local action = put("start", start, {0, start.Transform.posY, 0})
+    Lettering.button(action.object, "startTrade", width/2 + .47, true)
     control("redraft", "/vector/icon/hand.svg", 1.64, "#97A6A3", {-4, 0.64, 0}, "Redraft")
     label("back", "Redraft", {-4, 0.55, -1.32}, 28, jade)
-    label("begin", "Begin", {0, 0.55, -1.91}, 30, gold)
     label("help", "", {0, 0.55, -3.27}, 36, pale)
     label("status", "", {0, 0.55, -4.55}, 43, jade)
     local radius = Tabletop.radius(#seats)

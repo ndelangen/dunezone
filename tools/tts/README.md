@@ -17,17 +17,18 @@ the Dune phase.
 
 ## Choose a ruleset and deal factions
 
-1. The welcome table shows rulesets ready to play. Turn a square token to lay out all its
+1. The welcome table shows rulesets ready to play. **Show all rulesets** includes
+   those that need a map or decks. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
    such as https://dune.zone/rulesets/kiss in chat.
 2. The table starts with six seats. Turn **Seats** at the top left or
-   type a number from 2 to 16. Clear any occupied seats before removing them.
+   type a number from 2 to 16. Reducing the count removes empty seats first.
+   Players keep their colors and hands.
 3. Turn the miniature map to try each skin. Hold **Alt** over it for a closer look.
-   The landscape coin works the same way while the map loads. If the ruleset lacks a board
-   or a usable spice or treachery deck, turn **Missing pieces** to borrow those items
-   from another ruleset.
-4. The top row holds the factions in the draw. Click or flip a crest to add or remove it.
+   If a map, Spice deck or Treachery deck is missing, turn the symbol at the
+   top right to borrow it from another ruleset.
+4. The draft starts empty. Click or flip a crest to add it to the top row or remove it.
    You can also drag a crest up to add it or down to remove it.
    Your picks stay on top while you browse or search.
 
@@ -42,18 +43,19 @@ the Dune phase.
    by number. Each faction gets one chance in the draw.
 5. Drop a crest on the eye to the left of the draft to read its sheet. Drop another
    crest on the sheet to replace it, or the same variant to close it.
-6. Turn the sun to add a random faction. On either arrow, press **Q** to go back,
+6. Click **Add random** to add one faction. In the linked view, it picks from
+   the ruleset first. On either arrow, press **Q** to go back,
    **E** to go forward or **F** to follow the arrow. You can also paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
-   factions, flip the sun to deal one at random to each seat.
+   factions, click **Start** to deal one at random to each seat.
 7. Turn a large faction crest to read its sheet. Drop it on another crest to offer
    a swap. Drop the small offer on the receiving faction's crest to see both
    sheets. The receiving faction is on the left. Turn its crest to close them.
 8. To accept, press **F** on the small offer or drop the receiving faction's large crest
    on the offer or the sender's crest. Turn the offer to cancel it.
 9. Anyone can flip a large crest to mark that faction ready or flip it again to reopen
-   trading. Once all are ready, flip the sun to start. If a faction still needs to
-   confirm, look below the sun for its name and seat color. Flip **Redraft** twice
+   trading. Once all are ready, click **Start**. If a faction still needs to
+   confirm, look below **Start** for its name and seat color. Flip **Redraft** twice
    to undo the deal.
 
 For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
@@ -66,7 +68,7 @@ colors. You keep your place at the table. If factions want the same color, the t
 checks their other choices and looks for a close match. Keep your hands empty until
 trading ends. If all 16 colors are occupied, everyone keeps their current color.
 
-If TTS is still switching colors when someone flips **Begin**, wait for the switch
+If TTS is still switching colors when someone clicks **Start**, wait for the switch
 or follow the prompt to keep the current seats. If TTS completes the switch later,
 return to the color shown in the prompt to recover your hand.
 

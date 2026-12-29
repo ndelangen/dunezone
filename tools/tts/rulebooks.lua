@@ -465,8 +465,8 @@ function Rulebooks.destroy(object)
                 releaseVolume(owner, volume)
                 return Wait.frames(function()
                     local rule = shelf
-                    if readers.public ~= owner or not rule or not rule.books or owner.slug ~= rule.slug
-                        or owner.volumes[index] then return end
+                    if not rule then return end
+                    if readers.public ~= owner or not rule.books or owner.slug ~= rule.slug or owner.volumes[index] then return end
                     showBook(owner, {rule = rule, index = index, grid = layout(owner, #rule.books)})
                 end, 1)
             end

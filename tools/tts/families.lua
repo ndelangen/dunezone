@@ -71,8 +71,8 @@ function Families.catalogue(rows, saved)
             end
             lookup[row.slug] = {family = family, index = i}
         end
-        if saved and saved.draft then family.enabled = restored and restored.enabled or false
-        else family.enabled = family.linked end
+        -- Linking controls visibility and the preferred variant. Only players make picks.
+        family.enabled = restored and restored.enabled or false
     end
     table.sort(families, function(a,b) return preferred(a.rows[1], b.rows[1]) end)
     return families, lookup

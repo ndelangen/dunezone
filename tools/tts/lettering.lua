@@ -208,6 +208,39 @@ function Lettering.action(text, limit, em, x, z)
     return Lettering.caption(text, limit, scale, x, z), span * scale
 end
 
+-- The caption is printed just below the transparent hit area. Native button
+-- lettering goes dark on a clear background in TTS. The two strokes mark
+-- the full clickable width, including the space around the words.
+Lettering.grey = "#C3CCD0"
+function Lettering.button(piece, callback, half, primary, x, lines)
+    local tint = Pieces.tint(primary and "#EABA71" or Lettering.grey)
+    local size = primary and .23 or .185
+    lines, x = lines or {}, x or 0
+    for _, side in ipairs({-1, 1}) do
+        local edge = x + side * half
+        lines[#lines+1] = {
+            points={{edge,1.215,size}, {edge-side*size,1.215,0}, {edge,1.215,-size}},
+            thickness=size*.4, color=tint
+        }
+    end
+    piece.setVectorLines(lines)
+    piece.interactable = true
+    -- TTS mirrors classic button X relative to the vector strokes.
+    piece.createButton({
+        click_function=callback, function_owner=Global, label="", tooltip="",
+        position={-x,1.255,0}, rotation={0,180,0}, width=math.ceil(half*964)+345,
+        height=primary and 665 or 585, font_size=1, color={0,0,0,0},
+        hover_color={tint.r,tint.g,tint.b,.16}, press_color={tint.r,tint.g,tint.b,.3}
+    })
+end
+
+function Lettering.support(x, z)
+    return {
+        Name="BlockSquare", Locked=true, Tooltip=false, ColorDiffuse={r=0,g=0,b=0,a=0},
+        Transform={posX=x,posY=-.65,posZ=z,rotX=0,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
+    }
+end
+
 -- The storm marker sets the default. A saved false lets one player see
 -- names even when the table has turned them off.
 local function hiddenFor(play, color)

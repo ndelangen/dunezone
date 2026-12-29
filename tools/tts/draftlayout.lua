@@ -2,7 +2,7 @@
 -- never on the search text or the page of alternatives below it.
 local DraftLayout = {focusZ = -4.5, searchZ = 2.85, drawZ = 7.65, pageSize = 52, sideX = 21.85, sideZ = -1.6, sheetScale = 3}
 local width = 31.7
-DraftLayout.searchX, DraftLayout.switchX, DraftLayout.switchInk = -4.25, 5.15, "#C3CCD0"
+DraftLayout.searchX, DraftLayout.switchX = -4.25, 5.15
 DraftLayout.controlY = .53
 
 local function centre(i, count, columns, pitch)
@@ -103,30 +103,12 @@ function DraftLayout.field(o, search)
     end
     lines[#lines+1] = {points=lens, color=ink, thickness=.074}
     lines[#lines+1] = {points={{-3.86,1.21,-.09},{-3.66,1.21,-.29}}, color=ink, thickness=.084}
-    local grey = Pieces.tint(DraftLayout.switchInk)
-    local switch = DraftLayout.switchX - DraftLayout.searchX
-    for _, side in ipairs({-1, 1}) do
-        local x = switch + side * 3.48
-        lines[#lines+1] = {
-            points={{x,1.215,.185}, {x-side*.185,1.215,0}, {x,1.215,-.185}},
-            thickness=.074, color=grey
-        }
-    end
-    o.setVectorLines(lines)
-    -- Only the invisible support is locked. The native controls must receive clicks.
-    o.interactable = true
+    Lettering.button(o, "toggleFactions", 3.48, false, DraftLayout.switchX - DraftLayout.searchX, lines)
     o.createInput({
         input_function="searchFactions", function_owner=Global, label="Search all factions", value=search,
         position={.1,1.22,-.1}, rotation={0,180,0}, scale={2.15,2.15,2.15}, alignment=3,
         width=1570, height=222, font_size=155, validation=1, tab=0,
         color={1,1,1,0}, font_color=ink, tooltip="Search every faction and variant. Clear to return."
-    })
-    o.createButton({
-        click_function="toggleFactions", function_owner=Global, label="", tooltip="",
-        -- Classic button X runs opposite to the vector stroke on this support.
-        position={-switch,1.255,0}, rotation={0,180,0}, width=3700, height=585, font_size=1,
-        color={0,0,0,0},
-        hover_color={.77,.8,.82,.16}, press_color={.77,.8,.82,.3}
     })
 end
 

@@ -293,6 +293,14 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(self.state()["draft"], draw)
         self.assertTrue(game.find("House 48 / Dawn").highlighted)
 
+    def test_add_random_prefers_the_linked_factions_in_the_default_view(self):
+        for _ in range(3):
+            self.add_random()
+        picks = [row for row in self.state()["draft"] if row["enabled"]]
+        self.assertEqual(len(picks), 3)
+        self.assertTrue(all(row in self.linked_picks() for row in picks))
+        self.assertFalse(self.state().get("allFactions"))
+
     def test_random_faction_opens_the_page_with_the_new_pick(self):
         g = self.game
         self.load(dict(stage="draft", count=2, rule="kiss", draft=self.linked_picks()))
@@ -781,6 +789,18 @@ class DraftTest(unittest.TestCase):
             self.assertIn({"id": "0"*32, "enabled": enabled}, self.state()["draft"])
         self.assertEqual(self.state()["draft"], original)
         self.assertEqual(game.find("dz:draft:empty").data.Text.Text, "Your picks appear here")
+
+    def test_releasing_a_group_does_not_click_the_last_crest(self):
+        game = self.game
+        before = self.state()["draft"]
+        tiles = [game.find(f"House {i} / Dawn") for i in (60, 61)]
+        for tile in tiles:
+            tile.held_by_color = "White"
+            game.onObjectPickUp("White", tile)
+        for tile in tiles:
+            tile.held_by_color = None
+            game.dropOn(tile, tile)
+        self.assertEqual(self.state()["draft"], before)
 
     def test_long_hold_moving_or_rotating_cancels_the_click(self):
         game = self.game

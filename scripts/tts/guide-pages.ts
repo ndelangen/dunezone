@@ -2,7 +2,7 @@ export const guidePages = [
   {
     id: 'draft',
     title: 'Choose factions',
-    icon: '/vector/generic/sun.svg',
+    icon: '/vector/icon/hand-receiving.svg',
     steps: [
       {
         title: 'Pick a ruleset',
@@ -14,7 +14,7 @@ export const guidePages = [
       },
       {
         title: 'Pick factions and deal',
-        body: 'Click or flip a crest to add or remove it. Your picks stay on top. Press Q or E over a crest to change variants. Turn the sun to add a random faction. Flip it to deal.',
+        body: 'Start with an empty draw. Click or flip a crest to add or remove it. Press Q or E to change variants. Use Add random for a surprise. Click Start to deal one faction per seat.',
       },
     ],
   },
@@ -33,7 +33,7 @@ export const guidePages = [
       },
       {
         title: 'Finish trading',
-        body: 'Press F on an offer or drop the receiving crest on it to accept. Turn to decline. Anyone can flip a crest to mark it ready. Once all are ready, flip the sun.',
+        body: 'Press F on an offer or drop the receiving crest on it to accept. Turn to decline. Anyone can flip a crest to mark it ready. Once all are ready, click Start.',
       },
     ],
   },
