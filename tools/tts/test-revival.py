@@ -568,7 +568,10 @@ class RevivalTest(unittest.TestCase):
         g = self.start(count=5)
 
         def title():
-            return g.find("dz:phase:title").data.Text.Text
+            label = g.find("dz:phase:title")
+            p = label.getPosition()
+            self.assertEqual((p.x, p.y, p.z), (0, 0.56, 20.36))
+            return label.data.Text.Text
 
         self.assertEqual(title(), "Turn 1 / Revival (5 not ready)")
         g.find("dz:order:1").menu["Pass"]("White")
@@ -576,6 +579,7 @@ class RevivalTest(unittest.TestCase):
         g.find("dz:revival:coin").menu["Undo pass (White)"]("White")
         self.assertEqual(title(), "Turn 1 / Revival (5 not ready)")
         self.take()
+        g.find("dz:phase:title").setPosition(self.lua.table(0, 0.56, 21.64))
         self.reload()
         self.assertEqual(title(), "Turn 1 / Revival (4 not ready)")
         for seat in range(2, 5):

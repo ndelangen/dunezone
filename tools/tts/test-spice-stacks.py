@@ -206,7 +206,12 @@ class SpiceStackTest(unittest.TestCase):
                         g.completeTurns()
                     crests = [g.find(f"dz:order:{i}") for i in range(1, count + 1)]
                     title = g.find("dz:phase:title").getPosition()
-                    self.assertGreater(title.z, max(o.getPosition().z + o.getScale().x for o in crests) + 0.5)
+                    self.assertEqual((title.x, title.y, title.z), (0, 0.56, 20.36))
+                    for crest in crests:
+                        p = crest.getPosition()
+                        # Allow six inches of text either side of the centre.
+                        dx = max(0, abs(p.x - title.x) - 6)
+                        self.assertGreater(math.hypot(dx, p.z - title.z), crest.getScale().x + 0.5)
                     pieces = fixed + [(crest, crest.getScale().x) for crest in crests]
                     for piece, radius in pieces:
                         p = piece.getPosition()
@@ -216,7 +221,7 @@ class SpiceStackTest(unittest.TestCase):
                         self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), r + s, (a.getGMNotes(), b.getGMNotes()))
                 g.closeTurns()
                 heading = g.find("dz:phase:title").getPosition()
-                self.assertLess(heading.z, title.z)
+                self.assertEqual((heading.x, heading.y, heading.z), (title.x, title.y, title.z))
                 self.assertGreater(heading.z, g.find("dz:phase:6").getPosition().z + 0.75 + 0.5)
                 g.bank.putObject(tile)
 

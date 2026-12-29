@@ -119,19 +119,9 @@ local function lineup(turns)
     return line
 end
 
--- The longer rows reach the bank. Those tables have wider margins.
-local function rowRadius(count)
-    return count > 8 and 21.1 or 20.36
-end
-
-function Order.heading(play)
-    -- Move the heading out one row when the players have turns to mark.
-    local above = play.turns and 1.28
-    return {0, 0.56, above and rowRadius(#play.order) + above or 20.36}
-end
-
-local function spot(i, count, done, active, tableSize)
-    local radius = rowRadius(tableSize or count)
+-- Keep the crests beyond the heading, even where a long row curves towards the bank.
+local function spot(i, count, done, active)
+    local radius = 22.35
     local angle = (i - (count + 1) / 2) * pitch / radius
     local r = done and radius - 0.16 or radius
     return {r * math.sin(angle), active and 0.63 or 0.58, r * math.cos(angle)}, 180 + math.deg(angle)
@@ -212,7 +202,7 @@ local function showRevival(play, entries)
     end
     for i, row in ipairs(entries.waiting) do
         local seat = row.seat
-        local pos, yaw = spot(i, #entries.waiting, false, false, #play.order)
+        local pos, yaw = spot(i, #entries.waiting)
         -- Native tile origins are on the bottom. Locked crests cannot
         -- settle under gravity like the loose turn markers do.
         pos[2] = 0.5
@@ -301,7 +291,6 @@ local function track(play, step, movement, revival)
     crests = {}
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
-        if tag == "dz:phase:title" then object.setPosition(Order.heading(play)) end
         local seat = tonumber(tag:match("^dz:order:(%d+)$") or tag:match("^dz:parked:order:(%d+)$"))
         if seat then
             removeReadyRing(object)
