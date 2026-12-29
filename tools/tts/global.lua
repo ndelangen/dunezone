@@ -446,9 +446,8 @@ local function deal(play, resuming, nextStep)
                 if play.queue then
                     if Layout.beforeForces(play) then Layout.cover(play) end
                     Ring.start(play)
-                    -- Some rulesets start with placement. Their case did
-                    -- not exist when the tray positions were first set.
-                    if Decks.placed() then SharedCase.dock(false) end
+                    -- A queued case can still carry an older table's position.
+                    SharedCase.dock(not Decks.placed())
                 end
                 play.queue, play.assembling = nil, nil
                 Discoveries.start(play, Decks.placed())

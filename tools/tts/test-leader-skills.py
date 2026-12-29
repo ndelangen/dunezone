@@ -5,6 +5,8 @@ import math
 import unittest
 from importlib import import_module
 
+from test import to_python
+
 supplies = import_module("test-supplies")
 setup = import_module("test-setup")
 
@@ -113,6 +115,22 @@ class LeaderSkillTest(unittest.TestCase):
         self.assertTrue(case.interactable)
         self.assertFalse(medal.interactable)
         self.assertEqual(self.take().data.Nickname, "Mixed")
+
+    def test_reload_before_the_old_deck_case_has_spawned(self):
+        self.deck("mixed", mixed=True)
+        self.begin(before=True)
+        g = self.game
+        g.legacyCase(self.case)
+        saved = json.loads(g.onSave())
+        saved["queue"] = [to_python(self.case.getData())]
+        self.case.destruct()
+        g.onLoad(json.dumps(saved))
+        g.flush()
+
+        case = g.findCase()
+        self.assertAlmostEqual(case.getPosition().z, -18.795 * (14.58 / 19.59))
+        self.assertAlmostEqual(case.getScale().x * 19.59, 14.58)
+        self.assertEqual(case.getQuantity(), 1)
 
     def test_only_the_complete_skill_deck_leaves_the_case_on_entering_traitors(self):
         self.deck("first", identity="one")
