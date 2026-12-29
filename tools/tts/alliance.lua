@@ -490,11 +490,13 @@ function Alliance.drop(object, play, color)
     if dock.offer then dock.offer.remaining = nil end
     local scale = Tabletop.scale(play.count)
     local ambiguous, plate = false, nil
+    local stands = {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
         local to = tonumber(tag:match("^dz:faction:(%d+)$"))
         local stand = tonumber(tag:match("^dz:alliance:(%d+)$"))
         local owner = tonumber(tag:match("^dz:alliancePlate:(%d+)$"))
+        if stand then stands[stand] = true end
         if to or owner or (stand and stand ~= from) then
             local q = piece.getPosition()
             local distance = (p.x-q.x)^2 + (p.z-q.z)^2
@@ -510,7 +512,8 @@ function Alliance.drop(object, play, color)
             end
         end
     end
-    if ambiguous then
+    -- A stand can be away from its plate, but a deleted stand can't be exchanged.
+    if ambiguous or (plate and not stands[plate]) or (target and not stands[target]) then
         arrange(play, from)
         return true
     end

@@ -270,6 +270,14 @@ class AllianceTest(unittest.TestCase):
         self.assert_docked(1, 2)
         self.assert_docked(2, 1)
 
+    def test_a_missing_stand_cannot_be_exchanged_at_its_plate_or_offered_to(self):
+        self.table()
+        self.g.find("dz:alliance:2").destruct()
+        for target in ("dz:alliancePlate:2", "dz:faction:2"):
+            self.drop_stand(1, target, 1)
+            self.expect()
+            self.assert_docked(1, 1)
+
     def test_only_hovering_stands_rotate_twelve_degrees_per_second(self):
         self.table()
         g = self.g
