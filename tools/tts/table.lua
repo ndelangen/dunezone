@@ -324,22 +324,32 @@ local function moveHand(hand, t)
 end
 
 local handCentre, handDepth = 6.65, 2.4
+-- Catch cards resting on the felt (centre at .513) while keeping the
+-- entire hand above the private zone's floor at .510.
+local handY, handFloor = 1.12, .512
+local handHeight = 2 * (handY - handFloor)
 Tabletop.handEdge = handCentre + handDepth/2
 
-local function handPose(count, index)
+local function handPose(count, index, height)
     -- TTS centres the player name on this trigger. Keep the full spread
     -- low at the rail so the raised cards clear the wheel at a seated angle.
     local width = math.max(15, Tabletop.privateWidth(count) - 2.9)
-    return zone(count, index, handCentre, width, handDepth, 1.12, 1.17)
+    return zone(count, index, handCentre, width, handDepth, handY, height or handHeight)
 end
 
--- A loaded hand would drop its cards if moved. Wait until it empties and
--- adjust only the old stock placement, leaving hand-edited zones alone.
+-- Expand a stock hand vertically in place, even with cards in it. Moving a
+-- loaded hand drops its cards, so older layouts wait until the hand empties.
 local function upgradeHand(hand)
-    if hand.isDestroyed() or hand.getGMNotes() ~= "dz:hand" or #hand.getObjects() > 0 then return end
+    if hand.isDestroyed() or hand.getGMNotes() ~= "dz:hand" then return end
     local data = hand.getData()
     for i, color in ipairs(seats) do
         if color == data.FogColor then
+            -- The usual .02 placement tolerance exceeds the clearance to the felt.
+            if math.abs(data.Transform.posY - handY) < .001 and matches(data.Transform, handPose(#seats, i, 1.17)) then
+                hand.setScale({data.Transform.scaleX, handHeight, data.Transform.scaleZ})
+                return
+            end
+            if #hand.getObjects() > 0 then return end
             if matches(data.Transform, zone(#seats, i, 6.65, 15, 2.4, 1.12, 1.17))
                 or matches(data.Transform, zone(#seats, i, 6.35, 15, 1.8, 5.25, 7))
                 or matches(data.Transform, zone(#seats, i, 7.9, 15, 1, 5.25, 7)) then

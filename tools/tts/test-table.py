@@ -235,6 +235,7 @@ class TableSupport(unittest.TestCase):
                     self.assertAlmostEqual(side, 0)
                     self.assertAlmostEqual(span.x, width * scale)
                     self.assertAlmostEqual(size.x, max(15, width - 2.9) * scale)
+                    self.assertLess(pos.y - size.y / 2, .513)
                     self.assertLess(pos.y + size.y / 2, 1.8)
                     # The centred spread overlaps this player's hidden zone at its rear rail.
                     self.assertGreater((span.z + size.z) / 2 - abs(depth), .5 * scale)
@@ -284,6 +285,38 @@ class TableSupport(unittest.TestCase):
         self.game.flush(4)
         self.check_chairs(list(colors.values()))
         self.assertAlmostEqual(hand.getPosition().y, 1.12)
+
+    def test_loaded_stock_hand_reaches_resting_cards_without_moving(self):
+        colors = self.game.setTable(6, False)
+        hands = self.zones()
+        red, white = hands["Red"], hands["White"]
+        red.setScale(self.lua.table(17.4, 1.17, 2.4))
+        white.setScale(self.lua.table(16.7, 1.17, 2.4))
+        shifted = [hand for color, hand in hands.items() if color not in ("Red", "White")][:2]
+        for hand, height in zip(shifted, (1.11, 1.13)):
+            p = hand.getPosition()
+            hand.setPosition(self.lua.table(p.x, height, p.z))
+            hand.setScale(self.lua.table(17.4, 1.17, 2.4))
+            hand.cards = self.lua.table(self.card())
+        item = self.card()
+        red.cards = self.lua.table(item)
+        origin = red.getPosition()
+        for _ in range(2):
+            self.reload()
+            self.game.setColors(colors, True)
+            self.game.flush(4)
+            hand = self.zones()["Red"]
+            self.assertEqual(hand.getGUID(), red.getGUID())
+            self.assertEqual(hand.cards[1].getGUID(), item.getGUID())
+            self.assertNotIn("Red", item.hiders["dz:hand:" + hand.getGUID()].values())
+            pos = hand.getPosition()
+            self.assertEqual((pos.x, pos.y, pos.z), (origin.x, origin.y, origin.z))
+            floor = pos.y - hand.getScale().y / 2
+            self.assertGreater(floor, .510)
+            self.assertLess(floor, .513)
+            self.assertAlmostEqual(white.getScale().y, 1.17)
+            for other in shifted:
+                self.assertAlmostEqual(other.getScale().y, 1.17)
 
     def test_widen_stock_zones_in_place_after_the_last_card_leaves(self):
         colors = self.game.setTable(6, False)
