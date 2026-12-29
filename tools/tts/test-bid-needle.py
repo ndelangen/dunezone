@@ -137,6 +137,96 @@ class BidNeedleTest(unittest.TestCase):
         self.assertAlmostEqual(previous, 0)
         self.assertIn("Take", face.xml)
 
+    def test_tts_turns_follow_the_opening_bidder_challenger_and_winner(self):
+        self.table.execute("""
+            Turns.enable, Turns.turn_color = true, "Red"
+            play.auction.prepared = play.phaseStep
+            Decks.phase(play)
+            assert(Turns.turn_color == "Red")
+            assert(bidClick("Start bidding", "White"))
+            assert(Turns.turn_color == "White")
+        """)
+        self.click("+1")
+        self.click("Confirm")
+        self.assertEqual(self.game.Turns.turn_color, "Red")
+        self.click("Pass", "Red")
+        self.assertEqual(self.game.Turns.turn_color, "White")
+
+    def test_disabled_turns_and_empty_seats_do_not_force_a_handoff(self):
+        self.table.execute('Turns.turn_color = "White"')
+        self.click("Pass")
+        self.assertEqual(self.game.Turns.turn_color, "White")
+        self.table.execute("""
+            Player.White.seated = false
+            Turns.enable, Turns.turn_color = true, "Red"
+            assert(bidClick("+1", "Red"))
+            assert(bidClick("Confirm", "Red"))
+            assert(play.bidder.turn == 1 and Turns.turn_color == "Red")
+        """)
+
+    def test_hotseat_owners_can_flip_and_the_next_bidder_inherits_control(self):
+        self.table.execute("""
+            spiceCases(9)
+            Turns.enable, Turns.turn_color = true, "Red"
+            Decks.phase(play)
+            local white, red = find("dz:faction:1"), find("dz:faction:2")
+            assert(Turns.turn_color == "White" and play.bidder.turn == 1)
+            local notice
+            printToColor = function(message, color) notice = {message, color} end
+            rotate(red, 0, true, Turns.turn_color)
+            assert(not red.is_face_down and play.bidder.turn == 1)
+            assert(notice[1]:find("Only Red") and notice[2] == "White")
+            rotate(white, 0, true, Turns.turn_color)
+            assert(white.is_face_down and play.bidder.turn == 2 and Turns.turn_color == "Red")
+            -- Manually pass the hotseat back to the player who wants to rejoin.
+            Turns.turn_color = "White"
+            Decks.tick(play, 1)
+            rotate(white, 0, true, Turns.turn_color)
+            assert(not white.is_face_down and Turns.turn_color == "Red")
+            rotate(red, 0, true, Turns.turn_color)
+            assert(red.is_face_down and play.bidder.turn == 1 and Turns.turn_color == "White")
+        """)
+
+    def test_ignored_native_handoff_retries_without_stealing_a_later_turn(self):
+        self.table.execute("""
+            local native, calls = "Red", 0
+            Turns = setmetatable({enable=true}, {
+                __index=function() return native end,
+                __newindex=function(_, key, value)
+                    assert(key == "turn_color")
+                    calls = calls + 1
+                    if calls > 1 then native = value end
+                end
+            })
+            Decks.phase(play)
+            assert(native == "Red" and calls == 1)
+            Decks.tick(play, .5)
+            assert(native == "White" and calls == 2)
+            calls = 0
+            assert(bidClick("+1", "White", 0))
+            assert(bidClick("Confirm", "White", 0))
+            assert(native == "White" and calls == 1)
+            assert(bidClick("Pass", "Red"))
+            Decks.tick(play, 1)
+            assert(native == "White" and calls == 1)
+        """)
+
+    def test_host_can_cover_an_empty_seat_until_the_bidder_joins(self):
+        self.table.execute("""
+            Turns.enable, Turns.turn_color = true, "Red"
+            play.auction.untimed = true
+            Player.Red.seated = false
+            assert(bidClick("Pass", "White"))
+            assert(play.bidder.turn == 2 and Turns.turn_color == "White")
+            for i = 1, 10 do Decks.tick(play, .5) end
+            Player.Red.seated = true
+            Decks.tick(play, .5)
+            assert(Turns.turn_color == "Red")
+            Turns.turn_color = "White"
+            Decks.phase(play)
+            assert(Turns.turn_color == "Red")
+        """)
+
     def test_long_hand_tracks_the_turn_and_short_hand_keeps_the_leading_crest(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
         self.click("+1")
@@ -191,12 +281,13 @@ class BidNeedleTest(unittest.TestCase):
                 local piece = spawn(params)
                 piece.solid = true
                 piece.getComponentsInChildren = function(kind)
-                    assert(kind == "Collider")
+                    assert(kind == "Collider" or kind == "MeshCollider")
                     return {{set=function(prop, value) assert(prop == "enabled") piece.solid = value end}}
                 end
                 return piece
             end
         """)
+        self.table.execute("enableClock()")
         self.table.reload()
         self.game.win("White")
         clock = self.layer("clock")

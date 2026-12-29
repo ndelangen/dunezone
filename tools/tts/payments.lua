@@ -202,7 +202,7 @@ local function find(tag, unique)
     for _, other in ipairs(getObjects()) do
         if other.getGMNotes() == tag then
             if not unique then return other end
-            if match then return nil end
+            if match then return end
             match = other
         end
     end
@@ -234,13 +234,19 @@ end
 -- A face-down crest also opts the seat out of the auction. Guard the physical
 -- rotation itself, before another handler can read the changed face.
 function Payments.tryRotate(object, color, flip, oldFlip)
-    if not (object.getGMNotes() or ""):match("^dz:faction:%d+$") then return true end
-    local seat = owner(object, color)
-    if not seat then return false end
+    local seat = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
+    if not seat then return true end
+    if not Tabletop.canAct(seat, color) then
+        if flip ~= oldFlip and seats[seat] and color then
+            Tabletop.notify("You're playing " .. color .. ". Only " .. seats[seat] .. " can flip this token.", color)
+        end
+        return false
+    end
     local order = orders[seat]
     if not order then return true end
     if flip ~= oldFlip then
         Payments.cancel(seat)
+        Tabletop.notify("Payment cancelled. Flip again to turn the token over.", color)
     else
         order.bribe = not order.bribe
         mark(order)

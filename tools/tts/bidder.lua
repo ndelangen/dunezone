@@ -218,6 +218,38 @@ function Bidder.choosing(bid)
     end
 end
 
+-- Hotseat sends clicks and flips as the native TTS turn color. Always
+-- resolve a retry against the live lot so a late callback can't steal a turn.
+local retry = 0
+function Bidder.handoff(play, busy, elapsed)
+    if elapsed then
+        if retry <= 0 then return end
+        retry = retry - elapsed
+        if retry > 0 then return end
+    end
+    retry = 0
+    local auction, bid = play.auction, play.bidder
+    local seat = bid and (bid.turn or bid.high)
+    if not seat or not bid.lot or not auction or bid.lot ~= auction.current or busy or bid.paused
+        or auction.prepared or play.queue or not Turns or not Turns.enable then return end
+    local color, native = seats[seat], Turns.turn_color
+    if not Player[color] or not Player[color].seated then
+        -- The host can act for an empty seat until its owner joins.
+        retry = .5
+        if native and Player[native] and Player[native].seated and Player[native].host then return end
+        color = nil
+        for _, candidate in ipairs(seats) do
+            if Player[candidate] and Player[candidate].seated and Player[candidate].host then
+                color = candidate
+                break
+            end
+        end
+    end
+    if not color or color == native then return end
+    pcall(function() Turns.turn_color = color end)
+    if Turns.turn_color ~= color then retry = .5 end
+end
+
 function Bidder.sync(play, eligible, action, color, value, stations, update)
     if not eligible or not play.tanks then
         if play.auction then play.auction.nextOpener = nil end

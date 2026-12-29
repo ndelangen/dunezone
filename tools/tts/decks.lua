@@ -576,6 +576,7 @@ update = function(play, action, color, value)
         if not ready and action ~= "crest" then action = action and "reset" end
     end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations, update)
+    Bidder.handoff(play, busy)
     if show then returnUnsold(play) end
     if show and not auction.prepared then BidPowers.hint(play, play.bidder) end
     local n = auction.count or math.max(0, active - (auction.fewer and 1 or 0))
@@ -586,6 +587,7 @@ end
 -- No scheduled closures survive a turn change. The countdown belongs to the
 -- current bidder, pauses during physical transfers and persists across saves.
 function Decks.tick(play, delta)
+    if delta then Bidder.handoff(play, busy, delta) end
     local bid = play.bidder
     if not bid or not bid.turn or bid.paused or not bid.lot or not bid.seconds or not delta
         or busy or play.queue or not play.auction or play.auction.untimed
