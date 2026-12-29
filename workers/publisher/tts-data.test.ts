@@ -194,7 +194,7 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
   });
   expect(query.mock.calls).toEqual([
     ['playCatalogue:rulesetSupply', { rulesetId: first.id }],
-    ['playCatalogue:draftableFactions', { rulesetId: first.id }],
+    ['playCatalogue:draftableFactions', { rulesetId: first.id, includeSheets: true }],
   ]);
 });
 
@@ -299,6 +299,7 @@ test('older catalogues refresh previews daily without a separate query per varia
   );
   const result = await ttsRuleset(query, first.id, today);
   expect(result?.factions[0]?.variantName).toBe('Original');
+  expect(result?.factions[0]).not.toHaveProperty('sheet');
   expect(result?.factions.map(({ emblemObj }) => emblemObj)).toEqual(['/obj/emblem/atreides.obj', null]);
   expect(result?.factions.map(({ token }) => token)).toEqual([
     `/published/faction-tokens/${variant.id}/token.jpg?v=tts-2026-10-19`,
@@ -309,6 +310,38 @@ test('older catalogues refresh previews daily without a separate query per varia
   const tomorrow = await ttsRuleset(query, first.id, Date.parse('2026-10-20T00:00:00Z'));
   expect(evening?.factions[0]?.token).toEqual(result?.factions[0]?.token);
   expect(tomorrow?.factions[0]?.token).toBe(`/published/faction-tokens/${variant.id}/token.jpg?v=tts-2026-10-20`);
+});
+
+test('only a revisioned PDF for the exact variant reaches the draft, with no extra queries', async () => {
+  const id = 'a'.repeat(32);
+  const path = `/published/factions/${id}/sheet.pdf`;
+  const sheet = path + '?v=revision-1';
+  const variant = { ...first, id, color: '#123456', linked: true, published: true };
+  const invalid = [
+    null,
+    {},
+    path,
+    path + '?v=',
+    path + '?v=%xx',
+    sheet.replace(id, 'b'.repeat(32)),
+    'https://example.org' + sheet,
+    sheet + '&other=1',
+    sheet + '#other',
+  ];
+  const query = vi.fn(async (name: string) =>
+    name === 'playCatalogue:rulesetSupply'
+      ? { ruleset: first, slots: [], board: null }
+      : {
+          factions: [
+            { ...variant, sheet },
+            { ...variant, sheet, published: false },
+            ...invalid.map((value) => ({ ...variant, sheet: value })),
+          ],
+        }
+  );
+  const result = await ttsRuleset(query, first.id, today);
+  expect(result?.factions.map((row) => row.sheet)).toEqual([sheet, sheet, ...invalid.map(() => false)]);
+  expect(query).toHaveBeenCalledTimes(2);
 });
 
 const faction = {

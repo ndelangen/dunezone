@@ -150,18 +150,16 @@ const variant = draftable
   .extend({
     emblem: draftable.shape.emblem.transform(canonicalEmblem).optional().catch(undefined),
     token: draftable.shape.token.catch(undefined),
+    sheet: draftable.shape.sheet.catch(null),
     /* A Convex deployment one release behind only supplies the hex theme colour. */
     preferredColors: draftable.shape.preferredColors.default([]),
   });
 const draft = z.object({ factions: z.array(variant) });
 
-/* TTS caches by URL. Only the exact front of this faction can share the selected kit's cache entry. */
-function previewToken(id: string, token: string | null | undefined, fallback: string) {
-  const prefix = publishedPath('faction-token', id) + '?v=';
-  if (token?.startsWith(prefix) && /^(?:[\w.~-]|%[\da-fA-F]{2})+$/.test(token.slice(prefix.length))) {
-    return token;
-  }
-  return prefix + fallback;
+/* TTS caches by URL. Accept a revision only for this variant's own published file. */
+function revisionedPreview(path: string, href: string | null | undefined) {
+  const prefix = path + '?v=';
+  return href?.startsWith(prefix) && /^(?:[\w.~-]|%[\da-fA-F]{2})+$/.test(href.slice(prefix.length)) ? href : null;
 }
 
 export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.now()) {
@@ -172,15 +170,20 @@ export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.
   if (result.ruleset.id !== rulesetId) {
     throw new Error('The ruleset does not match the request.');
   }
-  const rows = draft.parse(await query('playCatalogue:draftableFactions', { rulesetId }));
+  const rows = draft.parse(await query('playCatalogue:draftableFactions', { rulesetId, includeSheets: true }));
   /* Older catalogue responses omit the front URL. Keep their daily refresh without reading every kit. */
   const previewKey = `tts-${new Date(now).toISOString().slice(0, 10)}`;
-  const factions = rows.factions.map(({ emblem, token, ...row }) => ({
-    ...row,
-    variantName: row.variantName ?? ORIGINAL_VARIANT_NAME,
-    emblemObj: emblemMesh(emblem),
-    token: row.published ? previewToken(row.id, token, previewKey) : null,
-  }));
+  const factions = rows.factions.map(({ emblem, token, sheet, ...row }) => {
+    const front = row.published ? publishedPath('faction-token', row.id) : null;
+    return {
+      ...row,
+      variantName: row.variantName ?? ORIGINAL_VARIANT_NAME,
+      emblemObj: emblemMesh(emblem),
+      token: front ? (revisionedPreview(front, token) ?? front + '?v=' + previewKey) : null,
+      /* Lua reads JSON null as an absent field. Reserve absence for older catalogues. */
+      ...(sheet !== undefined && { sheet: revisionedPreview(publishedPath('faction_sheet', row.id), sheet) ?? false }),
+    };
+  });
   const slots = result.slots.filter(({ asset }) => asset.type === 'deck' || asset.type === 'bundle');
   return { ...result, slots, factions };
 }

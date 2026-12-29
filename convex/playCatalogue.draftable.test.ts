@@ -133,6 +133,55 @@ describe('the draft reads the catalogue', () => {
     });
   });
 
+  test('TTS can read the latest sheet for each variant independently of its token faces', async () => {
+    const t = applicationTest();
+    const { ruleset, linked, other } = await t.run(seed);
+    const publication = await t.run((ctx) =>
+      ctx.db.insert('publication_assets', {
+        asset_type: 'faction_sheet',
+        asset_id: other,
+        cache_token: 'first',
+        published_at: 1,
+      })
+    );
+    const hosted = await t.query(api.playCatalogue.draftableFactions, { rulesetId: ruleset });
+    expect(hosted.factions.every((row) => !('sheet' in row))).toBe(true);
+
+    /* Two reads for links and candidates, then one token range and one sheet per valid row. */
+    const draft = () =>
+      t.run((ctx) =>
+        ctx.runQuery(
+          api.playCatalogue.draftableFactions,
+          { rulesetId: ruleset, includeSheets: true },
+          { transactionLimits: { databaseQueries: 6 } }
+        )
+      );
+    const { factions } = await draft();
+    expect(factions.find((row) => row.id === linked)).toMatchObject({ published: true, sheet: null });
+    expect(factions.find((row) => row.id === other)).toMatchObject({
+      published: false,
+      sheet: publishedHref('faction_sheet', other, 'first'),
+    });
+    await t.run((ctx) => ctx.db.patch('publication_assets', publication, { cache_token: 'second', published_at: 2 }));
+    expect((await draft()).factions.find((row) => row.id === other)?.sheet).toBe(
+      publishedHref('faction_sheet', other, 'second')
+    );
+  });
+
+  test('a lone token back never supplies the front or makes a faction draftable', async () => {
+    const t = applicationTest();
+    const { ruleset, other } = await t.run(seed);
+    await t.run(async (ctx) => {
+      const front = await ctx.db
+        .query('publication_assets')
+        .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'faction-token').eq('asset_id', other))
+        .unique();
+      await ctx.db.patch('publication_assets', front!._id, { asset_id: `${other}.back` });
+    });
+    const { factions } = await t.query(api.playCatalogue.draftableFactions, { rulesetId: ruleset });
+    expect(factions.find((row) => row.id === other)).toMatchObject({ published: false, token: null });
+  });
+
   test('a faction becomes published once its token back completes, and its leader front reads once that face completes', async () => {
     const t = applicationTest();
     const { ruleset, other } = await t.run(seed);

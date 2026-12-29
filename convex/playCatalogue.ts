@@ -209,13 +209,32 @@ async function draftCandidates(ctx: QueryCtx, linked: ReadonlySet<Id<'factions'>
     .sort((a, b) => a._creationTime - b._creationTime);
 }
 
+/* The front and its .back are adjacent in the publication index. Read both in one range. */
+async function draftToken(ctx: QueryCtx, id: Id<'factions'>) {
+  const back = publicationFaceId(id, 'back');
+  const faces = await ctx.db
+    .query('publication_assets')
+    .withIndex('by_asset_type_and_asset_id', (q) =>
+      q.eq('asset_type', 'faction-token').gte('asset_id', id).lte('asset_id', back)
+    )
+    .take(3);
+  if (faces.length > 2 || (faces.length === 2 && faces[0]!.asset_id === faces[1]!.asset_id)) {
+    throw new Error('Publication invariant violated: duplicate faction-token assets');
+  }
+  const front = faces.find((face) => face.asset_id === id);
+  return {
+    token: front ? publishedHref('faction-token', id, front.cache_token) : null,
+    published: Boolean(front) && faces.some((face) => face.asset_id === back),
+  };
+}
+
 /**
  * Every live faction as a drafting game reads it: its token's render data, its theme colour, whether it is linked to the game's ruleset and whether its token is published.
  * A row that does not parse is left out;
  * readiness beyond the token is judged by the capture at assignment.
  */
 export const draftableFactions = publicQuery({
-  args: { rulesetId: v.string() },
+  args: { rulesetId: v.string(), includeSheets: v.optional(v.boolean()) },
   returns: zodToConvex(playDraftableFactionsSchema),
   handler: async (ctx, args) => {
     const rulesetId = ctx.db.normalizeId('rulesets', args.rulesetId);
@@ -233,7 +252,10 @@ export const draftableFactions = publicQuery({
       if (!parsed.success) {
         continue;
       }
-      const token = await publishedFace(ctx, 'faction-token', row._id);
+      const [token, sheet] = await Promise.all([
+        draftToken(ctx, row._id),
+        args.includeSheets ? publishedFace(ctx, 'faction_sheet', row._id) : undefined,
+      ]);
       factions.push({
         id: row._id,
         slug: row.slug,
@@ -243,10 +265,8 @@ export const draftableFactions = publicQuery({
         color: parsed.data.themeColor,
         preferredColors: parsed.data.colors,
         linked: linked.has(row._id),
-        token,
-        /* A game needs both faces of the reversible token, so a faction is draftable only once both are published. */
-        published:
-          token !== null && (await publishedFace(ctx, 'faction-token', publicationFaceId(row._id, 'back'))) !== null,
+        ...token,
+        ...(sheet !== undefined && { sheet }),
         familyId: row.family_id,
         /* Named as the variant switcher names it; a name past the draft's bound is cut, since the id is what a game keys on. */
         variantName: draftVariantName(row.variant_name),
