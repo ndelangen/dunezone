@@ -70,7 +70,8 @@ function Ring.home(token, play, seat, canRelease, down)
     local sector = play.ring and play.ring[seat]
     if not sector then
         local p = Tabletop.station(play.count, seat, 4.67, 7.6)
-        return Motion.home(token, {p.x, 0.74, p.z})
+        local rotation = down ~= nil and {0, token.getRotation().y, down and 180 or 0} or nil
+        return Motion.home(token, {p.x, 0.74, p.z}, rotation, nil, canRelease)
     end
     if down == nil then down = Ring.faceDown(play, seat, token.is_face_down) end
     Motion.home(token, spot(sector, down), {0, rotation(sector), down and 180 or 0}, nil, canRelease)

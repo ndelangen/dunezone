@@ -433,10 +433,11 @@ end
 function Opening.canAdvance(play, color)
     local step = stepOf(play.opening)
     if play.queue or busy or Decks.dealing() then
-        printToColor("Wait for the table to finish this action.", color)
+        if color then printToColor("Wait for the table to finish this action.", color) end
         return false
     end
     if not step then return true end
+    if not color then return false end
     if step.kind == "storm" then
         printToColor("Wait for both storm choices. Right-click the medallion to show the prompts again.", color)
         return false

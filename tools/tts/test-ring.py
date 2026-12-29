@@ -154,6 +154,16 @@ class CrestRing(unittest.TestCase):
                 marker = self.game.find("Storm").getPosition()
                 self.assertGreater(math.dist(spot(sector), (marker.x, marker.z)), p.getScale().x + 0.5)
 
+    def test_reset_turns_a_crest_face_up_even_without_a_sector(self):
+        self.table(start=False)
+        crest = self.crest(1)
+        crest.setRotation(self.lua.table(0, 60, 180))
+        self.assertTrue(crest.is_face_down)
+        self.ring.home(crest, self.game.play, 1, None, False)
+        self.game.flush()
+        self.assertFalse(crest.is_face_down)
+        self.assertEqual(crest.getRotation().y, 60)
+
     def test_legacy_marker_keeps_player_attachments_and_refreshes_once(self):
         self.table()
         marker = self.game.find("Storm")

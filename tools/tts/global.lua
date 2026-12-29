@@ -467,6 +467,7 @@ local function deal(play, resuming, nextStep)
                 Prediction.start(play)
                 Opening.start(play)
                 Battle.start(play, resuming)
+                state.restoring = nil
             end, 15)
         end
         local remaining = #queue + loading
@@ -900,16 +901,6 @@ function onObjectPickUp(color, object)
     end
 end
 
-function onUpdate()
-    local play = state.play
-    if not play then return end
-    Alliance.tick(play, Time.delta_time)
-    Decks.tick(play, Time.delta_time)
-    if Ring.tracking(play.turns) then
-        Order.tick(play, Time.delta_time)
-    end
-end
-
 function bidChoice(player, button, id)
     if not state.play or (button ~= "-1" and button ~= "1") then return end
     local play, color = state.play, player.color
@@ -1045,6 +1036,18 @@ local function phaseChanged(play)
     Revival.phase(play)
     Result.phase(play)
     Battle.start(play)
+end
+
+function onUpdate()
+    local play = state.play
+    if not play then return end
+    Alliance.tick(play, Time.delta_time)
+    Decks.tick(play, Time.delta_time)
+    if not state.restoring and Ring.tracking(play.turns) then
+        Order.tick(play, Time.delta_time)
+        if play.turns.battle and Beacon.held() then return end
+        if Phase.finishTurns(play, Time.delta_time, Opening.canAdvance) then phaseChanged(play) end
+    end
 end
 
 function lockBattlePlan(player, button, id)
@@ -1249,7 +1252,8 @@ function onLoad(saved)
         Motion.restore(data.moving)
         SharedCase.restore(data.queue)
         data.moving = nil
-        state = {play = data}
+        -- onUpdate can run while the base or the saved pieces are still loading.
+        state = {play = data, restoring = true}
         if Layout.beforeForces(data) then Layout.cover(data) end
         Phase.resume(data)
         Discoveries.start(data, Decks.stage(data) == "all")

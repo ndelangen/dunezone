@@ -247,6 +247,10 @@ function Beacon.lost(object)
     return active and active.disc and active.disc.getGUID() == object.getGUID()
 end
 
+function Beacon.held()
+    return active and active.carrier and not active.disc.isDestroyed()
+end
+
 -- From overhead the handle can cover the coin. Route the same turn keys
 -- to the coin, except while a player is carrying the handle.
 function Beacon.turn(object, play, color, spin, flip, oldSpin, oldFlip)

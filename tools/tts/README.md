@@ -396,19 +396,19 @@ when you finish. After three minutes it flips automatically.
 Need more time? Flip the crest face up for another three minutes. The first
 face-up faction in storm order always goes first. The arrows travel around the
 rim without crossing the storm. If you interrupt another
-faction, its timer resumes where it left off. Even after the last crest flips,
-the table waits for someone to advance the phase.
+faction, its timer resumes where it left off. Once the last crest flips, all
+crests turn face up and the next phase begins automatically.
 
 Any seated player can flip a crest for someone who stepped away. Swap two crests
 to change the order and restart the active faction's timer. Right-click the
 phase token to pause, resume or reset the timer.
-When the phase ends, each crest returns to the face it showed before movement.
 
 ### Battle
 
 Gold arrows mark the first face-up crest in storm order, just as in Shipment
 and Movement. Battle turns have no time limit. Flip your ring crest when
-you finish to pass the turn to the next faction.
+you finish to pass the turn to the next faction. When everyone has finished
+and the last battle closes, the crests turn face up and the next phase begins.
 
 Drag the marker floating above the Battle coin onto the contested territory.
 While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move

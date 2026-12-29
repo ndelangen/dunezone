@@ -204,7 +204,7 @@ export const guidePages = [
       },
       {
         title: 'Finish your turn',
-        body: 'Flip your crest when done. After three minutes it flips automatically. Flip it back for more time. Swapping crests also restarts the timer.',
+        body: 'Flip your crest when done. It flips after three minutes. Flip it back for more time. The last flip turns all crests face up and starts the next phase.',
       },
     ],
   },
@@ -223,7 +223,7 @@ export const guidePages = [
       },
       {
         title: 'Call the result',
-        body: 'Click Ready battleplan below your wheel. Click your crest to stop the countdown. At zero the plans appear and the bank takes reserved spice. Click Left won, Right won or No winner.',
+        body: 'Click Ready battleplan below your wheel. After the reveal, choose Left won, Right won or No winner. Flip your rim crest after your last battle. The phase ends when everyone finishes.',
       },
     ],
   },

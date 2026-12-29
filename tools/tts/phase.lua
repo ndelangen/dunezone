@@ -87,8 +87,8 @@ local hints = {
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
     bidding = "Bid or pass on the centre dial. Flip your crest to sit out. Find hand counts and History below the current card, beside the reserve slot.",
     revival = "Click the gold figure beside the Tanks for free troops, or type a count on a troop stack. Hover over the figure to check progress.\nThe row shows who can still revive. Right-click your crest to pass. Right-click the figure to undo a pass or manual mark.",
-    ["shipment-and-movement"] = "Gold arrows mark the first face-up crest in storm order. Flip it when done. After three minutes it flips automatically. Flip it back for more time.",
-    battle = "The arrows mark whose turn it is. Flip your rim crest when you finish all your battles. Flip it back to reopen your turn.\nDrop the marker on a territory. Flip a side to claim it, then flip that side when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
+    ["shipment-and-movement"] = "Gold arrows mark the first face-up crest in storm order. Flip it when done. It flips after three minutes. Flip it back for more time. The last flip resets the crests and advances the phase.",
+    battle = "Flip your rim crest when you finish all your battles. The phase advances when everyone is done and the last battle closes.\nDrop the marker on a territory. Flip a side to claim it, then flip that side when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }
@@ -491,6 +491,18 @@ function Phase.turn(object, play, color, spin, flip, oldSpin, oldFlip)
     if flip == oldFlip and yaw ~= 0 then
         Phase.request(play, object, color, yaw > 180 and -1 or 1)
     end
+    return true
+end
+
+-- The turn tracker can finish without a player action, including on load.
+-- Recheck the current phase while a battle, auction or deal is still open.
+function Phase.finishTurns(play, delta, canAdvance)
+    local turns = play.turns
+    if turns.step ~= play.phaseStep or #turns.done ~= #play.order or spinning or play.queue
+        or play.battle or play.result or (play.auction and play.auction.standalone) then return end
+    if not canAdvance(play) or not Order.finishTurns(play, delta) then return end
+    override = nil
+    selectPhase(play, skipStorm(play, play.phaseStep + 1, 1))
     return true
 end
 

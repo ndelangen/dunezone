@@ -1,5 +1,6 @@
 local Order = {}
 local crests, checklist = {}, nil
+local closing = {}
 local readyColor = Pieces.tint("#76DED0")
 local pitch = 1.52
 
@@ -167,6 +168,7 @@ local function follow(play, restart)
 end
 
 local function mark(play, id)
+    closing = {}
     local turns = play.turns
     local at = indexOf(turns.done, id)
     if at then
@@ -181,6 +183,44 @@ local function mark(play, id)
             printToAll(turns.battle and "All factions have finished their battle turns." or "Shipment and Movement complete.")
         end
     end
+end
+
+-- Let the last flip land before turning the whole ring face up. A player
+-- can reopen a turn during that flip, including after a movement timeout.
+function Order.finishTurns(play, delta)
+    local turns = play.turns
+    if #turns.done ~= #play.order or #play.order == 0 then return end
+    if closing.turns ~= turns then closing = {turns=turns, wait=.32} end
+    closing.wait = closing.wait - delta
+    if closing.wait > 0 then return end
+    -- A crest can be replaced while another is in hand. Find the current
+    -- pieces by faction and wait for the full set before flipping them.
+    closing.wait = .1
+    local tokens = {}
+    for _, piece in ipairs(getObjects()) do
+        local seat = tonumber(piece.getGMNotes():match("^dz:faction:(%d+)$"))
+        if seat then tokens[seat] = piece end
+    end
+    for _, row in ipairs(play.order) do
+        local piece = tokens[row.seat]
+        if not piece or piece.isDestroyed() or piece.spawning or piece.loading_custom
+            or (piece.held_by_color and piece.held_by_color ~= "") or Motion.busy(piece) then return end
+    end
+    closing.resetting = true
+    local ready = true
+    for _, row in ipairs(play.order) do
+        local piece = tokens[row.seat]
+        if piece.is_face_down then
+            Ring.home(piece, play, row.seat, nil, false)
+            if Motion.busy(piece) then ready = false end
+        end
+    end
+    if not ready then return end
+    -- A manual phase change can restore prior bidding marks. Finishing
+    -- every turn clears them, including across Movement into Battle.
+    turns.faces = {}
+    for _, row in ipairs(play.order) do turns.faces[tostring(row.seat)] = false end
+    return true
 end
 
 -- Moving a crest changes the remaining order, never the record of finished turns.
@@ -307,6 +347,7 @@ local function track(play, step, phase)
         play.turns = begin(play, step, movement, battle, revival)
     end
     if previous ~= play.turns then
+        closing = {}
         checklist = nil
         if Ring.tracking(previous) and Ring.tracking(play.turns) then
             -- The next phase starts face up, even if everyone just finished.
@@ -427,7 +468,7 @@ function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
         guide(play, play.order[id])
     end
     Wait.frames(function()
-        if play.turns == turns then show(play) end
+        if play.turns == turns and not closing.resetting then show(play) end
     end, 16)
     return true
 end

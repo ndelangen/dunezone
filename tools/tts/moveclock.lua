@@ -6,9 +6,9 @@ local ink, brass = Pieces.tint("#1F150F"), Pieces.tint("#AF8553")
 local gold, light = Pieces.tint("#FFD073"), Pieces.tint("#FFF2BE")
 local amber = Pieces.tint("#FC923C")
 
--- The pivot stays below the board. Turning it carries the dial around the
--- outside of the map without a collider or click target over the crest.
-local height = 5 + ringTop + .045
+-- Only the arrows and dial are visible. Rotate a transparent pivot in
+-- the tabletop so there is no moving block underneath it.
+local height = .5 + ringTop + .045
 local function point(angle, radius, lift)
     return {radius*math.sin(angle), height + lift, ringRadius + radius*math.cos(angle)}
 end
@@ -120,8 +120,9 @@ local function aim(play)
     if not clock.rim or clock.rim.isDestroyed() then
         clock.rim = spawnObjectData({data={
             Name="BlockSquare", GMNotes=clock.prefix .. "rim", Locked=true, Hands=false,
+            ColorDiffuse={r=0,g=0,b=0,a=0},
             Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
-            Transform={posX=0,posY=-5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
+            Transform={posX=0,posY=-.5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
         }})
         clock.rim.interactable = false
         if clock.turns.battle then clock.rim.setVectorLines(arrows()) end
@@ -186,7 +187,8 @@ function MoveClock.tick(play, delta)
     local elapsed = before + delta
     turns.elapsed[key] = elapsed
     if elapsed >= duration then
-        printToAll(displayName(row) .. " ran out of time. Flip the crest back up for another three minutes.", amber)
+        local hint = #turns.done + 1 < #play.order and " Flip the crest back up for another three minutes." or ""
+        printToAll(displayName(row) .. " ran out of time." .. hint, amber)
         return id
     elseif before < duration/2 and elapsed >= duration/2 then
         Tabletop.notify("Half your movement time remains. Flip your faction crest when you finish.", seats[row.seat], gold)
