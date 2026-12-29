@@ -243,6 +243,8 @@ class OpeningRailTest(unittest.TestCase):
         self.assertGreater(len(piece.data.ChildObjects), 5)
         self.assertEqual(piece.button.click_function, "openingAction")
         self.assertEqual(piece.button.label, "")
+        self.assertFalse(piece.tooltip)
+        self.assertEqual(piece.button.tooltip, "")
         self.assertEqual(piece.button.color[4], 0)
         self.assertGreater(piece.button.width, 790)
         self.assertTrue(piece.interactable)

@@ -354,15 +354,17 @@ local function privateReader(color)
     end
 end
 
-function Rulebooks.toggle(seat, color, get)
-    local reader, rule = privateReader(color), shelf
-    if not reader or not rule then return end
+function Rulebooks.toggle(color, get)
+    local rule = shelf
+    if not rule then return end
+    local reader = privateReader(color)
+    if not reader then return end
     -- If no books were published, choosing the same menu item closes the guide.
     local switch = rule.slug and reader.guide ~= "fallback"
     read(reader, rule, switch, color, get)
 end
 
-function Rulebooks.toggleGuide(seat, color)
+function Rulebooks.toggleGuide(color)
     local reader = privateReader(color)
     if not reader then return end
     if reader.guide then return close(reader) end

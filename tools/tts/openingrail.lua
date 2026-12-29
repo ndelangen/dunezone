@@ -64,10 +64,14 @@ end
 local function bind(piece, name, description, active, width, text)
     piece.setName(name)
     piece.setDescription(description)
+    -- The instructions are printed directly under the gold lettering.
+    -- A second copy in a tooltip would cover the action on hover.
+    piece.tooltip = active and not width
     if piece.clearButtons then piece.clearButtons() end
     if not active or not piece.createButton then return end
     piece.createButton({
-        click_function="openingAction", function_owner=Global, label=text or "", tooltip=name .. "\n" .. description,
+        click_function="openingAction", function_owner=Global, label=text or "",
+        tooltip=width and "" or name .. "\n" .. description,
         width=width or 790, height=width and 485 or 790, font_size=text and 112 or 1,
         position={0,width and 1.16 or .145,0}, font_color=Pieces.tint(gold),
         color=clear, hover_color=clear, press_color=clear
@@ -178,7 +182,7 @@ local advance = "Hover over the gold phase icon above the ring.\nTo advance, fli
 local dealHint = "Click the gold text for everyone or a crest for one faction."
 
 local function factionText(step)
-    local text = (step.text or ""):gsub("%s+", " ")
+    local text = step.text or ""
     local lines, line = {}, ""
     for word in text:gmatch("%S+") do
         if #line + #word + 1 > 48 and line ~= "" then
@@ -200,9 +204,10 @@ function OpeningRail.guide(play, step)
         return
     end
     local s, kind = play.opening, step.kind
-    local guide, nextStep = nil, advance
+    local guide, nextStep
     local z, nextZ = 2, -2
     if kind == "traitors" or kind == "treachery" then
+        nextStep = advance
         z, nextZ = #(play.order or {}) > 8 and -6.68 or -5.57, 9.15
         if kind == "traitors" then
             if s.manualTraitors then guide = "Deal by hand. Drop unwanted cards face down on the table."
@@ -224,7 +229,6 @@ function OpeningRail.guide(play, step)
         else
             guide = "Everyone is ready. Flip the gold phase icon (F)."
         end
-        nextStep = nil
     elseif kind == "prediction" then
         local owner = seats[step.seat] or "The predicting player"
         guide = owner .. " chooses a faction and turn in private."
@@ -233,6 +237,8 @@ function OpeningRail.guide(play, step)
         guide = factionText(step)
         if step.ready then
             nextStep = "Flip your crest when ready.\nOnce all are ready, flip the gold phase icon (F)."
+        else
+            nextStep = advance
         end
     end
     label("guide", 0, z, guide, (kind == "forces" or kind == "storm") and 31 or 38, bone)

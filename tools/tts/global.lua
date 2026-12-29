@@ -392,8 +392,8 @@ local function seatMenus(play)
         case.addContextMenuItem("Open bidder", function(color)
             if state.play == play then Decks.openBidder(play, color) end
         end)
-        case.addContextMenuItem("Toggle rulebooks", function(color) Rulebooks.toggle(seat, color, get) end)
-        case.addContextMenuItem("Toggle table guide", function(color) Rulebooks.toggleGuide(seat, color) end)
+        case.addContextMenuItem("Toggle rulebooks", function(color) Rulebooks.toggle(color, get) end)
+        case.addContextMenuItem("Toggle table guide", Rulebooks.toggleGuide)
         case.addContextMenuItem("Toggle territory names for me", function(color)
             if state.play == play and Tabletop.participating(color) then Lettering.toggleNames(play, color) end
         end)
