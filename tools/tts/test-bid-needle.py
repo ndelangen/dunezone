@@ -92,25 +92,74 @@ class BidNeedleTest(unittest.TestCase):
         self.assertEqual(self.layer("tip").getRotation().y, 0)
         self.assertEqual(len(self.layer("clock").lines), 1)
 
+    def test_face_follows_the_bidder_and_then_the_winner_even_after_crests_move(self):
+        self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
+        face = self.layer("face")
+        self.click("+1")
+        self.assertAlmostEqual(face.getRotation().y % 360, 0)
+        self.click("Confirm")
+        self.assertAlmostEqual(face.getRotation().y % 360, 180)
+        self.click("Pass", "Red")
+        self.assertIn("Take", face.xml)
+        self.assertAlmostEqual(face.getRotation().y % 360, 0)
+
+    def test_face_eases_across_zero_and_turns_back_from_its_current_angle(self):
+        # Two adjacent bidders on an eight-seat table are 45 degrees apart.
+        self.table.execute("play.count = 8 enableClock()")
+        face = self.layer("face")
+
+        def distance():
+            return (180 - face.getRotation().y) % 360 - 180
+
+        self.click("+1")
+        self.game.bidChoice(self.game.Player.White, "-1", self.button("Confirm"))
+        self.game.flush(1)
+        self.assertAlmostEqual(distance(), 0)
+        self.game.flush(5)
+        first = distance()
+        self.game.flush(5)
+        second = distance()
+        self.assertGreater(first, 0)
+        self.assertGreater(second - first, first)
+        self.assertLess(second, 45)
+
+        # Red passes before the dial finishes. The earlier turn must stop.
+        self.game.bidChoice(self.game.Player.Red, "-1", self.button("Pass"))
+        self.game.flush(1)
+        previous = distance()
+        self.assertGreaterEqual(previous, second)
+        self.assertLess(previous, 45)
+        for _ in range(60):
+            self.game.flush(1)
+            current = distance()
+            self.assertLessEqual(current, previous + 1e-6)
+            self.assertGreaterEqual(current, -1e-6)
+            previous = current
+        self.assertAlmostEqual(previous, 0)
+        self.assertIn("Take", face.xml)
+
     def test_long_hand_tracks_the_turn_and_short_hand_keeps_the_leading_crest(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
         self.click("+1")
         hand, high = self.layer("hand"), self.layer("high")
 
-        def tip(pointer):
-            points = (p for line in pointer.lines.values() for p in line.points.values())
-            return pointer.positionToWorld(max(points, key=lambda p: p[3]))
+        def heading(pointer, model):
+            child = pointer.getData().ChildObjects[1]
+            self.assertIn(f"/obj/bidder/{model}.obj", child.CustomMesh.MeshURL)
+            self.assertFalse(child.CustomMesh.CastShadows)
+            self.assertLess(pointer.getPosition().y, 0)
+            return pointer.getRotation().y % 360
 
         # The two crests have moved to opposite sectors across the zero boundary.
-        self.assertAlmostEqual(degrees(tip(hand)), 80)
-        self.assertAlmostEqual(degrees(tip(high)), 80)
-        self.assertGreater(tip(hand)[1], tip(high)[1])
+        self.assertAlmostEqual(heading(hand, "hand"), 80)
+        self.assertAlmostEqual(heading(high, "high"), 80)
+        self.assertEqual(hand.getPosition().y, high.getPosition().y)
         self.click("Confirm")
-        self.assertAlmostEqual(degrees(tip(hand)), 260)
-        self.assertAlmostEqual(degrees(tip(high)), 80)
+        self.assertAlmostEqual(heading(hand, "hand"), 260)
+        self.assertAlmostEqual(heading(high, "high"), 80)
         self.click("Pass", "Red")
-        self.assertFalse(len(hand.lines))
-        self.assertAlmostEqual(degrees(tip(high)), 80)
+        self.assertLess(hand.getPosition().y, high.getPosition().y)
+        self.assertAlmostEqual(heading(high, "high"), 80)
         self.assertIn("Take", self.layer("face").xml)
 
     def test_queued_clicks_and_old_dialog_cannot_edit_the_next_turn(self):

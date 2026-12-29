@@ -1,0 +1,117 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import sharp from 'sharp';
+import { Mesh, Vector3 } from 'three';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { beforeAll, expect, test } from 'vite-plus/test';
+
+import { generateBidDial } from './bidDial';
+import { stationDistance } from './rim';
+
+const parts = ['case', 'hand', 'high'] as const;
+const meshes = new Map<string, Mesh>();
+let paletteWidth: number;
+
+beforeAll(async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tts-bid-dial-'));
+  try {
+    await generateBidDial(root);
+    const dir = join(root, 'bidder');
+    const texture = await sharp(join(dir, 'metal.png')).raw().toBuffer({ resolveWithObject: true });
+    paletteWidth = texture.info.width;
+    if (texture.info.height !== 64 || texture.data.length === 0) {
+      throw new Error('Missing metal swatches');
+    }
+    for (const part of parts) {
+      const source = readFileSync(join(dir, part + '.obj'), 'utf8');
+      const [model] = new OBJLoader().parse(source).children;
+      if (!(model instanceof Mesh)) {
+        throw new Error('Missing dial mesh ' + part);
+      }
+      meshes.set(part, model);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('both hands tuck under the bezel and clear each other throughout a turn', () => {
+  function bounds(part: string) {
+    const positions = meshes.get(part)!.geometry.getAttribute('position');
+    const radii = [];
+    const heights = [];
+    for (let i = 0; i < positions.count; i++) {
+      radii.push(Math.hypot(positions.getX(i), positions.getZ(i)));
+      heights.push(positions.getY(i));
+    }
+    return {
+      inner: Math.min(...radii),
+      outer: Math.max(...radii),
+      bottom: Math.min(...heights),
+      top: Math.max(...heights),
+    };
+  }
+  const body = bounds('case');
+  expect(body).toMatchObject({ bottom: -32, top: 11 });
+  expect(body.outer).toBeCloseTo(407);
+  const clock = bounds('hand');
+  const leader = bounds('high');
+  for (const hand of [clock, leader]) {
+    expect(hand.inner).toBeCloseTo(398);
+    expect(hand.inner).toBeLessThan(body.outer);
+    expect(hand.bottom).toBeGreaterThan(-19);
+    expect(hand.top).toBeLessThan(2);
+  }
+  expect(clock.top).toBeLessThan(leader.bottom);
+  expect(clock.outer).toBeCloseTo(stationDistance - 182);
+  expect(leader.outer).toBeCloseTo(858);
+});
+
+test.each(parts)('%s has a closed surface with outward winding and valid metal samples', (part) => {
+  const geometry = meshes.get(part)!.geometry;
+  const positions = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  const edges = new Set<string>();
+  let volume = 0;
+  for (let i = 0; i < positions.count; i += 3) {
+    const a = new Vector3().fromBufferAttribute(positions, i);
+    const b = new Vector3().fromBufferAttribute(positions, i + 1);
+    const c = new Vector3().fromBufferAttribute(positions, i + 2);
+    const normal = b.clone().sub(a).cross(c.clone().sub(a));
+    if (!(normal.lengthSq() > 0)) {
+      throw new Error('Degenerate dial triangle at vertex ' + i);
+    }
+    volume += a.dot(normal) / 6;
+    for (const [from, to] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ] as const) {
+      const edge = from.toArray().join(',') + '>' + to.toArray().join(',');
+      if (edges.has(edge)) {
+        throw new Error('Repeated directed edge ' + edge);
+      }
+      edges.add(edge);
+    }
+    const u = uv.getX(i);
+    if (!(u > 0 && u < 1 && uv.getY(i) === 0.5)) {
+      throw new Error('Invalid metal UV at vertex ' + i);
+    }
+    if (Math.abs(((u * paletteWidth) % 64) - 32) > 0.001) {
+      throw new Error('Off-centre metal sample');
+    }
+    for (const j of [i + 1, i + 2]) {
+      if (uv.getX(j) !== u || uv.getY(j) !== 0.5) {
+        throw new Error('Mixed metals at vertex ' + i);
+      }
+    }
+  }
+  expect(volume).toBeGreaterThan(0);
+  for (const edge of edges) {
+    if (!edges.has(edge.split('>').reverse().join('>'))) {
+      throw new Error('Open edge ' + edge);
+    }
+  }
+});

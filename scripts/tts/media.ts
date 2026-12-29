@@ -12,6 +12,7 @@ export const OBJ_INPUTS = [
   'scripts/generate-vectors.ts',
   'scripts/generate-objs.ts',
   'src/shared/svgToObj.ts',
+  'scripts/tts/bidDial.ts',
   'scripts/tts/bidType.ts',
   'scripts/tts/letters.ts',
   'scripts/tts/prediction.ts',

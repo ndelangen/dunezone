@@ -233,12 +233,16 @@ function Tabletop.publicRadius(count)
     return Tabletop.radius(count) - privateFront * Tabletop.scale(count)
 end
 
+function Tabletop.seatYaw(count, index)
+    return (-(index - 1) * 360 / count) % 360
+end
+
 local function zone(count, index, offset, width, depth, y, height)
     local scale = Tabletop.scale(count)
     local radius = Tabletop.radius(count) + offset * scale
-    local angle = (index - 1) * 360 / count
-    local x, z = radius * math.sin(math.rad(angle)), -radius * math.cos(math.rad(angle))
-    return transform(x, y, z, (360 - angle) % 360, width * scale, height, depth * scale)
+    local yaw = Tabletop.seatYaw(count, index)
+    local x, z = -radius * math.sin(math.rad(yaw)), -radius * math.cos(math.rad(yaw))
+    return transform(x, y, z, yaw, width * scale, height, depth * scale)
 end
 
 local function privatePose(count, index, width)

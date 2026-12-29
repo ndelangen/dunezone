@@ -1,15 +1,31 @@
--- Separate vector layers keep the controls upright and the map free of colliders.
+-- The case and clock stay aligned with the sectors. The control face
+-- follows the player, and each hand follows its own movable crest.
 local BidNeedle = {}
 local layers, headings, restored, step = {}, {}, false, 0
-local tau, y = 2 * math.pi, 5
-local ink, edge, brass = rimTints.body, rimTints.bevel, rimTints.brass
+local tau, y, pivot = 2 * math.pi, 5, -4
 
-local function layer(tag)
+local function model(name)
+    return {
+        Name = "Custom_Model", Locked = true, Hands = false, Tooltip = false,
+        Sticky = false, DragSelectable = false, Snap = false, Grid = false,
+        CustomMesh = {
+            MeshURL = Pieces.model("/obj/bidder/" .. name .. ".obj"),
+            DiffuseURL = "https://dune.zone/obj/bidder/metal.png" .. mediaVersion,
+            ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
+            MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = false,
+            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
+        },
+        Transform = {posX=0, posY=y, posZ=0, rotX=0, rotY=0, rotZ=0, scaleX=.01, scaleY=.01, scaleZ=.01}
+    }
+end
+
+local function layer(tag, mesh, yaw)
     local object = spawnObjectData({data = {
         Name = "BlockSquare", GMNotes = "dz:auction:" .. tag, Locked = true, Hands = false,
         Tooltip = false, Sticky = false, DragSelectable = false, Snap = false, Grid = false,
-        Transform = {posX = 0, posY = -3.8, posZ = 0,
-            rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+        ChildObjects = mesh and {model(mesh)} or nil,
+        Transform = {posX = 0, posY = pivot, posZ = 0,
+            rotX = 0, rotY = yaw or 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
     }})
     object.interactable = false
     layers[tag] = object
@@ -32,44 +48,8 @@ local function arc(radius, height, start, finish, n)
     return points
 end
 
--- The long hand ends just before the crest. The short lozenge sits above
--- the long hand when the leading faction is still adjusting its bid.
-local function needle(long)
-    local lines, h = {}, long and y or y+.05
-    local tip = long and ringRadius - 1.8 or 8.6
-    local shoulder, width = tip - (long and 1.24 or 1.40), long and .32 or .48
-    local color = long and "#FFE3A0" or "#FF994C"
-    local function inlay(height, border, metal)
-        stroke(lines, metal, (long and .095 or .18) + border, {{0,height,3.98},{0,height,shoulder-.47}})
-        stroke(lines, metal, .105+border, {
-            {0,height,shoulder-.54},{-width,height,shoulder},{0,height,tip},
-            {width,height,shoulder},{0,height,shoulder-.54}
-        })
-    end
-    inlay(h, .17, "#211714")
-    inlay(h+.012, 0, color)
-    stroke(lines, color, .13, {{0,h+.016,shoulder-.11},{0,h+.016,shoulder+.18}})
-    return lines
-end
-
 local function dial()
     local lines = {}
-    local function circle(radius, h, width, color)
-        -- Overlap the end caps to avoid a slit across the wide centre stroke.
-        stroke(lines, color, width, arc(radius, y+h, 0, tau+.10, 128))
-    end
-    circle(2.01, .09, 4.12, "#181516")
-    circle(3.76, .10, .58, ink)
-    circle(4.04, .11, .070, edge)
-    circle(3.98, .11, .035, brass)
-    circle(3.86, .11, .026, brass)
-    circle(3.45, .11, .026, brass)
-    circle(3.36, .11, .044, brass)
-    -- Same sector boundaries and double brass lines as the board rim.
-    for i = 0, ringSectors-1 do
-        local a = tau*i/ringSectors + math.pi/2
-        stroke(lines, brass, .039, {polar(3.46,a,y+.12), polar(3.85,a,y+.12)})
-    end
     for _,z in ipairs({1.56,-1.47}) do
         stroke(lines, rimTints.seat, .022, {{-2.57,y+.12,z},{2.57,y+.12,z}})
     end
@@ -128,36 +108,50 @@ function BidNeedle.time(left)
     tip.setRotation({0, 360 - left*12, 0})
 end
 
+-- Always turn from the visible angle, even if a player passes mid-turn.
+-- A stale animation must not rotate a later turn to the same seat.
+local function rotate(key, target)
+    local previous, object = headings[key], layers[key]
+    if previous and previous.yaw == target then return end
+    local move = {yaw=target}
+    headings[key] = move
+    if not previous then
+        object.setRotation({0,target,0})
+        object.setPosition({0,pivot,0})
+        return
+    end
+    local start = object.getRotation().y
+    local delta = (target - start + 180) % 360 - 180
+    Motion.run(0, .34 + math.abs(delta)/420, function(t)
+        if headings[key] ~= move or object.isDestroyed() then return false end
+        object.setRotation({0, (start + delta*t) % 360, 0})
+    end)
+end
+
 local function point(play, key, seat)
-    local hand = layers[key]
     if not seat then
-        if hand and headings[key] then hand.setVectorLines({}) end
+        if headings[key] then layers[key].setPosition({0,pivot-3,0}) end
         headings[key] = nil
         return
     end
     local sector = Storm.ring()[seat] or Ring.initial(seat, play.count)
     local _, yaw = Ring.snap(sector)
-    if headings[key] == yaw then return end
-    if not hand then hand = layer(key) end
-    if headings[key] then
-        hand.setRotationSmooth({0,yaw,0},false,true)
-    else
-        hand.setRotation({0,yaw,0})
-        hand.setVectorLines(needle(key == "hand"))
-    end
-    headings[key] = yaw
+    if not layers[key] then layer(key, key, yaw) end
+    rotate(key, yaw)
 end
 
 function BidNeedle.show(play, bid, left)
     for _, object in pairs(layers) do
         if object.isDestroyed() then BidNeedle.clear() break end
     end
+    local yaw = Tabletop.seatYaw(play.count, bid.turn or bid.high)
     if not layers.face then
         BidNeedle.clear()
-        layer("face").setVectorLines(dial())
-        layer("clock")
+        layer("face", nil, yaw).setVectorLines(dial())
+        layer("clock", "case")
         layer("tip")
     end
+    rotate("face", yaw)
     point(play, "hand", bid.turn)
     point(play, "high", bid.high)
     BidNeedle.time(left)

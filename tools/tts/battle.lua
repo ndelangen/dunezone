@@ -232,7 +232,7 @@ local function act(play, key, seat, flip, delta)
             if not p then return end
             -- TTS clamps negative yaw to zero. Face the table from this seat.
             Player[seats[seat]].lookAt({position={p.x,.72,p.z},pitch=72,
-                yaw=(-(seat-1)*360/play.count)%360,distance=11.2*Tabletop.scale(play.count)})
+                yaw=Tabletop.seatYaw(play.count, seat),distance=11.2*Tabletop.scale(play.count)})
             return
         end
         side.choice = key

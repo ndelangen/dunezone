@@ -1,0 +1,178 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import sharp from 'sharp';
+
+import { TABLE_SECTOR_COUNT } from '../../src/shared/play/tableSettings';
+import { rimTints, stationDistance } from './rim';
+
+// All three meshes use the same material. A constant UV per facet keeps the
+// narrow inlaid lines sharp even when the camera is close to the table.
+const metals = {
+  ...rimTints,
+  face: '#181516',
+  shadow: '#100D0C',
+  light: '#FFE5A1',
+  copper: '#C26932',
+  amber: '#FFB050',
+};
+type Metal = keyof typeof metals;
+
+function mesh() {
+  const vertices: string[] = [];
+  const faces: string[] = [];
+  const names = Object.keys(metals);
+  function vertex(x: number, y: number, z: number) {
+    return vertices.push(`v ${x.toFixed(5)} ${y.toFixed(5)} ${z.toFixed(5)}`);
+  }
+  function triangle(a: number, b: number, c: number, metal: Metal) {
+    const index = names.indexOf(metal) + 1;
+    faces.push(`f ${a}/${index} ${b}/${index} ${c}/${index}`);
+  }
+  function quad(a: number, b: number, c: number, d: number, metal: Metal) {
+    triangle(a, b, c, metal);
+    triangle(a, c, d, metal);
+  }
+  function obj() {
+    const uv = names.map((_, i) => `vt ${(i + 0.5) / names.length} 0.5`);
+    return [...vertices, ...uv, ...faces, ''].join('\n');
+  }
+  return { vertex, triangle, quad, obj };
+}
+
+// Hundredths of an inch relative to a pivot one inch above the table.
+// The foot meets the board at 0.68. The clock sweeps just above the groove.
+function housing() {
+  const m = mesh();
+  const profile: [radius: number, height: number, surface: Metal][] = [
+    [333, 9, 'face'],
+    [335, 11, 'bevel'],
+    [339, 11, 'brass'],
+    [344, 10, 'body'],
+    [347, 10, 'brass'],
+    [385, 10, 'body'],
+    [388, 10, 'brass'],
+    [396, 11, 'body'],
+    [400, 11, 'brass'],
+    [407, 5, 'bevel'],
+    [407, 2, 'brass'],
+    [407, -16, 'body'],
+    [407, -19, 'bevel'],
+    [407, -22, 'brass'],
+    [402, -27, 'bevel'],
+    [395, -27, 'shadow'],
+    [395, -32, 'shadow'],
+  ];
+  const origin = m.vertex(0, 9, 0);
+  const base = m.vertex(0, -32, 0);
+  const steps = 12;
+  const count = TABLE_SECTOR_COUNT * steps;
+  const sector = (2 * Math.PI) / TABLE_SECTOR_COUNT;
+  // Give each divider a slice of the groove instead of drawing on top of it.
+  function ring(radius: number, y: number) {
+    return Array.from({ length: count }, (_, i) => {
+      const col = i % steps;
+      const t =
+        Math.PI / 2 +
+        Math.floor(i / steps) * sector +
+        (col === 0 ? -0.005 : 0.005 + ((sector - 0.01) * (col - 1)) / (steps - 1));
+      return m.vertex(radius * Math.sin(t), y, radius * Math.cos(t));
+    });
+  }
+  let previous: number[] = [];
+  for (const [radius, y, metal] of profile) {
+    const row = ring(radius, y);
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
+      if (previous.length) {
+        const divider = radius === 385 && i % steps === 0;
+        m.quad(previous[i]!, row[i]!, row[j]!, previous[j]!, divider ? 'brass' : metal);
+      } else {
+        m.triangle(origin, row[i]!, row[j]!, metal);
+      }
+    }
+    previous = row;
+  }
+  for (let i = 0; i < count; i++) {
+    m.triangle(base, previous[(i + 1) % count]!, previous[i]!, 'shadow');
+  }
+  return m.obj();
+}
+
+// A curved shoe seats under the bezel. The brass fillets narrow with the
+// blade and meet at the point. The shorter hand rides above the longer one.
+function hand(long: boolean) {
+  const m = mesh();
+  const end = long ? stationDistance - 180 : 860;
+  const top = long ? -9 : 0;
+  const accent = long ? 'light' : 'amber';
+  const shade = long ? 'brass' : 'copper';
+  const stations: [distance: number, halfWidth: number][] = [
+    [398, 63],
+    [412, 63],
+    [420, 61],
+    [438, 54],
+    [460, 45],
+    [485, 38],
+    [514, 34],
+    [end - 180, long ? 25 : 33],
+    [end - 147, long ? 28 : 36],
+    [end - 105, long ? 44 : 54],
+    [end - 94, long ? 44 : 54],
+    [end - 2, 1],
+  ];
+  const section: [across: number, height: number, surface: Metal][] = [
+    [-1, -7, 'shadow'],
+    [-1, -3, 'shadow'],
+    [-0.89, 0, 'bevel'],
+    [-0.73, 0, 'brass'],
+    [-0.48, 0, 'body'],
+    [0, 1.2, accent],
+    [0.48, 0, shade],
+    [0.73, 0, 'body'],
+    [0.89, 0, 'brass'],
+    [1, -3, 'bevel'],
+    [1, -7, 'shadow'],
+  ];
+  let previous: number[] = [];
+  for (const [distance, width] of stations) {
+    const row = section.map(([across, h]) => {
+      const x = width * across;
+      return m.vertex(x, top + h, Math.sqrt(distance * distance - x * x));
+    });
+    if (previous.length) {
+      for (let i = 0; i < row.length; i++) {
+        const j = (i + 1) % row.length;
+        m.quad(previous[i]!, row[i]!, row[j]!, previous[j]!, section[j]![2]);
+      }
+    }
+    if (!previous.length || distance === end - 2) {
+      const center = m.vertex(0, top - 4, distance);
+      for (let i = 0; i < row.length; i++) {
+        const a = row[i]!,
+          b = row[(i + 1) % row.length]!;
+        m.triangle(center, previous.length ? b : a, previous.length ? a : b, 'bevel');
+      }
+    }
+    previous = row;
+  }
+  return m.obj();
+}
+
+export async function generateBidDial(objRoot: string) {
+  const dir = join(objRoot, 'bidder');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'case.obj'), housing());
+  writeFileSync(join(dir, 'hand.obj'), hand(true));
+  writeFileSync(join(dir, 'high.obj'), hand(false));
+  const colors = Object.values(metals);
+  const width = colors.length * 64;
+  const rgb = Buffer.alloc(width * 64 * 3);
+  for (let i = 0; i < width * 64; i++) {
+    rgb.writeUIntBE(Number.parseInt(colors[Math.floor((i % width) / 64)]!.slice(1), 16), i * 3, 3);
+  }
+  await sharp(rgb, { raw: { width, height: 64, channels: 3 } })
+    .png()
+    .toFile(join(dir, 'metal.png'));
+  return 4;
+}

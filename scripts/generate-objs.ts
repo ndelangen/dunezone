@@ -13,6 +13,7 @@ import { normalizeSvg } from '../src/shared/vectorNormalize';
 import { VECTOR_CATEGORY_RULES, VECTOR_VIEWBOX_SIZE } from '../src/shared/vectorRules';
 import { linkedomDom } from './generate-vectors';
 import { generateBattleCallout } from './tts/battleCallout';
+import { generateBidDial } from './tts/bidDial';
 import { bidType } from './tts/bidType';
 import { generateBooks } from './tts/books';
 import { caseSymbol, generateCases } from './tts/cases';
@@ -94,6 +95,7 @@ if (import.meta.main) {
   generated += generateBattleCallout(objRoot);
   generated += await generateTables(objRoot);
   generated += generateRim(objRoot);
+  generated += await generateBidDial(objRoot);
   generated += await generateStorm(objRoot);
   generated += generateTech(objRoot);
   generated += await generateVats(objRoot);
