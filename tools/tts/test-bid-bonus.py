@@ -54,6 +54,16 @@ class BidBonusTest(unittest.TestCase):
         self.game.bidChoice(self.game.Player.White, "-1", button.get("id"))
         self.game.flush(frames)
 
+    def test_bonus_and_options_have_separate_click_targets(self):
+        self.open()
+        face = self.game.find("dz:auction:face")
+        nodes = ElementTree.fromstring(f"<root>{face.xml}</root>")
+        buttons = {node.text: node for node in nodes.findall("Text[@onClick]")}
+        def edge(label, direction):
+            node = buttons[label]
+            return int(node.get("position").split()[1]) + direction * int(node.get("height")) / 2
+        self.assertGreater(edge("Take + bonus", -1), edge("Options", 1))
+
     def test_exact_top_card_and_no_sale_return_at_every_deck_boundary(self):
         for size in (4, 5, 7):
             for fresh in (True, False):

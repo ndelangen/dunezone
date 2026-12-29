@@ -110,6 +110,15 @@ class ModeratorTest(unittest.TestCase):
         self.assertTrue(self.game.bidClick("Start bidding", "White"))
         self.assertIn("Skip bidder", self.menu())
 
+    def test_host_can_moderate_without_a_seat_but_cannot_inherit_an_open_panel(self):
+        self.execute('Player.White.seated = false Player.White.steam_id = "123"')
+        stale = self.menu()["Pause bidding"]
+        self.game.Player.White.steam_id = "456"
+        stale("White")
+        self.assertFalse(self.game.play.bidder.paused)
+        self.control("Pause bidding")
+        self.assertTrue(self.game.play.bidder.paused)
+
     def test_dialog_expires_on_handoff_or_loss_of_host(self):
         bid = self.game.play.bidder
         stale = self.menu()["Pause bidding"]

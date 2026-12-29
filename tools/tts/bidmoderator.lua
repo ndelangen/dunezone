@@ -91,8 +91,14 @@ local function panel(color, host, auction, bid, correct)
     return {id=id, xml=table.concat(xml), actions=actions}
 end
 
+local function viewer(color)
+    local player = Player[color]
+    if player and player.host then return player.steam_id or true end
+    return Seating.occupant(color)
+end
+
 function BidModerator.open(play, color)
-    local owner = Seating.occupant(color)
+    local owner = viewer(color)
     if not owner then return end
     local host = Player[color].host
     local auction, bid = play.auction, play.bidder
@@ -108,7 +114,7 @@ function BidModerator.open(play, color)
             and auction.current == lot and auction.prepared == prepared and play.bidder == bid
             and auction.count == count and auction.fewer == fewer and auction.untimed == untimed
             and (not bid or bid.turn == turn and bid.amount == amount and bid.paused == paused)
-            and Seating.occupant(color) == owner and Player[color].host == host
+            and viewer(color) == owner and Player[color].host == host
             and (not correct or correcting(play, auction, bid))
     end
     BidJournal.options(color, view)

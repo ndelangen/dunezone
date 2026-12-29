@@ -261,8 +261,8 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
         text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
     elseif bonus and not busy then
         text(0, -184, 238, 32, gold, payment or "Pay", not payment and "pay")
-        text(-132, -238, 110, 36, paper, "Take", "finish")
-        text(56, -238, 235, 34, paper, "Take + bonus", "bonus")
+        text(-132, -234, 110, 36, paper, "Take", "finish")
+        text(56, -234, 235, 34, paper, "Take + bonus", "bonus")
     elseif not busy then
         text(-110, -210, payment and 202 or 170, payment and 31 or 48, gold, payment or "Pay", not payment and "pay")
         text(110, -210, 170, 48, paper, "Take", "finish")
