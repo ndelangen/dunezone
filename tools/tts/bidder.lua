@@ -164,13 +164,14 @@ end
 
 -- Both manual and automatic payments count towards the same sale.
 local function receipt(play, lot)
-    local payment = play.auction.payment
+    local payment = play.bidder and play.bidder.payment or play.auction.payment
     if payment and payment.lot == lot and payment.step == play.phaseStep then return payment end
 end
 
 local function recordSale(play, bid)
     local payment = {lot = bid.lot, step = play.phaseStep, winner = bid.high, amount = bid.amount, opener = bid.opener}
-    play.auction.payment = payment
+    -- A manual auction must not overwrite the receipt for a physical card.
+    if bid.manualStep then bid.payment = payment else play.auction.payment = payment end
     return payment
 end
 
@@ -206,7 +207,8 @@ local function pay(play, bid, payee, update)
         if play.bidder == bid and receipt(play, bid.lot) == payment then update(play) end
     end
     if not Payments.auction(play, bid.high, bid.amount, payee, confirm) then
-        play.auction.payment, paying[payment] = nil, nil
+        if bid.manualStep then bid.payment = nil else play.auction.payment = nil end
+        paying[payment] = nil
     end
 end
 
@@ -250,6 +252,28 @@ function Bidder.handoff(play, busy, elapsed)
     if Turns.turn_color ~= color then retry = .5 end
 end
 
+-- Manual lots have a public sequence number but no physical card identity.
+-- Selecting the opener starts the round, including after a win or no sale.
+function Bidder.startManual(play, eligible, seat, color)
+    local auction, previous = play.auction, play.bidder
+    if not eligible[seat] or (previous and previous.turn) then return false end
+    local caller = Player[color]
+    if not caller or not (caller.host or (auction.standalone and auction.standalone.owner == color)
+        or (previous and seats[previous.high] == color and caller.seated)) then
+        printToColor("Only the host, auctioneer or last winner can start the next bid.", color)
+        return false
+    end
+    if previous and (Bidder.choosing(previous) or paying[previous.payment]) then
+        printToColor("Finish the payment first.", color)
+        return false
+    end
+    auction.serial = (auction.serial or 0) + 1
+    auction.current = "manual:" .. auction.serial
+    play.bidder = open(auction.current, seat)
+    play.bidder.manualStep = play.phaseStep
+    return true
+end
+
 function Bidder.sync(play, eligible, action, color, value, stations, update)
     if not eligible or not play.tanks then
         if play.auction then play.auction.nextOpener = nil end
@@ -263,16 +287,11 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
-    local function newLot()
-        local choice = play.auction.nextOpener
-        local chosen = choice and choice.lot ~= lot and eligible[choice.seat] and choice.seat
-        return open(lot, chosen or Bidder.nextSeat(play, eligible, bid and bid.opener))
-    end
     -- Until the host starts the clock the pointer is only a preview. Losing
     -- the last eligible seat must not count as a pass or return these cards.
     if lot and play.auction.prepared then
         if not bid or bid.lot ~= lot then
-            bid = newLot()
+            bid = open(lot, Bidder.nextSeat(play, eligible, bid and bid.opener))
             play.bidder, play.auction.nextOpener = bid, nil
         elseif not eligible[bid.turn] then
             bid.turn = Bidder.nextSeat(play, eligible, bid.turn)
@@ -304,7 +323,9 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
         end
     elseif not bid or bid.lot ~= lot or (not bid.opener and not bid.unsold and next(eligible)) then
         -- Taking the previous lot can fill the selected faction's last slot.
-        bid = newLot()
+        local choice = play.auction.nextOpener
+        local chosen = choice and choice.lot ~= lot and eligible[choice.seat] and choice.seat
+        bid = open(lot, chosen or Bidder.nextSeat(play, eligible, bid and bid.opener))
         opened = true
     elseif not bid.paused and action ~= "moderate" then
         -- While paused, only an explicit host command can submit a draft.
@@ -320,7 +341,9 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
             if not opened then chooseOpener(play, bid, value, eligible, color, host, won) end
         elseif action == "moderate" then
             if host and not paid and not bid.unsold then
+                local step = bid.manualStep
                 bid, event, opened = moderate(play, bid, eligible, value, color)
+                bid.manualStep = step
                 choosing = nil
             end
         elseif action == "pay" and not paid then

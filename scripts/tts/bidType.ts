@@ -39,7 +39,8 @@ const sets = [
       'Lay out cards',
       'Start bidding',
       'Paused',
-      'Offer one card',
+      'History',
+      'Close',
     ],
   },
 ];

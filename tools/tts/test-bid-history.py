@@ -114,34 +114,34 @@ class BidHistoryTest(unittest.TestCase):
         self.assertEqual(entry["winner"], 1)
         self.assertEqual(entry["events"], [{"seat": 1, "kind": "bid", "amount": 3}])
 
-    def test_switching_deal_modes_preserves_the_attempt_until_the_next_phase(self):
+    def test_switching_to_manual_ends_the_physical_attempt_and_keeps_its_history(self):
         self.table.execute("""
             onObjectPeek(lot, "White")
             finishBid("White")
+            assert(bidOption("Manual"))
         """)
-        before = self.history()
-        self.assertTrue(self.game.bidOption("Manual"))
-        self.assertEqual(self.history(), before)
+        first, = self.history()
+        self.assertTrue(first["interrupted"])
+        self.assertEqual(first["peeks"], [1])
+        self.assertEqual(first["events"], [{"seat": 1, "kind": "pass"}])
         self.table.reload()
-        self.assertEqual(self.history(), before)
+        self.assertIsNone(self.game.play.bidder)
+        self.assertEqual(self.history(), [first])
         self.table.execute("""
+            assert(clickOpener("Blue"))
             assert(setBid("Red", 3))
             finishBid("Red")
             finishBid("White")
-            assert(bidOption("Auto"))
         """)
-        entry, = self.history()
-        self.assertEqual(entry["number"], before[0]["number"])
-        self.assertEqual(entry["opener"], before[0]["opener"])
-        self.assertEqual(entry["peeks"], [1])
-        self.assertEqual(entry["events"], [
-            {"seat": 1, "kind": "pass"},
+        previous, current = self.history()
+        self.assertEqual(previous, first)
+        self.assertEqual((current["opener"], current["winner"], current["amount"]), (2, 2, 3))
+        self.assertEqual(current["events"], [
             {"seat": 2, "kind": "bid", "amount": 3},
             {"seat": 1, "kind": "pass"},
         ])
-        self.assertNotIn("interrupted", entry)
-        self.assertEqual((entry["winner"], entry["amount"]), (2, 3))
         self.table.execute("""
+            assert(bidOption("Auto"))
             play.phases[1].id = "revival"
             play.phaseStep = 1
             Decks.phase(play)

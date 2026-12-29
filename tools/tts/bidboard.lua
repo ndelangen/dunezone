@@ -25,13 +25,14 @@ local function hide()
     BidNeedle.clear()
 end
 
-local function openingSeats(play, bid, stations, waiting)
-    if not bid.turn and not waiting then return end
+local function openingSeats(play, bid, stations, waiting, manual)
+    if manual and bid.turn then return end
+    if not manual and not bid.turn and not waiting then return end
     if bid.turn and not Bidder.canOpen(play, bid) then return end
     local rows, eligible, ids = {}, {}, {}
     for _, row in ipairs(BidCounts.inOrder(play)) do
         local station = stations[tostring(row.seat)]
-        local taking = not bid.turn and bid.high == row.seat
+        local taking = not manual and not bid.turn and bid.high == row.seat
         if station and not station.full and not station.down
             and not (taking and station.limit and station.held + 1 >= station.limit) then
             rows[#rows+1] = row
@@ -46,14 +47,14 @@ local function openingSeats(play, bid, stations, waiting)
     return rows, selected, table.concat(ids, ",")
 end
 
-local function crestRow(xml, rows, selected, faces, click)
+local function crestRow(xml, rows, selected, faces, click, choosing)
     local columns = #rows > 8 and math.ceil(#rows/2) or #rows
-    local step = math.min(#rows > 8 and 55 or 84, 500/columns)
+    local step = choosing and math.min(110, 534/columns) or math.min(#rows > 8 and 55 or 84, 500/columns)
     for i, row in ipairs(rows) do
         local line, col = math.floor((i-1)/columns), (i-1)%columns
         local count = math.min(columns, #rows-line*columns)
         local x = (col-(count-1)/2)*step
-        local y = #rows > 8 and -52-line*step or -79
+        local y = choosing and (#rows > 8 and (.5-line)*step or 0) or (#rows > 8 and -52-line*step or -79)
         local active, crest = row.seat == selected, faces[row.seat]
         local size = step * (active and 1 or .82)
         local hint = (label(row.name):gsub('"', "&quot;"))
@@ -117,9 +118,9 @@ local function paymentPanel(play, choice, assets, faces, key)
     return {choice=choice, actions=targets, xml=BidPanel.finish(xml), assets=assets, key=key}
 end
 
-function BidBoard.show(anchor, play, stations, busy, waiting, count, source)
-    local assets, faces, key = BidCounts.show(anchor, play, stations)
+function BidBoard.show(anchor, play, stations, busy, waiting, count)
     local auction, bid = play.auction, play.bidder
+    local assets, faces, key = BidCounts.show(anchor, play, stations, auction.standalone)
     local choice = stations and not busy and bid and Bidder.choosing(bid)
     if not choice then picker = nil
     elseif not picker or picker.choice ~= choice or picker.key ~= key then
@@ -143,28 +144,29 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count, source)
     local nextFace = BidNeedle.show(play, active, left)
     local payment = active.high and not active.turn and Bidder.paymentStatus(play, bid)
     local winner = active.high and not active.turn and stations[tostring(active.high)]
-    local bonus = winner and winner.held + 2 <= winner.limit and BidPowers.bonus(play, bid)
+    local manual = auction.standalone ~= nil or auction.count == 0
+    local bonus = not manual and winner and winner.held + 2 <= winner.limit and BidPowers.bonus(play, bid)
     local rows, selected, candidates
-    if not setup then rows, selected, candidates = openingSeats(play, bid, stations, waiting) end
+    if manual or not setup then rows, selected, candidates = openingSeats(play, active, stations, waiting, manual) end
     local finished = auction.closed ~= nil and auction.closed == play.phaseStep
     if face == nextFace and catalogue == key and current and current.bid == bid and current.turn == active.turn
         and current.amount == active.amount and current.lot == active.lot and current.busy == busy
         and current.payment == payment and current.bonus == bonus and current.paused == active.paused
         and current.selected == selected and current.candidates == candidates and current.setup == setup
-        and current.prepared == prepared and current.finished == finished and current.source == source
+        and current.prepared == prepared and current.finished == finished and current.extra == auction.standalone
         and current.count == count and current.override == auction.count and current.fewer == auction.fewer
         and current.untimed == auction.untimed and current.high == active.high then return end
     if face ~= nextFace then catalogue = nil end
     face, actions = nextFace, {}
     current = {bid=bid, turn=active.turn, lot=active.lot, amount=active.amount, high=active.high,
-        selected=selected, candidates=candidates, setup=setup, prepared=prepared, finished=finished, source=source,
+        selected=selected, candidates=candidates, setup=setup, prepared=prepared, finished=finished, extra=auction.standalone,
         count=count, override=auction.count, fewer=auction.fewer,
         busy=busy, paused=active.paused, untimed=auction.untimed, payment=payment, bonus=bonus}
 
     local names, xml = {}, {}
     for _, row in ipairs(play.tanks) do names[row.seat] = row.name end
     local function click(action)
-        if not action or busy and action ~= "options" then return 'raycastTarget="false"' end
+        if not action or busy and action ~= "options" and action ~= "dismiss" and action ~= "history" then return 'raycastTarget="false"' end
         serial = serial + 1
         local id = "bid" .. serial
         actions[id] = action
@@ -181,41 +183,38 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count, source)
     end
 
     local function draw()
-        text(0, -282, 192, 32, gold, "Options", "options")
+        if auction.standalone then
+            text(-135, -268, 124, 29, gold, "History", "history")
+            text(0, -268, 124, 29, gold, "Options", "options")
+            text(135, -268, 116, 29, gold, "Close", "dismiss")
+        else
+            text(0, -282, 192, 32, gold, "Options", "options")
+        end
         if catalogue ~= key then nextFace.UI.setXml(table.concat(xml), BidType.assets(assets))
         else nextFace.UI.setXml(table.concat(xml)) end
         catalogue = key
     end
     if setup then
-        if prepared and bid and bid.lot and not bid.turn then
+        if manual and rows then
+            text(0, 216, 458, 52, gold, "Start bid at")
+            crestRow(xml, rows, selected, faces, click, true)
+            return draw()
+        elseif manual or prepared and bid and bid.lot and not bid.turn then
             text(0, 216, 460, 46, gold, "Cards ready", nil, "title")
             text(0, 30, 488, 40, paper, "Waiting for players", nil, "title")
             text(0, -65, 466, 30, gold, "Flip a crest to join", nil, "title")
             return draw()
         end
-        local manual = auction.count == 0
         text(0, 216, 458, 46, gold, finished and "Bidding over" or "Treachery", nil, "title")
-        if manual then
-            if source then
-                local nextCard = source == "loose" and "Loose card" or source == "stack" and "Top of stack" or "Waiting pile"
-                text(0, 68, 440, 32, gold, "Next up", nil, "title")
-                text(0, -18, 490, 54, paper, nextCard, nil, "title")
-            else
-                text(0, 54, 490, 44, gold, "Place a card", nil, "title")
-                text(0, -22, 498, 44, gold, "on the hammer", nil, "title")
-            end
-            text(0, -210, 407, 46, paper, "Offer one card", "layout")
-        else
-            local adjust = count > 1
-            text(-167, 38, 110, 64, adjust and gold or "#856E52", "-", adjust and {count=count-1})
-            text(0, 38, 200, 154, paper, tostring(count), nil, "price")
-            text(167, 38, 110, 64, count < #available and gold or "#856E52", "+",
-                count < #available and {count=count+1})
-            local mode = auction.count and "Cards" or auction.fewer and "Auto -1" or "Auto"
-            text(0, -86, 260, 37, gold, mode)
-            if auction.count or auction.fewer then text(157, -86, 112, 28, paper, "Auto", "auto") end
-            text(0, -210, 390, 46, count > 0 and paper or "#856E52", "Lay out cards", count > 0 and "layout")
-        end
+        local adjust = count > 1
+        text(-167, 38, 110, 64, adjust and gold or "#856E52", "-", adjust and {count=count-1})
+        text(0, 38, 200, 154, paper, tostring(count), nil, "price")
+        text(167, 38, 110, 64, count < #available and gold or "#856E52", "+",
+            count < #available and {count=count+1})
+        local mode = auction.count and "Cards" or auction.fewer and "Auto -1" or "Auto"
+        text(0, -86, 260, 37, gold, mode)
+        if auction.count or auction.fewer then text(157, -86, 112, 28, paper, "Auto", "auto") end
+        text(0, -210, 390, 46, count > 0 and paper or "#856E52", "Lay out cards", count > 0 and "layout")
         return draw()
     end
     local title = prepared and names[bid.turn] .. " opens"
@@ -243,9 +242,9 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count, source)
             paper, amount, bid.turn and "amount", bid.high and "price" or "action")
     end
     if rows then
-        local prompt = bid.turn and "Start bid at" or "Start bid at " .. names[selected]
+        local prompt = (manual or bid.turn) and "Start bid at" or "Start bid at " .. names[selected]
         text(0, #rows > 8 and -2 or -10, 478, math.min(32, math.floor(810/#prompt)),
-            gold, prompt, nil, bid.turn and "action" or "title")
+            gold, prompt, nil, (manual or bid.turn) and "action" or "title")
         crestRow(xml, rows, selected, faces, click)
     else
         text(x, -88, 256, math.min(38,math.floor(449/#caption)), gold, caption, bid.turn and "amount", bid.high and "title" or "action")
@@ -256,6 +255,8 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count, source)
         text(-165, -210, 110, 57, bid.start and gold or "#856E52", "-", bid.start and "lower")
         text(-55, -210, 110, 57, gold, "+", "raise")
         text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
+    elseif manual then
+        text(0, -210, 260, 42, gold, payment or "Pay", not payment and "pay")
     elseif bonus and not busy then
         text(0, -184, 238, 32, gold, payment or "Pay", not payment and "pay")
         text(-132, -234, 110, 36, paper, "Take", "finish")

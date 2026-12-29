@@ -54,9 +54,29 @@ class ShieldTest(unittest.TestCase):
         self.other = game.find("dz:shield:2")
 
     def load(self, state):
-        self.lua.execute(self.save["LuaScript"])
+        self.decks = self.lua.execute(self.save["LuaScript"] + "\nreturn Decks")
         self.game.onLoad(json.dumps(state))
         self.game.flush()
+
+    def test_open_bidder_checks_case_owner_and_current_game(self):
+        opened = []
+        self.decks.openBidder = lambda play, color: opened.append((play.count, color))
+        white = self.case.menu["Open bidder"]
+        red = self.game.find("dz:items:2").menu["Open bidder"]
+        white("Red")
+        red("White")
+        self.assertEqual(opened, [])
+        white("White")
+        red("Red")
+        self.assertEqual(opened, [(2, "White"), (2, "Red")])
+
+        self.game.onLoad(self.game.onSave())
+        self.game.flush()
+        opened.clear()
+        white("White")
+        self.assertEqual(opened, [])
+        self.case.menu["Open bidder"]("White")
+        self.assertEqual(opened, [(2, "White")])
 
     def test_old_shield_stops_casting_shadows_once_and_keeps_its_menu(self):
         self.lua.execute("""
@@ -139,7 +159,7 @@ class ShieldTest(unittest.TestCase):
         for shield in (self.shield, self.other):
             self.assertEqual(list(shield.hidden.values()), ["White"])
             self.assertGreater(shield.getPosition().y, 0)
-        actions = {"Toggle rulebooks", "Toggle table guide", "Lower my shield"}
+        actions = {"Open bidder", "Toggle rulebooks", "Toggle table guide", "Lower my shield"}
         self.assertTrue((actions | {show}).issubset(case.menu))
         self.assertNotIn(hide, case.menu)
         case.clearContextMenu()

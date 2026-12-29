@@ -388,6 +388,9 @@ local function seatMenus(play)
         local case = items[seat]
         if not case or case.isDestroyed() then return end
         case.clearContextMenu()
+        case.addContextMenuItem("Open bidder", function(color)
+            if color == seats[seat] and state.play == play then Decks.openBidder(play, color) end
+        end)
         case.addContextMenuItem("Toggle rulebooks", function(color) Rulebooks.toggle(seat, color, get) end)
         case.addContextMenuItem("Toggle table guide", function(color) Rulebooks.toggleGuide(seat, color) end)
         case.addContextMenuItem("Toggle territory names for me", function(color)

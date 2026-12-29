@@ -64,6 +64,20 @@ function bidClick(label, color, frames)
     return id ~= nil
 end
 
+function clickOpener(name, color)
+    local face = find("dz:auction:face")
+    for attr in face.xml:gmatch("<%a+ ([^>]+)>") do
+        if attr:match('tooltip="([^"]*)"') == "Start bid at " .. name then
+            local id = attr:match('id="([^"]+)"')
+            if not id then return false end
+            Decks.choose(play, color or "White", id)
+            flush()
+            return true
+        end
+    end
+    return false
+end
+
 function payButton(label)
     local xml = stormXml or ""
     for attr in xml:gmatch("<Button ([^>]*)>") do
@@ -403,61 +417,46 @@ class AwardTest(unittest.TestCase):
             assert(draw.getPosition().z == 3.34)
         """)
 
-    def test_manual_dealing_leaves_the_queue_in_place_until_a_card_is_placed(self):
+    def test_cards_in_the_current_well_do_not_start_or_end_a_manual_auction(self):
         self.game.spiceCases(9)
         self.reload()
         self.execute("""
-            local white = find("dz:faction:1")
-            assert(white.highlighted and bidOption("Manual", "White"))
-            assert(play.auction.count == 0 and white.highlighted)
-            assert(play.bidder.lot == lot.getGUID() and bidButton("Pass"))
+            assert(bidOption("Manual", "White"))
+            assert(not play.bidder and not bidButton("Start bidding"))
             waiting = card(-21.36)
             lot.setPosition({30,2,20})
             Decks.drop(lot, play, "White")
-            receive(lot, "White")
             flush()
-            assert(not bidButton("Start bidding") and not bidButton("Pass"))
-            assert(waiting.getPosition().x == -21.36 and not play.auction.current)
-        """)
-        self.reload()
-        self.execute("""
-            assert(play.auction.count == 0 and not play.auction.current)
-            waiting.setPosition({-19.31,1,0.2})
+            assert(not play.bidder and waiting.getPosition().x == -21.36)
+            assert(clickOpener("Blue", "White") and play.bidder.turn == 2)
+            waiting.setPosition({-19.03,1,0})
             Decks.drop(waiting, play, "Red")
             flush()
-            local p = waiting.getPosition()
-            assert(p.x == -19.03 and p.z == 0 and waiting.is_face_down)
-            assert(play.bidder.lot == waiting.getGUID() and play.auction.current == waiting.getGUID())
-            assert(play.auction.prepared == play.phaseStep and bidButton("Start bidding"))
-            Decks.tick(play, 35)
-            assert(play.bidder.seconds == 30 and not bidButton("Pass"))
-            assert(bidClick("Start bidding", "White"))
-            assert(not play.auction.prepared and bidButton("Pass"))
+            assert(play.bidder.turn == 2 and bidButton("Pass") and not bidButton("Start bidding"))
+            assert(setBid("Red", 4))
             waiting.setPosition({-19.03,1,3.34})
             Decks.drop(waiting, play, "Red")
             flush()
-            Decks.phase(play)
-            flush()
-            assert(waiting.getPosition().z == 3.34 and #calls == 0 and not play.auction.current)
+            assert(play.bidder.turn == 2 and play.bidder.amount == 4 and bidButton("Confirm"))
+            assert(#calls == 0 and waiting.getPosition().z == 3.34)
         """)
 
-    def test_taking_a_paid_manual_lot_leaves_waiting_cards_in_place(self):
+    def test_a_manual_winner_pays_and_the_next_opener_starts_without_dealing(self):
         self.execute("""
             spiceCases(9)
             waiting = pair()
             assert(bidOption("Manual", "White"))
+            assert(clickOpener("Amber", "White"))
             win("White", 3)
-            assert(payBid("Pay Blue", "White"))
-            assert(finishBid("White"))
-            assert(#calls == 1 and hands.White[1] == lot and not play.auction.current)
-            assert(not waiting.isDestroyed() and waiting.getQuantity() == 2 and waiting.getPosition().x == -21.36)
-            assert(not bidButton("Start bidding") and not bidButton("Pass"))
+            assert(not bidButton("Take") and payBid("Pay Blue", "White"))
+            assert(not bidButton("Pay") and not bidButton("Take"))
+            assert(clickOpener("Blue", "White"))
+            assert(play.bidder.turn == 2 and play.bidder.amount == 0)
+            assert(#calls == 0 and #hands.White == 0 and #hands.Red == 0)
+            assert(waiting.getQuantity() == 2 and waiting.getPosition().x == -21.36)
+            assert(lot.getPosition().x == -19.03 and lot.getPosition().z == 0)
         """)
         self.balances(6, 9)
-        self.reload()
-        self.assertEqual(len(self.game.calls), 1)
-        self.assertIsNone(self.game.play.auction.current)
-        self.assertEqual(self.game.waiting.getQuantity(), 2)
 
     def test_host_can_cancel_a_pending_offer_and_resume(self):
         self.execute("""
@@ -485,7 +484,7 @@ class AwardTest(unittest.TestCase):
         self.execute("""
             assert(not play.auction.count and not play.bidder.turn)
             assert(bidOption("Manual", "White"))
-            assert(play.auction.count == 0 and play.bidder.lot == lot.getGUID() and not play.bidder.turn)
+            assert(play.auction.count == 0 and not play.bidder)
             assert(bidOption("Auto", "White"))
             assert(not play.auction.count and not play.bidder.turn)
         """)
@@ -769,7 +768,8 @@ class AwardTest(unittest.TestCase):
         self.balances(6, 9)
         self.assertTrue(game.bidOption("Manual", "White"))
         self.reload()
-        self.assertEqual(game.play.auction.count, 0)
+        self.assertIsNone(game.play.bidder)
+        self.assertTrue(game.bidOption("Auto", "White"))
         self.assertFalse(game.bidButton("Pay"))
         self.assertEqual((game.play.bidder.high, game.play.bidder.amount), (1, 3))
         game.finishBid("Red")

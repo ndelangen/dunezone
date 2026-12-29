@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'The host clicks Lay out cards, then Start bidding. For Manual, place a card on the hammer or click Offer one card. Set the timer in Options.',
+        body: 'The host clicks Lay out cards, then Start bidding. In Manual, pick the opening faction. For other auctions, right-click Worthless and choose Open bidder.',
       },
     ],
   },

@@ -110,16 +110,16 @@ local function render(play, stations, faces)
     return table.concat(xml)
 end
 
-function BidCounts.show(anchor, play, stations)
+function BidCounts.show(anchor, play, stations, hideCounts)
     local assets, faces, key
     if stations then assets, faces, key = BidCounts.assets(stations)
     else crests = {} end
     if not anchor or anchor.isDestroyed() then return assets, faces, key end
     if anchor ~= previous then previous, catalogue, markup = anchor, nil, nil end
-    if not stations or not play.tanks then
+    if not stations or not play.tanks or hideCounts then
         if markup ~= "" then anchor.UI.setXml("") end
         markup = ""
-        return
+        return assets, faces, key
     end
     local xml = render(play, stations, faces)
     if catalogue ~= key then

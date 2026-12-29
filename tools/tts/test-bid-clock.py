@@ -96,21 +96,23 @@ class BidClockTest(unittest.TestCase):
             self.assertFalse(play.bidder.passed and play.bidder.passed["1"])
         self.assertEqual(len(self.game.calls), 0)
 
-    def test_manual_dealing_preserves_the_active_deadline_and_timer_setting(self):
+    def test_manual_clock_runs_from_crest_selection_and_all_pass_returns_to_picker(self):
         game = self.game
         self.elapse(7)
-        self.assertTrue(game.bidOption("Manual", "White"))
-        self.assertAlmostEqual(game.play.bidder.seconds, 23)
-        self.elapse(23)
-        self.assertEqual(game.play.bidder.turn, 2)
-        self.assertTrue(game.play.bidder.passed["1"])
-        self.assertTrue(game.bidOption("Unlimited", "White"))
+        self.assertTrue(game.bidOption("Manual"))
         self.elapse(35)
-        self.assertEqual(game.play.bidder.turn, 2)
-        self.assertTrue(game.bidOption("Auto", "White"))
+        self.assertIsNone(game.play.bidder)
+        self.assertTrue(game.clickOpener("Blue"))
+        self.assertEqual((game.play.bidder.turn, game.play.bidder.seconds), (2, 30))
+        self.elapse(30)
+        self.assertEqual(game.play.bidder.turn, 1)
+        self.assertTrue(game.play.bidder.passed["2"])
+        self.elapse(30)
+        self.assertIsNone(game.play.bidder)
+        self.assertTrue(game.bidOption("Unlimited"))
+        self.assertTrue(game.clickOpener("Amber"))
         self.elapse(35)
-        self.assertEqual(game.play.bidder.turn, 2)
-        self.assertTrue(game.play.auction.untimed)
+        self.assertEqual((game.play.bidder.turn, game.play.bidder.seconds), (1, 30))
         self.assertEqual(len(game.calls), 0)
 
     def test_paid_lot_waits_for_the_winner(self):

@@ -97,6 +97,11 @@ local function bidding(play)
     return phase.id == "bidding" and not phase.before
 end
 
+local function dialOpen(play)
+    local extra = play.auction and play.auction.standalone
+    return bidding(play) or (extra and extra.step == play.phaseStep)
+end
+
 local function counts(tag)
     return tag == treachery or tag == "dz:treachery"
 end
@@ -154,8 +159,7 @@ local function current(play, color, action)
     local auction = play.auction
     -- Removing the first card before Start is an inspection, never a sale.
     -- Older saves can recover its identity from the recorded deal.
-    local manual = auction.count == 0
-    if auction.prepared and not manual then
+    if auction.prepared then
         local order = auction.order
         local original = order and order.step == play.phaseStep and order.current
         auction.preparedLot = auction.preparedLot or (original and original.guid) or auction.current
@@ -172,30 +176,11 @@ local function current(play, color, action)
     local lot = slots.current
     local guid = not slots.conflicts.current and lot and lot.type == "Card"
         and canDraw(lot) and lot.getGUID() or nil
-    if manual then
-        -- A hand-placed card is a preview until the host starts it. Keep
-        -- live bids and paid sales intact on a mode change or reload.
-        if guid and Tabletop.inHandOrHidden(lot) then guid = nil end
-        local paid = auction.payment and auction.payment.step == play.phaseStep and auction.payment.lot == guid
-        local live = play.bidder and play.bidder.lot == guid and not auction.prepared
-        if guid and not live and not paid then
-            auction.prepared, auction.preparedLot = play.phaseStep, guid
-        elseif guid then
-            auction.prepared, auction.preparedLot = nil, nil
-        end
-        auction.current = guid
-    elseif not auction.prepared then auction.current = guid end
+    if not auction.prepared then auction.current = guid end
     local ready = guid and guid == auction.current and lot.resting ~= false and play.bidder and play.bidder.lot == guid
     local waiting = slots.waiting and not slots.conflicts.waiting and canDraw(slots.waiting)
     if ready and action == "opener" and not play.bidder.turn and not waiting then return false end
-    local source
-    if manual and not guid then
-        if lot and lot.type == "Deck" and canDraw(lot) and not slots.conflicts.current then
-            if not slots.waiting then source = "stack"
-            elseif waiting and slots.waiting.type == "Card" then source = "loose" end
-        elseif not lot and waiting then source = "waiting" end
-    end
-    return ready, waiting, source
+    return ready, waiting
 end
 
 -- The public count includes private battle cards until reveal. Only a
@@ -426,7 +411,8 @@ local function participants(play)
             station.held, station.limit = held(color, nil, play), handLimit(play, color)
             station.full = station.held >= station.limit
         end
-        station.down = sittingOut(play, seat, station.faction, station.full)
+        -- Outside Bidding a crest may be showing phase readiness.
+        station.down = not play.auction.standalone and sittingOut(play, seat, station.faction, station.full)
         if not station.down and not station.full then
             active = active + 1
             bidders[tonumber(seat)] = station
@@ -470,11 +456,6 @@ end
 
 local function recordPile(piece)
     if piece then return {guid=piece.getGUID(), cards=cardsIn(piece)} end
-end
-
-local function lotOrder(play, lot, waiting, draw)
-    return {step=play.phaseStep, current=recordPile(lot),
-        waiting=recordPile(waiting), treachery=recordPile(draw)}
 end
 
 local function matches(piece, record)
@@ -588,23 +569,54 @@ local function returnUnsold(play)
 end
 
 update = function(play, action, color, value)
-    local active, bidders, stations = participants(play)
     local auction = play.auction
-    local show = bidding(play)
-    if not show or auction.prepared ~= play.phaseStep then auction.prepared, auction.preparedLot = nil, nil end
+    local phase = bidding(play)
+    if auction.standalone and (phase or auction.standalone.step ~= play.phaseStep) then
+        auction.untimed, auction.standalone = auction.standalone.untimed, nil
+    end
+    local active, bidders, stations = participants(play)
+    local show = phase or auction.standalone ~= nil
+    local manual = show and (auction.count == 0 or auction.standalone ~= nil)
+    if not show or manual or auction.prepared ~= play.phaseStep then auction.prepared, auction.preparedLot = nil, nil end
+    local bid = play.bidder
+    if bid and ((bid.manualStep ~= nil) ~= manual or bid.manualStep and bid.manualStep ~= play.phaseStep) then
+        Bidder.sync(play, nil)
+        auction.current = nil
+    end
     -- Hotkeys and containers can take a card without an onObjectDrop event.
-    local ready, waiting, source
-    if show then
-        ready, waiting, source = current(play, color, action)
+    local ready, waiting
+    if manual then
+        if not play.bidder then auction.current = nil end
+        if action == "opener" then
+            action = Bidder.startManual(play, bidders, value, color) and "start" or nil
+        end
+    elseif show then
+        ready, waiting = current(play, color, action)
         if not ready and action ~= "crest" then action = action and "reset" end
     end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations, update)
+    if manual and play.bidder and play.bidder.unsold then
+        Bidder.sync(play, nil)
+        auction.current = nil
+    end
     Bidder.handoff(play, busy)
-    if show then returnUnsold(play) end
-    if show and not auction.prepared then BidPowers.hint(play, play.bidder) end
+    if show and not manual then
+        returnUnsold(play)
+        if not auction.prepared then BidPowers.hint(play, play.bidder) end
+    end
     local n = auction.count or math.max(0, active - (auction.fewer and 1 or 0))
-    BidBoard.show(reserve, play, show and stations, busy, waiting, n, source)
+    BidBoard.show(reserve, play, show and stations, busy, waiting, n)
     return n, winner
+end
+
+function Decks.openBidder(play, color)
+    if busy or play.queue or not play.auction or not play.tanks or shown ~= "all" or not play.phaseStep then
+        return printToColor("Wait until the table is ready.", color)
+    end
+    if dialOpen(play) then return end
+    play.auction.standalone = {step=play.phaseStep, owner=color,
+        turn=Turns and Turns.enable and Turns.turn_color or nil, untimed=play.auction.untimed}
+    update(play)
 end
 
 -- No scheduled closures survive a turn change. The countdown belongs to the
@@ -614,9 +626,11 @@ function Decks.tick(play, delta)
     local bid = play.bidder
     if not bid or not bid.turn or bid.paused or not bid.lot or not bid.seconds or not delta
         or busy or play.queue or not play.auction or play.auction.untimed
-        or play.auction.prepared or play.auction.current ~= bid.lot or not bidding(play) then return end
-    local lot = getObjectFromGUID(bid.lot)
-    if not lot or (lot.resting == false and not inspected(lot)) then return end
+        or play.auction.prepared or play.auction.current ~= bid.lot or not dialOpen(play) then return end
+    if not bid.manualStep then
+        local lot = getObjectFromGUID(bid.lot)
+        if not lot or (lot.resting == false and not inspected(lot)) then return end
+    end
     bid.seconds = bid.seconds - delta
     if bid.seconds <= 0.00001 then
         bid.seconds = 30
@@ -937,9 +951,7 @@ end
 local function setCount(play, color, count, fewer)
     if not Player[color] or not Player[color].host then return end
     if busy or play.queue then return printToColor("Wait for the cards to land.", color) end
-    -- Invalidate pending drops in both directions. A manual removal
-    -- must not advance the queue if Auto is selected a frame later.
-    if (count == 0) ~= (play.auction.count == 0) then move = move + 1 end
+    if count == 0 then move = move + 1 end -- Cancel any offer waiting for a dropped card to settle.
     play.auction.count, play.auction.fewer = count, fewer
     update(play)
 end
@@ -950,7 +962,7 @@ local function checkAuction()
 end
 
 local function offer(play, pile)
-    if not bidding(play) or closed(play) or not canDraw(pile) then return end
+    if not automated(play) or closed(play) or not canDraw(pile) then return end
     local auction, slots = play.auction, piles()
     local previous = auction.order
     if slots.current or slots.conflicts.waiting or slots.conflicts.treachery
@@ -975,7 +987,7 @@ local function offer(play, pile)
         if token ~= move then return end
         -- In the takeObject callback TTS hasn't updated is_face_down yet.
         -- Move the extracted card away from its deck before gravity restacks it.
-        if not bidding(play) or piece.isDestroyed() or piece.getLock() or not card(piece)
+        if not automated(play) or piece.isDestroyed() or piece.getLock() or not card(piece)
             or not counts(piece.getGMNotes()) then return checkAuction() end
         piece.setRotation({0, 180, 180})
         -- Motion.restore lands this card without running the callback.
@@ -985,7 +997,8 @@ local function offer(play, pile)
                 or not inOrder(now[source], cards, 2) then return end
             if source == "waiting" and not matches(now.treachery, draw) then return end
             if source == "treachery" and now.waiting then return end
-            return lotOrder(play, piece, now.waiting, now.treachery)
+            return {step=play.phaseStep, current=recordPile(piece),
+                waiting=recordPile(now.waiting), treachery=recordPile(now.treachery)}
         end
         auction.order, auction.flight = nil, orderAt(piles(piece.getGUID()))
         Motion.arc(piece, position("current"), 0, 0.32, 0.55, function()
@@ -1060,11 +1073,7 @@ local function awaitHand(play, award)
         local settling = pile and pile.getGUID() == award.waiting and pile.resting == false
         tries = tries + 1
         if tries < 20 and (not received or departing or settling) then return Wait.frames(check, 6) end
-        local payment = play.auction.payment
-        if received and not departing and payment and payment.step == award.step and payment.lot == award.lot then
-            play.auction.payment = nil
-        end
-        if received and award.bonus and play.phaseStep == award.step and bidding(play) then
+        if received and award.bonus and play.phaseStep == award.step and automated(play) then
             local order, draw = play.auction.order, slots.treachery
             local cards = order and order.treachery and order.treachery.cards
             if award.bonus == "requested" then
@@ -1085,16 +1094,15 @@ local function awaitHand(play, award)
                 return Wait.frames(check, 6)
             else
                 busy, play.auction.award, play.auction.current = false, nil, nil
-                printToAll("Check the bonus card and draw pile. The host can switch to Manual in Options.")
+                printToAll("Check the bonus card and draw pile. The host can select Bid by hand under Options on the centre dial.")
                 return update(play)
             end
         end
         busy, play.auction.award = false, nil
         if not received then
             printToAll("Check the winner's hand before offering the next card.")
-        elseif play.phaseStep == award.step and bidding(play) then
+        elseif play.phaseStep == award.step and automated(play) then
             play.auction.current = nil
-            if not automated(play) then return update(play) end
             if not slots.current and not slots.conflicts.waiting and pile and not settling
                 and pile.getGUID() == award.waiting and pile.getQuantity() == award.size and canDraw(pile) then
                 offer(play, pile)
@@ -1128,6 +1136,7 @@ function Decks.start(play)
         watchHandDrop(play, guid, owner, Motion.find(guid))
     end
     play.auction = play.auction or {}
+    if play.auction.count == 0 then play.auction.award = nil end
     busy, pending = play.auction.award ~= nil, false
     Decks.setup(play, true)
     if busy then awaitHand(play, play.auction.award)
@@ -1137,7 +1146,7 @@ function Decks.start(play)
     elseif play.auction.flight then
         local flight, slots = play.auction.flight, piles()
         play.auction.flight = nil
-        if play.queue or not bidding(play) or closed(play) or flight.step ~= play.phaseStep
+        if play.queue or not automated(play) or closed(play) or flight.step ~= play.phaseStep
             or not checkPiles(flight, slots) then return checkAuction() end
         if flight.current then
             play.auction.order, play.auction.current = flight, flight.current.guid
@@ -1148,7 +1157,7 @@ function Decks.start(play)
 end
 
 local function awardCard(play, owner, color, bonus)
-    if busy or play.queue or not bidding(play) then return end
+    if busy or play.queue or not automated(play) then return end
     local player = Player[owner]
     if not player or not player.getHandObjects or player.getHandCount() == 0 then
         return printToColor("Check the winner's hand zone before taking the card.", color)
@@ -1158,8 +1167,8 @@ local function awardCard(play, owner, color, bonus)
         return printToColor("Check the winning hand before taking the card.", color)
     end
     local slots = piles()
-    local lot, waiting = slots.current, automated(play) and slots.waiting or nil
-    if slots.conflicts.current or (automated(play) and (slots.conflicts.waiting or slots.conflicts.treachery))
+    local lot, waiting = slots.current, slots.waiting
+    if slots.conflicts.current or slots.conflicts.waiting or slots.conflicts.treachery
         or not canDraw(lot) or lot.type ~= "Card" or lot.getGUID() ~= play.bidder.lot
         or lot.resting == false or lot.use_hands == false
         or (waiting and (not canDraw(waiting) or waiting.resting == false)) then
@@ -1192,7 +1201,8 @@ local function option(play, color, id)
         if play.bidder then play.bidder.seconds = 30 end
         return update(play)
     end
-    if auction.prepared then return end
+    if play.bidder and play.bidder.manualStep then return update(play, "moderate", color, command) end
+    if not automated(play) or auction.prepared then return end
     local card = getObjectFromGUID(auction.current)
     if not card or (card.held_by_color and card.held_by_color ~= "") then
         return printToColor("Return the card to its slot first.", color)
@@ -1201,11 +1211,22 @@ local function option(play, color, id)
 end
 
 function Decks.choose(play, color, id)
-    if busy or play.queue or not play.auction or not bidding(play) then return end
+    if busy or play.queue or not play.auction or not dialOpen(play) then return end
     if id and id:match("^bidOption") then return option(play, color, id) end
     local action = BidBoard.action(id, play.bidder)
     if not action then return end
     if action == "options" then return BidModerator.open(play, color) end
+    local extra = play.auction.standalone
+    if action == "history" then return BidJournal.click(play, color, "bidHistoryOpen") end
+    if action == "dismiss" and extra then
+        if color ~= extra.owner and not Player[color].host then
+            return printToColor("Only the auctioneer or host can close the bidder.", color)
+        end
+        play.auction.standalone, play.auction.untimed = nil, extra.untimed
+        update(play)
+        if extra.turn and Turns and Turns.enable then pcall(function() Turns.turn_color = extra.turn end) end
+        return
+    end
     if action == "layout" or action == "start" or action == "auto" or type(action) == "table" and action.count then
         if not Player[color] or not Player[color].host then
             return printToColor("Only the host can set up bidding.", color)
@@ -1222,18 +1243,6 @@ function Decks.choose(play, color, id)
             local opener = bid.turn
             update(play)
             if bid ~= play.bidder or bid.turn ~= opener then return end
-            -- Bind a hand-placed lot to the piles the host approved. Never
-            -- replace an existing deal record with a rearranged queue.
-            local order = auction.order
-            if auction.count == 0 and (not order or order.step ~= play.phaseStep or not order.current
-                or order.current.guid ~= bid.lot) then
-                auction.order = nil
-                if not slots.conflicts.waiting and not slots.conflicts.treachery
-                    and (not slots.waiting or publicDraw(slots.waiting))
-                    and (not slots.treachery or publicDraw(slots.treachery)) then
-                    auction.order = lotOrder(play, slots.current, slots.waiting, slots.treachery)
-                end
-            end
             auction.prepared, auction.preparedLot = nil, nil
             return update(play, "start", color)
         end
@@ -1251,7 +1260,7 @@ function Decks.choose(play, color, id)
         local minimum = (bid.start or bid).amount + 1
         if minimum > Bidder.maximum then return printToColor("The bid has reached the limit.", color) end
         actor.showInputDialog("Bid at least " .. minimum .. " spice", tostring(math.min(bid.amount + 1, Bidder.maximum)), function(value, sender)
-            if sender ~= color or busy or play.queue or not bidding(play)
+            if sender ~= color or busy or play.queue or not dialOpen(play)
                 or BidBoard.action(id, play.bidder) ~= "amount" then return end
             local amount = tonumber(value)
             if not amount or amount < minimum or amount % 1 ~= 0 or amount > Bidder.maximum then
@@ -1267,7 +1276,7 @@ function Decks.choose(play, color, id)
         update(play, "adjust", color, action == "raise" and 1 or -1)
     else
         local _, winner = update(play, "finish", color)
-        if winner then awardCard(play, winner, color, action == "bonus") end
+        if winner and automated(play) then awardCard(play, winner, color, action == "bonus") end
     end
 end
 
@@ -1437,59 +1446,21 @@ resumeRefill = function(play)
     Wait.frames(check, 6)
 end
 
--- Accept a stack on the hammer, with an optional loose card beside it.
--- Cross at different heights and save the destinations before either moves.
-local function stageStack(play, slots)
-    local auction, stack, loose = play.auction, slots.current, slots.waiting
-    if not publicDraw(stack) or stack.resting == false or stack.spawning
-        or (loose and (loose.type ~= "Card" or not publicDraw(loose) or loose.resting == false or loose.spawning))
-        or (slots.treachery and not publicDraw(slots.treachery)) then
-        return printToAll("Place a single face-down treachery card beside the stack or leave that space clear.")
-    end
-    auction.closed, auction.prepared, auction.preparedLot, auction.order = nil, play.phaseStep, nil, nil
-    moving(240)
-    local flight = lotOrder(play, loose, stack, slots.treachery)
-    auction.flight = flight
-    if loose then Motion.arc(loose, position("current"), 0, 0.38, 1.6) end
-    Motion.arc(stack, position("waiting"), 0, 0.44, 0.2, function()
-        if auction.flight ~= flight then return end
-        auction.flight = nil
-        if not checkPiles(flight, piles()) then return checkAuction() end
-        if not loose then return offer(play, stack) end
-        auction.order, busy = flight, false
-        update(play)
-    end)
-end
-
 -- Only a deliberate host click may move the draw pile. Loading a save or
 -- revisiting Bidding restores the same lot without cutting the deck again.
 deal = function(play)
-    if busy or play.queue or not bidding(play) or (automated(play) and play.auction.preparedLot) then return end
+    if busy or play.queue or not automated(play) or play.auction.preparedLot then return end
     local slots = piles()
     if slots.conflicts.waiting or slots.conflicts.treachery or slots.conflicts.current then
         return printToAll("Stack each pile before dealing.")
     end
     local auction = play.auction
     if slots.current then
-        if auction.count == 0 and slots.current.type == "Deck" then return stageStack(play, slots) end
-        if slots.current.type ~= "Card" or not publicDraw(slots.current) then
-            return printToAll("Place one face-down treachery card on the hammer.")
-        end
-        if closed(play) or auction.count == 0 then
+        if closed(play) and slots.current.type == "Card" and publicDraw(slots.current) then
             auction.closed, auction.prepared = nil, play.phaseStep
             auction.preparedLot = slots.current.getGUID()
         end
         return update(play)
-    end
-    if auction.count == 0 then
-        -- Only this explicit host click draws a card in Manual. Never
-        -- split a pile, reshuffle discards or advance after a sale.
-        local source = slots.waiting or slots.treachery
-        if not publicDraw(source) or source.resting == false or source.spawning then
-            return printToAll("Place one face-down treachery card on the hammer.")
-        end
-        auction.closed, auction.prepared, auction.preparedLot, auction.order = nil, play.phaseStep, nil, nil
-        return offer(play, source)
     end
     if slots.waiting then
         if not publicDraw(slots.waiting) then return printToAll("Set aside only face-down treachery cards.") end
@@ -1539,12 +1510,12 @@ function Decks.phase(play)
 end
 
 refreshHands = function(play)
-    if not play.auction or play.auction.award or pending or not bidding(play) then return end
+    if not play.auction or play.auction.award or pending or not dialOpen(play) then return end
     pending = true
     local function refresh()
         if busy then return Wait.frames(refresh, 4) end
         pending = false
-        if bidding(play) then update(play) end
+        if dialOpen(play) then update(play) end
     end
     Wait.frames(refresh, 3)
 end
@@ -1625,7 +1596,7 @@ function Decks.drop(object, play, color)
     if play.auction.award and object.getGUID() == play.auction.award.lot then return end
     local p = object.getPosition()
     local slot = wellAt(p)
-    if bidding(play) and play.bidder and play.bidder.unsold and play.bidder.lot == object.getGUID() then
+    if automated(play) and play.bidder and play.bidder.unsold and play.bidder.lot == object.getGUID() then
         -- The last pass may have happened while someone held this card.
         -- A release away from its well isn't a purchase of the next lot.
         if piles(object.getGUID()).current then return update(play) end
@@ -1636,18 +1607,18 @@ function Decks.drop(object, play, color)
         object.setPosition({w.x, p.y, w.z})
         object.setRotation({0, 180, object.is_face_down and 180 or 0})
     end
-    if not bidding(play) then return end
-    if slot == "current" or play.auction.prepared or (not automated(play) and slot == "waiting") then
+    if not automated(play) then return end
+    if slot == "current" or play.auction.prepared then
         Wait.frames(function()
-            if bidding(play) then update(play) end
+            if automated(play) then update(play) end
         end, 8)
     elseif object.getGUID() == play.auction.current then
         local id = move
         play.auction.current = nil
         Wait.frames(function()
-            if id ~= move or not bidding(play) or play.auction.award then return end
+            if id ~= move or not automated(play) or play.auction.award then return end
             local slots = piles()
-            if automated(play) and not slots.conflicts.waiting and not slots.current and not slot then offer(play, slots.waiting) end
+            if not slots.conflicts.waiting and not slots.current and not slot then offer(play, slots.waiting) end
             update(play)
         end, 10)
     end

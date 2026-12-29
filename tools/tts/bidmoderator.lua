@@ -5,12 +5,12 @@ local serial = 0
 local function correcting(play, auction, bid)
     if auction.prepared or not bid or not bid.lot
         or bid.lot ~= auction.current or bid.unsold or auction.award or auction.returning then return false end
-    local payment = auction.payment
+    local payment = bid.payment or auction.payment
     return not (payment and payment.step == play.phaseStep and payment.lot == bid.lot)
 end
 
 local function panel(color, host, auction, bid, correct)
-    local manual = auction.count == 0
+    local manual = auction.count == 0 or auction.standalone ~= nil
     local controls = {}
     if correct then
         if bid.turn then
@@ -27,7 +27,8 @@ local function panel(color, host, auction, bid, correct)
         if #row > 0 then controls[#controls+1] = row end
     end
 
-    local height = 308 + (#controls > 0 and 46 + #controls * 50 or 0)
+    local offset = auction.standalone and 54 or 0
+    local height = 308 - offset + (#controls > 0 and 46 + #controls * 50 or 0)
     local top = height/2
     local id = "bidOptions_" .. color
     local xml = BidPanel.frame(id, color, 572, height)
@@ -51,29 +52,32 @@ local function panel(color, host, auction, bid, correct)
     end
     BidPanel.heading(xml, 572, top-42, "Bidding options", 26)
     text(-196, 94, 124, 19, "Bid timer", nil, "MiddleLeft")
-    text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft")
     if host then
         button(-30, 94, 184, "30 seconds", "timed", not auction.untimed)
         button(164, 94, 184, "Unlimited", "untimed", auction.untimed)
+    else
+        text(66, 94, 380, 19, auction.untimed and "Unlimited" or "30 seconds", "#FFF0D3")
+    end
+    if not auction.standalone then text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft") end
+    if not auction.standalone and host then
         button(-62, 148, 120, "Auto", "auto", not auction.count and not auction.fewer)
         button(67, 148, 120, "One fewer", "fewer", auction.fewer)
         button(196, 148, 120, "Manual", "manual", manual)
-    else
-        text(66, 94, 380, 19, auction.untimed and "Unlimited" or "30 seconds", "#FFF0D3")
+    elseif not auction.standalone then
         text(66, 148, 380, 19, manual and "Manual" or auction.fewer and "One fewer"
             or auction.count and tostring(auction.count) or "Auto", "#FFF0D3")
     end
     local hint = not host and "Only the host can change these settings."
-        or manual and "Place a card on the hammer or offer one from the dial."
+        or manual and "Pick a faction to start each bid. Move cards by hand."
         or auction.count and "The dial is set to " .. auction.count .. (auction.count == 1 and " card." or " cards.")
         or auction.fewer and "Deal one fewer card than the number of eligible bidders."
         or "Deal one card per eligible bidder."
-    text(0, 198, 528, 17, hint, "#D9C6AA")
-    if #controls > 0 then BidPanel.heading(xml, 572, top-244, "Current lot", 21) end
+    text(0, 198-offset, 528, 17, hint, "#D9C6AA")
+    if #controls > 0 then BidPanel.heading(xml, 572, top-244+offset, "Current lot", 21) end
     for i, row in ipairs(controls) do
         local pitch = 528/#row
         for j, action in ipairs(row) do
-            button((j-(#row+1)/2)*pitch, 242+i*50, pitch-10, action[1], action[2])
+            button((j-(#row+1)/2)*pitch, 242-offset+i*50, pitch-10, action[1], action[2])
         end
     end
     button(0, height-46, 154, "Close", "dismiss")
