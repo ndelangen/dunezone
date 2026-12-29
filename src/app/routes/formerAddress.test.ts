@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
 import { db } from '@db/core';
 
-import { redirectFromFormerAddress, redirectToOwnFactionAddress } from './formerAddress';
+import { redirectFromFormerAddress, redirectFromFormerAddressTo, redirectToOwnFactionAddress } from './formerAddress';
 
 vi.mock('@db/core', () => ({ db: { query: vi.fn() } }));
 afterEach(() => vi.resetAllMocks());
@@ -40,6 +40,28 @@ describe('former address redirects', () => {
   test('an outage stays an error rather than telling crawlers the page is gone', async () => {
     vi.mocked(db.query).mockRejectedValueOnce(new Error('fetch failed'));
     await expect(redirectFromFormerAddress(address, { searchStr: '', hash: '' })).rejects.toThrow('fetch failed');
+  });
+});
+
+describe('former address redirects to a page under another path', () => {
+  const sheet = (pathname: string) =>
+    pathname.startsWith('/factions/') ? `/preview/sheet/${pathname.slice('/factions/'.length)}` : null;
+
+  test("a renamed faction's old sheet preview moves to the sheet at its new address", async () => {
+    vi.mocked(db.query).mockResolvedValueOnce('/factions/choam-1');
+    const thrown = await redirectFromFormerAddressTo(address, { searchStr: '?mode=db', hash: '' }, sheet).then(
+      () => null,
+      (error: unknown) => error
+    );
+    expect(isRedirect(thrown)).toBe(true);
+    expect(thrown).toMatchObject({ status: 301, options: { href: '/preview/sheet/choam-1?mode=db' } });
+  });
+
+  test('an address the page has no place for, or no former record, leaves the page at its 404', async () => {
+    vi.mocked(db.query).mockResolvedValueOnce('/rulesets/modern');
+    await expect(redirectFromFormerAddressTo(address, { searchStr: '', hash: '' }, sheet)).resolves.toBeUndefined();
+    vi.mocked(db.query).mockResolvedValueOnce(null);
+    await expect(redirectFromFormerAddressTo(address, { searchStr: '', hash: '' }, sheet)).resolves.toBeUndefined();
   });
 });
 

@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-29',
+    title: 'Old faction sheet links keep working',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: "A link to a faction's printable sheet from before the faction was renamed now opens the sheet instead of an error.",
+      },
+    ],
+  },
+  {
     date: '2026-12-27',
     title: 'Board skins post, and tabs that survive updates',
     changes: [

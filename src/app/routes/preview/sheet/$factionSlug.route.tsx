@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, notFound } from '@tanstack/react-router';
 
-import { loadFaction, useFaction } from '@db/factions';
+import { loadPublicFaction, useFaction } from '@db/factions';
 import { FactionSheetView } from '@app/print/sheet/FactionSheetView';
+import { redirectFromFormerAddressTo } from '@app/routes/formerAddress';
 import { AssetRenderModeProvider } from '@game/assets/assetRenderMode';
 import { BackgroundLibrary } from '@game/assets/utils/BackgroundLibrary';
 
@@ -18,10 +19,23 @@ export const Route = createFileRoute('/preview/sheet/$factionSlug')({
     if (mode === 'live') {
       return undefined;
     }
-    return await loadFaction(params.factionSlug);
+    const page = await loadPublicFaction(params.factionSlug);
+    if (!page) {
+      /* A renamed faction's old address moves to its sheet at the new one, as its page does; an unknown one is a 404, not an error. */
+      await redirectFromFormerAddressTo({ kind: 'faction', slug: params.factionSlug }, location, sheetAddress);
+      throw notFound();
+    }
+    return page;
   },
   component: FactionSheetPage,
 });
+
+const FACTION_PAGE = '/factions/';
+
+/** The sheet preview of the faction whose page is at `pathname`, or null for an address that is not a faction page. */
+function sheetAddress(pathname: string): string | null {
+  return pathname.startsWith(FACTION_PAGE) ? `/preview/sheet/${pathname.slice(FACTION_PAGE.length)}` : null;
+}
 
 function FactionSheetDbMode() {
   const { factionSlug } = Route.useParams();
