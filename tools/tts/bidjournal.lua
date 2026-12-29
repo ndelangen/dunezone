@@ -1,5 +1,6 @@
 local BidJournal = {}
 local active, lastXml, payment
+local mounted = {}
 local viewers, settings = {}, {}
 local pageSize = 9
 
@@ -126,17 +127,37 @@ local function draw(redraw)
             settings[color] = nil
         end
     end
-    local content = table.concat(xml)
+    local content, panels = table.concat(xml), {}
+    local unchanged = not redraw
+    for i, id in ipairs(ids) do
+        panels[id] = xml[i]
+        if mounted[id] ~= xml[i] then unchanged = false end
+    end
+    -- Dismissing a private panel must not replay another seat's entrance.
+    if unchanged and next(mounted) then
+        local closing = {}
+        for id in pairs(mounted) do
+            if not panels[id] then closing[#closing+1] = id end
+        end
+        for i, id in ipairs(closing) do
+            if not Prompt.dismiss(id, #ids == 0 and i == #closing) then unchanged = false end
+        end
+        if unchanged then
+            mounted, lastXml = panels, content ~= "" and content or nil
+            return
+        end
+    end
+    mounted = panels
     if content == "" then
         -- A phase change may already have opened another prompt.
         if lastXml then
-            local mounted = UI.getXml and UI.getXml() or lastXml
-            if mounted:find("bidJournal_", 1, true) or mounted:find("bidPayment", 1, true)
-                or mounted:find("bidOptions_", 1, true) then Prompt.clear() end
+            local current = UI.getXml and UI.getXml() or lastXml
+            if current:find("bidJournal_", 1, true) or current:find("bidPayment", 1, true)
+                or current:find("bidOptions_", 1, true) then Prompt.clear() end
         end
         lastXml = nil
     elseif redraw or content ~= lastXml then
-        Prompt.mount(content, not lastXml and ids or nil, payment and payment.assets)
+        Prompt.mount(content, ids, payment and payment.assets)
         lastXml = content
     end
 end

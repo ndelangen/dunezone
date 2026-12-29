@@ -1,4 +1,4 @@
-"""Drive the compiled prediction and storm panels through TTS's delayed UI callbacks."""
+"""Drive the compiled TTS prompts through delayed UI callbacks."""
 
 import json
 import subprocess
@@ -22,6 +22,7 @@ end
 UI.loading = false
 mounts, shown, hidden, attributes = 0, {}, {}, {}
 local replace = UI.setXml
+UI.getXml = function() return panelXml end
 UI.setXml = function(xml, assets)
     mounts = mounts + 1
     if assets then uiAssets = assets end
@@ -37,6 +38,18 @@ UI.setAttribute = function(id, key, value)
     check(id)
     attributes[id] = attributes[id] or {}
     attributes[id][key] = value
+end
+
+function bidding()
+    play.auction, play.phaseStep = {lotStep=1}, 1
+    BidJournal.update(play, {})
+end
+function history(color, action) BidJournal.click(play, color, action or "bidHistoryOpen") end
+function options(color) BidModerator.open(play, color) end
+function closeOptions(color, id) BidJournal.takeOption(play, color, id) end
+function pay(open)
+    local picker = {xml='<Panel id="bidPayment" visibility="Orange" />', assets={{name="crest"}}}
+    BidJournal.update(play, {}, open and picker or nil)
 end
 
 function predict()
@@ -77,6 +90,80 @@ class PromptTest(unittest.TestCase):
         panel, = [pad for pad in self.panels().values() if pad.get("visibility") == color]
         button, = [item for item in panel.iter("Button") if item.get("id").endswith("_" + action)]
         self.game[button.get("onClick")](self.game.Player[color], "", button.get("id"))
+
+    def test_bid_panels_fade_once_and_close_independently(self):
+        game = self.game
+        game.bidding()
+        game.history("White")
+        game.flush(1)
+        game.options("Red")
+        panels = self.panels()
+        self.assertNotEqual(panels["bidJournal_White"].get("active"), "false")
+        self.assertEqual(panels["bidOptions_Red"].get("active"), "false")
+        game.flush(1)
+        game.pay(True)
+        game.flush(1)
+        self.assertEqual(to_python(game.shown), ["bidJournal_White", "bidOptions_Red", "bidPayment"])
+        self.assertEqual(game.mounts, 3)
+        self.assertEqual(to_python(game.uiAssets), [{"name": "crest"}])
+        close, = [button for button in panels["bidOptions_Red"].iter("Button") if button.text == "Close"]
+        game.closeOptions("Red", close.get("id"))
+        game.history("White", "journal_White_close")
+        game.pay(False)
+        self.assertEqual(to_python(game.hidden), ["bidOptions_Red", "bidJournal_White", "bidPayment"])
+        self.assertEqual(game.mounts, 3)
+        self.assertTrue(game.panelXml)
+        game.flush(12)
+        self.assertEqual(game.panelXml, "")
+        self.assertEqual(len(game.uiAssets), 0)
+
+    def test_bid_panels_wait_for_loading_and_leave_the_next_prompt_alone(self):
+        game = self.game
+        game.bidding()
+        game.UI.loading = True
+        game.history("White")
+        game.options("Red")
+        game.pay(True)
+        game.flush(3)
+        self.assertEqual(len(game.shown), 0)
+        panels = self.panels()
+        for panel in panels.values():
+            self.assertEqual(panel.get("showAnimation"), "FadeIn")
+            self.assertEqual(panel.get("hideAnimation"), "FadeOut")
+            self.assertEqual(panel.get("active"), "false")
+        game.UI.loading = False
+        game.flush(2)
+        self.assertCountEqual(to_python(game.shown), ["bidJournal_White", "bidOptions_Red", "bidPayment"])
+        game.pay(False)
+        close, = [button for button in panels["bidOptions_Red"].iter("Button") if button.text == "Close"]
+        game.closeOptions("Red", close.get("id"))
+        game.history("White", "journal_White_close")
+        for name, panel in panels.items():
+            duration = float(game.attributes[name].animationDuration)
+            self.assertGreater(duration, 0)
+            self.assertLess(duration, float(panel.get("animationDuration")))
+        game.start()
+        game.flush(12)
+        self.assertCountEqual(self.panels(), ["stormPad_White", "stormPad_Red"])
+
+    def test_external_xml_survives_pending_bid_entrance_and_exit(self):
+        game = self.game
+        game.bidding()
+        game.history("White")
+        other = '<Panel id="other"/>'
+        game.UI.setXml(other)
+        game.flush(2)
+        game.history("White", "journal_White_close")
+        self.assertEqual(len(game.shown), 0)
+        self.assertEqual(len(game.hidden), 0)
+        self.assertEqual(game.panelXml, other)
+        game.history("White")
+        game.flush(2)
+        game.history("White", "journal_White_close")
+        self.assertEqual(to_python(game.hidden), ["bidJournal_White"])
+        game.UI.setXml(other)
+        game.flush(12)
+        self.assertEqual(game.panelXml, other)
 
     def test_prediction_waits_for_art_and_fades_after_the_last_edit(self):
         game = self.game
