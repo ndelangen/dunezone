@@ -336,14 +336,46 @@ local function handLimit(play, color)
     return (play.auction.limits or {})[color] or 4
 end
 
-local function sittingOut(crest)
-    if not crest then return false end
-    local flip = flips[crest.getGUID()]
-    if flip then return flip.down end
-    return crest.is_face_down
-end
-
 local moving, update
+local waitingCrests = {}
+
+-- Only turn back crests that the auction flipped. A player may already
+-- have opted out when their last hand slot filled.
+local function sittingOut(play, seat, crest, full)
+    if not crest then return false end
+    local auction, id = play.auction, crest.getGUID()
+    local automatic = auction.fullCrests and auction.fullCrests[seat] == id
+    local down = flips[id] and flips[id].down
+    if down == nil then down = crest.is_face_down end
+    if not automatic and (down or not full) then return down end
+    if automatic and down and full then return true end
+    if crest.held_by_color and crest.held_by_color ~= "" then return full == true end
+    if Motion.busy(crest) then
+        -- A hand can change again before the previous flip or ring move lands.
+        if not waitingCrests[id] then
+            waitingCrests[id] = true
+            local function retry()
+                if not crest.isDestroyed() and Motion.busy(crest) then return Wait.frames(retry, 3) end
+                waitingCrests[id] = nil
+                if not crest.isDestroyed() then update(play) end
+            end
+            Wait.frames(retry, 3)
+        end
+        return full == true
+    end
+    auction.fullCrests = auction.fullCrests or {}
+    auction.fullCrests[seat] = full and id or nil
+    if not next(auction.fullCrests) then auction.fullCrests = nil end
+    local sector = play.ring and play.ring[tonumber(seat)]
+    local position = sector and Ring.snap(sector)
+    if position and full then position[2] = position[2] + Ring.depth end
+    local change = {down=full == true}
+    flips[id] = change
+    Motion.home(crest, position, {0, Ring.rotation(play, tonumber(seat)), full and 180 or 0}, function()
+        if flips[id] == change then flips[id] = nil end
+    end)
+    return change.down
+end
 
 local function participants(play)
     local show, active, found = bidding(play), 0, false
@@ -358,12 +390,12 @@ local function participants(play)
     end
     for seat, station in pairs(stations) do
         found = true
-        station.down = sittingOut(station.faction)
         if show then
             local color = seats[tonumber(seat)]
             station.held, station.limit = held(color, nil, play), handLimit(play, color)
             station.full = station.held >= station.limit
         end
+        station.down = sittingOut(play, seat, station.faction, station.full)
         if not station.down and not station.full then
             active = active + 1
             bidders[tonumber(seat)] = station
@@ -522,7 +554,7 @@ update = function(play, action, color, value)
     if manual then play.auction.current = nil end
     -- Hotkeys and containers can take a card without an onObjectDrop event.
     if show and not current(play, color) and action ~= "crest" then action = action and "reset" end
-    local winner = Bidder.sync(play, show and bidders or nil, action, color, value)
+    local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations)
     if show then returnUnsold(play) end
     BidBoard.show(reserve, play, bidding(play) and stations, busy)
     local n = play.auction.count or math.max(0, active - (play.auction.fewer and 1 or 0))
@@ -1204,6 +1236,12 @@ function Decks.dealing()
 end
 
 function Decks.tryRotate(object, flip, oldFlip, play, color)
+    local auto = play.auction and play.auction.fullCrests
+    local seat = flip ~= oldFlip and auto and (object.getGMNotes() or ""):match("^dz:faction:(%d+)$")
+    if seat and auto[seat] == object.getGUID() then
+        printToColor("This crest turns back when the faction has room for a card.", color)
+        return false
+    end
     if not coin or coin.isDestroyed() or object.getGUID() ~= coin.getGUID() then return true end
     if not Player[color] or not Player[color].host or busy or play.queue then return false end
     if flip ~= oldFlip and play.auction.count == 0 then
@@ -1321,6 +1359,10 @@ end
 
 function Decks.drop(object, play, color)
     if not play.auction then return end
+    if (play.auction.fullCrests or bidding(play)) and (object.getGMNotes() or ""):match("^dz:faction:%d+$") then
+        Wait.frames(function() update(play) end, 1)
+        return
+    end
     if Bidder.owns(object) then return update(play, "drop", color) end
     if coin and not coin.isDestroyed() and object.getGUID() == coin.getGUID() then
         Motion.home(coin, {-inside, coinHeight, -row})

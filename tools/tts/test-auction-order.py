@@ -181,6 +181,66 @@ class AuctionOrderTest(unittest.TestCase):
                 self.game.passBid()
                 self.assert_returned()
 
+    def test_last_challenger_fills_their_hand_during_a_raise(self):
+        self.open(8, 4)
+        self.table.execute("""
+            if play.bidder.turn == 2 then hammer("Red") end
+            Decks.number(find("dz:bidder:coin"), "White", 4, play)
+            assert(play.bidder.high == 1 and not play.bidder.passed["2"])
+            for i = 1, 3 do receive(card(30), "Red") end
+            flush()
+        """)
+        bid = self.game.play.bidder
+        self.assertIsNone(bid.turn)
+        self.assertEqual((bid.high, bid.amount, bid.offers["1"]), (1, 4, 4))
+        self.assertFalse(bid.passed["2"])
+        self.assert_offer(0, 4)
+
+    def test_solo_bidder_can_still_edit_their_price(self):
+        self.open(8, 4)
+        self.table.execute("""
+            for i = 1, 3 do receive(card(30), "Red") end
+            flush()
+            local coin = find("dz:bidder:coin")
+            Decks.number(coin, "White", 4, play)
+            Decks.tick(play, 5)
+            Decks.number(coin, "White", 6, play)
+        """)
+        bid = self.game.play.bidder
+        self.assertEqual((bid.turn, bid.amount, bid.seconds), (1, 6, 25))
+
+    def test_last_available_slot_sells_and_the_rest_return_in_draw_order(self):
+        self.open(8, 4)
+        self.table.execute("""
+            receive(card(30), "White")
+            for i = 1, 3 do receive(card(30), "Red") end
+            flush()
+            local lot = at("current")
+            lot.deal = function(count, color)
+                assert(count == 1 and color == "White")
+                lot.setPosition({30,2,20})
+                receive(lot, color)
+            end
+            win("White")
+            hammer("White")
+        """)
+        self.assertEqual(self.game.hands.White[2].getGUID(), self.cards[0])
+        self.assert_returned(1)
+
+    def test_voluntary_opt_out_allows_rejoining_the_next_lot(self):
+        self.open(8, 4)
+        self.table.execute("""
+            spiceCases(9)
+            win("White")
+            local white, red = find("dz:faction:1"), find("dz:faction:2")
+            white.is_face_down, red.is_face_down = true, true
+            takeLot()
+            assert(not play.bidder.turn and not play.bidder.unsold)
+            Decks.rotate(red, 0, 180, play, 0, 0, "Red")
+        """)
+        self.assertEqual(self.game.play.bidder.turn, 2)
+        self.assert_offer(1, 4)
+
     def test_new_cards_without_guids_keep_their_order_across_a_cut_and_return(self):
         self.open(8, 4, reverse=True, fresh=True)
         self.table.execute("passBid() passBid()")

@@ -86,6 +86,16 @@ local function contested(bid, eligible)
     return false
 end
 
+-- A player who sat out can flip back in. Only a full table has no room
+-- for the extra lots a host may have put up for auction.
+local function allFull(stations)
+    if not stations or not next(stations) then return false end
+    for _, station in pairs(stations) do
+        if not station.full then return false end
+    end
+    return true
+end
+
 local function advance(play, bid, eligible)
     if bid.start then
         bid.offers = bid.offers or {}
@@ -156,7 +166,7 @@ local function display(play, bid)
         hint = "Place the next card"
     elseif not bid.high and receipt(play, bid.lot) then
         title, high, hint = "Check payment", "Winner unknown", "Verify the winner"
-    elseif not bid.opener then
+    elseif not bid.opener and not bid.unsold then
         title, hint = "No bidders", "Flip a crest to join"
     elseif bid.turn then
         if bid.high then high = bid.amount .. "   /   " .. name(bid.high) end
@@ -220,7 +230,7 @@ local function pay(play, bid, point)
 end
 
 -- Only a settled price belongs to a lot. Never restore a pending drop.
-function Bidder.sync(play, eligible, action, color, value)
+function Bidder.sync(play, eligible, action, color, value, stations)
     if not parts then findParts() end
     if not eligible or not play.tanks then
         pointAt(nil)
@@ -248,12 +258,12 @@ function Bidder.sync(play, eligible, action, color, value)
         if not sold or bid.high ~= paid.winner or bid.amount ~= paid.amount then
             bid = {lot = lot, high = paid.winner, amount = paid.amount, opener = paid.opener}
         end
-    elseif not bid or bid.lot ~= lot or not bid.opener then
+    elseif not bid or bid.lot ~= lot or (not bid.opener and not bid.unsold and next(eligible)) then
         bid = open(lot, nextSeat(play, eligible, bid and bid.opener))
     elseif bid.turn and not eligible[bid.turn] then
         advance(play, bid, eligible)
-    elseif bid.turn and (action == "crest" or not bid.start) and not contested(bid, eligible) then
-        bid.turn, bid.start = nil, nil
+    elseif bid.turn and not (bid.start and bid.start.solo) and not contested(bid, eligible) then
+        advance(play, bid, eligible)
     end
     -- A hand can fill on the same frame as a click or timeout. Never apply
     -- that action to the player who just inherited the turn.
@@ -307,8 +317,13 @@ function Bidder.sync(play, eligible, action, color, value)
         end
         bid.seconds = bid.seconds or 30
     end
-    if previous and bid.lot and bid.opener and not bid.turn and not bid.high and not paid then
-        bid.unsold = true
+    -- Let a lone bidder edit their price. If a challenger joins and then
+    -- leaves or fills their hand, the standing bid wins immediately.
+    if bid.start then bid.start.solo = not contested(bid, eligible) end
+    if bid.lot and not bid.turn and not bid.high and not paid then
+        if (previous and bid.opener) or (not bid.opener and allFull(stations)) then
+            bid.unsold = true
+        end
     end
     pointAt(eligible[bid.turn], bid.start)
     display(play, bid)
