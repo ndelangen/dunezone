@@ -42,13 +42,18 @@ test('both hands tuck under the bezel and have the same dark sidewall depth as t
     const positions = meshes.get(part)!.geometry.getAttribute('position');
     const radii = [];
     const heights = [];
+    const shoulder = [];
     for (let i = 0; i < positions.count; i++) {
       radii.push(Math.hypot(positions.getX(i), positions.getZ(i)));
       heights.push(positions.getY(i));
+      if (radii[i]! < 400) {
+        shoulder.push(positions.getY(i));
+      }
     }
     return {
       inner: Math.min(...radii),
       outer: Math.max(...radii),
+      shoulder: Math.min(...shoulder),
       bottom: Math.min(...heights),
       top: Math.max(...heights),
     };
@@ -61,12 +66,15 @@ test('both hands tuck under the bezel and have the same dark sidewall depth as t
   for (const hand of [clock, leader]) {
     expect(hand.inner).toBeCloseTo(398);
     expect(hand.inner).toBeLessThan(body.outer);
-    expect(hand.bottom).toBeGreaterThan(body.bottom);
-    expect(hand.top - hand.bottom - 4.2).toBeCloseTo(18);
+    expect(hand.shoulder).toBeGreaterThan(body.bottom);
+    expect(hand.top - hand.shoulder - 4.2).toBeCloseTo(18);
     expect(hand.top).toBeLessThan(2);
   }
   expect(clock.top).toBeLessThan(leader.top - 1.2);
-  expect(clock.outer).toBeCloseTo(stationDistance - 182);
+  const gap = stationDistance - 130 - clock.outer;
+  expect(gap).toBeCloseTo((stationDistance - 130 - body.outer) * 0.1);
+  expect(clock.bottom).toBeLessThan(clock.shoulder - 170);
+  expect(318 + clock.bottom).toBeGreaterThan(89);
   expect(leader.outer).toBeCloseTo(858);
 });
 

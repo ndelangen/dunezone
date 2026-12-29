@@ -43,6 +43,15 @@ function mesh() {
 // All dimensions are hundredths of an inch relative to the raised dial.
 const bandTop = 2;
 const bandDepth = 18;
+const bezel = 407;
+const crestRadius = 130;
+// Stop nine tenths of the way from the case to the near edge of a crest.
+// The centre of the blade points through the crest's upper face.
+export const pointer = {
+  start: bezel / 100,
+  tip: (bezel + 0.9 * (stationDistance - crestRadius - bezel)) / 100,
+  slope: (318 - 12 - 89) / (stationDistance - bezel),
+};
 function housing() {
   const m = mesh();
   const profile: [radius: number, height: number, surface: Metal][] = [
@@ -104,7 +113,7 @@ function housing() {
 // blade and meet at the point. The shorter hand rides above the longer one.
 function hand(long: boolean) {
   const m = mesh();
-  const end = long ? stationDistance - 180 : 860;
+  const end = long ? pointer.tip * 100 + 2 : 860;
   // Stagger the ridges so the amber inlay stays visible when both hands point
   // at a player editing their own offer. The sidewalls match the case band.
   const top = long ? -2 : 0;
@@ -140,9 +149,10 @@ function hand(long: boolean) {
   ];
   let previous: number[] = [];
   for (const [distance, width] of stations) {
+    const level = long ? top - pointer.slope * Math.max(0, distance - bezel) : top;
     const row = section.map(([across, h]) => {
       const x = width * across;
-      return m.vertex(x, top + h, Math.sqrt(distance * distance - x * x));
+      return m.vertex(x, level + h, Math.sqrt(distance * distance - x * x));
     });
     if (previous.length) {
       for (let i = 0; i < row.length; i++) {
@@ -151,7 +161,7 @@ function hand(long: boolean) {
       }
     }
     if (!previous.length || distance === end - 2) {
-      const center = m.vertex(0, top + bottom / 2, distance);
+      const center = m.vertex(0, level + bottom / 2, distance);
       for (let i = 0; i < row.length; i++) {
         const a = row[i]!,
           b = row[(i + 1) % row.length]!;

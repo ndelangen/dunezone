@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import rasterLock from '../../media/raster.lock.json';
+import { pointer } from '../../scripts/tts/bidDial';
 import { bidType } from '../../scripts/tts/bidType';
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
@@ -75,6 +76,7 @@ const planetArt = Object.fromEntries(
 const script = [
   'local planetArt = JSON.decode([====[' + JSON.stringify(planetArt) + ']====])',
   'local defaultPlanetArt = planetArt[' + JSON.stringify(PLANET.options[0]) + ']',
+  'local bidPointer = JSON.decode([====[' + JSON.stringify(pointer) + ']====])',
   'local rimTints = JSON.decode([====[' + JSON.stringify(rimTints) + ']====])',
   'local stormArt = JSON.decode([====[' + JSON.stringify(stormArt) + ']====])',
   'local wellTints = JSON.decode([====[' + JSON.stringify(wellTints) + ']====])',

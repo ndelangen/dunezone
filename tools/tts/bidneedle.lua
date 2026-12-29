@@ -5,32 +5,40 @@ local layers, headings, restored, step = {}, {}, false, 0
 -- Mesh and XML share the same buried pivot. The case extends .32 below
 -- its origin. Leave .18 above a full stack on the .68 board surface.
 local tau, y = 2 * math.pi, 10
-local pivot, won, pending
+local pivot, won
+local revision = 0
 local function clearance()
-    local top = .68 + 2
+    local height, settling = 3.18, false
     for _, piece in ipairs(getObjects()) do
-        if (piece.getGMNotes() or ""):match("^dz:troop:") or piece.type == "Stack" then
+        if not piece.isDestroyed() and ((piece.getGMNotes() or ""):match("^dz:troop:") or piece.type == "Stack") then
             local p = piece.getPosition()
-            if p.x*p.x + p.z*p.z <= 16*16 and not piece.isDestroyed() then
+            local radius = math.sqrt(p.x*p.x + p.z*p.z)
+            if radius <= bidPointer.tip + 1 and (not piece.held_by_color or piece.held_by_color == "") then
                 local b = piece.getBounds and piece.getBounds() or piece.getBoundsNormalized()
-                top = math.max(top, .68 + b.size.y)
-                if piece.resting and b.center then top = math.max(top, b.center.y + b.size.y/2) end
+                local top = .68 + b.size.y
+                if piece.resting and b.center then top = math.max(top, b.center.y + b.size.y/2)
+                elseif piece.resting == false then settling = true end
+                -- The long hand descends as it sweeps across the map.
+                local edge = math.min(radius + math.max(b.size.x or 0, b.size.z or 0)/2, bidPointer.tip)
+                local drop = math.max(0, edge - bidPointer.start)*bidPointer.slope
+                height = math.max(height, top + .18 + math.max(.32, .23 + drop))
             end
         end
     end
-    return top + .18 + .32 - y
+    return height - y, settling
 end
 
--- Recheck a merged stack after physics has settled. Never lower the dial
--- during a lot or bring back a hand hidden after a sale.
+-- Wait for the most recent drop, including merges during the settling window.
+-- A stale check must not move a later dial or a hidden hand.
 function BidNeedle.stack(piece)
-    if not layers.face or pending or not ((piece.getGMNotes() or ""):match("^dz:troop:") or piece.type == "Stack") then return end
-    local face = layers.face
-    pending = true
-    Wait.frames(function()
-        if face ~= layers.face then return end
-        pending = nil
-        local nextPivot = clearance()
+    if not layers.face or not ((piece.getGMNotes() or ""):match("^dz:troop:") or piece.type == "Stack") then return end
+    revision = revision + 1
+    local ticket, attempts = revision, 0
+    local function measure()
+        if ticket ~= revision then return end
+        local nextPivot, settling = clearance()
+        attempts = attempts + 1
+        if settling and attempts < 10 then Wait.frames(measure, 12) end
         if nextPivot <= pivot + .001 then return end
         pivot = nextPivot
         for key, object in pairs(layers) do
@@ -38,7 +46,8 @@ function BidNeedle.stack(piece)
                 object.setPosition({0, pivot, 0})
             end
         end
-    end, 12)
+    end
+    Wait.frames(measure, 12)
 end
 
 local function model(name)
@@ -73,7 +82,13 @@ local function layer(tag, mesh, yaw)
         end
     end
     disable()
-    Motion.loaded({object}, function() Wait.frames(disable, 3) end)
+    -- TTS can attach the child MeshCollider after reporting its parent loaded.
+    if mesh and object.getComponentsInChildren then
+        local function attached()
+            return object.isDestroyed() or #object.getComponentsInChildren("MeshCollider") > 0
+        end
+        Wait.condition(disable, attached, 30, disable)
+    end
     return object
 end
 
@@ -112,7 +127,8 @@ function BidNeedle.clear()
     for _, object in pairs(layers) do
         if not object.isDestroyed() then object.destruct() end
     end
-    layers, headings, step, won, pending = {}, {}, 0, nil, nil
+    layers, headings, step, won = {}, {}, 0, nil
+    revision = revision + 1
 end
 
 -- Only the leading half-second of the arc moves each frame. It overlaps
@@ -228,7 +244,7 @@ function BidNeedle.show(play, bid, left)
     local yaw = Tabletop.seatYaw(play.count, seat or 1)
     if not layers.face then
         BidNeedle.clear()
-        pivot = clearance()
+        pivot = (clearance())
         layer("face", nil, yaw).setVectorLines(dial())
         layer("clock", "case")
         layer("tip")
