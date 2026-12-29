@@ -10,6 +10,10 @@ local function find(tag)
     end
 end
 
+local function held(object)
+    return object.held_by_color and object.held_by_color ~= ""
+end
+
 local function purse(owner)
     for seat, color in ipairs(seats) do
         if color == owner then return find("dz:purse:" .. seat) end
@@ -81,7 +85,7 @@ local function adjust(owner, amount)
         return true
     end
     local bag = purse(owner)
-    if not bag or (bag.held_by_color and bag.held_by_color ~= "") then return false end
+    if not bag or held(bag) then return false end
     local indices = Pieces.looseTiles(bag, "dz:spice")
     if #indices < amount - previous then return false end
     for i = 1, amount - previous do
@@ -174,10 +178,11 @@ end
 function BattleSpice.valid(play, owner, dial)
     if not dial.spice or dial.spice == 0 or manual(play, owner) then return true end
     local list = coins(owner)
-    if not dial.opening.home and #list == 0 then return true end
-    if #list ~= dial.spice or not find("dz:bank") then return false end
+    if dial.opening and not dial.opening.home and #list == 0 then return true end
+    local bank = find("dz:bank")
+    if #list ~= dial.spice or not bank or held(bank) then return false end
     for _, coin in ipairs(list) do
-        if coin.spawning or not coin.getLock() or coin.getQuantity() > 1 then return false end
+        if coin.spawning or held(coin) or not coin.getLock() or coin.getQuantity() > 1 then return false end
     end
     return true
 end

@@ -458,17 +458,22 @@ class BattleStageTest(unittest.TestCase):
         self.flip("control")
         self.table.balances()
 
-    def test_both_private_purses_pay_once_before_the_public_flip_finishes(self):
+    def prepare_both_payments(self):
         self.claim()
         self.table.plan(2)
         red = self.game.find("dz:purse:2")
         for i, count in [(1, 2), (0, 1)]:
             self.game.onObjectNumberTyped(self.game.find("dz:dial:Red:" + str(i)), "Red", count)
+        self.add_card()
         self.assertEqual(red.getQuantity(), 2)
         self.assertEqual(self.table.purse.getQuantity(), 8)
         self.assertEqual(self.table.bank.deposits, 0)
         self.flip("left")
-        self.flip("right", "Red")
+        self.flip("right", "Red", 60)
+        return red
+
+    def test_both_private_purses_pay_once_before_the_public_flip_finishes(self):
+        red = self.prepare_both_payments()
         self.game.flush()
         self.assertEqual(self.state()["battle"]["stage"], "revealed")
         self.assertEqual(self.table.bank.deposits, 3)
@@ -477,6 +482,69 @@ class BattleStageTest(unittest.TestCase):
         self.assertEqual(self.table.bank.deposits, 3)
         self.assertEqual(red.getQuantity(), 2)
         self.assertEqual(self.table.purse.getQuantity(), 8)
+
+    def test_holding_the_bank_cancels_both_plans_before_either_can_pay(self):
+        self.prepare_both_payments()
+        self.assertEqual(self.state()["battle"]["stage"], "countdown")
+        self.table.bank.held_by_color = "Red"
+        self.game.flush(245)
+        self.check_both_refunded()
+        self.table.bank.held_by_color = ""
+        self.flip("left")
+        self.flip("right", "Red")
+        self.game.flush()
+        self.assertEqual(self.state()["battle"]["stage"], "revealed")
+        self.assertEqual(self.table.bank.deposits, 3)
+        self.assertEqual(self.table.purse.getQuantity(), 8)
+        self.assertEqual(self.game.find("dz:purse:2").getQuantity(), 2)
+
+    def test_grabbing_the_bank_during_the_flip_keeps_both_plans_private(self):
+        self.prepare_both_payments()
+        self.game.flush(245)
+        self.assertEqual(self.state()["battle"]["stage"], "opening")
+        self.table.bank.held_by_color = "White"
+        self.game.flush()
+        self.check_both_refunded()
+
+    def test_manual_and_free_plans_can_reveal_while_the_bank_is_held(self):
+        self.claim()
+        self.table.plan(1)
+        coin = self.table.purse.takeObject()
+        coin.zones = self.white.zones
+        self.game.dropOn(coin, self.white)
+        self.table.balances(loose=1)
+        self.table.bank.held_by_color = "Red"
+        self.flip("left")
+        self.flip("right", "Red")
+        self.game.flush()
+        self.assertEqual(self.state()["battle"]["stage"], "revealed")
+        self.assertFalse(coin.isDestroyed())
+        self.table.balances(loose=1)
+
+    def test_loose_spice_cannot_replace_the_payment_on_a_frozen_private_plan(self):
+        self.prepare_both_payments()
+        self.game.flush(245)
+        self.assertEqual(self.state()["battle"]["stage"], "opening")
+        coin = self.table.bank.takeObject()
+        coin.zones = self.white.zones
+        self.game.dropOn(coin, self.white, "White", 0)
+        self.assert_private_card()
+        self.assertEqual(self.table.purse.getQuantity(), 8)
+        self.assertEqual(self.table.bank.deposits, 0)
+        self.game.flush()
+        self.assertEqual(self.state()["battle"]["stage"], "revealed")
+        self.assertEqual(self.table.bank.deposits, 3)
+        self.assertFalse(coin.isDestroyed())
+
+    def check_both_refunded(self):
+        self.assertEqual(self.state()["battle"]["stage"], "preparing")
+        self.table.balances()
+        self.assert_private_card()
+        for side, color in [("left", "White"), ("right", "Red")]:
+            self.assertFalse(self.sides()[side]["ready"])
+            self.assertFalse(self.state()["wheels"][color].get("revealed"))
+            self.assertFalse(self.pieces(f"dz:reveal:{color}:advanced"))
+            self.assertFalse(self.pieces(f"dz:battle-spice:{color}"))
 
     def test_moved_card_stops_both_wheels_before_reveal(self):
         self.prepare()

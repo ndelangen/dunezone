@@ -927,6 +927,7 @@ local function prepared(play, owner, target)
     local dial = play.wheels and play.wheels[owner]
     local pledge = dial and dial.pledge
     if not pledge or pledge.battle ~= (play.battle and play.battle.id) then return end
+    if not BattleSpice.valid(play, owner, dial) then return end
     local wheel = Motion.find(pledge.wheel)
     if not privateStation(wheel, owner, pledge.zone) or identify(wheel) ~= owner or not wheel.getLock()
         or wheel.interactable
@@ -1016,9 +1017,13 @@ local function receive(object, wheel, play, color)
         if math.abs(dx*c - dz*s) > 2.25*scale or front < 0 or front > 3.62*scale then return end
     end
 
-    if piece == "spice" then Wheel.manual(play, owner) end
+    if dial and dial.opening then
+        if piece == "spice" and not dial.opening.home then Wheel.manual(play, owner) end
+        return
+    end
     if dial and dial.revealed then
         if piece == "card" then return end
+        if piece == "spice" then Wheel.manual(play, owner) end
         local point = piece == "leader" and {leaderX,-0.34,leaderZ} or {looseX,-0.34,looseZ}
         Motion.home(object, wheel.positionToWorld(point), piece == "leader" and {0, 180, object.is_face_down and 180 or 0} or nil)
         return true
