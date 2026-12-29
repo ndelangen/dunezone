@@ -197,8 +197,9 @@ class TableSupport(unittest.TestCase):
         zones = self.zones("FogOfWarTrigger" if private else "HandTrigger")
         self.assertEqual(set(zones), set(colors))
         for i, color in enumerate(colors, 1):
-            chair = self.table.station(len(colors), i, 0, 0 if private else -6.35)
             zone = zones[color]
+            shift = zone.getScale().z / (2 * self.table.scale(len(colors))) - 5.7 if private else 6.65
+            chair = self.table.station(len(colors), i, 0, -shift)
             self.assertEqual(zone.getGMNotes(), "dz:private" if private else "dz:hand")
             self.assertAlmostEqual(zone.getPosition().x, chair.x)
             self.assertAlmostEqual(zone.getPosition().z, chair.z)
@@ -222,7 +223,15 @@ class TableSupport(unittest.TestCase):
                     depth = dx * math.sin(angle) + dz * math.cos(angle)
                     self.assertLess(abs(side) + size.x / 2, span.x / 2)
                     self.assertLess(abs(pos.y - center.y) + size.y / 2, span.y / 2)
-                    self.assertAlmostEqual((span.z + size.z) / 2 - abs(depth), 0.25 * self.table.scale(count))
+                    scale = self.table.scale(count)
+                    self.assertAlmostEqual(side, 0)
+                    self.assertAlmostEqual(size.x, 15 * scale)
+                    self.assertLess(pos.y + size.y / 2, 1.8)
+                    # The centred spread overlaps this player's hidden zone at its rear rail.
+                    self.assertGreater((span.z + size.z) / 2 - abs(depth), .5 * scale)
+                    self.assertGreater(span.z, 11.4 * scale)
+                    if count <= 8:
+                        self.assertAlmostEqual(span.z, 12.6 * scale)
                     self.assertAlmostEqual(math.hypot(center.x, center.z) - span.z / 2,
                                            self.table.publicRadius(count))
                     for other, neighbor in zones.items():
@@ -234,6 +243,58 @@ class TableSupport(unittest.TestCase):
     def card(self):
         return self.game.spawnObjectData(self.lua.table_from(
             dict(data=dict(Name="CardCustom", Transform={})), recursive=True))
+
+    def test_extend_the_stock_fog_without_moving_the_shield_or_an_occupied_hand(self):
+        colors = self.game.setTable(6, False)
+        self.table.privacy(colors)
+        fog = self.zones("FogOfWarTrigger")
+        hand, zone = self.zones()["Red"], fog["Red"]
+        old = self.table.station(6, 2, 0, 0)
+        zone.setPosition(self.lua.table(old.x, 5.75, old.z))
+        zone.setScale(self.lua.table(16, 10.48, 11.4))
+        original = zone.getGUID()
+        centre = self.table.station(6, 2, 0, -6.35)
+        hand.setPosition(self.lua.table(centre.x, 5.25, centre.z))
+        hand.setScale(self.lua.table(15, 7, 1.8))
+        item = self.card()
+        hand.cards = self.lua.table(item)
+        for _ in range(2):
+            self.reload()
+            self.game.setColors(colors, True)
+            self.table.privacy(colors)
+            self.game.flush(4)
+            self.assertEqual(self.zones("FogOfWarTrigger")["Red"].getGUID(), original)
+            self.assertAlmostEqual(zone.getScale().z, 12.6)
+            p = zone.getPosition()
+            self.assertAlmostEqual(math.hypot(p.x, p.z) - zone.getScale().z / 2, self.table.publicRadius(6))
+            self.assertEqual(hand.getPosition().y, 5.25)
+            self.assertEqual(hand.cards[1].getGUID(), item.getGUID())
+        hand.cards = self.lua.table()
+        self.game.onObjectLeaveZone(hand, item)
+        self.game.flush(4)
+        self.check_chairs(list(colors.values()))
+        self.assertAlmostEqual(hand.getPosition().y, 1.12)
+
+    def test_leave_host_adjusted_fog_and_hand_untouched(self):
+        colors = self.game.setTable(6, False)
+        self.table.privacy(colors)
+        zone, hand = self.zones("FogOfWarTrigger")["White"], self.zones()["White"]
+        radius = self.table.radius(6)
+        zone.setPosition(self.lua.table(0, 5.75, -radius))
+        zone.setScale(self.lua.table(15, 10.48, 11.4))
+        old_table, = self.pieces("Custom_Model")
+        old_table.setGMNotes("dz:table:3:6?v=previous")
+        hand.setPosition(self.lua.table(.5, 5.25, -radius - 6.35))
+        hand.setScale(self.lua.table(15, 7, 1.8))
+        self.reload()
+        self.game.setColors(colors, True)
+        self.table.privacy(colors)
+        self.game.flush(4)
+        self.assertTrue(old_table.isDestroyed())
+        self.assertEqual(zone.getPosition().z, -radius)
+        self.assertEqual(zone.getScale().x, 15)
+        self.assertEqual(hand.getPosition().x, .5)
+        self.assertEqual(hand.getPosition().y, 5.25)
 
     def test_old_occupied_hand_stays_put_and_hides_its_contents_on_reload(self):
         colors = self.game.setTable(9, False)
@@ -255,7 +316,7 @@ class TableSupport(unittest.TestCase):
             self.assertEqual((hand.getGUID(), zone.getGUID()), original)
             self.assertEqual(hand.cards[1].getGUID(), card.getGUID())
             self.assertEqual((hand.getPosition().x, hand.getPosition().z), (old.x, old.z))
-            self.assertAlmostEqual(zone.getScale().z, 11.4 * self.table.scale(9))
+            self.assertGreater(zone.getScale().z, 11.4 * self.table.scale(9))
             hidden = set(card.hiders["dz:hand:" + hand.getGUID()].values())
             self.assertNotIn("Red", hidden)
             self.assertEqual(len(hidden), 17)
@@ -384,7 +445,7 @@ class TableSupport(unittest.TestCase):
             self.game.setTable(count, False)
             self.assertEqual(self.game.Player.Red.getHandCount(), 2)
             self.assertFalse(managed.isDestroyed())
-            expected = self.table.station(count, 2, 0, -6.35)
+            expected = self.table.station(count, 2, 0, -6.65)
             self.assertAlmostEqual(managed.getPosition().x, expected.x)
             self.assertAlmostEqual(managed.getPosition().z, expected.z)
             self.assertAlmostEqual(managed.getRotation().y, 360 - 360 / count)

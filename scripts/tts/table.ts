@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 
 const top = 1.25;
+const handRail = 6.9;
+const cornerRadius = 1.55;
 type Point = { x: number; z: number; nx: number; nz: number };
 
 // The save embeds these same measurements for the hand zones and player pieces.
@@ -12,18 +14,22 @@ export function tableDimensions(count: number) {
   // 9.27 inches for the public row and keep its captions clear of that corner.
   const radius = Math.max(32.75, 31 + ((count - 8) * 11) / 8);
   const scale = count <= 8 ? 1 : radius / (9.6 + 8.7 / Math.tan(Math.PI / count));
-  return { radius, scale };
+  const hub = radius - 4.55 * scale;
+  const width = Math.min(10.25 * scale, hub * Math.sin(Math.PI / count) - 0.85 * scale);
+  // The hidden area is a rectangle. Its rear corners must sit on the
+  // collider even when a narrow wing uses one chord for its whole fillet.
+  const privateRear = handRail - Math.max(0, 8 + cornerRadius - width / scale);
+  return { radius, scale, width, privateRear };
 }
 
 // Draw half a wing from the hand rail to the midpoint between two seats.
 // The inner fillet touches both the straight side and the circular center.
 function outline(count: number, collider: boolean) {
   const sector = Math.PI / count;
-  const { radius, scale } = tableDimensions(count);
-  const reach = radius + 6.9 * scale;
+  const { radius, scale, width } = tableDimensions(count);
+  const reach = radius + handRail * scale;
   const hub = radius - 4.55 * scale;
-  const width = Math.min(10.25 * scale, hub * Math.sin(sector) - 0.85 * scale);
-  const corner = 1.55 * scale;
+  const corner = cornerRadius * scale;
   const fillet = Math.min(4.5 * scale, (0.9 * (hub * Math.sin(sector) - width)) / (1 - Math.sin(sector)));
   const joinAngle = Math.asin((width + fillet) / (hub + fillet));
   const depth = (hub + fillet) * Math.cos(joinAngle);

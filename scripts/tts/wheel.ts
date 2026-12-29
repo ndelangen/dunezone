@@ -8,6 +8,9 @@ import sharp from 'sharp';
 import { ExtrudeGeometry, Shape } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
+import { turn } from './cases';
+import { emptyLeader } from './emptyLeader';
+
 // Coordinates follow the Play wheel's 170px face. Recess the wells for
 // strength and leader below the plate so the cut-outs catch light at a tilt.
 const unit = 4.5 / 170;
@@ -22,7 +25,7 @@ function disk(radius: number, x = 85, y = 85) {
   return shape;
 }
 
-function model(kind: 'face' | 'crest' | 'collider') {
+function model(kind: 'face' | 'crest' | 'collider' | 'paper' | 'token') {
   const crest = kind === 'crest';
   const collider = kind === 'collider';
   const vertices: string[] = [];
@@ -31,7 +34,7 @@ function model(kind: 'face' | 'crest' | 'collider') {
   function layer(shape: Shape, from: number, to: number, bevel: number) {
     const geometry = new ExtrudeGeometry(shape, {
       depth: (to - from) / unit,
-      curveSegments: collider ? 9 : 26,
+      curveSegments: collider ? 9 : kind === 'paper' || kind === 'token' ? 48 : 26,
       bevelEnabled: bevel > 0,
       bevelSize: bevel,
       bevelThickness: bevel,
@@ -49,8 +52,11 @@ function model(kind: 'face' | 'crest' | 'collider') {
         const px = (85 - x) * unit * side,
           z = (85 - y) * unit;
         const height = (from + pos.getZ(i) * unit) * side;
-        const u = crest ? (x - leaderX) / 60.48 + 0.5 : x / 170;
-        const v = crest ? 0.5 - (y - 109) / 60.48 : 1 - y / 170;
+        // The printed circle of a full token sits at about 92% of its
+        // radius. Centre that circle in the exposed margin of the wheel.
+        const span = kind === 'token' ? 176 : 170;
+        const u = crest ? (x - leaderX) / 60.48 + 0.5 : (x - 85) / span + 0.5;
+        const v = crest ? 0.5 - (y - 109) / 60.48 : 0.5 - (y - 85) / span;
         // Share vertices along the curved walls. Keep each bevel separate from the caps.
         const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
         const key = point + '/' + normals.getZ(i).toFixed(2);
@@ -73,19 +79,42 @@ function model(kind: 'face' | 'crest' | 'collider') {
     layer(disk(84.5), -0.16, 0.16, 0);
   } else if (crest) {
     layer(disk(30.24, leaderX, 109), 0.098, 0.116, 0);
+  } else if (kind === 'token') {
+    const print = disk(84.3);
+    // Let the Cheap Hero occupy the whole well, including its thumb notch.
+    print.holes.push(
+      ...new SVGLoader().parse(mask).paths.flatMap((path) => path.toShapes().flatMap((shape) => shape.holes))
+    );
+    layer(print, 0.082, 0.087, 0);
   } else {
-    layer(disk(84.3), -0.08, 0.08, 0.6);
+    // Older saves pair face.obj with crest.obj and have no tinted underlay.
+    if (kind === 'face') {
+      layer(disk(84.3), -0.08, 0.08, 0.6);
+    }
     const paths = new SVGLoader().parse(mask).paths;
     for (const path of paths) {
       for (const shape of path.toShapes()) {
         layer(shape, 0.104, 0.145, 0.36);
       }
     }
-    const rim = disk(84.3);
-    rim.holes.push(disk(79));
-    layer(rim, 0.107, 0.15, 0.4);
+    if (kind === 'face') {
+      const rim = disk(84.3);
+      rim.holes.push(disk(79));
+      layer(rim, 0.107, 0.15, 0.4);
+    }
   }
   return [...vertices, ...uv, ...faces, ''].join('\n');
+}
+
+// The outer margin is part of the same low disc as the two wells.
+function rim() {
+  const section: [number, number][] = [
+    [0, 0.08],
+    [84.3 * unit, 0.08],
+    [84.7 * unit, 0.075],
+    [84.9 * unit, 0.065],
+  ];
+  return turn([...section.map(([r, h]) => [r, -h] as const), ...section.slice().reverse()], 192);
 }
 
 function mark(file: string, x: number, y: number, width: number, height: number) {
@@ -119,11 +148,6 @@ async function print() {
       fonts: [{ name: 'Copperplate', data: load('public/font/copperplategothic-bold.woff'), weight: 400 }],
     }
   );
-  const marks = Array.from(
-    { length: 60 },
-    (_, i) =>
-      `<path transform="rotate(${i * 6} 85 85)" d="M85 1.2v${i % 5 === 0 ? 4 : 2}" stroke="#f4d296" stroke-width="${i % 5 === 0 ? 1.2 : 0.65}"/>`
-  ).join('');
   const image = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 170 170">
     <rect width="170" height="170" fill="#211e16"/>
     <mask id="plate">${mask.match(/<path[^>]+\/>/s)![0].replace('<path', '<path fill="white"')}</mask>
@@ -131,11 +155,8 @@ async function print() {
       <rect width="170" height="170" fill="#ded5b4"/>
       <image width="170" height="170" xlink:href="data:image/png;base64,${paper.toString('base64')}" opacity="0.35"/>
       ${label.replace('<svg ', '<svg y="37" ')}
-      <g fill="#422e1c" opacity="0.08">${mark('decal/battlewheel', 31, 41, 106, 37.5)}</g>
+      <g opacity="0.08">${mark('decal/battlewheel-multicolor', 19, -14, 132, 132)}</g>
     </g>
-    <circle cx="85" cy="85" r="82" stroke="#7b562d" stroke-width="6" fill="none"/>
-    <circle cx="85" cy="85" r="79.5" stroke="#e2bb75" stroke-width="1" fill="none"/>
-    ${marks}
     SPICE
   </svg>`;
   const slot = `<g fill="#35291b">${mark('icon/spice', 102, 52.5, 13, 13)}</g>`;
@@ -146,10 +167,13 @@ export async function wheel(directory: string) {
   mkdirSync(directory, { recursive: true });
   Object.assign(globalThis, { DOMParser });
   writeFileSync(join(directory, 'face.obj'), model('face'));
+  writeFileSync(join(directory, 'paper.obj'), model('paper'));
+  writeFileSync(join(directory, 'token.obj'), model('token'));
+  writeFileSync(join(directory, 'rim.obj'), rim());
   writeFileSync(join(directory, 'crest.obj'), model('crest'));
   writeFileSync(join(directory, 'collider.obj'), model('collider'));
   const artwork = await print();
   await artwork(true).toFile(join(directory, 'face.png'));
   await artwork(false).toFile(join(directory, 'basic.png'));
-  return 5;
+  return 8 + (await emptyLeader(directory));
 }

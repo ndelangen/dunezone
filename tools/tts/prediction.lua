@@ -52,16 +52,15 @@ local function lookup(object, play)
     end
 end
 
--- Keep the private card between the troop dials and the faction sheet. Leave
--- the bottom edge clear of the hand. A second prediction takes the other side.
+-- The two slots along the left edge sit between the reading lamp and the extras.
 local function target(row, rows)
     local n = 0
     for _, prior in ipairs(rows) do
         if prior == row then break end
         if prior.seat == row.seat and prior.sealed then n = n+1 end
     end
-    local x = n%2 == 0 and -4.46 or 4.46
-    local p = Tabletop.station(#seats, row.seat, x, -3.78)
+    local z = n%2 == 0 and -1.47 or 0.78
+    local p = Tabletop.station(#seats, row.seat, -7.1, z)
     return {p.x, 1.12 + n*0.05, p.z}, (180 - 360*(row.seat-1)/#seats)%360
 end
 
@@ -71,7 +70,7 @@ local function spawn(i, row, rows)
     local data
     if row.front and row.back then
         data = Pieces.deck("Prediction", {{front=row.front, back=row.back}})
-        data.Transform.scaleX, data.Transform.scaleZ = 0.76, 0.76
+        data.Transform.scaleX, data.Transform.scaleZ = 0.6, 0.6
     else
         -- An unpublished homebrew card can still seal and reveal a choice.
         data = Pieces.tile("Prediction", row.token, row.token, 1.65, false, row.color)

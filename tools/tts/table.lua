@@ -2,6 +2,8 @@ local Tabletop = {ring = {inner = ringRadius - 1.34, outer = ringRadius + 1.34}}
 local tableRoot = "https://dune.zone/obj/table/"
 local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
+-- Keep the fan below the leader rail and the bottom of the wheel clear of the hand.
+Tabletop.wheelX, Tabletop.wheelZ = 4.6, -1.6
 
 function Tabletop.isHandOrHidden(zone)
     return zone.type == "Hand" or zone.type == "HandTrigger" or zone.type == "Fog"
@@ -168,8 +170,9 @@ local function spawnTable(count, signature)
 end
 
 local function furniture(seats, playing)
-    local signature = "dz:table:3:" .. #seats .. mediaVersion
-    local current, support
+    local layout = "dz:table:3:" .. #seats
+    local signature = layout .. mediaVersion
+    local current, support, sameLayout
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
         if tag == "dz:table:support" and not support then
@@ -180,6 +183,8 @@ local function furniture(seats, playing)
             if not playing then object.setVectorLines({}) end
             current = object
         elseif tag == "dz:table" or tag:match("^dz:table:") or (tag == "dz:private" and not playing) then
+            -- A new mesh revision can use the same seats and hand positions.
+            if tag:match("^(dz:table:%d+:%d+)%?") == layout then sameLayout = true end
             object.destruct()
         end
     end
@@ -200,14 +205,14 @@ local function furniture(seats, playing)
     end, function()
         return model.isDestroyed() or not (model.spawning or model.loading_custom)
     end)
-    return not current
+    return not (current or sameLayout)
 end
 
-local privateDepth = 11.4
+local privateFront = 5.7
 
 -- Everything inside this circle clears the front of every hidden zone.
 function Tabletop.publicRadius(count)
-    return Tabletop.radius(count) - privateDepth * Tabletop.scale(count) / 2
+    return Tabletop.radius(count) - privateFront * Tabletop.scale(count)
 end
 
 local function zone(count, index, offset, width, depth, y, height)
@@ -216,6 +221,21 @@ local function zone(count, index, offset, width, depth, y, height)
     local angle = (index - 1) * 360 / count
     local x, z = radius * math.sin(math.rad(angle)), -radius * math.cos(math.rad(angle))
     return transform(x, y, z, (360 - angle) % 360, width * scale, height, depth * scale)
+end
+
+local function privatePose(count, index)
+    local rear = tableSizes[count - 1].privateRear
+    return zone(count, index, (rear - privateFront) / 2, 16, rear + privateFront, 5.75, 10.48)
+end
+
+-- Only upgrade stock zones. A host may have edited any of these dimensions.
+local function matches(t, expected)
+    for key, value in pairs(expected) do
+        local delta = (t[key] or 0) - value
+        if key:sub(1,3) == "rot" then delta = (delta + 180) % 360 - 180 end
+        if math.abs(delta) > 0.02 then return false end
+    end
+    return true
 end
 
 function Tabletop.handHasItems(color)
@@ -271,8 +291,9 @@ local function moveHand(hand, t)
 end
 
 local function handPose(count, index)
-    -- Overlap the back of the shield by 0.25 units, clear of the troop dials.
-    return zone(count, index, 6.35, 15, 1.8, 5.25, 7)
+    -- TTS centres the player name on this trigger. Keep the full spread
+    -- low at the rail so the raised cards clear the wheel at a seated angle.
+    return zone(count, index, 6.65, 15, 2.4, 1.12, 1.17)
 end
 
 -- A loaded hand would drop its cards if moved. Wait until it empties and
@@ -282,11 +303,11 @@ local function upgradeHand(hand)
     local data = hand.getData()
     for i, color in ipairs(seats) do
         if color == data.FogColor then
-            local old = zone(#seats, i, 7.9, 15, 1, 5.25, 7)
-            for key, value in pairs(old) do
-                if math.abs((data.Transform[key] or 0) - value) > 0.02 then return end
+            if matches(data.Transform, zone(#seats, i, 6.35, 15, 1.8, 5.25, 7))
+                or matches(data.Transform, zone(#seats, i, 7.9, 15, 1, 5.25, 7)) then
+                moveHand(hand, handPose(#seats, i))
             end
-            return moveHand(hand, handPose(#seats, i))
+            return
         end
     end
 end
@@ -304,7 +325,7 @@ function Tabletop.handPrivacy(hand, object, inside)
         object.attachInvisibleHider(key, false)
         -- A hand may have accepted the card before TTS assigned its GUID.
         if key ~= prefix then object.attachInvisibleHider(prefix, false) end
-        if hand.getScale().z < 1.1 then Wait.frames(function() upgradeHand(hand) end, 2) end
+        if hand.getScale().y == 7 then Wait.frames(function() upgradeHand(hand) end, 2) end
     end
 end
 
@@ -362,16 +383,23 @@ function Tabletop.assignHands(target, preservePositions)
     end
 end
 
--- The hidden area ends just before the shield. Keep saved zones intact on reload
--- so cards never pass through an unprotected frame.
+-- Expand towards the player only. Grow a stock zone before moving its
+-- centre so that every previously hidden piece stays covered throughout.
 function Tabletop.privacy(seats)
     if surface and not surface.isDestroyed() then surface.setVectorLines(engraving(seats)) end
     local missing = {}
     for index, color in ipairs(seats) do missing[color] = index end
     for _, object in ipairs(getObjects()) do
         if object.getGMNotes() == "dz:private" then
-            local color = object.getData().FogColor
-            if missing[color] then
+            local data = object.getData()
+            local color = data.FogColor
+            local index = missing[color]
+            if index then
+                if matches(data.Transform, zone(#seats, index, 0, 16, 11.4, 5.75, 10.48)) then
+                    local t = privatePose(#seats, index)
+                    object.setScale({t.scaleX, t.scaleY, t.scaleZ})
+                    object.setPosition({t.posX, t.posY, t.posZ})
+                end
                 missing[color] = nil
             else
                 object.destruct()
@@ -383,7 +411,7 @@ function Tabletop.privacy(seats)
             Name = "FogOfWarTrigger", Locked = true, GMNotes = "dz:private",
             FogColor = color, FogHidePointers = true, FogReverseHiding = false, FogSeethrough = true,
             -- The bottom clears the tabletop by 0.01 inches.
-            Transform = zone(#seats, index, 0, 16, privateDepth, 5.75, 10.48),
+            Transform = privatePose(#seats, index),
         }})
     end
 end

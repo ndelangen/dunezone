@@ -381,7 +381,9 @@ class RulebookTest(unittest.TestCase):
         game = self.game
         game.flip(game.find(WHITE))
         game.turn(game.find(RED), 15, "Red")
-        radius = abs(game.find("dz:private").getPosition().z)
+        # The shield stays put when the hidden zone grows towards the player.
+        zone = game.find("dz:private")
+        radius = abs(zone.getPosition().z) - zone.getScale().z / 2 + 5.7
         for side, key, tag in ((1, "1", WHITE), (-1, "2", RED)):
             lamp = game.find(tag)
             self.assertAlmostEqual(lamp.getPosition().x, side * -6.14)
