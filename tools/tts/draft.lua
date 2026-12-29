@@ -59,6 +59,10 @@ end
 local function paginate(s, query, number)
     s.search = Lettering.short(query:gsub("[%z\1-\31\127%[%]<>]", ""), 64)
     local term, visible, linked = words(s.search), {}, 0
+    if term == "" then
+        number = number or s.browsePage
+        s.search, s.browsePage = "", nil
+    end
     for _, family in ipairs(s.families) do
         family.page, family.slot = nil, nil
         local match = (s.allFactions or s.search ~= "" or family.linked) and searchMatch(family, term)
@@ -89,6 +93,7 @@ end
 -- Keep one physical crest per family. A variant change never gives a family extra chances.
 function Draft.prepare(s, saved)
     s.allFactions = saved ~= nil and saved.allFactions == true
+    s.browsePage = saved and saved.browsePage
     s.families, s.lookup = Families.catalogue(s.rules.factions, saved)
     for _, family in ipairs(s.families) do family.search = searchIndex(family) end
     paginate(s, saved and saved.search or "", saved and saved.page)
@@ -228,6 +233,9 @@ local function control(key, title, x, z)
         sun and "#B99B61" or "#20232B", sun and "#211E18" or "#D5C49C")
     data.Nickname = title
     data.Description = "Turn left or right to browse. Flip to advance."
+    if key == "prev" or key == "next" then
+        data.Description = "Q goes back. E goes forward. Press F to follow the arrow."
+    end
     if sun then data.Description = "Flip to deal at random. Turn to add a random faction." end
     if key == "settings" then data.Description = "Turn or flip for seats, skins, rulesets and missing pieces." end
     if key == "count" then data.Description = "Type a seat count from 2 to 16, or turn the coin." end
@@ -581,8 +589,9 @@ end
 
 function Draft.toggleScope(s)
     if active ~= s or s.busy or Draft.held() then return end
+    local page = s.allFactions and s.browsePage or 1
     s.allFactions = s.search ~= "" or not s.allFactions
-    paginate(s, "")
+    paginate(s, "", page)
     objects.search.object.editInput({index=0,value=""})
     Draft.show(s, nil, nil, true)
 end
@@ -590,6 +599,8 @@ end
 function Draft.search(s, value, editing)
     if active ~= s or s.busy or Draft.held() then return end
     if value ~= s.search then
+        -- Keep the catalogue page while players edit the query or page through results.
+        if s.search == "" then s.browsePage = s.page end
         paginate(s, value)
         Draft.show(s, nil, nil, true)
     end
@@ -816,10 +827,12 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if Draft.held() then return Draft.message("Set all crests down first.") end
     local key = item.key
     local step = flip == oldFlip and (spin - oldSpin) % 360 > 180 and -1 or 1
+    if flip ~= oldFlip and key == "prev" then step = -1 end
     if (key == "prev" or key == "next") and #s.pages == 1 then
         local single = s.matches == 1 and s.pages[1][1]
         if single and #single.rows > 1 then
-            return turnVariant(s, objects["crest:1"], key == "prev" and -step or step)
+            if flip ~= oldFlip then return change(s, objects["crest:1"], single.enabled, step) end
+            return turnVariant(s, objects["crest:1"], step)
         end
         return
     end

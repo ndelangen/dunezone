@@ -34,7 +34,7 @@ the Dune phase.
    The lower area starts with factions linked to the ruleset. Choose **Show all factions**
    to browse the full catalogue or **Show linked factions** to switch back.
    **Search all factions** finds factions and variants in either view. Clear the
-   field to restore the previous view. In chat, use `!find Atreides` to search
+   field to return to the page you were browsing. In chat, use `!find Atreides` to search
    and `!find` to clear.
 
    Press **Q** or **E** over a crest to change variants. If a different variant
@@ -43,7 +43,8 @@ the Dune phase.
 5. To compare factions, drop a crest on each eye. To compare variants, drop
    a crest on one eye, change its variant and drop it on the other eye.
    Drop the same variant on its eye again to close the sheet.
-6. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
+6. Turn the sun to add a random faction. On either arrow, press **Q** to go back,
+   **E** to go forward or **F** to follow the arrow. You can also paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
    factions, flip the sun to deal one at random to each seat.
 7. Turn a large faction crest to read its sheet. Drop it on another crest to offer

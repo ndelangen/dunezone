@@ -773,9 +773,8 @@ local function turn(key, step)
         state.skin = state.skins[state.skinIndex]
         return preview()
     else
-        local direction = key == "prev" and -step or step
-        state.page = (state.page - 1 + direction) % #state.pages + 1
-        return Draft.show(state, nil, direction)
+        state.page = (state.page - 1 + step) % #state.pages + 1
+        return Draft.show(state, nil, step)
     end
     Draft.show(state)
 end
@@ -1300,7 +1299,8 @@ function onSave()
     end
     return JSON.encode({
         count = #seats, seats = seats, draft = Draft.save(state), search = state.search, allFactions = state.allFactions,
-        stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,
+        stage = state.stage, offers = state.offers, picks = picks, page = state.page, browsePage = state.browsePage,
+        skin = state.skin and state.skin.id,
         rule = state.rules and state.rules.ruleset.slug, extra = state.supplement and state.supplement.ruleset.slug
     })
 end

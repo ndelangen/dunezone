@@ -190,6 +190,37 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(len(self.pieces()), 3)
         self.assertFalse(any(row["enabled"] for row in self.state()["draft"]))
 
+    def test_clearing_search_returns_to_the_catalogue_page_even_after_reload(self):
+        self.rows[:] = catalogue(125)
+        self.load_all(page=3)
+        initial = self.state()
+        self.search("fleet", editing=True)
+        self.game.flip(self.game.find("dz:draft:next"))
+        results = self.state()
+        self.assertEqual(results["page"], 2)
+        self.load(results)
+        self.assertEqual(self.state(), results)
+        self.search("fleet-01", editing=True)
+        self.assertEqual(self.state()["page"], 1)
+        self.search("")
+        self.assertEqual(self.state(), initial)
+        self.search("absent")
+        self.toggle_scope()
+        self.assertEqual(self.state(), initial)
+
+    def test_revealing_a_pick_replaces_the_page_to_return_to(self):
+        self.load_all(page=2)
+        game = self.game
+        self.search("absent")
+        game.onChat("https://dune.zone/factions/fleet-01", game.Player.White)
+        game.flush()
+        self.assertEqual(self.state()["page"], 1)
+        self.search("fleet-48")
+        game.onChat("!find", game.Player.White)
+        game.flush()
+        self.assertEqual(self.state()["page"], 1)
+        self.assertTrue(game.find("House 01 / Dawn"))
+
     def test_unlinked_pick_on_shelf_opens_its_catalogue_page(self):
         game = self.game
         self.search("fleet-48")
@@ -371,6 +402,24 @@ class DraftTest(unittest.TestCase):
         game.Player.Red.seated = True
         game.turn(game.find("dz:draft:next"), 15, "Red")
         self.assertEqual(self.state()["page"], 2)
+
+    def test_turns_follow_the_key_and_flips_follow_the_arrow_for_pages_and_variants(self):
+        # Two choices would hide a reversed direction because either turn wraps to the other.
+        self.rows[:] = catalogue(125)
+        self.rows.append(dict(self.rows[71], id="b" * 32, slug="sunrise", variantName="Sunrise", linked=False))
+        self.load_all()
+        for search in ("", "House 71"):
+            self.search(search)
+            for key, spin, expected in (("prev", -15, 3), ("prev", 15, 1), ("next", -15, 3),
+                                        ("next", 15, 1), ("prev", 0, 3), ("next", 0, 1)):
+                with self.subTest(search=search, key=key, spin=spin):
+                    arrow = self.game.find("dz:draft:" + key)
+                    self.game.rotate(arrow, spin, spin == 0, "White")
+                    actual = self.pieces()[0].getStateId() if search else self.state()["page"]
+                    self.assertEqual(actual, expected)
+        self.search("Drift Moon")
+        self.game.flip(self.game.find("dz:draft:prev"))
+        self.assertEqual(self.pieces()[0].getStateId(), 3)
 
     def test_live_search_moves_preloaded_tokens_before_the_next_frame(self):
         self.load_all()
