@@ -17,7 +17,6 @@ import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
-import { coreColors, playUiColors } from '../../src/shared/uiPalette';
 import { battleDialingLua } from './battleDialingLua';
 import { strongholdFootprints } from './strongholdFootprints';
 
@@ -92,15 +91,6 @@ const script = [
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + JSON.stringify(tableSizes) + ']====])',
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
-  'local battleColors = JSON.decode([====[' +
-    JSON.stringify({
-      target: playUiColors.target,
-      targetHot: playUiColors.targetHot,
-      targetUnderlay: playUiColors.targetUnderlay,
-      targetAcrylic: playUiColors.targetAcrylic,
-      outline: coreColors.negativeFill,
-    }) +
-    ']====])',
   'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
   'local crestTurnSeconds = 0.16',
   'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',

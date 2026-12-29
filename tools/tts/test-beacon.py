@@ -66,15 +66,13 @@ class BeaconTest(unittest.TestCase):
     def assert_over_coin(self):
         home = self.coin.getPosition()
         parts = self.parts()
-        self.assertCountEqual(
-            [p.getGMNotes() for p in parts],
-            ["dz:beacon", "dz:beacon:target", "dz:beacon:dashes", "dz:beacon:scan"],
-        )
+        disc = self.game.find("dz:beacon")
+        expected = ["dz:beacon"] if disc.getLock() else ["dz:beacon", "dz:beacon:scan"]
+        self.assertCountEqual([p.getGMNotes() for p in parts], expected)
         for piece in parts:
             p = piece.getPosition()
             self.assertAlmostEqual(p.x, home.x)
             self.assertAlmostEqual(p.z, home.z)
-        disc = self.game.find("dz:beacon")
         self.assertGreater(disc.getPosition().y, home.y)
         return disc
 
@@ -110,21 +108,42 @@ class BeaconTest(unittest.TestCase):
         self.assertGreater(disc.getPosition().y, start.y)
         self.game.flush(30)
         self.assert_over_coin()
-        self.assertGreaterEqual(self.target_inner_radius(), 0.75)
         self.assertTrue(disc.interactable)
         self.assertFalse(disc.getLock())
         self.assertIs(disc.use_gravity, False)
         self.assertGreater(disc.getPosition().y, home.y + 1.4)
         self.assertIsNone(self.game.sample)
-        dashes = self.game.find("dz:beacon:dashes")
         scan = self.game.find("dz:beacon:scan")
-        self.assertEqual(len(dashes.lines), 12)
-        self.assert_inert(dashes)
+        self.assertEqual(len(scan.lines), 1)
         self.assert_inert(scan)
-        angle, height = dashes.getRotation().y, scan.getPosition().y
+        angle, height = disc.getRotation().y, scan.getPosition().y
         self.game.flush(12)
-        self.assertNotEqual(dashes.getRotation().y, angle)
+        self.assertNotEqual(disc.getRotation().y, angle)
         self.assertLess(scan.getPosition().y, height)
+        for _ in range(90):
+            self.game.flush(1)
+            y = scan.getPosition().y + scan.lines[1].points[1][2]
+            self.assertGreater(y, home.y + .1)
+            self.assertLess(y, disc.getPosition().y - .07)
+
+    def test_translucent_lens_has_one_face_and_an_open_sight(self):
+        disc = self.show()
+        tint = disc.data.ColorDiffuse
+        self.assertTrue(0 < tint.a < .5)
+        self.assertTrue(tint.r < tint.g < tint.b)
+        for line in disc.lines.values():
+            self.assertGreater(line.color.b, line.color.r)
+            for p in line.points.values():
+                self.assertGreater(p[2], .115)
+                self.assertGreater(math.hypot(p[1], p[3]) - line.thickness / 2, .03)
+
+    def test_idle_motion_starts_at_the_end_of_the_rise_even_late_in_a_session(self):
+        self.game.flush(480)
+        self.beacon.show(self.play, self.game.hover)
+        self.game.flush(34)
+        disc = self.assert_over_coin()
+        self.assertAlmostEqual(disc.getRotation().y, 0)
+        self.assertAlmostEqual(disc.getPosition().y, self.coin.getPosition().y + .099 + 1.52)
 
     def test_beacon_tracks_the_visible_battle_coin_across_pages_and_turns(self):
         # A homebrew track can have a second Battle at a different slot on page one.
@@ -163,19 +182,24 @@ class BeaconTest(unittest.TestCase):
         self.assertIn("White", disc.hidden.values())
         self.assertIn("Red", disc.hidden.values())
         self.assertFalse(disc.getLock())
-        layers = ("target", "dashes", "scan")
+        self.assertNotIn("dz:beacon:scan", [p.getGMNotes() for p in self.parts()])
+        dashes = self.game.find("dz:beacon:dashes")
+        self.assertEqual(len(dashes.lines), 12)
+        angle = dashes.getRotation().y
+        layers = ("target", "dashes")
         self.assert_projected(-5, 4, layers)
         for i in range(1, 8):
             player.pointer = self.lua.table(x=-5+i, y=2, z=4-i)
             self.game.flush(1)
             self.assert_projected(-5+i, 4-i, layers)
+        self.assertNotEqual(dashes.getRotation().y, angle)
         self.assertEqual(disc.getPosition().x, 8)
 
     def test_drag_falls_back_to_disc_when_pointer_is_unavailable(self):
         disc = self.show()
         disc.setPosition(self.lua.table(-3, 2, 7))
         self.assertTrue(self.beacon.pick(disc, "White"))
-        self.assert_projected(-3, 7, ("target", "dashes", "scan"))
+        self.assert_projected(-3, 7, ("target", "dashes"))
         self.assertEqual(to_python(self.beacon.drop(disc, "White")), dict(x=-3, y=0.693, z=7))
 
     def test_drop_uses_pointer_and_dissolves_without_touching_troops(self):

@@ -1,9 +1,10 @@
 local Beacon = {}
 local active, restored
-local mark = Pieces.tint(battleColors.target)
-local hot = Pieces.tint(battleColors.targetHot)
-local shadow = Pieces.tint(battleColors.targetUnderlay)
-local acrylic = Pieces.tint(battleColors.targetAcrylic)
+-- StrikeMark's cyan sight. TTS lights the lens from both sides, so use
+-- a deeper blue at low opacity to keep the phase coin visible through it.
+local mark, hot = Pieces.tint("#3FE0FF"), Pieces.tint("#D8FBFF")
+local shadow, acrylic = Pieces.tint("#06323A"), Pieces.tint("#0C96FF")
+acrylic.a = .21
 local turn = 2 * math.pi
 local lift = 5
 
@@ -12,7 +13,7 @@ local function stroke(lines, color, width, points)
 end
 
 local function arc(lines, color, width, y, radius, start, length)
-    local points, n = {}, length and 5 or 56
+    local points, n = {}, length and math.ceil(length * 12) or 64
     for i = 0, n do
         local a = (start or 0) + (length or turn) * i / n
         points[i + 1] = {radius * math.cos(a), y, radius * math.sin(a)}
@@ -27,14 +28,24 @@ local function cross(lines, color, width, y, inner, outer)
     end
 end
 
+-- Leave breaks in the inner ring for the crosshairs. None of the strokes
+-- on the glass overlap, even at the centre of the sight.
 local function lens(y)
     local lines = {}
-    arc(lines, shadow, 0.067, y, 0.428)
-    arc(lines, hot, 0.032, y + 0.006, 0.428)
-    arc(lines, shadow, 0.035, y, 0.286)
-    cross(lines, shadow, 0.066, y, 0.056, 0.375)
-    cross(lines, hot, 0.026, y + 0.006, 0.056, 0.375)
-    arc(lines, hot, 0.051, y, 0.024)
+    arc(lines, hot, .013, y, .439)
+    for i = 0, 3 do
+        local axis = i * turn / 4
+        arc(lines, mark, .023, y, .397, axis - .21, .42)
+        arc(lines, mark, .012, y, .288, axis + .12, turn / 4 - .24)
+        for j = 1, 5 do
+            local a = axis + j * turn / 24
+            local r = j == 3 and .355 or .38
+            local x, z = math.cos(a), math.sin(a)
+            stroke(lines, mark, .009, {{r*x, y, r*z}, {.398*x, y, .398*z}})
+        end
+    end
+    cross(lines, hot, .021, y, .079, .345)
+    arc(lines, mark, .011, y, .044)
     return lines
 end
 
@@ -42,7 +53,8 @@ local function footprint(landed)
     local lines = {}
     local function trace(color, width, y)
         arc(lines, color, width, y, 0.8)
-        cross(lines, color, width, y, 0.11, 0.35)
+        -- On landing the shrinking lens occupies the middle of the target.
+        if not landed then cross(lines, color, width, y, 0.13, 0.35) end
         for _, x in ipairs({-1, 1}) do
             for _, z in ipairs({-1, 1}) do
                 stroke(lines, color, width, {
@@ -52,8 +64,8 @@ local function footprint(landed)
         end
     end
     trace(shadow, landed and 0.059 or 0.088, lift)
-    trace(mark, landed and 0.033 or 0.049, lift + 0.004)
-    arc(lines, hot, 0.044, lift + 0.006, 0.022)
+    trace(mark, landed and 0.033 or 0.049, lift + 0.016)
+    if not landed then arc(lines, hot, 0.019, lift, 0.052) end
     return lines
 end
 
@@ -80,10 +92,7 @@ local function disc(point)
             rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.05, scaleY = 0.6, scaleZ = 1.05}
     }})
     object.use_gravity, object.interactable = false, false
-    local lines = lens(0.124)
-    arc(lines, hot, 0.036, -0.123, 0.424)
-    arc(lines, hot, 0.088, -0.123, 0.058)
-    object.setVectorLines(lines)
+    object.setVectorLines(lens(.145))
     return object
 end
 
@@ -117,34 +126,33 @@ end
 
 local function animate(scene)
     if active ~= scene then return end
-    if scene.disc.isDestroyed() or scene.dashes.isDestroyed() or scene.target.isDestroyed() or scene.scan.isDestroyed() then
-        return Beacon.hide()
-    end
-    local time = Time and Time.time or 0
-    local travel = (time * 0.7) % 1
+    if scene.disc.isDestroyed() then return Beacon.hide() end
+    local time = (Time and Time.time or 0) - scene.start
     local carrier = scene.carrier
     if carrier then
+        if scene.dashes.isDestroyed() or scene.target.isDestroyed() then return Beacon.hide() end
         local ground = aim(scene)
         local center = {ground.x, ground.y - lift, ground.z}
         scene.target.setPosition(center)
         scene.dashes.setPosition(center)
-        scene.scan.setPosition(center)
+        local pulse = 1.02 + 0.02 * math.sin(time * turn * 1.1)
+        scene.target.setScale({pulse, 1, pulse})
+        scene.dashes.setRotation({0, math.deg(time * 0.4) % 360, 0})
     else
+        if scene.scan.isDestroyed() then return Beacon.hide() end
         local home = scene.home
         local height = 1.52 + 0.05 * math.sin(time * 1.6)
         scene.disc.setPosition({home.x, home.y + height, home.z})
         scene.disc.setRotation({0, math.deg(time * 0.25) % 360, 0})
-        scene.scan.setPosition({home.x, home.y + (height - 0.065) * (1 - travel) - lift, home.z})
+        local travel = (time * 0.7) % 1
+        local scale = .54 + .46 * travel
+        scene.scan.setPosition({home.x, home.y + .07 + (height - .17) * (1 - travel) - lift, home.z})
+        scene.scan.setScale({scale, 1, scale})
     end
-    local pulse = 1.02 + 0.02 * math.sin(time * turn * 1.1)
-    scene.target.setScale({pulse, 1, pulse})
-    scene.dashes.setRotation({0, math.deg(time * 0.4) % 360, 0})
-    local scale = 0.5 + 0.5 * travel
-    scene.scan.setScale({scale, 1, scale})
     if Time and Time.time then
         Wait.frames(function()
             if scene.carrier == carrier then animate(scene) end
-        end, carrier and 1 or 4)
+        end, carrier and 1 or 2)
     end
 end
 
@@ -160,20 +168,19 @@ function Beacon.show(play, hover)
     if not current or current.id ~= "battle" then return end
     local slot, coin = Phase.currentSpot(play)
     local home = {x=slot[1], y=slot[2]+.099, z=slot[3]}
-    -- Leave the combat symbol clear until someone picks up the marker.
-    local rim, scan = {}, {}
-    arc(rim, shadow, .055, lift, .805)
-    arc(scan, mark, 0.021, lift, 0.8)
-    local scene = {
-        home = home, hover = hover, coin = coin, disc = disc(home), target = layer("target", home, rim),
-        dashes = layer("dashes", home, ticks(.825)), scan = layer("scan", home, scan)
-    }
+    local scene = {home = home, hover = hover, coin = coin, disc = disc(home)}
     active = scene
     Motion.run(0, 0.56, function(t)
         if active ~= scene or scene.disc.isDestroyed() then return false end
         scene.disc.setPosition({home.x, home.y + 0.15 + 1.37*t, home.z})
         scene.disc.setRotation({0, 135 * (t - 1), 0})
     end, function()
+        -- The Battle coin already has a rim. Project just one travelling
+        -- ring in the air between it and the lens while the marker waits.
+        local scan = {}
+        arc(scan, {r=mark.r, g=mark.g, b=mark.b, a=.44}, .016, lift, .79)
+        scene.start = Time and Time.time or 0
+        scene.scan = layer("scan", home, scan)
         scene.disc.setLock(false)
         scene.disc.interactable = true
         animate(scene)
@@ -200,13 +207,17 @@ end
 function Beacon.pick(object, color)
     local scene = active
     if not scene then return end
-    if not handle(object) then return end
+    if not handle(object) or not scene.start then return end
     if scene.carrier == color then return true end
     -- TTS can hold the disc away from the pointer. Keep it as the drag
     -- handle and draw the entire reticle on the map from the first frame.
     scene.carrier = color
-    scene.target.setVectorLines(footprint(false))
-    scene.dashes.setVectorLines(ticks(.5))
+    if scene.scan and not scene.scan.isDestroyed() then scene.scan.destruct() end
+    scene.scan = nil
+    if not scene.target then
+        scene.target = layer("target", scene.home, footprint(false))
+        scene.dashes = layer("dashes", scene.home, ticks(.5))
+    end
     object.setVectorLines({})
     Tabletop.onlyFor(object)
     animate(scene)
