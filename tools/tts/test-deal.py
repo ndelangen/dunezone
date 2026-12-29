@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, pick_factions, responses, start_draft, to_python
+from test import TABLE, pick_factions, responses, start_draft, start_trade, to_python
 
 
 CLOCK = """
@@ -95,9 +95,16 @@ class DealTest(unittest.TestCase):
         self.assertEqual(self.picks(), self.assignments)
         self.assertFalse(any(o.getGMNotes().startswith(("dz:swap:seal:", "dz:swap:retiring"))
                              for o in game.getObjects().values()))
-        for control in (self.piece("start"), self.piece("redraft")):
-            self.assertTrue(control.interactable and not control.getLock())
-            self.assertGreater(control.getPosition().y, 0)
+        start = self.piece("start")
+        self.assertTrue(start.interactable and start.getLock())
+        self.assertEqual(start.data.ColorDiffuse.a, 0)
+        self.assertEqual(start.button.click_function, "startTrade")
+        self.assertLess(start.getPosition().y, 0)
+        self.assertGreater(start.getPosition().y + start.button.position[2], 0)
+        redraft = self.piece("redraft")
+        self.assertTrue(redraft.interactable and not redraft.getLock())
+        for key in ("redraft", "back", "guide"):
+            self.assertGreater(self.piece(key).getPosition().y, 0)
         for i, faction in self.assignments.items():
             crest, base = self.piece(f"crest:{i}"), self.piece(f"base:{i}")
             self.assertTrue(crest.interactable and not crest.getLock())
@@ -115,7 +122,11 @@ class DealTest(unittest.TestCase):
         self.assertFalse(self.paths())
         self.assert_locked(self.piece("start"), self.piece("redraft"), self.piece("crest:1"),
                            self.piece("seal:1"), self.piece("target:1"))
-        self.assertLess(self.piece("start").getPosition().y, 0)
+        for key in ("start", "redraft", "back", "guide"):
+            self.assertLess(self.piece(key).getPosition().y, 0)
+        status = self.piece("status").data.Text.Text
+        game.startTrade(self.piece("start"), "White", False)
+        self.assertEqual(self.piece("status").data.Text.Text, status)
         for i, faction in self.assignments.items():
             face = self.piece(f"target:{i}")
             self.assertEqual((face.getPosition().x, face.getPosition().z), self.origins[faction])
@@ -359,7 +370,7 @@ class DealTest(unittest.TestCase):
         for i in [1, 2]:
             game.flip(self.piece(f"crest:{i}"))
         self.assertFalse(self.piece("reply").data.Text.Text)
-        game.flip(self.piece("start"))
+        start_trade(game)
         self.assertTrue(lines.isDestroyed())
         self.assertEqual(sum(o.getGMNotes().startswith("dz:inlay:") and o.getGMNotes() != "dz:inlay:rim"
                              for o in game.getObjects().values()), 2)

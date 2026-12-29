@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, pick_factions, responses, start_draft, to_python
+from test import TABLE, pick_factions, responses, start_draft, start_trade, to_python
 
 
 COLORS = "White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum".split()
@@ -162,7 +162,7 @@ class SeatingTest(unittest.TestCase):
     def test_start_names_the_last_unready_seat_and_keeps_the_count(self):
         game = self.deal([{}, {}])
         game.flip(game.find("dz:swap:crest:1"))
-        game.rotate(game.find("dz:swap:start"), 0, True, "Red")
+        start_trade(game, "Red")
         self.assertEqual(self.state()["stage"], "swap")
         self.assertIn("Red", game.find("dz:swap:status").data.Text.Text)
         self.assertIn("1 of 2 ready", game.find("dz:swap:help").data.Text.Text)
@@ -565,7 +565,7 @@ class SeatingTest(unittest.TestCase):
         game.printToColor = lambda *args: self.fail("Sent a private message to an empty seat")
         for i in (1, 2):
             game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, "Grey")
-        game.rotate(game.find("dz:swap:start"), 0, True, "Grey")
+        start_trade(game, "Grey")
         opening = self.state()["opening"]
         self.assertEqual(opening["steps"][opening["index"] - 1]["kind"], "prediction")
         self.assertEqual(opening["shown"], opening["index"])
