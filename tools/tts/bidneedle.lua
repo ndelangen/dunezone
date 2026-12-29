@@ -21,7 +21,7 @@ local function clearance()
                 -- The long hand descends as it sweeps across the map.
                 local edge = math.min(radius + math.max(b.size.x or 0, b.size.z or 0)/2, bidPointer.tip)
                 local drop = math.max(0, edge - bidPointer.start)*bidPointer.slope
-                height = math.max(height, top + .18 + math.max(.32, .23 + drop))
+                height = math.max(height, top + .18 + math.max(.32, bidPointer.depth + drop))
             end
         end
     end

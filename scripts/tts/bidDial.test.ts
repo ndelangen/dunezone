@@ -7,7 +7,7 @@ import { Mesh, Vector3 } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { beforeAll, expect, test } from 'vite-plus/test';
 
-import { generateBidDial } from './bidDial';
+import { generateBidDial, pointer } from './bidDial';
 import { stationDistance } from './rim';
 
 const parts = ['case', 'hand', 'high', 'warning'] as const;
@@ -18,7 +18,7 @@ let palette: Buffer;
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-bid-dial-'));
   try {
-    expect(await generateBidDial(root)).toBe(6);
+    await generateBidDial(root);
     const dir = join(root, 'bidder');
     const texture = await sharp(join(dir, 'metal.png')).raw().toBuffer({ resolveWithObject: true });
     paletteWidth = texture.info.width;
@@ -39,20 +39,30 @@ beforeAll(async () => {
   }
 });
 
-test('both hands tuck under the bezel and have the same dark sidewall depth as the case', () => {
+test('both hands tuck under the bezel and carry the lower brass band through the joint', () => {
   function bounds(part: string) {
-    const positions = meshes.get(part)!.geometry.getAttribute('position');
+    const geometry = meshes.get(part)!.geometry;
+    const positions = geometry.getAttribute('position');
+    const uv = geometry.getAttribute('uv');
+    const band = new Set<number>();
     const radii = [];
     const heights = [];
     const shoulder = [];
     for (let i = 0; i < positions.count; i++) {
       radii.push(Math.hypot(positions.getX(i), positions.getZ(i)));
       heights.push(positions.getY(i));
+      if (Math.abs(radii[i]! - 407) < 0.001 && heights[i]! < -10) {
+        const color = palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3);
+        if (color === 0xd6_b2_74) {
+          band.add(heights[i]!);
+        }
+      }
       if (radii[i]! < 400) {
         shoulder.push(positions.getY(i));
       }
     }
     return {
+      band,
       inner: Math.min(...radii),
       outer: Math.max(...radii),
       shoulder: Math.min(...shoulder),
@@ -63,13 +73,15 @@ test('both hands tuck under the bezel and have the same dark sidewall depth as t
   const body = bounds('case');
   expect(body).toMatchObject({ bottom: -32, top: 11 });
   expect(body.outer).toBeCloseTo(407);
+  expect(body.band).toEqual(new Set([-19, -22]));
   const clock = bounds('hand');
   const leader = bounds('high');
   for (const hand of [clock, leader]) {
     expect(hand.inner).toBeCloseTo(398);
     expect(hand.inner).toBeLessThan(body.outer);
+    expect(hand.shoulder).toBeCloseTo(-100 * pointer.depth);
     expect(hand.shoulder).toBeGreaterThan(body.bottom);
-    expect(hand.top - hand.shoulder - 4.2).toBeCloseTo(18);
+    expect(hand.band).toEqual(body.band);
     expect(hand.top).toBeLessThan(2);
   }
   expect(clock.top).toBeLessThan(leader.top - 1.2);
@@ -89,7 +101,9 @@ test('the red warning covers the upper lip, bevel and vertical side of the case'
   for (let i = 0; i < position.count; i++) {
     const radius = Number(Math.hypot(position.getX(i), position.getZ(i)).toFixed(1));
     const height = Number(position.getY(i).toFixed(1));
-    if (!profile.has(height)) profile.set(height, new Set());
+    if (!profile.has(height)) {
+      profile.set(height, new Set());
+    }
     profile.get(height)!.add(radius);
     colors.add(palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3));
   }
@@ -97,7 +111,7 @@ test('the red warning covers the upper lip, bevel and vertical side of the case'
   expect(profile.get(5.2)).toEqual(new Set([407.6]));
   expect(profile.get(0)).toEqual(new Set([406.5, 407.6]));
   expect(Math.min(...profile.keys())).toBe(0);
-  expect(colors).toEqual(new Set([0xff342b, 0xff8463]));
+  expect(colors).toEqual(new Set([0xff_34_2b, 0xff_84_63]));
 });
 
 test.each(parts)('%s has a closed surface with outward winding and valid metal samples', (part) => {

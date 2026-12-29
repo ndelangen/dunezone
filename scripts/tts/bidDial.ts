@@ -45,12 +45,17 @@ function mesh() {
 // All dimensions are hundredths of an inch relative to the raised dial.
 const bandTop = 2;
 const bandDepth = 18;
+const bandBase = bandTop - bandDepth;
+const trimTop = bandBase - 3;
+const trimBase = trimTop - 3;
+const bladeBase = trimBase - 3;
 const bezel = 407;
 const crestRadius = 130;
 // Stop nine tenths of the way from the case to the near edge of a crest.
 // The centre of the blade points through the crest's upper face.
 export const pointer = {
   start: bezel / 100,
+  depth: -bladeBase / 100,
   tip: (bezel + 0.9 * (stationDistance - crestRadius - bezel)) / 100,
   slope: (318 - 12 - 89) / (stationDistance - bezel),
 };
@@ -84,9 +89,9 @@ function housing() {
     [400, 11, 'brass'],
     [407, 5, 'bevel'],
     [407, bandTop, 'brass'],
-    [407, bandTop - bandDepth, 'body'],
-    [407, -19, 'bevel'],
-    [407, -22, 'brass'],
+    [bezel, bandBase, 'body'],
+    [bezel, trimTop, 'bevel'],
+    [bezel, trimBase, 'brass'],
     [402, -27, 'bevel'],
     [395, -27, 'shadow'],
     [395, -32, 'shadow'],
@@ -148,16 +153,17 @@ function hand(long: boolean) {
   // Stagger the ridges so the amber inlay stays visible when both hands point
   // at a player editing their own offer. The sidewalls match the case band.
   const top = long ? -2 : 0;
-  const bottom = -3 - bandDepth;
   const accent = long ? 'light' : 'amber';
   const shade = long ? 'brass' : 'copper';
   const stations: [distance: number, halfWidth: number][] = [
-    [398, 63],
-    [412, 63],
-    [420, 61],
-    [438, 54],
-    [460, 45],
-    [485, 38],
+    [398, 84],
+    [bezel, 80],
+    [410, 71],
+    [416, 62],
+    [427, 53],
+    [442, 46],
+    [462, 40],
+    [485, 36],
     [514, 34],
     [end - 180, long ? 25 : 33],
     [end - 147, long ? 28 : 36],
@@ -166,23 +172,31 @@ function hand(long: boolean) {
     [end - 2, 1],
   ];
   const section: [across: number, height: number, surface: Metal][] = [
-    [-1, bottom, 'shadow'],
-    [-1, -3, 'shadow'],
-    [-0.89, 0, 'bevel'],
-    [-0.73, 0, 'brass'],
-    [-0.48, 0, 'body'],
-    [0, 1.2, accent],
-    [0.48, 0, shade],
-    [0.73, 0, 'body'],
-    [0.89, 0, 'brass'],
-    [1, -3, 'bevel'],
-    [1, bottom, 'shadow'],
+    [-0.94, bladeBase, 'shadow'],
+    [-1, trimBase, 'bevel'],
+    [-1, trimTop, 'brass'],
+    [-1, bandBase, 'bevel'],
+    [-1, top - 3, 'body'],
+    [-0.89, top, 'bevel'],
+    [-0.73, top, 'brass'],
+    [-0.48, top, 'body'],
+    [0, top + 1.2, accent],
+    [0.48, top, shade],
+    [0.73, top, 'body'],
+    [0.89, top, 'brass'],
+    [1, top - 3, 'bevel'],
+    [1, bandBase, 'body'],
+    [1, trimTop, 'bevel'],
+    [1, trimBase, 'brass'],
+    [0.94, bladeBase, 'bevel'],
   ];
   let previous: number[] = [];
   for (const [distance, width] of stations) {
-    const level = long ? top - pointer.slope * Math.max(0, distance - bezel) : top;
+    const level = long ? -pointer.slope * Math.max(0, distance - bezel) : 0;
+    // Nest the two shoulders when both hands point at the same crest.
+    const shoulder = !long && distance < 514 ? width * 0.94 : width;
     const row = section.map(([across, h]) => {
-      const x = width * across;
+      const x = shoulder * across;
       return m.vertex(x, level + h, Math.sqrt(distance * distance - x * x));
     });
     if (previous.length) {
@@ -192,7 +206,7 @@ function hand(long: boolean) {
       }
     }
     if (!previous.length || distance === end - 2) {
-      const center = m.vertex(0, level + bottom / 2, distance);
+      const center = m.vertex(0, level + trimBase / 2, distance);
       for (let i = 0; i < row.length; i++) {
         const a = row[i]!,
           b = row[(i + 1) % row.length]!;
