@@ -326,6 +326,67 @@ class AllianceTest(unittest.TestCase):
         for seat in (1, 3, 4):
             self.assert_docked(seat, seat)
 
+    def test_destroying_an_offer_recenters_the_other_stand_without_extending_its_minute(self):
+        self.table()
+        self.offer(1, 2)
+        self.advance(20)
+        self.offer(3, 2)
+        self.advance(39)
+        self.g.find("dz:alliance:3").destruct()
+        self.expect(offers=[(1, 2, 1)])
+        self.g.flush()
+        self.assert_hovering(1, 2)
+        self.advance(1)
+        self.expect()
+        self.assert_docked(1, 1)
+
+    def test_destroying_a_held_or_flying_offer_removes_it_before_the_next_tick(self):
+        for held in (True, False):
+            with self.subTest(held=held):
+                self.table()
+                g = self.g
+                stand = g.find("dz:alliance:1")
+                if held:
+                    self.offer(1, 2)
+                    stand.held_by_color = g.seatColor(2)
+                    g.onObjectPickUp(stand.held_by_color, stand)
+                else:
+                    g.Time = self.lua.table(time=0)
+                    stand.isSmoothMoving = lambda: True
+                    self.drop_stand(1, "dz:faction:2", 1, duration=0)
+                    self.assertTrue(stand.getLock())
+                self.expect(offers=[(1, 2, 1)])
+                stand.destruct()
+                self.expect()
+                self.advance(61)
+                self.expect()
+
+    def test_destroying_an_exchanged_stand_returns_the_surviving_partner_home(self):
+        self.table()
+        self.touch(1, 2, 1)
+        self.g.find("dz:alliance:1").destruct()
+        self.expect()
+        self.g.flush()
+        self.assert_docked(2, 2)
+
+    def test_destroying_a_stray_stand_clears_its_pending_return(self):
+        self.table()
+        self.drop_stand(1, "dz:map", 1, duration=0)
+        self.assertIn("dz:alliance:1", self.state()["returning"])
+        self.g.find("dz:alliance:1").destruct()
+        self.assertFalse(self.state()["returning"])
+        self.g.flush()
+        self.expect()
+
+    def test_deleting_a_copy_does_not_cancel_the_real_stands_offer(self):
+        self.table()
+        self.offer(1, 2)
+        copy = self.lua.table(Name="Custom_Model", GMNotes="dz:alliance:1")
+        self.g.spawnObjectData(self.lua.table(data=copy)).destruct()
+        self.g.flush()
+        self.expect(offers=[(1, 2, 1)])
+        self.assert_hovering(1, 2)
+
     def test_holding_an_offer_stops_its_timer_and_dropping_it_back_starts_a_full_minute(self):
         self.table()
         g = self.g

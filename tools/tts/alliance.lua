@@ -265,6 +265,7 @@ local function arrange(play, focus, moved)
         local piece = pieces["dz:alliance:" .. seat]
         local plate = pieces["dz:alliancePlate:" .. seat]
         local old = docks[seat] or {}
+        dock.guid = piece and piece.getGUID()
         if plate and (not docks[seat] or old.partner ~= dock.partner) then
             Medal.snap(plate, "dz:snap:alliance:" .. (dock.partner or seat), 0)
         end
@@ -276,6 +277,22 @@ local function arrange(play, focus, moved)
         end
     end
     docks = nextDocks
+end
+
+function Alliance.destroy(piece, play)
+    local tag = piece.getGMNotes() or ""
+    local seat = tonumber(tag:match("^dz:alliance:(%d+)$"))
+    local dock = seat and docks[seat]
+    if not dock or not dock.guid or dock.guid ~= piece.getGUID() or not play.alliances then return end
+    spinning[tag], returns[tag], flights[dock.guid] = nil, nil, nil
+    local removed = withdraw(play.alliances, seat) or leave(play.alliances, seat)
+    if not removed then return end
+    -- TTS still lists the stand during destruction. Let it leave the table
+    -- before moving survivors, and skip the work if a newer layout ran.
+    local before = docks
+    Wait.frames(function()
+        if docks == before then arrange(play) end
+    end, 1)
 end
 
 -- Count only time spent hovering. Automatic reflow and a save/load
