@@ -481,8 +481,28 @@ end
 """
 
 
+def pick_factions(game, count=2):
+    for i in range(1, count + 1):
+        game.flip(game.find(f"dz:draft:crest:{i}"))
+
+
+def start_draft(game, color="White", duration=None):
+    deal = game.find("dz:draft:start")
+    assert deal.getLock() and deal.button.click_function == "startDraft"
+    game.startDraft(deal, color, False)
+    game.flush(duration)
+
+
+def start_trade(game, color="White", duration=None):
+    start = game.find("dz:swap:start")
+    assert start.getLock() and start.button.click_function == "startTrade"
+    game.startTrade(start, color, False)
+    game.flush(duration)
+
+
 def offer_trade(game, check_relief):
     token = game.find("KISS")
+    assert all(o.getGMNotes() != "dz:welcome:scope" for o in game.getObjects().values())
     assert len(game.views) == 1
     assert token.data.Name == "Custom_Model"
     assert "/obj/ruleset/base.obj" in token.data.CustomMesh.MeshURL
@@ -499,12 +519,13 @@ def offer_trade(game, check_relief):
     assert len(game.views) == 2 and game.views[2] > game.views[1]
     draft = json.loads(game.onSave())
     assert token.isDestroyed() and draft["stage"] == "draft" and draft["rule"] == "kiss"
-    assert [row["enabled"] for row in draft["draft"]] == [True, True, False]
-    check_relief("dz:draft:start", "generic/sun")
+    assert [row["enabled"] for row in draft["draft"]] == [False, False, False]
     for key in ("prev", "next"):
         check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
-    assert all(o.getGMNotes() != "dz:draft:settings" for o in game.getObjects().values())
-    for key, symbol in (("rule", "tools"), ("supply", "treachery"), ("count", "hand")):
+    tags = {o.getGMNotes() for o in game.getObjects().values()}
+    assert "dz:draft:settings" not in tags
+    assert "dz:draft:supply" not in tags and "dz:draft:supplyValue" not in tags
+    for key, symbol in (("rule", "tools"), ("count", "hand")):
         check_relief("dz:draft:" + key, "icon/" + symbol)
     skin = "dz:draft:skin"
     first_skin = game.find(skin)
@@ -539,6 +560,7 @@ def offer_trade(game, check_relief):
     assert game.find(skin).data.ChildObjects[1].CustomMesh.DiffuseURL.endswith("/y/skin.png")
     game.flip(game.find(skin))
     small = "dz:draft:pool:" + "a" * 32
+    pick_factions(game)
     game.turn(game.find("Amber / Gold"), 15)
     assert game.find("Amber / Silver")
     # Filter the shared rows without disturbing the current pool.
@@ -566,10 +588,10 @@ def offer_trade(game, check_relief):
     game.flip(game.find("dz:draft:count"))
     assert len(game.Hands.getHands()) == 2
     game.flip(game.find("Amber / Gold"))
-    game.flip(game.find("dz:draft:start"))
+    start_draft(game)
     assert json.loads(game.onSave())["stage"] == "draft"
     game.flip(game.find("Amber / Gold"))
-    game.flip(game.find("dz:draft:start"))
+    start_draft(game)
     swap = json.loads(game.onSave())
     assert swap["stage"] == "swap"
     assert len(game.views) == 3 and game.views[3] > game.views[2]
@@ -593,7 +615,7 @@ def check_seat_changes(game, load, pending):
         return {p["seat"] for p in json.loads(game.onSave())["picks"] if p["ready"]}
 
     def pending_map():
-        game.flip(game.find("dz:swap:start"), 0)
+        start_trade(game, duration=0)
         for _ in range(10):
             game.flush(1)
             maps = [o for o in game.getObjects().values() if o.getGMNotes() == "dz:map"]
@@ -658,7 +680,7 @@ def check_seat_changes(game, load, pending):
     white.seated, game.Player.Grey = True, None
     restore(solo)
     red.seated, red.steam_id = True, None
-    game.flip(game.find("dz:swap:start"))
+    start_trade(game)
     assert "boards/plain" in pending and ready() == {1}
     game.rotate(crest(2), 0, True, "Red")
     game.onPlayerChangeColor("Red")  # Focus changed, but the same seat is still occupied.
@@ -672,7 +694,7 @@ def check_seat_changes(game, load, pending):
     game.fetch = lambda key: json.dumps(replies[key])
     game.rotate(crest(2), 0, True, "Red")
     start = game.find("dz:swap:start")
-    game.flip(start, 0)
+    start_trade(game, duration=0)
     red.steam_id = "guest-three"
     game.onPlayerChangeColor("Red")
     game.rotate(crest(2), 0, True, "Red", 0)
@@ -699,10 +721,10 @@ def start_play(game, names, pending):
     assert game.find("dz:swap:crest:1").data.Nickname == names[1]
     assert game.find("dz:swap:crest:2").data.Nickname == names[0]
     game.flip(game.find("dz:swap:crest:1"))
-    game.flip(game.find("dz:swap:start"))
+    start_trade(game)
     assert "boards/plain" in pending
     game.flip(game.find("dz:swap:crest:2"))
-    game.flip(game.find("dz:swap:start"))
+    start_trade(game)
     assert not pending
     assert sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()) == 1
 
@@ -1260,7 +1282,6 @@ def test_save():
 
     load("")
     names = offer_trade(game, check_relief)
-    check_relief("dz:swap:start", "generic/sun")
     check_seat_changes(game, load, pending)
 
     # A saved offer must still refer to the same pair of factions after the catalogue reloads.

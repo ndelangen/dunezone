@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
 REVISION = "a1" * 16
@@ -100,6 +100,7 @@ class SheetTest(unittest.TestCase):
 
     def test_pool_crest_previews_current_variant_without_switching_pages(self):
         game = self.game
+        game.flip(game.find("Amber / Gold"))
         game.toggleFactions(game.find("dz:draft:search"), "White", False)
         game.flush()
         game.turn(game.find("dz:draft:crest:1"), 15)
@@ -136,8 +137,10 @@ class SheetTest(unittest.TestCase):
         self.check_sheet(sheet("a"))
 
     def test_deal_clears_the_sheet(self):
+        pick_factions(self.game)
         self.drop(1)
-        self.game.flip(self.game.find("dz:draft:start"))
+        self.check_sheet(sheet("a") + "?v=" + REVISION)
+        start_draft(self.game)
         self.assertEqual(self.state()["stage"], "swap")
         self.check_sheet()
 

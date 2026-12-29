@@ -9,7 +9,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import PHASES, TABLE, responses, to_python
+from test import PHASES, TABLE, pick_factions, responses, start_draft, start_trade, to_python
 
 
 WELCOME = "dz:welcome:book:1"
@@ -72,6 +72,17 @@ class RulebookTest(unittest.TestCase):
     def state(self):
         return json.loads(self.game.onSave())
 
+    def cover_indices(self):
+        return {int(piece.getGMNotes().split(":")[-1]) for piece in self.game.getObjects().values()
+                if piece.getGMNotes().startswith("dz:welcome:book:")}
+
+    def toggle_rulesets(self, color="White"):
+        scope = self.game.find("dz:welcome:scope")
+        self.assertEqual(scope.button.click_function, "toggleRulesets")
+        self.game.toggleRulesets(scope, color, False)
+        self.game.flush()
+        return scope
+
     def draft(self):
         game = self.game
         game.flip(game.find(WELCOME))
@@ -80,16 +91,17 @@ class RulebookTest(unittest.TestCase):
         self.assertFalse(count.getLock())
         self.assertTrue(game.onObjectNumberTyped(count, "White", 2))
         game.flush()
+        pick_factions(game)
 
     def swap(self):
-        self.game.flip(self.game.find("dz:draft:start"))
+        start_draft(self.game)
         self.assertEqual(self.state()["stage"], "swap")
 
     def start(self):
         game = self.game
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
-        game.flip(game.find("dz:swap:start"))
+        start_trade(game)
         self.assertIn("map", self.state())
         self.assertNotIn("queue", self.state())
         self.controls()
@@ -257,25 +269,82 @@ class RulebookTest(unittest.TestCase):
         for row in rows.values():
             self.assertAlmostEqual(min(row) + max(row), 0)
 
-    def test_only_playable_rulesets_have_a_token_across_pages_and_pasted_links(self):
+    def test_default_filter_limits_pages_and_pasted_links_to_playable_rulesets(self):
         rules = self.fixtures["catalogue"]["rulesets"]
         for i in range(1, 21):
             rules.append(dict(id=str(i), slug=f"set-{i}", name=f"Set {i}", ready=i % 2 == 0))
         rules.append(dict(id="old", slug="old", name="Older catalogue"))
         self.load("")
 
-        def visible():
-            return {piece.getGMNotes().split(":")[-1] for piece in self.game.getObjects().values()
-                    if piece.getGMNotes().startswith("dz:welcome:book:")}
-
-        self.assertEqual(visible(), {str(i) for i in range(1, 16, 2)})
+        self.assertEqual(self.cover_indices(), set(range(1, 16, 2)))
         self.game.flip(self.game.find("dz:welcome:coin:1"))
-        self.assertEqual(visible(), {"17","19","21"})
+        self.assertEqual(self.cover_indices(), {17, 19, 21})
         self.game.onChat("https://dune.zone/rulesets/set-1", self.game.Player.White)
+        self.game.flush()
         self.assertNotIn("rulesets/1", self.requests)
         self.assertEqual(self.state()["stage"], "welcome")
         self.game.flip(self.game.find("dz:welcome:coin:-1"))
-        self.assertIn("1", visible())
+        self.assertIn(1, self.cover_indices())
+
+    def test_changing_the_ruleset_filter_returns_to_page_one_and_ignores_old_clicks(self):
+        rules = self.fixtures["catalogue"]["rulesets"]
+        rules.append(dict(id="old", slug="old", name="Older catalogue"))
+        for i in range(1, 10):
+            rules.append(dict(id=str(i), slug=f"set-{i}", name=f"Set {i}", ready=True))
+        self.load("")
+        game = self.game
+        ready = {1, 3, 4, 5, 6, 7, 8, 9}
+        self.assertEqual(self.cover_indices(), ready)
+        game.flip(game.find("dz:welcome:coin:1"))
+        self.assertEqual(self.cover_indices(), {10, 11})
+        old = self.toggle_rulesets("Red")
+        first = set(range(1, 9))
+        self.assertEqual(self.cover_indices(), first)
+        game.toggleRulesets(old, "Red", False)
+        game.flush()
+        self.assertEqual(self.cover_indices(), first)
+        self.toggle_rulesets()
+        self.assertEqual(self.cover_indices(), ready)
+
+    def test_show_all_opens_an_incomplete_ruleset_by_cover_or_link_when_none_are_ready(self):
+        other = dict(id="s", slug="other", name="Other", ready=False)
+        self.fixtures["catalogue"]["rulesets"] = [other]
+        self.fixtures["rulesets/s"] = dict(self.fixtures["rulesets/r"], ruleset=other, slots=[])
+        self.fixtures["rulebooks/other"] = dict(books=[NOTES])
+        game = self.game
+        for method in ("cover", "link"):
+            with self.subTest(method=method):
+                self.load("")
+                self.assertFalse(self.cover_indices())
+                self.toggle_rulesets("Blue")
+                self.assertFalse(self.cover_indices())
+                self.toggle_rulesets("Red")
+                self.assertEqual(self.cover_indices(), {1})
+                if method == "cover":
+                    game.flip(game.find(WELCOME))
+                else:
+                    game.onChat("https://dune.zone/rulesets/other", game.Player.Red)
+                    game.flush()
+                self.assertEqual(self.state()["stage"], "draft")
+                self.assertEqual(self.state()["rule"], "other")
+                self.assertFalse(any(row["enabled"] for row in self.state()["draft"]))
+                self.pages(public=[NOTES])
+
+    def test_changing_the_ruleset_filter_cancels_a_pending_preview(self):
+        self.fixtures["catalogue"]["rulesets"].append(dict(id="s", slug="other", name="Other", ready=False))
+        self.fixtures["rulebooks/other"] = dict(books=[NOTES])
+        self.load("")
+        pending = self.hold_index()
+        game = self.game
+        game.turn(game.find(WELCOME), 15)
+        self.toggle_rulesets()
+        game.turn(game.find("dz:welcome:book:2"), 15)
+        self.pages(public=[NOTES])
+        self.respond(pending)
+        self.pages(public=[NOTES])
+        self.toggle_rulesets()
+        self.pages()
+        self.assertEqual(self.cover_indices(), {1})
 
     def test_turn_previews_all_books_and_either_player_can_flip_to_select(self):
         self.fixtures[INDEX] = dict(books=BOOKS)
@@ -467,6 +536,7 @@ class RulebookTest(unittest.TestCase):
         game.flip(game.find("dz:draft:rule"))
         game.flip(game.find("dz:welcome:book:2"))
         self.assertEqual(self.state()["rule"], "other")
+        self.assertFalse(any(row["enabled"] for row in self.state()["draft"]))
         self.pages(public=[NOTES])
         self.respond(pending)
         self.pages(public=[NOTES])
@@ -546,8 +616,8 @@ class RulebookTest(unittest.TestCase):
         tags = {o.getGMNotes() for o in game.getObjects().values()}
         self.assertNotIn("dz:draft:settings", tags)
         self.pages(public=BOOKS)
-        sun = game.find("dz:draft:start")
-        right_edge = sun.getPosition().x + sun.getScale().x
+        start = game.find("dz:draft:start")
+        right_edge = start.getPosition().x + max(line.points[1][1] for line in start.getVectorLines().values())
         for page in game.getObjects().values():
             if page.getGMNotes().startswith("dz:reader:public"):
                 self.assertGreater(page.getPosition().x - 2 * page.getScale().x, right_edge)

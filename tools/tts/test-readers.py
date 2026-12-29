@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, pick_factions, responses, start_draft, start_trade, to_python
 
 
 OWN = "dz:sheet:swap:1:own"
@@ -88,7 +88,7 @@ class ReaderTest(unittest.TestCase):
         # Accepting an offer replaces both physical crests.
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
-        game.flip(game.find("dz:swap:start"))
+        start_trade(game)
         self.assertNotIn("queue", self.state())
         return game.find("dz:faction:1"), game.find("dz:shield:1")
 
@@ -183,7 +183,8 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual([url for url, _ in pending], [sheet("c")])
         game.flip(game.find("dz:swap:redraft"))
         game.flip(game.find("dz:swap:redraft"))
-        game.flip(game.find("dz:draft:start"))
+        pick_factions(game)
+        start_draft(game)
         before = self.state()
         self.assertEqual(before["stage"], "swap")
         for _, callback in pending:
