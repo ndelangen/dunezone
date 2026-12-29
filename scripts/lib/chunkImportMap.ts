@@ -6,6 +6,29 @@ const RESOLVED = `\0${CHUNK_IMPORT_MAP_MODULE}`;
 /** Where Rolldown's `experimental.chunkImportMap` emits the map in the client output; this plugin removes it again. */
 export const CHUNK_IMPORT_MAP_FILE = 'importmap.json';
 
+/** Vite's helper for lazy imports, which preloads each import's chunks and stylesheets. */
+const PRELOAD_HELPER = '\0vite/preload-helper.js';
+/** How the helper turns a preload list's key into a file: by the browser's own import map lookup. */
+const NATIVE_RESOLVE = 'if (import.meta.resolve) return new URL(import.meta.resolve(specifier));';
+/*
+ * Chrome and Edge 89 to 104 apply import maps to imports but have no `import.meta.resolve`,
+ * so the helper's fallback asked for the key itself, a file no server has, and every lazy page's stylesheet failed there (DUNEZONE-17).
+ * This looks the key up in the document's own import map first.
+ */
+const MAP_RESOLVE = `${NATIVE_RESOLVE}
+			const importMap = (globalThis.__dunezoneImportMap ??= JSON.parse(document.querySelector('script[type="importmap"]')?.textContent || '{}').imports || {});
+			if (importMap[specifier]) return new URL(importMap[specifier], location.href);`;
+
+/** The preload helper with the import map lookup added to its fallback; throws when Vite's helper no longer reads as expected. */
+function withImportMapFallback(helper: string): string {
+  if (!helper.includes(NATIVE_RESOLVE)) {
+    throw new Error(
+      "Vite's preload helper changed: it no longer resolves preload keys with import.meta.resolve as chunkImportMap.ts expects."
+    );
+  }
+  return helper.replace(NATIVE_RESOLVE, MAP_RESOLVE);
+}
+
 type Bundle = Rolldown.OutputBundle;
 type Chunk = Rolldown.OutputChunk & { viteMetadata?: { importedCss: Set<string> } };
 
@@ -93,6 +116,12 @@ export function chunkImportMap(): Plugin {
         );
       }
       return `export default ${JSON.stringify(clientImportMap)};`;
+    },
+    transform(code, id) {
+      if (id !== PRELOAD_HELPER || this.environment?.name !== 'client' || this.environment.config.command !== 'build') {
+        return null;
+      }
+      return { code: withImportMapFallback(code), map: null };
     },
     generateBundle: {
       order: 'post',
