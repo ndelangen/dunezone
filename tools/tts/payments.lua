@@ -197,10 +197,16 @@ function Payments.start(play)
     end
 end
 
-local function find(tag)
+local function find(tag, unique)
+    local match
     for _, other in ipairs(getObjects()) do
-        if other.getGMNotes() == tag then return other end
+        if other.getGMNotes() == tag then
+            if not unique then return other end
+            if match then return nil end
+            match = other
+        end
     end
+    return match
 end
 
 function Payments.bankSpot(play, position)
@@ -618,14 +624,20 @@ local function transfer(p, order, play, seat, color, confirm)
         end
     end
     if not to then return Tabletop.notify("Cancelled. No spice moved.", color) end
-    local source = find("dz:purse:" .. seat)
+    local auction = confirm ~= nil
+    local source = find("dz:purse:" .. seat, auction)
     if not source then return Tabletop.notify("Check your spice case.", color) end
     local destination, pos
     if order.bribe then
         pos = bribeTop(play, receiver)
     else
-        destination = to
-        if receiver then destination = find("dz:purse:" .. receiver) end
+        if receiver then
+            destination = find("dz:purse:" .. receiver, auction)
+        elseif auction then
+            destination = find("dz:bank", true)
+        else
+            destination = to
+        end
         if not destination then return Tabletop.notify("Check the recipient's spice case.", color) end
         if confirm and ((source.held_by_color and source.held_by_color ~= "")
             or (destination.held_by_color and destination.held_by_color ~= "")) then

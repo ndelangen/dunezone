@@ -116,6 +116,44 @@ class BidPowersTest(unittest.TestCase):
         self.click("Pay Blue")
         self.table.balances(white=6, red=9)
 
+    def clone_case(self, tag):
+        return self.execute("""
+            local data = find(...).getData()
+            local copy = spawnObjectData({data=JSON.decode(JSON.encode(data))})
+            copy.setPosition({30, 1, 20})
+            return copy
+        """, tag)
+
+    def test_duplicate_payer_or_recipient_case_blocks_payment(self):
+        self.game.win("White")
+        for tag in ("dz:purse:1", "dz:purse:2"):
+            with self.subTest(tag=tag):
+                original = self.game.find(tag)
+                copy = self.clone_case(tag)
+                self.click("Pay")
+                self.click("Pay Blue")
+                self.assertIsNone(self.game.play.auction.payment)
+                self.assertEqual(copy.getQuantity(), original.getQuantity())
+                copy.destruct()
+                self.table.balances()
+
+    def test_duplicate_bank_blocks_bank_payments_but_not_faction_payments(self):
+        self.game.win("White")
+        bank = self.game.find("dz:bank")
+        copy = self.clone_case("dz:bank")
+        self.click("Pay")
+        self.click("Bank")
+        self.assertIsNone(self.game.play.auction.payment)
+        hammer = self.game.find("dz:bidder:coin")
+        self.game.turn(hammer, 15)
+        self.game.dropOn(hammer, bank)
+        self.assertIsNone(self.game.play.auction.payment)
+        self.assertEqual((bank.getQuantity(), copy.getQuantity()), (20, 20))
+        self.table.balances()
+        self.click("Pay")
+        self.click("Pay Blue")
+        self.table.balances(white=6, red=9)
+
     def test_missing_held_or_duplicate_recipients_do_not_redirect_payment(self):
         self.game.win("White")
         self.click("Pay")
