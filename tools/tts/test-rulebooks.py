@@ -196,6 +196,11 @@ class RulebookTest(unittest.TestCase):
         self.game.find(f"dz:items:{seat}").menu["Toggle rulebooks"](color)
         self.game.flush(frames)
 
+    def packed(self, books):
+        case = self.game.find("More decks and tokens")
+        urls = [o.CustomPDF.PDFUrl for o in case.data.ContainedObjects.values() if o.Name == "Custom_PDF"]
+        self.assertEqual(urls, [pdf(book) for book in books])
+
     def guide(self, seat=1, color="White"):
         self.game.find(f"dz:items:{seat}").menu["Toggle table guide"](color)
         self.game.flush()
@@ -379,6 +384,26 @@ class RulebookTest(unittest.TestCase):
         self.pages()
         self.game.flip(self.game.find(PUBLIC))
         self.pages(public=books)
+
+    def test_deleting_a_draft_volume_restores_only_that_book_on_the_next_frame(self):
+        self.draft()
+        game = self.game
+        first = game.find("dz:reader:public")
+        second = game.find("dz:reader:public:2")
+        second.data.CustomPDF.PDFPage = 7
+        second.destruct()
+        game.flush(1)
+        self.pages(public=PAIR)
+        self.assertEqual(game.find("dz:reader:public").getGUID(), first.getGUID())
+        self.assertEqual(game.find("dz:reader:public:2").data.CustomPDF.PDFPage, 7)
+        self.assertEqual(self.requests.count(INDEX), 1)
+
+    def test_trading_cancels_a_pending_draft_volume_replacement(self):
+        self.draft()
+        self.game.find("dz:reader:public").destruct()
+        self.swap()
+        self.pages()
+        self.controls(PUBLIC)
 
     def test_reloading_during_a_batch_preserves_open_volumes_and_finishes_the_set(self):
         books = volumes(13)
@@ -626,6 +651,7 @@ class RulebookTest(unittest.TestCase):
         self.fixtures[INDEX] = dict(books=[GUIDE])
         self.books()
         self.pages(white=[GUIDE])
+        self.packed([GUIDE])
 
     def test_returning_to_the_only_rulebook_keeps_the_page(self):
         self.fixtures[INDEX] = dict(books=[GUIDE])
@@ -1000,6 +1026,60 @@ class RulebookTest(unittest.TestCase):
         self.respond(pending)
         self.pages(public=PAIR)
         self.start()
+
+    def test_draft_retries_a_failed_lookup_after_a_delay(self):
+        pending = self.hold_index()
+        self.draft()
+        self.respond(pending, 503, frames=1)
+        self.pages()
+        self.assertFalse(pending)
+        self.game.flush()
+        self.respond(pending)
+        self.pages(public=PAIR)
+
+    def test_leaving_draft_cancels_a_scheduled_retry(self):
+        pending = self.hold_index()
+        self.draft()
+        self.respond(pending, 503, frames=0)
+        self.swap()
+        self.assertFalse(pending)
+        self.pages()
+
+    def test_an_empty_list_never_starts_an_automatic_retry(self):
+        self.fixtures[INDEX] = dict(books=[])
+        pending = self.hold_index()
+        self.draft()
+        self.respond(pending)
+        self.assertFalse(pending)
+        self.swap()
+        self.start()
+        self.respond(pending)
+        self.assertFalse(pending)
+        self.pages()
+
+    def test_play_retries_once_then_a_later_private_lookup_supplies_the_case(self):
+        pending = self.hold_index()
+        self.play()
+        self.respond(pending, 503)
+        self.respond(pending, 503)
+        self.assertFalse(pending)
+        self.books()
+        self.books()
+        self.respond(pending)
+        self.pages()
+        self.packed(PAIR)
+        self.books()
+        self.pages(white=PAIR)
+        self.assertFalse(pending)
+
+    def test_play_retry_packs_the_case_without_opening_a_reader(self):
+        pending = self.hold_index()
+        self.play()
+        self.respond(pending, 503)
+        self.respond(pending)
+        self.pages()
+        self.packed(PAIR)
+        self.assertFalse(pending)
 
     def test_pending_draft_books_stay_closed_during_trading(self):
         pending = self.hold_index()

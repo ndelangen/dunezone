@@ -1,5 +1,6 @@
 local Rulebooks = {}
 local readers, pending, queue, shelf = {}, {}, {}, nil
+local onPublished
 local guideUrl = "https://dune.zone/obj/books/table-guide.pdf" .. mediaVersion
 
 local function url(entry)
@@ -13,19 +14,27 @@ end
 -- One read per ruleset, including simultaneous requests from different seats.
 -- A started table keeps the editions its players consulted, even across a save.
 local function editions(rule, key, get, done)
-    if rule.books and #rule.books > 0 then return done(rule.books) end
+    local function deliver(books)
+        if books and #books > 0 then
+            -- A draft can inherit the welcome screen's in-flight lookup.
+            rule.books = books
+            if shelf == rule and onPublished then
+                local present = onPublished
+                onPublished = nil
+                present(books)
+            end
+        end
+        if done then done(books) end
+    end
+    if rule.books and #rule.books > 0 then return deliver(rule.books) end
     local slug = rule.slug
-    if type(slug) ~= "string" or not slug:match("^[a-z0-9%-]+$") then return done(nil) end
+    if type(slug) ~= "string" or not slug:match("^[a-z0-9%-]+$") then return deliver(nil) end
     local request = pending[slug]
     if request then
-        -- A draft can inherit the welcome screen's in-flight lookup.
-        request[key] = function(books)
-            if books and #books > 0 then rule.books = books end
-            done(books)
-        end
+        request[key] = deliver
         return
     end
-    request = {[key] = done}
+    request = {[key] = deliver}
     pending[slug] = request
     get("rulebooks/" .. slug, function(result)
         if pending[slug] ~= request then return end
@@ -41,11 +50,22 @@ local function editions(rule, key, get, done)
                     books[#books+1] = row
                 end
             end
-            -- The publisher may still be printing the first edition. Only
-            -- the Worker's short cache should retain an empty catalogue.
-            if #books > 0 then rule.books = books end
         end
         for _, fn in pairs(request) do fn(books) end
+    end)
+end
+
+-- Retry a failed automatic lookup once. An empty list can be valid while
+-- the publisher prints the first edition. In either case the next private
+-- lookup can still supply the case, even if its reader closed meanwhile.
+local function preload(rule, get, present)
+    if not rule.slug then return end
+    onPublished = present
+    editions(rule, "automatic", get, function(books)
+        if books or onPublished ~= present then return end
+        Wait.time(function()
+            if onPublished == present then editions(rule, "automatic", get) end
+        end, 2)
     end)
 end
 
@@ -59,9 +79,7 @@ local function description(rule, item)
 end
 
 local function packBooks(game, rule, get)
-    if not rule.slug then return end
-    editions(rule, "case", get, function(books)
-        if shelf ~= rule or not books or #books == 0 then return end
+    preload(rule, get, function(books)
         -- A copy may have left the case for another bag. Remember deliveries
         -- on the saved table independently of each reader's bookmarks.
         rule.packedBooks = rule.packedBooks or {}
@@ -70,7 +88,7 @@ local function packBooks(game, rule, get)
             local link = url(item)
             if link and not rule.packedBooks[link] and not seen[link] then
                 seen[link] = true
-                local title, hint = description(rule, item)
+                local title, hint, _ = description(rule, item)
                 local pose = {at = {0, 1.15, 0}, yaw = 180, scale = 1}
                 local data = Sheets.pageData("dz:book", title, link, pose)
                 data.Description, data.Locked, data.DragSelectable = hint, false, true
@@ -83,19 +101,23 @@ local function packBooks(game, rule, get)
     end)
 end
 
+local function releaseVolume(reader, volume)
+    if volume.label and not volume.label.isDestroyed() then volume.label.destruct() end
+    local page = volume.page
+    if page.isDestroyed() then return end
+    local data = page.getData().CustomPDF
+    if data and data.PDFUrl ~= guideUrl then reader.marks[data.PDFUrl] = data.PDFPage end
+    return page
+end
+
 local function close(reader)
     reader.request, reader.guide, reader.job = nil, nil, nil
     if reader.stage == "welcome" then Welcome.reading() end
     local volumes = reader.volumes
     reader.volumes, reader.slug = {}, nil
     for _, volume in pairs(volumes) do
-        if volume.label and not volume.label.isDestroyed() then volume.label.destruct() end
-        local page = volume.page
-        if not page.isDestroyed() then
-            local data = page.getData().CustomPDF
-            if data and data.PDFUrl ~= guideUrl then reader.marks[data.PDFUrl] = data.PDFPage end
-            page.destruct()
-        end
+        local page = releaseVolume(reader, volume)
+        if page then page.destruct() end
     end
 end
 
@@ -314,7 +336,7 @@ function Rulebooks.start(stage, rule, game, get)
     -- Older games have only a title. Keep the table guide available without guessing a URL.
     if play and not rule then rule = {name = game.title or "Table guide"} end
     local loading = rule and pending[rule.slug]
-    readers, pending, queue, shelf = {}, {}, {}, rule
+    readers, pending, queue, shelf, onPublished = {}, {}, {}, rule, nil
     if loading then pending[rule.slug] = loading end
     local pages = {}
     for _, piece in ipairs(getObjects()) do
@@ -344,10 +366,7 @@ function Rulebooks.start(stage, rule, game, get)
         readers[key] = reader
         if stage == "swap" then token(reader) end
         if stage == "draft" then
-            editions(rule, key, get, function(books)
-                if readers[key] ~= reader or not books or #books == 0 then return end
-                openBooks(reader, rule)
-            end)
+            preload(rule, get, function() openBooks(reader, rule) end)
         end
         local saved = pages[i]
         if saved then
@@ -437,9 +456,18 @@ end
 function Rulebooks.destroy(object)
     if readers.public and readers.public.source == object then close(readers.public) end
     local key = (object.getGMNotes() or ""):match("^dz:reader:(%w+)")
-    if key and readers[key] then
-        for _, volume in pairs(readers[key].volumes) do
-            if volume.page == object then close(readers[key]) break end
+    local owner = key and readers[key]
+    if owner then
+        for index, volume in pairs(owner.volumes) do
+            if volume.page == object then
+                if owner.stage ~= "draft" then return close(owner) end
+                owner.volumes[index] = nil
+                releaseVolume(owner, volume)
+                return Wait.frames(function()
+                    if readers.public ~= owner or not owner.slug or owner.volumes[index] then return end
+                    showBook(owner, {rule = shelf, index = index, grid = layout(owner, #shelf.books)})
+                end, 1)
+            end
         end
     end
     local reader = identify(object)
