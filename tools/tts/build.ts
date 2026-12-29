@@ -62,6 +62,10 @@ const tableSizes = TABLE_SEAT_COUNTS.filter((count) => count <= colors.length).m
   // The first TTS chair faces Play's first station from the opposite side of the board.
   seatSectors: tableSeatSectorIndices(count).map((sector) => (sector + TABLE_SECTOR_COUNT / 2) % TABLE_SECTOR_COUNT),
 }));
+// Node and Bun round trigonometric results differently. Keep the download and CLI byte-identical.
+const tableJson = JSON.stringify(tableSizes, (_key, value: unknown) =>
+  typeof value === 'number' ? Number(value.toFixed(12)) : value
+);
 // Play measures the arc in board units, with the opposite table Z axis.
 const bank = spiceBankSlot();
 const bankRadius = 19.13;
@@ -89,7 +93,7 @@ const script = [
   'local api = "https://dune.zone/api/tts/v1/"',
   'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
   'local seats = {}',
-  'local tableSizes = JSON.decode([====[' + JSON.stringify(tableSizes) + ']====])',
+  'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
   'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
   'local crestTurnSeconds = 0.16',
@@ -186,29 +190,31 @@ const script = [
   source('global'),
 ].join('\n');
 
-process.stdout.write(
-  JSON.stringify({
-    SaveName: 'Dune Zone',
-    GameMode: 'Dune Zone',
-    GameType: 'Game',
-    Table: 'Table_None',
-    Sky: 'Sky_Cathedral',
-    // The same sky as the author's Dreamrules and drafting tables.
-    SkyURL: 'https://steamusercontent-a.akamaihd.net/ugc/2551934896668789821/AD232ECB11915319995658F358B6933075D23950/',
-    Lighting: {
-      LightIntensity: 0.54,
-      LightColor: { r: 1, g: 0.98, b: 0.94 },
-      AmbientIntensity: 1.18,
-      AmbientType: 1,
-      AmbientSkyColor: { r: 0.5, g: 0.5, b: 0.5 },
-      AmbientEquatorColor: { r: 0.5, g: 0.5, b: 0.5 },
-      AmbientGroundColor: { r: 0.5, g: 0.5, b: 0.5 },
-      ReflectionIntensity: 0,
-    },
-    Gravity: 0.5,
-    PlayArea: 0.5,
-    Hands: { Enable: true, DisableUnused: false, Hiding: 0 },
-    LuaScript: script,
-    ObjectStates: [host],
-  })
-);
+export const ttsStarter = JSON.stringify({
+  SaveName: 'Dune Zone',
+  GameMode: 'Dune Zone',
+  GameType: 'Game',
+  Table: 'Table_None',
+  Sky: 'Sky_Cathedral',
+  // The same sky as the author's Dreamrules and drafting tables.
+  SkyURL: 'https://steamusercontent-a.akamaihd.net/ugc/2551934896668789821/AD232ECB11915319995658F358B6933075D23950/',
+  Lighting: {
+    LightIntensity: 0.54,
+    LightColor: { r: 1, g: 0.98, b: 0.94 },
+    AmbientIntensity: 1.18,
+    AmbientType: 1,
+    AmbientSkyColor: { r: 0.5, g: 0.5, b: 0.5 },
+    AmbientEquatorColor: { r: 0.5, g: 0.5, b: 0.5 },
+    AmbientGroundColor: { r: 0.5, g: 0.5, b: 0.5 },
+    ReflectionIntensity: 0,
+  },
+  Gravity: 0.5,
+  PlayArea: 0.5,
+  Hands: { Enable: true, DisableUnused: false, Hiding: 0 },
+  LuaScript: script,
+  ObjectStates: [host],
+});
+
+if (import.meta.main) {
+  process.stdout.write(ttsStarter);
+}

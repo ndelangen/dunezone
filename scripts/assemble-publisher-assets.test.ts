@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,6 +6,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { ttsStarter } from '../tools/tts/build';
 import {
   assemblePublisherAssets,
   inspectPublisherAssets,
@@ -42,6 +44,47 @@ afterEach(() => {
 });
 
 describe('publisher Static Assets assembly', () => {
+  test('the download is the clean command-line starter, even after removing local artwork', () => {
+    const { app, publisher, headers } = fixture();
+    const relative = 'downloads/dune-zone.json';
+    const download = path.join(publisher, relative);
+    // A previous local session must never become part of the player download.
+    mkdirSync(path.join(app, 'downloads'));
+    writeFileSync(path.join(app, relative), '{"LuaScriptState":"private game"}');
+    writeFileSync(headers, readFileSync(path.resolve(import.meta.dirname, '../workers/publisher/_headers')));
+    assemblePublisherAssets(app, publisher, headers, ttsStarter, 'https://test.eu-west-1.convex.cloud');
+    omitStaticRasters(publisher);
+    const starter = readFileSync(download, 'utf8');
+    const built = execFileSync('bun', ['tools/tts/build.ts'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+    expect(createHash('sha256').update(starter).digest('hex')).toBe(createHash('sha256').update(built).digest('hex'));
+    expect(starter).not.toContain('file://');
+    const save = JSON.parse(starter);
+    expect(save.LuaScriptState).toBeUndefined();
+    expect(save.Hands.Enable).toBe(true);
+    expect(save.ObjectStates).toEqual([expect.objectContaining({ Name: 'HandTrigger' })]);
+    expect(readFileSync(path.join(publisher, '_headers'), 'utf8')).toContain(
+      '/downloads/dune-zone.json\n  Content-Disposition: attachment; filename="Dune Zone.json"'
+    );
+    rmSync(download);
+    expect(() => inspectPublisherAssets(publisher)).toThrow(relative);
+  });
+
+  test.each(['directory', 'file'])('protects a local game linked through the download %s', (kind) => {
+    const { app, publisher, headers, root } = fixture();
+    const downloads = path.join(app, 'downloads');
+    const save = path.join(root, 'dune-zone.json');
+    writeFileSync(save, 'private game');
+    if (kind === 'directory') {
+      symlinkSync(root, downloads, 'dir');
+    } else {
+      mkdirSync(downloads);
+      symlinkSync(save, path.join(downloads, 'dune-zone.json'));
+    }
+
+    expect(() => assemblePublisherAssets(app, publisher, headers, ttsStarter)).toThrow('symbolic link');
+    expect(readFileSync(save, 'utf8') === 'private game').toBe(true);
+  });
+
   test('hashes normalized inline scripts and limits connections to the configured backend', () => {
     const { app, publisher, headers } = fixture();
     writeFileSync(headers, readFileSync(path.resolve(import.meta.dirname, '../workers/publisher/_headers')));
@@ -49,7 +92,7 @@ describe('publisher Static Assets assembly', () => {
       path.join(app, '_shell.html'),
       '<head></head><script>window.start=1\r\nwindow.text="x\0y"</script ><script src="/public/app-hash.js"></script>'
     );
-    assemblePublisherAssets(app, publisher, headers, 'https://test.eu-west-1.convex.cloud');
+    assemblePublisherAssets(app, publisher, headers, ttsStarter, 'https://test.eu-west-1.convex.cloud');
     const policy = readFileSync(path.join(publisher, '_headers'), 'utf8');
     expect(policy).toContain(
       `'sha256-${createHash('sha256').update('window.start=1\nwindow.text="x\uFFFDy"').digest('base64')}'`
@@ -73,7 +116,7 @@ describe('publisher Static Assets assembly', () => {
       mkdirSync(path.dirname(path.join(app, file)), { recursive: true });
       writeFileSync(path.join(app, file), file);
     }
-    assemblePublisherAssets(app, publisher, headers);
+    assemblePublisherAssets(app, publisher, headers, ttsStarter);
 
     expect(omitStaticRasters(publisher)).toBe(3);
     expect(existsSync(path.join(publisher, 'm'))).toBe(false);
@@ -85,9 +128,9 @@ describe('publisher Static Assets assembly', () => {
 
   test('combines the SPA and capture outputs for Cloudflare Static Assets', () => {
     const { app, publisher, headers } = fixture();
-    const report = assemblePublisherAssets(app, publisher, headers);
+    const report = assemblePublisherAssets(app, publisher, headers, ttsStarter);
 
-    expect(report.assetCount).toBe(6);
+    expect(report.assetCount).toBe(7);
     expect(readFileSync(path.join(publisher, '_headers'), 'utf8')).toContain('immutable');
     const shell = '<html><head><meta name="robots" content="noindex"/></head>spa shell</html>';
     expect(readFileSync(path.join(publisher, 'index.html'), 'utf8')).toBe(shell);
@@ -102,7 +145,7 @@ describe('publisher Static Assets assembly', () => {
       '<head></head><script>before;i:"__root__\0",u:1784218854699,s:"success",ssr:!0;after</script>'
     );
 
-    assemblePublisherAssets(app, publisher, headers);
+    assemblePublisherAssets(app, publisher, headers, ttsStarter);
 
     const expected =
       '<head><meta name="robots" content="noindex"/></head><script>before;i:"__root__\0",u:0,s:"success",ssr:!0;after</script>';
@@ -118,7 +161,9 @@ describe('publisher Static Assets assembly', () => {
     const { app, publisher, headers } = fixture();
     writeFileSync(path.join(app, '_shell.html'), `<html><head>${tag}</head></html>`);
 
-    expect(() => assemblePublisherAssets(app, publisher, headers)).toThrow('must not carry a page identity');
+    expect(() => assemblePublisherAssets(app, publisher, headers, ttsStarter)).toThrow(
+      'must not carry a page identity'
+    );
   });
 
   test.each([
@@ -128,7 +173,7 @@ describe('publisher Static Assets assembly', () => {
     const { app, publisher, headers } = fixture();
     writeFileSync(path.join(app, '_shell.html'), input);
 
-    assemblePublisherAssets(app, publisher, headers);
+    assemblePublisherAssets(app, publisher, headers, ttsStarter);
 
     const shell = readFileSync(path.join(publisher, '_shell.html'), 'utf8');
     expect(shell.startsWith('<html><head><meta name="robots" content="noindex"/>')).toBe(true);
@@ -139,7 +184,7 @@ describe('publisher Static Assets assembly', () => {
     const { app, publisher, headers } = fixture();
     writeFileSync(path.join(app, '_shell.html'), '<html>spa shell</html>');
 
-    expect(() => assemblePublisherAssets(app, publisher, headers)).toThrow('no <head>');
+    expect(() => assemblePublisherAssets(app, publisher, headers, ttsStarter)).toThrow('no <head>');
   });
 
   test('removes stale assembled assets while preserving the fresh capture build', () => {
@@ -148,7 +193,7 @@ describe('publisher Static Assets assembly', () => {
     writeFileSync(path.join(publisher, '__storybook', 'index.html'), 'stale Storybook');
     writeFileSync(path.join(publisher, 'old-application.js'), 'stale application');
 
-    assemblePublisherAssets(app, publisher, headers);
+    assemblePublisherAssets(app, publisher, headers, ttsStarter);
 
     expect(existsSync(path.join(publisher, '__storybook'))).toBe(false);
     expect(existsSync(path.join(publisher, 'old-application.js'))).toBe(false);
@@ -161,7 +206,7 @@ describe('publisher Static Assets assembly', () => {
       path.join(oversized.publisher, 'publisher-capture', 'too-large.bin'),
       new Uint8Array(WORKERS_STATIC_ASSET_FILE_LIMIT_BYTES + 1)
     );
-    expect(() => assemblePublisherAssets(oversized.app, oversized.publisher, oversized.headers)).toThrow(
+    expect(() => assemblePublisherAssets(oversized.app, oversized.publisher, oversized.headers, ttsStarter)).toThrow(
       'exceeds 25 MiB'
     );
 

@@ -1,6 +1,10 @@
 # Dune Zone table
 
-Load the Dune Zone save. The host needs web access to dune.zone to set up a game.
+[Download Dune Zone.json](https://dune.zone/downloads/dune-zone.json) and put it
+in Tabletop Simulator's Saves folder. Load it to choose a ruleset. Save games
+under a different name so you can reuse the starter. The host needs web access
+to dune.zone during setup.
+
 Point at a piece. Press **F** to flip it, **Q** to turn left or **E** to turn right.
 When a piece accepts a number, type it while pointing at the piece.
 
