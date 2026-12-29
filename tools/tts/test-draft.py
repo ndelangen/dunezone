@@ -162,6 +162,20 @@ class DraftTest(unittest.TestCase):
         game.flush()
         self.assertEqual(self.state(), start)
 
+    def test_accented_search_and_multibyte_title_boundary(self):
+        self.rows[0].update(name="Élysée " + "界" * 16, slug="elysee")
+        self.rows[1].update(name="Élysée " + "界" * 17, slug="elysee-long")
+        self.load(dict(stage="draft", count=2, rule="kiss"))
+        for query in ("élysée", "ELYSEE"):
+            self.search(query)
+            self.assertEqual(len(self.pieces()), 2)
+        self.search(self.rows[0]["name"] + " Dawn")
+        self.assertEqual(self.game.find("dz:draft:title").data.Text.Text, self.rows[0]["name"])
+        self.search("elysee-long")
+        self.assertEqual(self.game.find("dz:draft:title").data.Text.Text, "Élysée " + "界" * 15 + "…")
+        self.search("界" * 22)
+        self.assertEqual(self.state()["search"], "界" * 21)
+
     def test_search_matching_every_family_toggles_captions_and_hides_the_heading(self):
         self.rows[:] = self.rows[:3]
         self.load(dict(stage="draft", count=2, rule="kiss"))

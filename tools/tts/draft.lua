@@ -19,8 +19,18 @@ end
 local inner, outer, wings = 12, 20, 20
 local pageSize = inner + outer + wings
 local wingRadius, wingSize = 15.53, 2.64
+-- Limit Lua's locale-sensitive lower() to ASCII so it cannot change UTF-8 lead bytes.
+local codepoint = "[\194-\244][\128-\191]*"
+local accents = {}
+for letter, group in pairs({
+    a="ÀÁÂÃÄÅàáâãäå", c="Çç", e="ÈÉÊËèéêë", i="ÌÍÎÏìíîï", n="Ññ",
+    o="ÒÓÔÕÖØòóôõöø", u="ÙÚÛÜùúûü", y="ÝŸýÿ", ae="Ææ", oe="Œœ"
+}) do
+    for ch in group:gmatch(codepoint) do accents[ch] = letter end
+end
 local function words(value)
-    return value:lower():gsub("[%s%p]+", " "):match("^%s*(.-)%s*$")
+    local folded = value:gsub("[A-Z]", string.lower):gsub(codepoint, accents)
+    return folded:gsub("[^a-z0-9\128-\255]+", " "):match("^ *(.-) *$")
 end
 
 local function searchIndex(family)
@@ -47,7 +57,7 @@ local function searchMatch(family, term)
 end
 
 local function paginate(s, query, number)
-    s.search = query:gsub("[%c%[%]<>]", ""):sub(1,64):gsub("[\194-\244][\128-\191]*$", function(t)
+    s.search = query:gsub("[%z\1-\31\127%[%]<>]", ""):sub(1,64):gsub("[\194-\244][\128-\191]*$", function(t)
         local b = t:byte()
         if #t == (b < 224 and 2 or b < 240 and 3 or 4) then return t end
         return ""
@@ -129,9 +139,13 @@ function Draft.deal(s)
 end
 
 local function short(name, limit)
-    name = name:gsub("[%[%]<>]", ""):gsub("%s+", " ")
-    if #name <= limit then return name end
-    return name:sub(1, limit - 1):gsub("[\194-\244][\128-\191]*$", "") .. "…"
+    name = name:gsub("[%[%]<>]", ""):gsub("[\9-\13 ]+", " ")
+    local count = 0
+    for pos in name:gmatch("()[^\128-\191]") do
+        count = count + 1
+        if count == limit and name:find("[^\128-\191]", pos+1) then return name:sub(1, pos-1) .. "…" end
+    end
+    return name
 end
 
 local function remove(key)
