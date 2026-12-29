@@ -32,6 +32,21 @@ function Seating.occupant(color)
     return true
 end
 
+-- Only an explicit change to Seats should compact the draft. Reloading a
+-- saved table must preserve its own color order, regardless of who is here.
+function Seating.compact(current, count)
+    if count >= #current then return current end
+    local kept = {table.unpack(current)}
+    for i = #kept, 1, -1 do
+        local color = kept[i]
+        if not Seating.occupant(color) and not Tabletop.handHasItems(color) then
+            table.remove(kept, i)
+            if #kept == count then return kept end
+        end
+    end
+    return nil, #kept
+end
+
 local function costs(pick, current, colors)
     local order, first, n = {}, nil, 0
     for _, color in ipairs(pick.preferredColors or {}) do

@@ -101,10 +101,9 @@ end
 
 local function resize(n)
     if n < 2 or n > #available then return fail("Choose between 2 and " .. #available .. " seats.") end
-    for i = n + 1, #seats do
-        if Player[seats[i]].seated or Tabletop.handHasItems(seats[i]) then return fail("Clear " .. seats[i] .. " before removing its seat.") end
-    end
-    setSeats(n)
+    local kept, needed = Seating.compact(seats, n)
+    if not kept then return fail(needed .. " seats have players or cards. Choose at least " .. needed .. ".") end
+    setSeats(n, false, kept)
     Draft.show(state)
 end
 
