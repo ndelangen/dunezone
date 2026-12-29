@@ -1,10 +1,29 @@
 local Sheets = {}
 local open, requests = {}, {}
 
--- TTS caches a book by URL. Check the publisher's current PDF revision when
--- reopening a sheet. Readers asking at the same time share one HEAD request.
+local function path(id)
+    if type(id) == "string" and #id == 32 and id:match("^[a-z0-9]+$") then
+        return "/published/factions/" .. id .. "/sheet.pdf"
+    end
+end
+
+-- The catalogue supplies the edition. Only this faction's publication can
+-- supply its cache key. Older catalogues still have the canonical address.
+local function draftUrl(row)
+    local file = path(row.id)
+    if not file then return end
+    if row.sheet == nil then return "https://dune.zone" .. file end
+    local prefix = file .. "?v="
+    if type(row.sheet) == "string" and row.sheet:sub(1, #prefix) == prefix
+        and row.sheet:sub(#prefix+1):match("^[%w%.~_%%%-]+$") then
+        return "https://dune.zone" .. row.sheet
+    end
+end
+
+-- Private readers can reopen an old save after the publisher changes a PDF.
 local function lookup(id, key, done)
-    if type(id) ~= "string" or #id ~= 32 or not id:match("^[a-z0-9]+$") then return done(nil) end
+    local file = path(id)
+    if not file then return done(nil) end
     local request = requests[id]
     if request then
         request[key] = done
@@ -12,7 +31,7 @@ local function lookup(id, key, done)
     end
     request = {[key] = done}
     requests[id] = request
-    local url = "https://dune.zone/published/factions/" .. id .. "/sheet.pdf"
+    local url = "https://dune.zone" .. file
     WebRequest.head(url, function(response)
         if requests[id] ~= request then return end
         requests[id] = nil
@@ -50,15 +69,19 @@ function Sheets.close(key)
     return true
 end
 
-function Sheets.page(tag, name, url, pose, bookmark)
+function Sheets.pageData(tag, name, url, pose, bookmark)
     local p, scale = pose.at, pose.scale
-    return spawnObjectData({data = {
+    return {
         Name = "Custom_PDF", Nickname = name, GMNotes = tag,
         Locked = true, Hands = false, Sticky = false, Snap = false, Grid = false, DragSelectable = false,
         CustomPDF = {PDFUrl = url, PDFPage = bookmark or 0},
         Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = pose.pitch or 0, rotY = pose.yaw, rotZ = 0,
             scaleX = scale, scaleY = 0.34 * scale, scaleZ = scale}
-    }})
+    }
+end
+
+function Sheets.page(tag, name, url, pose, bookmark)
+    return spawnObjectData({data = Sheets.pageData(tag, name, url, pose, bookmark)})
 end
 
 -- A slot owns both its pending request and its eventual physical page.
@@ -69,7 +92,7 @@ function Sheets.show(key, row, color, pose, changed)
     local slot = {id = row.id, pose = pose}
     open[key] = slot
     local name = ((row.name .. "   /   " .. (row.variantName or "Original")):gsub("[%[%]<>%c]", ""))
-    lookup(row.id, key, function(url)
+    local function show(url)
         if open[key] ~= slot then return end
         if url then slot.page = Sheets.page("dz:sheet:" .. key, name, url, pose) end
         if slot.page then
@@ -79,21 +102,14 @@ function Sheets.show(key, row, color, pose, changed)
             Tabletop.notify("Could not load the faction sheet for " .. name .. ". Try again later.", color)
         end
         if changed then changed(slot.page ~= nil) end
-    end)
+    end
+    if key == "draft" then return show(draftUrl(row)) end
+    lookup(row.id, key, show)
 end
 
-function Sheets.compare(key, row, color, at, changed)
-    if open[key] and open[key].id == row.id and Sheets.close(key) then return changed(false) end
-    changed(nil)
-    Sheets.show(key, row, color, {at = at, yaw = 180, scale = 1}, changed)
-end
-
--- A filter can move the comparison spots while the PDF request is pending.
-function Sheets.moveComparison(key, at)
-    local slot = open[key]
-    if not slot then return end
-    slot.pose.at = at
-    if slot.page and not slot.page.isDestroyed() then slot.page.setPosition(at) end
+function Sheets.inspect(row, color, pose, changed)
+    if open.draft and open.draft.id == row.id and Sheets.close("draft") then return changed(false) end
+    Sheets.show("draft", row, color, pose, changed)
 end
 
 function Sheets.clear()

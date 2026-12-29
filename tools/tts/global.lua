@@ -1,26 +1,6 @@
 local state = {stage = "welcome", page = 1}
 local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 
--- Frame the host's view without moving the other cameras.
-local function frameSetup(stage, gathering)
-    Rulebooks.start(stage, state.library)
-    if not Player.getPlayers then return end
-    local distance, z = 29, 0
-    -- Frame the selected row, the four rows of alternatives and both eyes.
-    if stage == "draft" then distance, z = 37.2, -1.45 end
-    if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
-    local function frame()
-        if stage ~= state.stage then return end
-        for _, player in ipairs(Player.getPlayers()) do
-            if player.host and player.seated then
-                player.lookAt({position = {0, 0.81, z}, pitch = stage == "draft" and 76 or 70, yaw = 0, distance = distance})
-            end
-        end
-    end
-    if gathering and Time and Time.time then Wait.time(frame, 2.08)
-    else Wait.frames(frame, 12) end
-end
-
 local function message(text)
     local stage = stages[state.stage]
     if stage then stage.message(text) else printToAll(text) end
@@ -49,6 +29,26 @@ local function get(path, done)
         if ok and type(value) == "table" then return protect(done, value, 200) end
         protect(done, nil, 502)
     end)
+end
+
+-- Frame the host's view without moving the other cameras.
+local function frameSetup(stage, gathering)
+    Rulebooks.start(stage, state.library, nil, get)
+    if not Player.getPlayers then return end
+    local distance, z = 29, 0
+    -- Leave room for the open sheet and rulebooks on either side of the draft.
+    if stage == "draft" then distance, z = 46, 0 end
+    if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
+    local function frame()
+        if stage ~= state.stage then return end
+        for _, player in ipairs(Player.getPlayers()) do
+            if player.host and player.seated then
+                player.lookAt({position = {0, 0.81, z}, pitch = stage == "draft" and 76 or 70, yaw = 0, distance = distance})
+            end
+        end
+    end
+    if gathering and Time and Time.time then Wait.time(frame, 2.08)
+    else Wait.frames(frame, 12) end
 end
 
 local function assetPath(entry)
@@ -130,7 +130,6 @@ end
 -- Preview downloads never block the deal. Begin still validates the current
 -- board and skin, including a skin that failed to load during the draft.
 local function preview()
-    if not Draft.setupOpen() then return end
     local s, board = state, state.board
     if not board then s.preview = nil return Draft.skin(s) end
     local sample = s.preview
@@ -237,10 +236,10 @@ local function rules(index, supplement, saved)
         preview()
         state.pending = nil
         if saved and saved.extra and not state.supplement then
-            message("The extra ruleset is unavailable. Open Setup to choose another.")
+            message("The extra ruleset is unavailable. Turn Missing pieces to choose another.")
         elseif saved and saved.stage == "swap" then
             message(state.board and "A faction changed. Check the pool and deal again." or
-                "The board is unavailable. Open Setup to choose another ruleset.")
+                "The board is unavailable. Flip Rulesets to choose another.")
         end
     end)
 end
@@ -291,7 +290,7 @@ local function waitForMap(play)
         scenery(piece)
     end
     Inlay.start(play)
-    Rulebooks.start("play", play.library, play)
+    Rulebooks.start("play", play.library, play, get)
     if not play.queue then Ring.start(play) end
     Decks.start(play)
     SharedCase.dock(not Decks.placed())
@@ -690,7 +689,7 @@ local function supplies(board, kits)
 end
 
 local function build()
-    if not state.board then return fail("No board. Open Setup to choose another ruleset.") end
+    if not state.board then return fail("No board. Flip Rulesets to choose another.") end
     local board = state.board
     local requests = {{path = "boards/" .. board.slug, name = board.name}}
     for i = 1, #seats do
@@ -745,16 +744,13 @@ local function turn(key, step)
         return
     end
     if key == "start" then
-        if not state.board then return fail("Open Setup and choose a board under Missing pieces.") end
+        if not state.board then return fail("Turn Missing pieces to borrow a board.") end
         local draw = Draft.deal(state)
         if not draw then return end
         state.stage = "swap"
         frameSetup("swap", true)
         Swapping.create(state, false, nil, draw)
         return Draft.clear(draw)
-    elseif key == "settings" then
-        Draft.toggleSetup(state)
-        return preview()
     elseif key == "rule" then
         Draft.clear()
         state = {stage = "welcome", catalogue = state.catalogue, page = 1}
@@ -876,6 +872,7 @@ function onPlayerAction(player, action, targets)
 end
 
 function onObjectPickUp(color, object)
+    if state.stage == "draft" then return Draft.pick(color, object) end
     if state.play then
         Alliance.pick(object)
         local blocked, owner = PlanPieces.pick(state.play, object, color)
@@ -921,7 +918,7 @@ end
 function onObjectNumberTyped(object, color, number)
     if Motion.busy(object) then return true end
     if state.stage == "draft" and object.getGMNotes() == "dz:draft:count" then
-        if Draft.setupOpen() and not state.busy and Tabletop.participating(color) and not Draft.held() then
+        if not state.busy and Tabletop.participating(color) and not Draft.held() then
             protect(resize, number)
         end
         return true

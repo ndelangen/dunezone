@@ -21,18 +21,18 @@ the Dune phase.
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
    such as https://dune.zone/rulesets/kiss in chat.
-2. The table starts with six seats. Turn or flip **Setup** to see more options. Turn **Seats** or
+2. The table starts with six seats. Turn **Seats** at the top left or
    type a number from 2 to 16. Clear any occupied seats before removing them.
-3. The ruleset supplies the board. In **Setup**, turn the miniature map to try each skin.
+3. Turn the miniature map to try each skin. Hold **Alt** over it for a closer look.
    The landscape coin works the same way while the map loads. If the ruleset lacks a board
    or a usable spice or treachery deck, turn **Missing pieces** to borrow those items
    from another ruleset.
-4. The top row holds the factions in the draw. Flip a crest below it or drag
-   it up to add that faction. Flip a selected crest or drag it down to remove it.
+4. The top row holds the factions in the draw. Click or flip a crest to add or remove it.
+   You can also drag a crest up to add it or down to remove it.
    Your picks stay on top while you browse or search.
 
    The lower area starts with factions linked to the ruleset. Choose **Show all factions**
-   to browse the full catalogue or **Show linked factions** to switch back.
+   to clear the search and browse the full catalogue. **Show linked only** switches back.
    **Search all factions** finds factions and variants in either view. Clear the
    field to return to the page you were browsing. In chat, use `!find Atreides` to search
    and `!find` to clear.
@@ -40,9 +40,8 @@ the Dune phase.
    Press **Q** or **E** over a crest to change variants. If a different variant
    matches your search, the first turn selects it. Use **Set State** to choose
    by number. Each faction gets one chance in the draw.
-5. To compare factions, drop a crest on each eye. To compare variants, drop
-   a crest on one eye, change its variant and drop it on the other eye.
-   Drop the same variant on its eye again to close the sheet.
+5. Drop a crest on the eye to the left of the draft to read its sheet. Drop another
+   crest on the sheet to replace it, or the same variant to close it.
 6. Turn the sun to add a random faction. On either arrow, press **Q** to go back,
    **E** to go forward or **F** to follow the arrow. You can also paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
@@ -105,8 +104,10 @@ seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
-During drafting and trades, drop the brass lamp in the center of the table for help
-with that step. Turn it to see the published rulebooks and flip it to close them.
+During drafting, the ruleset’s books open on the right. During trades, drop the
+brass lamp in the center for help. Turn it to see the rulebooks and flip it to
+close them. Once the board is set up, **More decks and tokens** holds a copy
+of each book.
 
 Once play starts, right-click any faction's Worthless symbol, to the left of
 its leaders. The books open at your seat and keep your bookmarks.
@@ -588,8 +589,9 @@ An unavailable deck back still leaves the card out of play.
 
 The first reader at a table fetches the published editions for the ruleset. Once the
 table finds books, a saved game keeps those editions and each seat's bookmarks.
-Faction sheets use the latest published PDF. Opening or reloading a sheet checks its
-ETag so TTS can reuse the cached copy until the publisher updates it.
+The draft catalogue includes each published faction sheet’s address and revision.
+Dropping a crest opens the PDF directly. Trade and private readers check the PDF’s
+ETag so TTS can refresh older copies.
 
 Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
 Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click

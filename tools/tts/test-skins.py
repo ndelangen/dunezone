@@ -20,7 +20,7 @@ class SkinTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def load(self, rules, board, *, stage="draft", supplement=False, fixtures=None):
+    def load(self, rules, board, *, stage="draft", supplement=False, fixtures=None, pending=None):
         lua = LuaRuntime()
         game = lua.globals()
         if fixtures is None:
@@ -62,6 +62,15 @@ class SkinTest(unittest.TestCase):
             saved["extra"] = "more"
         if stage == "swap":
             saved["picks"] = [dict(id=prefix * 32, seat=i, ready=True) for i, prefix in enumerate(("a", "b"), 1)]
+        if pending is not None:
+            get = game.WebRequest.get
+            def hold(url, done):
+                name = url.rsplit("/", 1)[1]
+                if name in ("plain.json", "t.json"):
+                    pending[name] = lambda: get(url, done)
+                else:
+                    get(url, done)
+            game.WebRequest.get = hold
         game.onLoad(json.dumps(saved))
         game.flush()
         return game
@@ -73,7 +82,6 @@ class SkinTest(unittest.TestCase):
 
     def test_preview_discards_the_incompatible_skin_even_if_its_head_succeeds_late(self):
         game = self.load(OLD, NEW)
-        game.flip(game.find("dz:draft:settings"))
         self.check_classic(game.find("dz:draft:skin").data.ChildObjects[1].CustomMesh)
         game.flip(game.find("dz:draft:skin"))
         self.assertNotIn("skin", json.loads(game.onSave()))
@@ -82,7 +90,6 @@ class SkinTest(unittest.TestCase):
 
     def test_board_can_change_after_a_successful_preview(self):
         game = self.load(OLD, OLD)
-        game.flip(game.find("dz:draft:settings"))
         mesh = game.find("dz:draft:skin").data.ChildObjects[1].CustomMesh
         self.assertTrue(mesh.MeshURL.endswith("boards/b/0-skin.obj"))
         game.flip(game.find("dz:draft:start"))
@@ -127,18 +134,9 @@ class SkinTest(unittest.TestCase):
             ruleset=next_rule, slots=[], board=dict(asset=next_board, skinFingerprint=NEW, skins=skins)
         )
         fixtures["boards/ridge"] = {**fixtures["boards/plain"], **next_board, "skinFingerprint": NEW}
-        game = self.load(OLD, NEW, supplement=True, fixtures=fixtures)
-
-        get = game.WebRequest.get
         pending = {}
-
-        def hold(url, done):
-            pending[url.rsplit("/", 1)[1]] = lambda: get(url, done)
-
-        game.WebRequest.get = hold
-        game.flip(game.find("dz:draft:settings"))
+        game = self.load(OLD, NEW, supplement=True, fixtures=fixtures, pending=pending)
         game.turn(game.find("dz:draft:supply"), -15)
-        game.WebRequest.get = get
         pending["plain.json"]()
         game.flush()
         pending["t.json"]()

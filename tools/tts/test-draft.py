@@ -140,8 +140,15 @@ class DraftTest(unittest.TestCase):
         initial = self.state()
         self.assertFalse(initial.get("allFactions"))
         self.assertEqual(set(self.positions()), {f"House {i} / Dawn" for i in range(60, 72)})
-        self.assertEqual(game.find("dz:draft:search").button.label, "")
-        self.assertIn("Show all", game.find("dz:draft:scope").data.Text.Text)
+        field = game.find("dz:draft:search")
+        self.assertTrue(field.interactable and field.getLock())
+        self.assertEqual(field.button.label, "Show all factions")
+        self.assertEqual(field.button.color[4], 0)
+        self.assertGreater(field.button.hover_color[4], 0)
+        self.assertEqual(len(field.lines), 5)
+        self.assertLess(field.button.position[1], -9)  # TTS mirrors classic button X.
+        self.assertEqual(len(field.getButtons()), 1)
+        self.assertFalse(any(o.getGMNotes() == "dz:draft:scope" for o in game.getObjects().values()))
         self.assertFalse(game.find("dz:draft:next").interactable)
         self.toggle_scope("Red")
         self.assertEqual(self.state(), initial)
@@ -608,7 +615,6 @@ class DraftTest(unittest.TestCase):
     def test_seated_nonhost_can_resize_the_table(self):
         game = self.game
         game.Player.Red.seated = True
-        game.turn(game.find("dz:draft:settings"), 15, "Red")
         game.onObjectNumberTyped(game.find("dz:draft:count"), "Red", 3)
         game.flush()
         self.assertEqual(self.state()["count"], 3)
@@ -619,79 +625,54 @@ class DraftTest(unittest.TestCase):
         game.rotate(game.find("dz:draft:start"), 0, True, "Red")
         self.assertEqual(len(self.state()["picks"]), 2)
 
-    def test_seated_players_can_reveal_setup_and_its_board(self):
+    def test_setup_controls_and_small_skin_are_visible_without_a_gear(self):
         game = self.game
-        setup = game.find("dz:draft:settings")
-        lamp = game.find("Rules token")
-        self.assertEqual(setup.getPosition().x, -lamp.getPosition().x)
-        self.assertEqual(setup.getPosition().z, lamp.getPosition().z)
-        self.assertEqual(setup.getScale().x, lamp.getScale().x)
-        self.assertIn("/obj/generic/gear.obj", setup.data.ChildObjects[1].CustomMesh.MeshURL)
-        start = self.state()
-        game.turn(setup, 15, "Red")
-        game.rotate(setup, 0, True, "Red")
-        controls = ("rule", "supply", "count")
-        for key in controls:
-            game.onObjectRotate(game.find("dz:draft:" + key), 15, 0, "White", 0, 0)
-        game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 3)
-        game.flush()
-        self.assertEqual(self.state(), start)
-        self.assertNotIn("boards/plain", self.requests)
-        self.assertFalse(any(o.getGMNotes() in ("dz:draft:skin", "dz:draft:storedMap")
-                             for o in game.getObjects().values()))
-        labels = [key + suffix for key in (*controls, "skin") for suffix in ("Title", "Value")] + ["board"]
-        items = {key: game.find("dz:draft:" + key) for key in (*controls, *labels)}
-
-        def check_parked():
-            for key, piece in items.items():
-                self.assertLess(piece.getPosition().y, -4, key)
-                self.assertTrue(piece.getLock() and not piece.interactable, key)
-                self.assertEqual(len(piece.hidden), 18, key)
-
-        check_parked()
-        game.Player.Red.seated = True
-        game.turn(setup, 15, "Red")
-        items["skin"] = game.find("dz:draft:skin")
-        for key, piece in items.items():
-            self.assertGreater(piece.getPosition().y, -1, key)
-            self.assertEqual(piece.getLock(), key in labels, key)
-            self.assertEqual(piece.interactable is False, key in labels, key)
-        game.flip(setup)
-        check_parked()
-        game.flip(setup)
-        for key, piece in items.items():
-            self.assertEqual(piece.getGUID(), game.find("dz:draft:" + key).getGUID())
-            self.assertGreater(piece.getPosition().y, -1, key)
-        self.load(self.state())
-        self.assertLess(game.find("dz:draft:count").getPosition().y, -4)
+        tags = {piece.getGMNotes() for piece in game.getObjects().values()}
+        self.assertFalse({"dz:draft:settings", "dz:draft:settingsTitle", "dz:rulebook:public"} & tags)
+        for key in ("skin", "rule", "supply", "count"):
+            piece = game.find("dz:draft:" + key)
+            self.assertFalse(piece.getLock())
+            self.assertIsNot(piece.interactable, False)
+            self.assertGreater(piece.getPosition().y, 0)
+            self.assertGreater(piece.getPosition().z, 11)
+        skin = game.find("dz:draft:skin")
+        self.assertLess(skin.getScale().x, 2.5)
+        self.assertIn("Alt", skin.data.Description)
+        self.assertEqual(to_python(skin.data.AltLookAngle), dict(x=0, y=180, z=0))
+        game.turn(skin, 15)
+        self.assertEqual(self.state()["skin"], "custom")
         self.assertEqual(self.requests.count("boards/plain"), 1)
 
-    def test_closing_setup_cancels_the_landing_and_delays_a_pending_preview(self):
-        self.load(dict(stage="draft", count=2, rule="kiss", skin="custom"))
+    def test_click_adds_and_removes_without_a_button_covering_the_drag_target(self):
         game = self.game
-        setup = game.find("dz:draft:settings")
-        count = game.find("dz:draft:count")
-        self.execute('find("dz:draft:count").isSmoothMoving = function() return false end')
-        game.flip(setup, 0)
-        self.assertTrue(count.getLock() and not count.interactable)
-        game.onObjectNumberTyped(count, "White", 3)
-        self.assertEqual(self.state()["count"], 2)
-        loading = game.find("dz:draft:skin")
-        game.flip(setup)
-        self.assertTrue(count.getLock() and not count.interactable)
-        self.assertLess(count.getPosition().y, -4)
-        self.assertLess(loading.getPosition().y, -4)
-        self.assertEqual(game.find("dz:draft:skin").getGUID(), loading.getGUID())
-        game.flip(setup)
-        self.assertFalse(count.getLock())
-        self.assertTrue(count.interactable)
-        preview = game.find("dz:draft:skin")
-        self.assertTrue(preview.data.ChildObjects[1].CustomMesh.MeshURL.endswith("boards/b/0-skin.obj"))
-        self.assertEqual(self.requests.count("boards/plain"), 1)
+        self.toggle_scope()
+        original = self.state()["draft"]
+        for enabled in (True, False):
+            tile = game.find("House 00 / Dawn")
+            self.assertEqual(len(tile.getButtons()), 0)
+            game.onObjectPickUp("White", tile)
+            game.flush(6)
+            game.dropOn(tile, tile)
+            self.assertIn({"id": "0"*32, "enabled": enabled}, self.state()["draft"])
+        self.assertEqual(self.state()["draft"], original)
+
+    def test_long_hold_moving_or_rotating_cancels_the_click(self):
+        game = self.game
+        tile = self.pieces()[0]
+        before = self.state()["draft"]
+        game.onObjectPickUp("White", tile)
+        game.flush(36)
+        game.dropOn(tile, tile)
+        game.onObjectPickUp("White", tile)
+        game.dropOn(tile, self.pieces()[1])
+        game.onObjectPickUp("White", tile)
+        game.turn(tile, 15)
+        game.dropOn(tile, tile)
+        self.assertEqual(self.state()["draft"], before)
 
     def check_spacing(self):
         crests = self.pieces() + self.pieces("pool")
-        neighbours = crests + [self.game.find("dz:draft:" + key) for key in ("prev", "next", "start", "settings")]
+        neighbours = crests + [self.game.find("dz:draft:" + key) for key in ("prev", "next", "start", "count", "skin", "rule", "supply", "eye")]
         for i, crest in enumerate(crests):
             p = crest.getPosition()
             for other in neighbours[i + 1:]:
@@ -755,8 +736,6 @@ class DraftTest(unittest.TestCase):
         game.dropOn(small, small)
         self.assertEqual(self.state()["page"], 2)
         self.check_pool(12)
-        game.dropOn(game.find("dz:rulebook:public"), result)
-        self.assertEqual(game.find("dz:reader:public").data.CustomPDF.PDFPage, 0)
         game.dropOn(small, result)
         self.assertEqual(self.state()["page"], 2)
         self.check_pool(11)
@@ -766,7 +745,6 @@ class DraftTest(unittest.TestCase):
         self.load_all()
         game = self.game
         old = game.find("dz:draft:search")
-        game.flip(game.find("dz:draft:settings"))
         game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 3)
         game.flush()
         self.assertEqual(old.getGUID(), game.find("dz:draft:search").getGUID())

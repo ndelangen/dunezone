@@ -24,12 +24,18 @@ class SheetTest(unittest.TestCase):
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
     def setUp(self):
+        fixtures = self.fixtures = responses()
+        variants = fixtures["rulesets/r"]["factions"]
+        for row in variants:
+            row["sheet"] = f"/published/factions/{row['id']}/sheet.pdf?v={REVISION}"
+        variants.append(dict(variants[-1], id="../bad", slug="zinc", familyId="Zinc", name="Zinc"))
+        self.variants = variants
+        self.load()
+
+    def load(self):
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()
-        fixtures = responses()
-        variants = fixtures["rulesets/r"]["factions"]
-        variants.append(dict(variants[-1], id="../bad", slug="zinc", familyId="Zinc", name="Zinc"))
-        game.fetch = lambda key: json.dumps(fixtures.pop(key))
+        game.fetch = lambda key: json.dumps(self.fixtures[key])
         game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         game.encode = lambda value: json.dumps(to_python(value))
         lua.execute(TABLE)
@@ -38,85 +44,59 @@ class SheetTest(unittest.TestCase):
         lua.execute(self.save["LuaScript"])
         game.onLoad(json.dumps(dict(stage="draft", count=2, rule="kiss")))
         game.flush()
-        # Hold HEAD callbacks so we can deliver them in any order.
         self.requests = []
-        game.WebRequest.head = lambda url, callback: self.requests.append((url, callback))
+        game.WebRequest.head = lambda url, callback: self.requests.append(url)
+        game.WebRequest.get = lambda url, callback: self.requests.append(url)
 
     def state(self):
         return json.loads(self.game.onSave())
 
-    def drop(self, crest, book):
+    def drop(self, crest, target="dz:draft:eye"):
         game = self.game
-        game.dropOn(game.find(f"dz:draft:crest:{crest}"), game.find(f"dz:draft:book:{book}"))
+        game.dropOn(game.find(f"dz:draft:crest:{crest}"), game.find(target))
 
-    def request(self, crest, book, prefix):
-        before = len(self.requests)
-        self.drop(crest, book)
-        self.assertEqual(len(self.requests), before + 1)
-        url, callback = self.requests[-1]
-        self.assertEqual(url, sheet(prefix))
-        return callback
-
-    def reply(self, callback, status=200, error=False, etag=f'"{REVISION}"', mime="application/pdf"):
-        headers = {"etag": etag, "content-type": mime}
-        response = self.lua.table(response_code=status, is_error=error)
-        response.getResponseHeader = lambda key: headers.get(key.lower())
-        callback(response)
-        self.game.flush()
-
-    def check_sheets(self, first=None, second=None):
-        expected = [(f"dz:sheet:draft:{i}", url) for i, url in enumerate((first, second), 1) if url]
+    def check_sheet(self, url=None):
         actual = [
             (obj.getGMNotes(), obj.data.CustomPDF.PDFUrl)
             for obj in self.game.getObjects().values() if obj.data.Name == "Custom_PDF"
         ]
-        self.assertCountEqual(actual, expected)
+        self.assertEqual(self.requests, [])
+        self.assertEqual(actual, [("dz:sheet:draft", url)] if url else [])
 
-    def test_comparison_spots_move_with_open_and_pending_sheets(self):
+    def test_one_large_page_keeps_its_place_across_filters(self):
         game = self.game
-        self.reply(self.request(1, 1, "a"))
-        pending = self.request(2, 2, "b")
-        previous = game.find("dz:draft:book:1").getPosition().z
+        self.drop(1)
+        eye = game.find("dz:draft:eye").getPosition()
         game.toggleFactions(game.find("dz:draft:search"), "White", False)
         game.flush()
-        self.assertLess(game.find("dz:draft:book:1").getPosition().z, previous)
-        self.reply(pending)
-        for i in ("1", "2"):
-            self.assertAlmostEqual(game.find("dz:sheet:draft:" + i).getPosition().z,
-                                   game.find("dz:draft:book:" + i).getPosition().z)
+        game.onChat("!find Jade", game.Player.White)
+        self.check_sheet(sheet("a") + "?v=" + REVISION)
+        page = game.find("dz:sheet:draft")
+        self.assertEqual(page.getScale().x, 3)
+        self.assertAlmostEqual(page.getPosition().x, eye.x)
+        self.assertAlmostEqual(page.getPosition().z, eye.z)
 
-    def test_preview_selected_variant_replace_and_close(self):
+    def test_preview_selected_variant_replace_and_close_on_the_page(self):
         self.game.turn(self.game.find("dz:draft:crest:1"), 15)
         before = self.state()
-        self.reply(self.request(1, 1, "c"))
-        self.reply(self.request(2, 2, "b"))
-        self.check_sheets(sheet("c") + "?v=" + REVISION, sheet("b") + "?v=" + REVISION)
-        self.drop(2, 2)
-        self.check_sheets(sheet("c") + "?v=" + REVISION)
-        self.reply(self.request(2, 1, "b"), etag='"beef"')
-        self.check_sheets(sheet("b") + "?v=beef")
+        self.drop(1)
+        self.check_sheet(sheet("c") + "?v=" + REVISION)
+        self.drop(2, "dz:sheet:draft")
+        self.check_sheet(sheet("b") + "?v=" + REVISION)
+        self.drop(2, "dz:sheet:draft")
+        self.check_sheet()
         self.assertEqual(self.state(), before)
 
     def test_caption_identifies_the_open_variant_after_turning_its_crest(self):
         game = self.game
-        caption = game.find("dz:draft:sheet:1").data.Text
-        request = self.request(1, 1, "a")
-        self.assertEqual(caption.Text, "Opening…")
+        caption = game.find("dz:draft:sheet").data.Text
+        self.drop(1)
         game.turn(game.find("dz:draft:crest:1"), 15)
-        self.reply(request)
         self.assertIn("Gold", caption.Text)
-        self.reply(self.request(1, 1, "c"))
+        self.drop(1)
         self.assertIn("Silver", caption.Text)
-        self.drop(1, 1)
+        self.drop(1)
         self.assertEqual(caption.Text, "")
-
-    def test_books_share_one_lookup_and_close_independently(self):
-        pending = self.request(1, 1, "a")
-        self.drop(1, 2)
-        self.drop(1, 1)
-        self.assertEqual(len(self.requests), 1)
-        self.reply(pending)
-        self.check_sheets(None, sheet("a") + "?v=" + REVISION)
 
     def test_pool_crest_previews_current_variant_without_switching_pages(self):
         game = self.game
@@ -125,50 +105,41 @@ class SheetTest(unittest.TestCase):
         game.turn(game.find("dz:draft:crest:1"), 15)
         game.onChat("!find Jade", game.Player.White)
         before = self.state()
-        game.dropOn(game.find("dz:draft:pool:" + "a" * 32), game.find("dz:draft:book:2"))
-        [(url, callback)] = self.requests
-        self.assertEqual(url, sheet("c"))
-        self.reply(callback)
-        self.check_sheets(None, sheet("c") + "?v=" + REVISION)
+        game.dropOn(game.find("dz:draft:pool:" + "a" * 32), game.find("dz:draft:eye"))
+        self.check_sheet(sheet("c") + "?v=" + REVISION)
         self.assertEqual(self.state(), before)
 
-    def test_invalid_id_and_unavailable_sheets_leave_pool_unchanged(self):
-        self.game.toggleFactions(self.game.find("dz:draft:search"), "White", False)
-        self.game.flush()
-        self.game.onChat("!find", self.game.Player.White)
+    def test_invalid_faction_id_never_opens_a_sheet(self):
+        game = self.game
+        game.toggleFactions(game.find("dz:draft:search"), "White", False)
+        game.flush()
         before = self.state()
-        self.drop(4, 1)
-        self.assertFalse(self.requests)
-        self.check_sheets()
-        for failure in (dict(status=404), dict(error=True), dict(mime="text/html")):
-            with self.subTest(failure=failure):
-                self.reply(self.request(3, 1, "d"), **failure)
-                self.check_sheets()
+        self.drop(4)
+        self.check_sheet()
+        self.assertEqual(self.state(), before)
+
+    def test_missing_unsafe_and_mismatched_editions_are_refused(self):
+        valid = self.variants[0]["sheet"]
+        for bad in (False, "https://example.com" + valid, valid + "&x=1", self.variants[1]["sheet"]):
+            with self.subTest(bad=bad):
+                self.variants[0]["sheet"] = bad
+                self.load()
+                before = self.state()
+                self.drop(1)
+                self.check_sheet()
                 self.assertEqual(self.state(), before)
 
-    def test_missing_or_unsafe_etag_keeps_canonical_url(self):
-        self.reply(self.request(1, 1, "a"), etag=None, mime=None)
-        self.reply(self.request(2, 2, "b"), etag='"unsafe?x=y#fragment"')
-        self.check_sheets(sheet("a"), sheet("b"))
+    def test_old_catalogue_uses_canonical_address_without_probe(self):
+        del self.variants[0]["sheet"]
+        self.load()
+        self.drop(1)
+        self.check_sheet(sheet("a"))
 
-    def test_late_response_cannot_replace_newer_selection(self):
-        before = self.state()
-        stale = self.request(1, 1, "a")
-        self.reply(self.request(2, 1, "b"))
-        self.reply(stale)
-        self.check_sheets(sheet("b") + "?v=" + REVISION)
-        self.assertEqual(self.state(), before)
-
-    def test_deal_clears_sheets_and_cancels_pending_preview(self):
-        self.reply(self.request(1, 1, "a"))
-        stale = self.request(2, 2, "b")
+    def test_deal_clears_the_sheet(self):
+        self.drop(1)
         self.game.flip(self.game.find("dz:draft:start"))
-        swap = self.state()
-        self.assertEqual(swap["stage"], "swap")
-        self.check_sheets()
-        self.reply(stale)
-        self.check_sheets()
-        self.assertEqual(self.state(), swap)
+        self.assertEqual(self.state()["stage"], "swap")
+        self.check_sheet()
 
 
 if __name__ == "__main__":

@@ -152,7 +152,12 @@ function flush(duration)
 end
 WebRequest = {get = function(url, callback)
     local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json$"), url)
-    Wait.frames(function() callback({response_code=200, text=fetch(key)}) end)
+    Wait.frames(function()
+        if key:match("^rulebooks/") then
+            return callback({response_code=200, text=fetchBooks and fetchBooks(key) or '{"books":[]}'})
+        end
+        callback({response_code=200, text=fetch(key)})
+    end)
 end}
 function WebRequest.head(url, callback)
     local absent = url:find("/y/skin.png", 1, true) and not retry
@@ -498,8 +503,7 @@ def offer_trade(game, check_relief):
     check_relief("dz:draft:start", "generic/sun")
     for key in ("prev", "next"):
         check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
-    assert all(o.getGMNotes() != "dz:draft:skin" for o in game.getObjects().values())
-    game.flip(game.find("dz:draft:settings"))
+    assert all(o.getGMNotes() != "dz:draft:settings" for o in game.getObjects().values())
     for key, symbol in (("rule", "tools"), ("supply", "treachery"), ("count", "hand")):
         check_relief("dz:draft:" + key, "icon/" + symbol)
     skin = "dz:draft:skin"
@@ -537,7 +541,7 @@ def offer_trade(game, check_relief):
     small = "dz:draft:pool:" + "a" * 32
     game.turn(game.find("Amber / Gold"), 15)
     assert game.find("Amber / Silver")
-    # Filter the shared ring without disturbing the current pool.
+    # Filter the shared rows without disturbing the current pool.
     game.toggleFactions(game.find("dz:draft:search"), "White", False)
     game.flush()
     game.searchFactions(game.find("dz:draft:search"), "White", "Jade", False)

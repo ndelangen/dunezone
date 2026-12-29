@@ -1,6 +1,6 @@
 -- One crest per family. Its place in the upper row depends on the draw,
 -- never on the search text or the page of alternatives below it.
-local DraftLayout = {focusZ = -4.5, searchZ = 2.85, drawZ = 7.65, pageSize = 52, eyeX = 8.15, eyeSize = 2.62}
+local DraftLayout = {focusZ = -4.5, searchZ = 2.85, drawZ = 7.65, pageSize = 52, sideX = 21.85, sideZ = -1.6, sheetScale = 3}
 local width = 31.7
 
 local function centre(i, count, columns, pitch)
@@ -78,14 +78,6 @@ function DraftLayout.plan(s)
             plan.targets[#plan.targets+1] = {x=side*plan.arrowX, z=plan.arrowZ, diameter=1.75}
         end
     end
-    if s.search ~= "" and s.matches == 1 then
-        plan.compareZ = total == 0 and -9.6 or -13.35
-    elseif total == 0 then plan.compareZ = -2.35
-    elseif total <= 8 then plan.compareZ = -8.45
-    else plan.compareZ = -5.9 - math.floor((total-1)/across)*height end
-    for _, side in ipairs({-1,1}) do
-        plan.targets[#plan.targets+1] = {x=side*DraftLayout.eyeX,z=plan.compareZ,diameter=DraftLayout.eyeSize}
-    end
     return plan
 end
 
@@ -109,12 +101,17 @@ function DraftLayout.field(o, search)
     end
     lines[#lines+1] = {points=lens, color=ink, thickness=.074}
     lines[#lines+1] = {points={{-3.86,1.21,-.09},{-3.66,1.21,-.29}}, color=ink, thickness=.084}
-    for _, side in ipairs({-1,1}) do
-        local x = 10.1 + side*4.05
-        lines[#lines+1] = {points={{x,1.18,.2},{x-side*.2,1.18,0},{x,1.18,-.2}},
-            color=Pieces.tint("#EABA71"), thickness=.08}
+    local grey, switch = Pieces.tint("#C3CCD0"), 9.4
+    for _, side in ipairs({-1, 1}) do
+        local x = switch + side * 3.48
+        lines[#lines+1] = {
+            points={{x,1.215,.185}, {x-side*.185,1.215,0}, {x,1.215,-.185}},
+            thickness=.074, color=grey
+        }
     end
     o.setVectorLines(lines)
+    -- Only the invisible support is locked. The native controls must receive clicks.
+    o.interactable = true
     o.createInput({
         input_function="searchFactions", function_owner=Global, label="Search all factions", value=search,
         position={.1,1.22,-.1}, rotation={0,180,0}, scale={2.15,2.15,2.15}, alignment=3,
@@ -122,10 +119,16 @@ function DraftLayout.field(o, search)
         color={1,1,1,0}, font_color=ink, tooltip="Search every faction and variant. Clear to return."
     })
     o.createButton({
-        click_function="toggleFactions", function_owner=Global, label="", tooltip="",
-        position={10.1,1.245,0}, rotation={0,180,0}, width=4160, height=550, font_size=1,
-        color={0,0,0,0}, hover_color={1,.74,.34,.15}, press_color={1,.74,.34,.32}
+        click_function="toggleFactions", function_owner=Global, label="Show all factions", tooltip="",
+        -- Classic button X runs opposite to the vector stroke on this support.
+        position={-switch,1.245,0}, rotation={0,180,0}, width=3700, height=585, font_size=345,
+        color={0,0,0,0}, font_color=grey,
+        hover_color={.77,.8,.82,.16}, press_color={.77,.8,.82,.3}
     })
+end
+
+function DraftLayout.scope(o, all)
+    o.editButton({index=0, label=all and "Show linked only" or "Show all factions"})
 end
 
 return DraftLayout

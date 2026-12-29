@@ -1,14 +1,7 @@
-local Draft = {lamp = {x = 16.9, z = 9.7}}
+local Draft = {}
 local objects, active = {}, nil
-local setupOpen = false
-local setupItems = {
-    rule = true, ruleTitle = true, ruleValue = true,
-    count = true, countTitle = true, countValue = true,
-    supply = true, supplyTitle = true, supplyValue = true,
-    skin = true, board = true, skinTitle = true, skinValue = true,
-}
 local brass, pale, jade = "#CEAF72", "#EAE0BD", "#A9BBBD"
-local spotX, spotZ = DraftLayout.eyeX, -15.68
+local spotX, spotZ = -DraftLayout.sideX, DraftLayout.sideZ
 local function variant(family)
     return family.rows[family.index]
 end
@@ -177,9 +170,6 @@ local function put(key, data, x, y, z, angle, family, entering)
     data.GMNotes = "dz:draft:" .. key
     data.Hands, data.Sticky, data.Snap, data.Grid = false, false, false, false
     data.DragSelectable = false
-    local parked = setupItems[key] and not setupOpen
-    local loose = not data.Locked
-    if parked then data.Locked, t.posX, t.posY, t.posZ = true, table.unpack(Motion.below) end
     if entering then data.Locked, t.posY = true, -3 end
     local choice = family and variant(family).id
     local object = family and (Rack.take(family, data) or Rack.spawn(family, data)) or spawnObjectData({data=data})
@@ -193,17 +183,13 @@ local function put(key, data, x, y, z, angle, family, entering)
             end, 2)
         end
     end
-    if setupItems[key] then
-        item.parked, item.loose, item.pitch = parked, loose, t.rotX
-        if parked then Motion.park(object) end
-    end
     if data.Locked then item.object.interactable = false end
     return item
 end
 
 local function label(key, text, size, color, x, z, y, angle)
-    if key == "compare" or key == "countTitle" or key == "ruleTitle" or key == "supplyTitle" then
-        local heading = Lettering.caption(text, 7.8, key == "compare" and 0.0056 or 0.0068, x, z)
+    if key == "inspect" then
+        local heading = Lettering.caption(text, 7.8, 0.0056, x, z)
         if heading then return put(key, heading, x, heading.Transform.posY, z, angle) end
     end
     put(key, {
@@ -224,7 +210,7 @@ end
 
 local symbols = {
     start = "generic/sun", prev = "generic/arrowhead-triangle", next = "generic/arrowhead-triangle",
-    settings = "generic/gear", rule = "icon/tools", skin = "icon/landscape", supply = "icon/treachery", count = "icon/hand"
+    rule = "icon/tools", skin = "icon/landscape", supply = "icon/treachery", count = "icon/hand"
 }
 
 local function control(key, title, x, z)
@@ -237,7 +223,8 @@ local function control(key, title, x, z)
         data.Description = "Q goes back. E goes forward. Press F to follow the arrow."
     end
     if sun then data.Description = "Flip to deal at random. Turn to add a random faction." end
-    if key == "settings" then data.Description = "Turn or flip for seats, skins, rulesets and missing pieces." end
+    if key == "rule" then data.Description = "Flip to return to the rulesets." end
+    if key == "supply" then data.Description = "Turn to borrow a missing map or deck from another ruleset." end
     if key == "count" then data.Description = "Type a seat count from 2 to 16, or turn the coin." end
     return put(key, data, x, 0.63, z, key == "prev" and -90 or key == "next" and 90 or 0)
 end
@@ -246,7 +233,7 @@ local function held(item)
     return not item.object.isDestroyed() and item.object.held_by_color and item.object.held_by_color ~= ""
 end
 
-local skinX, skinZ = -21.2, -3.24
+local skinX, skinZ = -10.8, 13.48
 local samples = {}
 
 -- Each miniature can have dozens of territory meshes. Keep the last few
@@ -282,7 +269,7 @@ local function swapSample(old, model, skin)
 end
 
 function Draft.skin(s)
-    if active ~= s or not setupOpen then return end
+    if active ~= s then return end
     local old = objects.skin
     if old and held(old) then return end
     local preview = s.preview
@@ -290,9 +277,7 @@ function Draft.skin(s)
     if preview and preview.source == s.board and (not s.skin or preview.ready[s.skin]) then
         model = preview.model
     end
-    write("board", s.board and short(s.board.name, 21) or "No map")
-    write("skinValue", s.board and (s.skin and short(s.skin.name, 19) or "Classic") or "")
-    write("skinTitle", #s.skins > 0 and "Turn to try a skin" or "")
+    write("skinValue", s.board and short(s.skin and s.skin.name or "Classic", 15) or "No map")
     if old and not old.object.isDestroyed() and old.model == model and (not model or old.skin == s.skin) then return end
     swapSample(old, model, s.skin)
 end
@@ -305,33 +290,6 @@ end
 local function home(item)
     if objects[item.key] ~= item or item.parked or held(item) or item.object.isDestroyed() then return end
     Motion.home(item.object, item.p, {0, item.yaw, 0})
-end
-
-function Draft.setupOpen()
-    return setupOpen
-end
-
-function Draft.toggleSetup(s)
-    if active ~= s or s.busy or Draft.held() then return end
-    setupOpen = not setupOpen
-    for key in pairs(setupItems) do
-        local item = objects[key]
-        if item and not item.object.isDestroyed() then
-            local o, p = item.object, item.p
-            item.parked = not setupOpen
-            if item.parked then
-                Motion.park(o)
-            elseif item.loose then
-                Motion.unpark(o, {p[1], p[2] + 0.76, p[3]}, {0, item.yaw, 18})
-                Motion.stage(o, p)
-                home(item)
-            else
-                Motion.unpark(o, p, {item.pitch, item.yaw, 0})
-            end
-        end
-    end
-    write("settingsTitle", setupOpen and "Close setup" or "Setup")
-    if setupOpen then Draft.skin(s) end
 end
 
 local function arrows(plan, single)
@@ -354,48 +312,15 @@ local function arrows(plan, single)
     end
 end
 
-local function alignComparison(z)
-    if spotZ == z then return end
-    spotZ = z
-    local function move(key, offset)
-        local item = objects[key]
-        item.p[3] = z + offset
-        item.object.setPosition(item.p)
-    end
-    move("compare", .35)
-    move("read", -.65)
-    for i = 1, 2 do
-        move("book:" .. i, 0)
-        move("sheet:" .. i, -2.45)
-        Sheets.moveComparison("draft:" .. i, {objects["book:" .. i].p[1]+.08, .97, z})
-    end
-end
-
-local function resultCount(s, plan)
-    if s.search ~= "" then
-        if s.matches == 0 then return "No matches" end
-        if s.matches == 1 then return "1 match" end
-        return s.matches .. " matches"
-    end
-    if s.matches == 0 then return "No linked factions" end
-    if plan.choices == 0 then
-        if #s.pages > 1 then return "Page selected" end
-        return s.allFactions and "All selected" or "Linked factions only"
-    end
-    if plan.choices == 1 then return "1 more faction" end
-    return plan.choices .. " more factions"
-end
-
 local function update(s, plan)
     local count = plan.count
     local searching = s.search ~= ""
     local single = s.matches == 1 and searching and s.pages[1][1]
     arrows(plan, single)
-    alignComparison(plan.compareZ)
-    local found = resultCount(s, plan)
-    if #s.pages > 1 then found = found .. "   ·   " .. s.page .. " / " .. #s.pages end
-    write("page", found)
-    write("scope", s.allFactions and not searching and "Show linked factions" or "Show all factions")
+    local page = #s.pages > 1 and (s.page .. " / " .. #s.pages) or ""
+    if s.matches == 0 then page = searching and "No matches" or "No linked factions" end
+    write("page", page)
+    DraftLayout.scope(objects.search.object, s.allFactions and not searching)
     local heading = objects.ruleHeading
     local hideHeading = not not single
     if heading and heading.parked ~= hideHeading then
@@ -407,10 +332,10 @@ local function update(s, plan)
     Draft.skin(s)
     local slots = {}
     for _, entry in ipairs(s.rules.slots) do slots[entry.slot] = true end
-    local missing = not s.board and "Choose a board source" or
-        (not slots.spice or not slots.treachery) and "Play without missing decks" or "None"
-    write("supplyValue", s.supplement and short(s.supplement.ruleset.name, 20) or missing)
-    write("countValue", tostring(#seats))
+    local missing = not s.board or not slots.spice or not slots.treachery
+    write("supplyValue", s.supplement and short(s.supplement.ruleset.name, 18)
+        or (missing and "Missing pieces" or "Borrow pieces"))
+    write("countValue", #seats .. " seats")
     local status = count .. " in the draw   ·   " .. #seats .. " seats"
     if count > plan.shown then status = status .. "   ·   " .. plan.shown .. " shown" end
     write("status", status)
@@ -461,9 +386,9 @@ local function display(tile, highlight, delay, direction)
     local row = variant(family)
     local data = Medal.crest(row, tile.diameter, family.enabled)
     if tile.offPage then data.Nickname = "In the draw   /   " .. data.Nickname end
-    data.Description = (family.enabled and "In the draw. Flip or drag down to remove." or "Flip or drag to the top row to add.") ..
+    data.Description = (family.enabled and "Click, flip or drag down to remove." or "Click, flip or drag to the top row to add.") ..
         (#family.rows > 1 and "\nPress Q or E to change variants. " .. family.index .. " / " .. #family.rows or "") ..
-        "\nDrop on an eye to read this variant's sheet." ..
+        "\nDrop on the eye to read the faction sheet." ..
         "\nhttps://dune.zone/factions/" .. row.slug
     local entering = delay and Time and Time.time
     local item = put(key, data, tile.x, 0.65, tile.z, 180, family, entering)
@@ -631,7 +556,7 @@ end
 
 function Draft.clear(draw)
     if draw then retire(draw) end
-    active, objects, samples, setupOpen = nil, {}, {}, false
+    active, objects, samples = nil, {}, {}
     Rack.clear()
     Sheets.clear()
     for _, object in ipairs(getObjects()) do
@@ -639,52 +564,41 @@ function Draft.clear(draw)
     end
 end
 
-local function comparisonSpots()
-    label("compare", "Compare", 37, brass, 0, spotZ + .35, 0.55)
-    label("read", "Drop a crest on either eye", 34, pale, 0, spotZ - .65, 0.55)
-    for i = 1, 2 do
-        local eye = Medal.control("/vector/icon/eye.svg", DraftLayout.eyeSize, "#20232B", brass)
-        eye.Locked, eye.Tooltip = true, false
-        local x = i == 1 and -spotX or spotX
-        put("book:" .. i, eye, x, 0.64, spotZ)
-        label("sheet:" .. i, "", 29, pale, x, spotZ - 2.45, 0.57)
-    end
+local function inspection()
+    label("inspect", "Faction sheet", 37, brass, spotX, spotZ + 7.24, 0.55)
+    local eye = Medal.control("/vector/icon/eye.svg", 2.9, "#20232B", brass)
+    eye.Locked, eye.Tooltip = true, false
+    put("eye", eye, spotX, 0.61, spotZ)
+    label("read", "Drop a crest here", 37, pale, spotX, spotZ - 2.28, 0.55)
+    label("sheet", "", 32, brass, spotX, spotZ - 6.72, 0.55)
 end
 
 function Draft.create(s)
     Draft.clear()
     active = s
-    comparisonSpots()
+    inspection()
     local heading = Lettering.caption(s.rules.ruleset.name, 9.6, 0.013, 0, 15.15)
     if heading then put("ruleHeading", heading, 0, heading.Transform.posY, 15.15).parked = false end
     label("title", "", 52, pale, 0, 15.15, 0.55)
-    label("choose", "Press F on a crest to add or remove it.", 46, pale, 0, 13.68, 0.55)
+    label("choose", "Click or flip a crest to add or remove it.", 46, pale, 0, 13.68, 0.55)
     label("gesture", "", 40, pale, 0, 12.52, 0.55)
     label("status", "", 46, brass, 0, 10.96, 0.55)
     control("start", "Deal factions", 11.85, 13.48)
     label("help", "", 38, brass, 11.85, 11.49, 0.55)
     control("prev", "Previous factions", -16.25, DraftLayout.searchZ)
     control("next", "More factions", 16.25, DraftLayout.searchZ)
-    label("page", "", 38, jade, -10.1, DraftLayout.searchZ+.19, 0.55)
-    label("scope", "", 41, "#EABA71", 10.1, DraftLayout.searchZ+.19, 0.55)
+    label("page", "", 36, jade, 0, DraftLayout.searchZ - 1.08, 0.55)
     label("detail", "", 35, pale, 0, DraftLayout.focusZ, 0.55)
     local input = put("search", {Name="BlockSquare", Locked=true, Tooltip=false, ColorDiffuse={r=0,g=0,b=0,a=0},
-        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, 0,-0.65,DraftLayout.searchZ)
+        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, -4.25,-0.65,DraftLayout.searchZ)
     DraftLayout.field(input.object, s.search)
-    control("settings", "Setup", -Draft.lamp.x, Draft.lamp.z)
-    label("settingsTitle", "Setup", 30, jade, -Draft.lamp.x, Draft.lamp.z + 1.4, 0.55)
-    for i, key in ipairs({"rule", "supply", "count"}) do
-        local x = i == 1 and skinX or 21.2
-        local z = i == 3 and -3.8 or 3.8
-        local title = ({"Rulesets", "Missing pieces", "Seats"})[i]
-        label(key .. "Title", title, 39, jade, x, z + 1.97, 0.55)
-        label(key .. "Value", key == "rule" and "Change ruleset" or "", 34, pale, x, z - 1.65, 0.55)
-        control(key, "Flip to change " .. title:lower(), x, z)
-    end
-    label("guide", "Rules", 30, jade, Draft.lamp.x, Draft.lamp.z + 1.4, 0.55)
-    label("board", "", 33, jade, skinX, skinZ + 4.39, 0.55)
-    label("skinTitle", "", 28, pale, skinX, skinZ + 3.67, 0.59)
-    label("skinValue", "", 33, brass, skinX, skinZ - 3.39, 0.55)
+    control("rule", "Change ruleset", -DraftLayout.sideX, skinZ)
+    label("ruleValue", "Rulesets", 36, jade, -DraftLayout.sideX, 11.49, 0.55)
+    control("count", "Seats", -16.35, skinZ)
+    label("countValue", "", 36, jade, -16.35, 11.49, 0.55)
+    label("skinValue", "", 36, jade, skinX, 11.49, 0.55)
+    control("supply", "Missing pieces", DraftLayout.sideX, skinZ)
+    label("supplyValue", "", 36, jade, DraftLayout.sideX, 11.49, 0.55)
     Draft.show(s, nil, 1)
     -- Bring the printed tokens for the other pages into the table once.
     -- A keystroke only moves existing pieces and reads the local index.
@@ -779,8 +693,13 @@ function Draft.stateChanged(s, object, previous)
     end
 end
 
-function Draft.overRows(p)
-    return math.abs(p.x) < 16 and p.z >= -12.6 and p.z <= 9.5
+-- A quick lift and release is a click. Leave the whole crest available for
+-- dragging to the sheet or across rows, including on keyboards without F.
+function Draft.pick(color, object)
+    local item = locate(object)
+    if not item or not item.family or item.arriving or Motion.busy(object) then return end
+    local p = object.getPosition()
+    item.press = {color=color, x=p.x, z=p.z, at=Time.time}
 end
 
 function Draft.drop(s, color, object)
@@ -793,15 +712,20 @@ function Draft.drop(s, color, object)
     local p = object.getPosition()
     if not s.busy and item.family and Tabletop.participating(color) then
         if Draft.held() then home(item) return Draft.message("Set all crests down first.") end
-        if math.abs(math.abs(p.x) - spotX) <= 2.04 and math.abs(p.z - spotZ) <= 2.46 then
+        local press = item.press
+        item.press = nil
+        if math.abs(p.x - spotX) <= 4.4 and math.abs(p.z - spotZ) <= 6.1 then
             home(item)
-            local side = p.x < 0 and 1 or 2
-            local x = side == 1 and -spotX or spotX
             local row = variant(item.family)
-            return Sheets.compare("draft:" .. side, row, color, {x + 0.08, 0.97, spotZ}, function(ready)
+            Sheets.inspect(row, color, {at={spotX, 1.21, spotZ}, yaw=180, scale=DraftLayout.sheetScale}, function(ready)
                 local name = short(row.name, 16) .. "   /   " .. short(row.variantName or "Original", 14)
-                write("sheet:" .. side, ready == nil and "Opening…" or ready and name or "")
+                write("sheet", ready and name or "")
             end)
+            return
+        end
+        if press and press.color == color and Time.time - press.at <= .42
+            and (p.x-press.x)^2 + (p.z-press.z)^2 < .56^2 then
+            return change(s, item, not item.family.enabled, 0)
         end
         local start = objects.start.p
         if (p.x-start[1])^2 + (p.z-start[3])^2 < 2^2 then
@@ -822,6 +746,7 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     Wait.frames(function()
         if objects[item.key] == item and not object.isDestroyed() and not Motion.busy(object) then home(item) end
     end, 16)
+    item.press = nil
     if s.busy or not Tabletop.participating(color) or
         (spin == oldSpin and flip == oldFlip) then return end
     if Draft.held() then return Draft.message("Set all crests down first.") end

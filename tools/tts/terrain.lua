@@ -177,7 +177,7 @@ local function color(hex)
     return Pieces.tint(hex)
 end
 
--- The host can pick up the sample. Weld the same territory meshes to one
+-- Players can pick up the sample. Weld the same territory meshes to one
 -- disc and use small convex colliders inside it so it can turn in the hand.
 function Terrain.sample(board, skin)
     local parts = Pieces.landscape(board, skin)
@@ -211,9 +211,10 @@ function Terrain.sample(board, skin)
     return {
         Name = "backgammon_piece_white", ChildObjects = parts, AttachedVectorLines = lines,
         Nickname = board.name .. "   /   " .. (skin and skin.name or "Classic"),
-        Description = "Turn or flip this map to try another skin.",
+        Description = "Press Q or E to switch skins. Hold Alt for a closer look.",
+        AltLookAngle = {x = 0, y = 180, z = 0},
         ColorDiffuse = Pieces.tint("#B67C38"),
-        Transform = {rotX = 0, rotZ = 0, scaleX = 6.05, scaleY = 1.48, scaleZ = 6.05}
+        Transform = {rotX = 0, rotZ = 0, scaleX = 2.21, scaleY = 1.18, scaleZ = 2.21}
     }
 end
 
