@@ -382,8 +382,9 @@ same move to continue anyway.
 
 ### Movement
 
-The gold ring follows the first unfinished faction in storm order. Each third of
-the ring lasts one minute. After three minutes the ring pulses red. You can finish
+The name above the phase track tells you whose turn it is. Gold arrows point to
+that faction's crest on the rim. Each third of the ring around the crest lasts
+one minute. After three minutes the ring pulses red. You can finish
 in overtime. Right-click the phase token to pause, resume or reset the timer.
 
 Flip a faction crest on the rim to finish its turn. Flip it back to undo.

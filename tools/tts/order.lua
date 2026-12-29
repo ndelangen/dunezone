@@ -1,4 +1,4 @@
-local Order = {headingZ = 20.36}
+local Order = {}
 local crests, checklist = {}, nil
 local readyColor = Pieces.tint("#76DED0")
 local pitch = 1.52
@@ -103,7 +103,7 @@ end
 -- Align the edge facing the title as a crest grows or flips.
 local function spot(i, count, done)
     local x = (i - (count + 1) / 2) * pitch
-    local z = Order.headingZ + 0.28 + crestRadius(done)
+    local z = Tabletop.phaseHeadingZ + 0.28 + crestRadius(done)
     return {x, 0.58, z}, 180
 end
 

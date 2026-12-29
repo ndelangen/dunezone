@@ -1,7 +1,7 @@
 -- Only elapsed time is saved. The ring follows the first unfinished faction.
 local MoveClock = {}
 local duration, tau = 180, 2 * math.pi
-local rim, yaw, painted, actor, current
+local rim, yaw, painted, actor, current, caption
 local ink, brass = Pieces.tint("#1F150F"), Pieces.tint("#AF8553")
 local gold, light = Pieces.tint("#FFD073"), Pieces.tint("#FFF2BE")
 local amber, hot, dark = Pieces.tint("#FC923C"), Pieces.tint("#FF5538"), Pieces.tint("#A83820")
@@ -19,6 +19,24 @@ local function arc(lines, color, width, radius, lift, length)
     lines[#lines+1] = {points=points, color=color, thickness=width}
 end
 
+-- Bracket the active crest even when the last sliver of time is gone.
+-- The neighbouring sector starts 2.86 inches from the centre of the socket.
+local function pointer(lines, side)
+    local function stroke(x, lift, width, tint)
+        local y = height + lift
+        lines[#lines+1] = {color=tint, thickness=width, points={
+            {side*(x+.46), y, ringRadius+.84},
+            {side*x, y, ringRadius+.38},
+            {side*(x+.46), y, ringRadius-.08}
+        }}
+    end
+    stroke(1.78, .02, .38, ink)
+    stroke(1.78, .03, .25, gold)
+    stroke(1.73, .04, .08, light)
+    stroke(2.17, .02, .14, ink)
+    stroke(2.17, .03, .07, gold)
+end
+
 local function draw(elapsed, paused)
     local overtime = elapsed >= duration
     local stamp = paused and -1 or math.floor(elapsed * (overtime and 2 or 5))
@@ -30,6 +48,8 @@ local function draw(elapsed, paused)
     elseif overtime then color = stamp % 2 == 0 and hot or dark
     elseif elapsed >= duration - 30 then color = amber end
     local length = overtime and tau or tau*(1-elapsed/duration)
+    pointer(lines, -1)
+    pointer(lines, 1)
     arc(lines, brass, .205, 1.418, 0, tau)
     arc(lines, ink, .175, 1.418, .006, tau)
     arc(lines, color, .114, 1.418, .012, math.max(.001, length))
@@ -42,15 +62,40 @@ local function draw(elapsed, paused)
     rim.setVectorLines(lines)
 end
 
+local function displayName(row)
+    local name = row.name:gsub("[%[%]<>]", ""):gsub("[%z\1-\32\127]+", " "):match("^ *(.-) *$")
+    if name == "" then return seats[row.seat] end
+    local count = 0
+    for pos in name:gmatch("()[^\128-\191]") do
+        count = count + 1
+        if count == 26 and name:find("[^\128-\191]", pos+1) then return name:sub(1,pos-1) .. "…" end
+    end
+    return name
+end
+
+local function identify(row)
+    local text = displayName(row) .. " to move"
+    if caption and not caption.isDestroyed() then return caption.TextTool.setValue(text) end
+    caption = spawnObjectData({data={
+        Name="3DText", GMNotes="dz:movement:active", Locked=true, Hands=false,
+        Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
+        Text={Text=text, fontSize=52, colorstate=light},
+        Transform={posX=0,posY=.56,posZ=Tabletop.phaseHeadingZ+1.01,rotX=90,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
+    }})
+    caption.interactable = false
+end
+
 local function stop()
     if rim and not rim.isDestroyed() then rim.destruct() end
-    rim, actor, current, yaw, painted = nil, nil, nil, nil, nil
+    if caption and not caption.isDestroyed() then caption.destruct() end
+    rim, actor, current, yaw, painted, caption = nil, nil, nil, nil, nil, nil
 end
 
 function MoveClock.restore()
     stop()
     for _, piece in ipairs(getObjects()) do
-        if piece.getGMNotes() == "dz:movement:rim" then piece.destruct() end
+        local tag = piece.getGMNotes()
+        if tag == "dz:movement:rim" or tag == "dz:movement:active" then piece.destruct() end
     end
 end
 
@@ -75,6 +120,7 @@ end
 
 function MoveClock.show(play, row, restart)
     if not row then return stop() end
+    if actor ~= row or not caption or caption.isDestroyed() then identify(row) end
     actor, current = row, play.turns
     current.elapsed = current.elapsed or {}
     local key = tostring(row.seat)

@@ -45,6 +45,7 @@ Tabletop.caseX, Tabletop.leaderRail = 6.15, 3.48
 -- second row between them and the shield for shipments and extra payments.
 Tabletop.reserveDepth = 7.91
 Tabletop.shipmentDepth = Tabletop.reserveDepth - 1.17
+Tabletop.phaseHeadingZ = 20.36
 
 -- Leave room for the four-card fan on the right and the hand below the rim.
 Tabletop.wheelZ = -1.8

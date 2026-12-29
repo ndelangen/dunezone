@@ -7,6 +7,7 @@ from importlib import import_module
 revival = import_module("test-revival")
 
 FIXTURE = """
+MoveClock.restore()
 function startMovement()
     table.insert(play.phases, 3, {id="shipment-and-movement", label="Shipment and Movement",
         symbol="/vector/icon/shipment_disc.svg"})
@@ -36,6 +37,36 @@ class MovementClockTest(unittest.TestCase):
     def flip(self, seat):
         self.game.rotate(self.game.find(f"dz:faction:{seat}"), 0, True, self.game.play.order[seat].name)
 
+    def test_active_name_tracks_flips_undo_and_reload_without_moving_the_heading(self):
+        g = self.game
+        title = g.find("dz:phase:title")
+        name = g.find("dz:movement:active")
+        self.assertFalse(name.interactable)
+        self.assertTrue(name.getLock())
+        self.assertGreater(name.getPosition().z, title.getPosition().z)
+        self.assertEqual(name.data.Text.Text, "Red to move")
+        self.flip(1)  # Finishing out of order leaves Red active.
+        self.assertEqual(name.data.Text.Text, "Red to move")
+        self.flip(2)
+        self.assertEqual(name.data.Text.Text, "Orange to move")
+        self.assertEqual(title.getPosition().z, 20.36)
+        self.assertIn("Shipment and Movement", title.data.Text.Text)
+        self.table.reload()
+        names = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:movement:active"]
+        self.assertEqual(len(names), 1)
+        self.assertEqual(names[0].data.Text.Text, "Orange to move")
+        self.flip(2)
+        self.assertEqual(names[0].data.Text.Text, "Red to move")
+
+    def test_long_homebrew_names_use_one_line(self):
+        g = self.game
+        g.play.order[3].name = "  [House]\n  Élysée <> " + "ü" * 50
+        self.flip(2)
+        text = g.find("dz:movement:active").data.Text.Text
+        self.assertTrue(text.startswith("House Élysée "))
+        self.assertTrue(text.endswith("… to move"))
+        self.assertLessEqual(len(text), 34)
+
     def test_swapping_crests_restarts_the_first_unfinished_factions_clock(self):
         g = self.game
         red, orange = g.find("dz:faction:2"), g.find("dz:faction:3")
@@ -44,6 +75,7 @@ class MovementClockTest(unittest.TestCase):
         g.dropOn(red, orange, "Orange")
         self.assertEqual((g.play.ring[2], g.play.ring[3]), (second, first))
         self.assertEqual(g.play.turns.sequence[1], 3)
+        self.assertEqual(g.find("dz:movement:active").data.Text.Text, "Orange to move")
         self.assertEqual(g.find("dz:movement:rim").getRotation().y, orange.getRotation().y)
         g.elapse(12)
         g.rotate(orange, 0, True, "Red")
@@ -85,10 +117,11 @@ class MovementClockTest(unittest.TestCase):
         for seat in (2, 3, 1):
             g.elapse(1)
             self.flip(seat)
-        self.assertFalse(any(o.getGMNotes() == "dz:movement:rim" for o in g.getObjects().values()))
+        self.assertFalse(any(o.getGMNotes().startswith("dz:movement:") for o in g.getObjects().values()))
         self.flip(3)
         g.elapse(1)
         self.assertEqual(g.play.turns.elapsed["3"], 2)
+        self.assertEqual(g.find("dz:movement:active").data.Text.Text, "Orange to move")
         self.assertTrue(g.find("dz:movement:rim").getLock())
 
     def test_ring_flips_and_undo_resume_each_factions_clock_after_reload(self):
@@ -160,6 +193,7 @@ class MovementClockTest(unittest.TestCase):
         g.step(3)
         g.elapse(5)
         self.assertEqual(elapsed["2"], 5)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:movement:") for o in g.getObjects().values()))
         self.assertNotIn("Pause timer", self.coin.menu)
 
 

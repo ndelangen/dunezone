@@ -295,7 +295,7 @@ function Phase.start(play)
     line.setColorTint(clear)
     line.setVectorLines(rail(count))
     local title = s and setupHeading(play, s) or ""
-    local heading = {0, 0.56, Order.headingZ}
+    local heading = {0, 0.56, Tabletop.phaseHeadingZ}
     -- Older tables moved the heading whenever the turn crests appeared.
     if pieces.title then pieces.title.setPosition(heading) end
     part("title", "3DText", gold, heading, {Text = title, fontSize = 32, colorstate = gold})
