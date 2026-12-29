@@ -1,5 +1,6 @@
 """Play Shipment and Movement with the compiled table's ring crests and phase coin."""
 
+import math
 import unittest
 from importlib import import_module
 
@@ -36,6 +37,90 @@ class MovementClockTest(unittest.TestCase):
 
     def flip(self, seat):
         self.game.rotate(self.game.find(f"dz:faction:{seat}"), 0, True, self.game.play.order[seat].name)
+
+    def sweep(self, frames=120):
+        """Sample the visible rim at 60 Hz and unwrap its angle across zero."""
+        g = self.game
+        g.Time = self.table.lua.table(delta_time=1 / 60)
+        rim = g.find("dz:movement:rim")
+        angles = [rim.getRotation().y]
+        for _ in range(frames):
+            g.onUpdate()
+            g.flush(1)
+            angles.append(angles[-1] + math.remainder(rim.getRotation().y - angles[-1], 360))
+        return angles
+
+    def assert_sweep(self, degrees):
+        angles = self.sweep()
+        self.assertAlmostEqual(angles[-1] - angles[0], degrees)
+        steps = [b - a for a, b in zip(angles, angles[1:]) if abs(b - a) > 1e-8]
+        self.assertGreater(len(steps), 8)
+        self.assertTrue(all(step * degrees > 0 for step in steps))
+        peak = max(map(abs, steps))
+        self.assertLess(abs(steps[0]), peak / 2)
+        self.assertLess(abs(steps[-1]), peak / 2)
+
+    def test_skip_and_reopen_take_the_long_way_around_the_storm(self):
+        # Red sits at 60°, White at 180° and the storm at 100°.
+        self.flip(3)
+        self.flip(2)
+        self.assert_sweep(-240)
+        self.flip(2)
+        self.assert_sweep(240)
+
+    def test_crest_under_the_storm_is_the_last_stop(self):
+        self.game.play.storm = self.game.play.ring[1]
+        self.sweep()
+        self.flip(3)
+        self.flip(2)
+        self.assert_sweep(-240)
+        self.flip(2)
+        self.assert_sweep(240)
+
+    def test_without_a_storm_the_marker_follows_seat_order(self):
+        self.game.play.storm = None
+        self.table.reload()
+        self.assertEqual(self.game.find("dz:movement:active").data.Text.Text, "White to move")
+        self.flip(1)
+        self.assert_sweep(-120)
+
+    def test_sweep_wraps_through_zero_even_while_the_timer_is_paused(self):
+        self.coin.menu["Pause timer"]("Orange")
+        self.flip(2)
+        self.assert_sweep(-120)
+        self.assertEqual(self.game.play.turns.elapsed["3"], 0)
+
+    def test_undo_mid_sweep_returns_from_the_current_angle(self):
+        self.flip(2)
+        start, *_, middle = self.sweep(6)
+        self.assertLess(middle, start)
+        self.assertGreater(middle, start - 120)
+        self.flip(2)
+        back = self.sweep()
+        self.assertAlmostEqual(back[0], middle)
+        self.assertAlmostEqual(back[-1], start)
+        self.assertTrue(all(middle <= yaw <= start for yaw in back))
+
+    def test_an_out_of_order_flip_keeps_the_current_sweep_at_speed(self):
+        self.flip(2)
+        before = self.sweep(6)
+        self.flip(1)
+        after = self.sweep()
+        self.assertAlmostEqual(after[0], before[-1])
+        self.assertAlmostEqual(after[-1], -60)
+        self.assertGreater(after[0] - after[1], (before[-2] - before[-1]) / 2)
+
+    def test_moving_the_storm_mid_sweep_reroutes_to_the_same_faction(self):
+        self.flip(2)
+        mid = self.sweep(6)[-1]
+        # The new storm lies between the moving marker and Orange at 300°.
+        self.assertGreater(mid, 0)
+        self.game.play.storm = 13  # 0°
+        rerouted = self.sweep()
+        self.assertAlmostEqual(rerouted[0], mid)
+        self.assertAlmostEqual(rerouted[-1], 300)
+        self.assertTrue(all(0 < angle <= 300 for angle in rerouted))
+        self.assertEqual(self.game.find("dz:movement:active").data.Text.Text, "Orange to move")
 
     def test_active_name_tracks_flips_undo_and_reload_without_moving_the_heading(self):
         g = self.game

@@ -101,9 +101,16 @@ local function paused(play)
     return play.turns.paused or play.queue or play.battle or play.result or (play.auction and play.auction.standalone)
 end
 
+-- Unroll the rim at the storm. Like Storm.distance, a crest sharing its
+-- sector goes last, so the sweep can reach the storm but never pass it.
+local function sweep(from, target, storm)
+    if not storm then return (target - from + 180) % 360 - 180 end
+    local _, cut = Ring.snap(storm)
+    return (target - cut) % 360 - (from - cut) % 360
+end
+
 local function aim(play)
     local yaw = Ring.rotation(play, play.order[clock.id].seat)
-    clock.yaw = yaw
     if not clock.rim or clock.rim.isDestroyed() then
         clock.rim = spawnObjectData({data={
             Name="BlockSquare", GMNotes="dz:movement:rim", Locked=true, Hands=false,
@@ -111,10 +118,33 @@ local function aim(play)
             Transform={posX=0,posY=-5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
         }})
         clock.rim.interactable = false
+        clock.angle, clock.travel = yaw, nil
+        clock.painted = nil
+    elseif clock.yaw == yaw and clock.storm == play.storm then
+        return
     else
-        clock.rim.setRotationSmooth({0,yaw,0}, false, true)
+        -- A flip can redirect the indicator before the last move ends.
+        local delta = sweep(clock.angle, yaw, play.storm)
+        clock.travel = delta ~= 0 and {
+            from=clock.angle, delta=delta, elapsed=0, seconds=.24 + math.abs(delta)/335
+        } or nil
     end
-    clock.painted = nil
+    clock.yaw, clock.storm = yaw, play.storm
+end
+
+local function rotate(delta)
+    local move = clock.travel
+    if not move then return end
+    move.elapsed = move.elapsed + delta
+    local t = move.elapsed / move.seconds
+    if t >= 1 then
+        clock.angle, clock.travel = clock.yaw, nil
+    else
+        -- Cubic Bézier with zero speed at each end, evaluated in angle space.
+        local eased = t*t*(3 - 2*t)
+        clock.angle = (move.from + move.delta*eased) % 360
+    end
+    clock.rim.setRotation({0, clock.angle, 0})
 end
 
 function MoveClock.show(play, id, restart)
@@ -125,7 +155,7 @@ function MoveClock.show(play, id, restart)
     turns.elapsed = turns.elapsed or {}
     local key = tostring(row.seat)
     turns.elapsed[key] = restart and 0 or turns.elapsed[key] or 0
-    if not clock.rim or clock.rim.isDestroyed() or clock.yaw ~= Ring.rotation(play,row.seat) then aim(play) end
+    aim(play)
     clock.painted = nil
     draw(turns.elapsed[key], paused(play))
 end
@@ -134,6 +164,7 @@ function MoveClock.tick(play, delta)
     local turns, id = play.turns, clock.id
     if not id or turns ~= clock.turns or not delta then return end
     if clock.rim.isDestroyed() then aim(play) end
+    rotate(delta)
     local row = play.order[id]
     local key = tostring(row.seat)
     local before = turns.elapsed[key]

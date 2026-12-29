@@ -1149,6 +1149,10 @@ def check_phases(game, load):
     assert not ring.is_face_down
     game.flip(red)
     assert red.is_face_down
+    game.Time = {"delta_time": 1 / 60}
+    for _ in range(120):
+        game.onUpdate()
+    game.Time = None
     assert game.find("dz:movement:rim").getRotation().y == ring.getRotation().y
     game.flip(red)
     assert not red.is_face_down

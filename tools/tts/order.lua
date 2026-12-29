@@ -187,6 +187,7 @@ function Order.reorder(play, swapped)
     if not turns or not turns.movement then return end
     local ring = play.ring or Storm.ring()
     local function rank(i)
+        if not play.storm then return play.order[i].seat end
         return Storm.distance(play.order[i].seat, play.storm, play.count, ring)
     end
     table.sort(turns.sequence, function(i, j)
