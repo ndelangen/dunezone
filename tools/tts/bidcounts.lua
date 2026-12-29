@@ -48,7 +48,7 @@ local function grid(count)
     return columns, math.min(90, size)
 end
 
-local function inOrder(play)
+function BidCounts.inOrder(play)
     local rows, rank = {}, {}
     local ring = Storm.ring()
     for _, row in ipairs(play.tanks) do
@@ -71,7 +71,7 @@ local function tooltip(row, station)
 end
 
 local function render(play, stations, faces)
-    local xml, rows = {}, inOrder(play)
+    local xml, rows = {}, BidCounts.inOrder(play)
     local cols, step = grid(#rows)
     local diameter = math.floor(step * 0.8)
     local function text(id, value, x, y, width, size, color, action)

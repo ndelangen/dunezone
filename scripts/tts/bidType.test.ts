@@ -1,0 +1,66 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import sharp from 'sharp';
+import { beforeAll, expect, test } from 'vite-plus/test';
+
+import { bidType } from './bidType';
+
+let metrics: Awaited<ReturnType<typeof bidType>>;
+
+beforeAll(async () => {
+  metrics = await bidType();
+});
+
+test('the bidder can print faction names, prices and every action label', () => {
+  const { title, price, action } = metrics;
+  expect(Object.keys(title!)).toEqual(Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
+  expect(Object.keys(price!)).toEqual(Array.from('0123456789'));
+  expect(Object.keys(action!).sort()).toEqual(
+    [
+      'Bid',
+      'Pass',
+      'Confirm',
+      'Take',
+      'Take + bonus',
+      'Pay bank',
+      'Pay Emperor',
+      'Set amount',
+      'Start bid at',
+      '+1',
+      '-1',
+    ].sort()
+  );
+});
+
+test('each bid stamp has unique ink, transparent margins and the aspect ratio used by Lua', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tts-bid-type-'));
+  try {
+    const printed = await bidType(root);
+    expect(printed).toEqual(metrics);
+    const stamps = Object.values(printed).flatMap((set) => Object.values(set));
+    expect(readdirSync(root).sort()).toEqual(stamps.map(({ image }) => image + '.png').sort());
+    const images = new Set<string>();
+    for (const { image, ratio } of stamps) {
+      const png = readFileSync(join(root, image + '.png'));
+      const { data: alpha, info } = await sharp(png)
+        .extractChannel('alpha')
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const { width, height } = info;
+      expect(width / height, image).toBe(ratio);
+      expect(alpha.includes(255), image).toBe(true);
+      const clipped = alpha.some((pixel, i) => {
+        const x = i % width;
+        const y = Math.floor(i / width);
+        return pixel !== 0 && (x < 2 || x >= width - 2 || y < 2 || y >= height - 2);
+      });
+      expect(clipped, image).toBe(false);
+      images.add(alpha.toString('base64'));
+    }
+    expect(images.size).toBe(stamps.length);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

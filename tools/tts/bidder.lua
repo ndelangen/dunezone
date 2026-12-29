@@ -67,7 +67,9 @@ local function pointAt(station, raised)
     if crest then crest.highlightOn(raised and gold or mint) end
 end
 
-local function nextSeat(play, eligible, after, backwards)
+-- The dial previews the same storm order used when the card arrives.
+-- Stations from the table have string keys, eligible subsets have numbers.
+function Bidder.nextSeat(play, stations, after, backwards)
     local ring = Storm.ring()
     local function rank(seat)
         return Storm.distance(seat, play.storm, play.count, ring)
@@ -78,11 +80,37 @@ local function nextSeat(play, eligible, after, backwards)
         return rank(a) < rank(b)
     end
     local first, following
-    for seat in pairs(eligible) do
-        if not first or before(seat, first) then first = seat end
-        if after and before(after, seat) and (not following or before(seat, following)) then following = seat end
+    for key, station in pairs(stations) do
+        if not station.down and not station.full then
+            local seat = tonumber(key)
+            if not first or before(seat, first) then first = seat end
+            if after and before(after, seat) and (not following or before(seat, following)) then following = seat end
+        end
     end
     return following or first
+end
+
+function Bidder.canOpen(play, bid)
+    if not bid or not bid.turn or bid.turn ~= bid.opener or bid.paused or bid.high
+        or bid.start or next(bid.passed or {}) or next(bid.offers or {}) then return false end
+    -- A host correction can clear the last pass without erasing its history.
+    local history = play.auction.history
+    local attempt = history and history[#history]
+    return not attempt or #attempt.events == 0
+end
+
+local function chooseOpener(play, bid, seat, eligible, color, host, won)
+    local auction = play.auction
+    if not eligible[seat] or not bid.lot or bid.lot ~= auction.current or bid.unsold
+        or play.queue or auction.award or auction.flight or auction.returning then return end
+    if not host and not won then
+        printToColor(bid.turn and "Only the host can change the opening faction."
+            or "Only the winner or host can choose who bids first on the next card.", color)
+    elseif bid.high and not bid.turn then
+        auction.nextOpener = {seat = seat, step = play.phaseStep, lot = bid.lot}
+    elseif host and seat ~= bid.turn and Bidder.canOpen(play, bid) then
+        bid.opener, bid.turn, bid.seconds = seat, seat, 30
+    end
 end
 
 -- A pass lasts until someone raises. Flipping a crest never cancels a standing bid.
@@ -119,7 +147,7 @@ local function advance(play, bid, eligible, action)
     for seat, station in pairs(eligible) do
         if seat ~= bid.high and not bid.passed[tostring(seat)] then remaining[seat] = station end
     end
-    bid.turn = nextSeat(play, remaining, bid.turn)
+    bid.turn = Bidder.nextSeat(play, remaining, bid.turn)
     bid.seconds = 30
     return event
 end
@@ -134,7 +162,7 @@ end
 
 local function moderate(play, bid, eligible, command, color)
     if command == "restart" then
-        local first = eligible[bid.opener] and bid.opener or nextSeat(play, eligible, bid.opener)
+        local first = eligible[bid.opener] and bid.opener or Bidder.nextSeat(play, eligible, bid.opener)
         return open(bid.lot, first), nil, true
     end
     if command == "close" and not bid.high then
@@ -158,7 +186,7 @@ local function moderate(play, bid, eligible, command, color)
         for seat, station in pairs(eligible) do
             if seat ~= bid.high and seat ~= bid.turn then candidates[seat] = station end
         end
-        local seat = nextSeat(play, candidates, bid.turn, true)
+        local seat = Bidder.nextSeat(play, candidates, bid.turn, true)
         if not seat then
             printToColor("No other bidder is available.", color)
         else
@@ -295,11 +323,15 @@ end
 function Bidder.sync(play, eligible, action, color, value, stations)
     if not parts then findParts() end
     if not eligible or not play.tanks then
+        if play.auction then play.auction.nextOpener = nil end
         BidHistory.sync(play)
         pointAt(nil)
         for _, piece in pairs(parts) do if not piece.isDestroyed() then piece.destruct() end end
         parts, play.bidder, armed = {}, nil, nil
         return
+    end
+    if play.auction.nextOpener and play.auction.nextOpener.step ~= play.phaseStep then
+        play.auction.nextOpener = nil
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
@@ -322,7 +354,10 @@ function Bidder.sync(play, eligible, action, color, value, stations)
             bid = {lot = lot, high = paid.winner, amount = paid.amount, opener = paid.opener}
         end
     elseif not bid or bid.lot ~= lot or (not bid.opener and not bid.unsold and next(eligible)) then
-        bid = open(lot, nextSeat(play, eligible, bid and bid.opener))
+        -- Taking the previous lot can fill the selected faction's last slot.
+        local choice = play.auction.nextOpener
+        local chosen = choice and choice.lot ~= lot and eligible[choice.seat] and choice.seat
+        bid = open(lot, chosen or Bidder.nextSeat(play, eligible, bid and bid.opener))
         opened = true
     elseif not bid.paused and action ~= "moderate" then
         -- While paused, only an explicit host command can submit a draft.
@@ -335,7 +370,9 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         local coin = parts.coin
         local host = Player[color] and Player[color].host
         local won = sold and color == seats[bid.high] and Player[color] and Player[color].seated
-        if action == "moderate" then
+        if action == "opener" then
+            if not opened then chooseOpener(play, bid, value, eligible, color, host, won) end
+        elseif action == "moderate" then
             if host and not paid and not bid.unsold then
                 bid, event, opened = moderate(play, bid, eligible, value, color)
                 armed = nil
@@ -385,6 +422,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         end
     end
     play.bidder = bid
+    if opened then play.auction.nextOpener = nil end
     if not bid.turn then bid.paused = nil end
     if bid.lot then bid.seconds = bid.seconds or 30 end
     -- Let a lone bidder edit their price. If a challenger joins and then

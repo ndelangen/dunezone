@@ -150,7 +150,7 @@ local function inspected(lot)
     return lot and lot.held_by_color and lot.held_by_color ~= ""
 end
 
-local function current(play, color)
+local function current(play, color, action)
     if busy then return false end
     if closed(play) then play.auction.current = nil return false end
     local previous = play.auction.current and getObjectFromGUID(play.auction.current)
@@ -158,13 +158,16 @@ local function current(play, color)
         -- The active player and clock can still bid during inspection.
         -- Host overrides and settlement require a card back in its well.
         local bid = play.bidder
-        return bid and bid.turn and color == seats[bid.turn] and bid.lot == play.auction.current
+        return action ~= "opener" and bid and bid.turn and color == seats[bid.turn] and bid.lot == play.auction.current
     end
     local slots = piles()
     local lot = slots.current
     play.auction.current = not slots.conflicts.current and lot and lot.type == "Card"
         and canDraw(lot) and lot.getGUID() or nil
-    return play.auction.current and lot.resting ~= false and play.bidder and play.bidder.lot == play.auction.current
+    local ready = play.auction.current and lot.resting ~= false and play.bidder and play.bidder.lot == play.auction.current
+    local waiting = slots.waiting and not slots.conflicts.waiting and canDraw(slots.waiting)
+    if ready and action == "opener" and not play.bidder.turn and not waiting then return false end
+    return ready, waiting
 end
 
 -- The public count includes private battle cards until reveal. Only a
@@ -557,12 +560,16 @@ update = function(play, action, color, value)
     local show = not manual and bidding(play)
     if manual then play.auction.current = nil end
     -- Hotkeys and containers can take a card without an onObjectDrop event.
-    if show and not current(play, color) and action ~= "crest" then action = action and "reset" end
+    local ready, waiting
+    if show then
+        ready, waiting = current(play, color, action)
+        if not ready and action ~= "crest" then action = action and "reset" end
+    end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations)
     if show then returnUnsold(play) end
     Bidder.menu(play, show and play.bidder, busy, update)
     if show then BidPowers.hint(play, play.bidder) end
-    BidBoard.show(reserve, play, bidding(play) and stations, busy)
+    BidBoard.show(reserve, play, bidding(play) and stations, busy, waiting)
     local n = play.auction.count or math.max(0, active - (play.auction.fewer and 1 or 0))
     local text = manual and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
     if counter and not counter.isDestroyed() then counter.TextTool.setValue(text) end
@@ -1176,7 +1183,9 @@ function Decks.choose(play, color, id)
     if busy or play.queue or not play.auction or not automated(play) then return end
     local action = BidBoard.action(id, play.bidder)
     if not action then return end
-    if action == "amount" then
+    if type(action) == "number" then
+        update(play, "opener", color, action)
+    elseif action == "amount" then
         local bid, actor = play.bidder, Player[color]
         local owner = seats[bid.turn]
         if not actor or not bid.turn or color ~= owner and not (actor.host and Player[owner] and not Player[owner].seated) then

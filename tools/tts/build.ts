@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import rasterLock from '../../media/raster.lock.json';
+import { bidType } from '../../scripts/tts/bidType';
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
 import { rimHeight, rimTints, stationDistance } from '../../scripts/tts/rim';
@@ -101,6 +102,7 @@ const script = [
   'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
   'local crestTurnSeconds = 0.16',
   'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',
+  'local bidLetters = JSON.decode([====[' + JSON.stringify(await bidType()) + ']====])',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
   'local dialRules = (function()\n' + battleDialingLua() + '\nend)()',
   'local guidePages = JSON.decode([====[' +
@@ -148,8 +150,9 @@ const script = [
     'BidNeedle',
     'BidPowers',
     'BidModerator',
-    'BidBoard',
     'Bidder',
+    'BidType',
+    'BidBoard',
     'SharedCase',
     'Extras',
     'Decks',

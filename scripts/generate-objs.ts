@@ -13,6 +13,7 @@ import { normalizeSvg } from '../src/shared/vectorNormalize';
 import { VECTOR_CATEGORY_RULES, VECTOR_VIEWBOX_SIZE } from '../src/shared/vectorRules';
 import { linkedomDom } from './generate-vectors';
 import { generateBattleCallout } from './tts/battleCallout';
+import { bidType } from './tts/bidType';
 import { generateBooks } from './tts/books';
 import { caseSymbol, generateCases } from './tts/cases';
 import { generateDeckCase } from './tts/deckCase';
@@ -97,6 +98,8 @@ if (import.meta.main) {
   generated += generateTech(objRoot);
   generated += await generateVats(objRoot);
   generated += await generateWells(objRoot);
+  const type = await bidType(path.join(objRoot, 'bidtype'));
+  generated += Object.values(type).reduce((count, set) => count + Object.keys(set).length, 0);
   generated += await generateBooks(objRoot);
   generated += await wheel(path.join(objRoot, 'wheel'));
   const failures: string[] = [];

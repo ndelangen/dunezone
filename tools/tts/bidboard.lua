@@ -18,14 +18,58 @@ local function hide()
     BidNeedle.clear()
 end
 
-function BidBoard.show(anchor, play, stations, busy)
+local function openingSeats(play, bid, stations, waiting)
+    if not bid.turn and not waiting then return end
+    if bid.turn and not Bidder.canOpen(play, bid) then return end
+    local rows, eligible, ids = {}, {}, {}
+    for _, row in ipairs(BidCounts.inOrder(play)) do
+        local station = stations[tostring(row.seat)]
+        local taking = not bid.turn and bid.high == row.seat
+        if station and not station.full and not station.down
+            and not (taking and station.limit and station.held + 1 >= station.limit) then
+            rows[#rows+1] = row
+            eligible[row.seat] = station
+            ids[#ids+1] = row.seat
+        end
+    end
+    if #rows == 0 then return end
+    local choice = play.auction.nextOpener
+    local selected = bid.turn or (choice and eligible[choice.seat] and choice.seat)
+        or Bidder.nextSeat(play, eligible, bid.opener)
+    return rows, selected, table.concat(ids, ",")
+end
+
+local function openingRow(xml, rows, selected, faces, click)
+    local columns = #rows > 8 and math.ceil(#rows/2) or #rows
+    local step = math.min(#rows > 8 and 55 or 84, 500/columns)
+    for i, row in ipairs(rows) do
+        local line, col = math.floor((i-1)/columns), (i-1)%columns
+        local count = math.min(columns, #rows-line*columns)
+        local x = (col-(count-1)/2)*step
+        local y = #rows > 8 and -52-line*step or -79
+        local active, crest = row.seat == selected, faces[row.seat]
+        local size = step * (active and 1 or .82)
+        local hint = (label(row.name):gsub('"', "&quot;"))
+        local attr = string.format('position="%.2f %.2f -517" width="%.2f" height="%.2f" %s tooltip="Start bid at %s" tooltipPosition="Above"',
+            x, y, size, size, click(row.seat), hint)
+        if crest then
+            xml[#xml+1] = string.format('<Image image="%s" %s color="%s"/>', crest, attr,
+                active and "#FFFFFF" or "#C7B79E")
+        else
+            xml[#xml+1] = string.format('<Text %s fontSize="%d" color="%s">%s</Text>',
+                attr, math.floor(size*.47), active and gold or paper, label(row.name:sub(1,2)))
+        end
+    end
+end
+
+function BidBoard.show(anchor, play, stations, busy, waiting)
     BidJournal.update(play, stations)
     local assets, faces, key = BidCounts.show(anchor, play, stations)
     local auction, bid = play.auction, play.bidder
     -- Taking a card briefly empties the current well. Keep the same face and
     -- its loaded crest images while the next card slides into place.
     if stations and busy and face and not face.isDestroyed() and not auction.returning then
-        actions = {}
+        actions, current = {}, nil
         BidNeedle.time(nil)
         return
     end
@@ -40,13 +84,16 @@ function BidBoard.show(anchor, play, stations, busy)
     local payment = not settled and not bid.turn and BidPowers.payment(play, bid)
     local winner = not bid.turn and stations[tostring(bid.high)]
     local bonus = winner and winner.held + 2 <= winner.limit and BidPowers.bonus(play, bid)
+    local rows, selected, candidates = openingSeats(play, bid, stations, waiting)
     if face == nextFace and catalogue == key and current and current.bid == bid and current.turn == bid.turn
         and current.amount == bid.amount and current.lot == bid.lot and current.busy == busy
         and current.payment == payment and current.bonus == bonus and current.paused == bid.paused
+        and current.selected == selected and current.candidates == candidates
         and current.untimed == auction.untimed and current.high == bid.high then return end
     if face ~= nextFace then catalogue = nil end
     face, actions = nextFace, {}
     current = {bid=bid, turn=bid.turn, lot=bid.lot, amount=bid.amount, high=bid.high,
+        selected=selected, candidates=candidates,
         busy=busy, paused=bid.paused, untimed=auction.untimed, payment=payment, bonus=bonus}
 
     local names, xml = {}, {}
@@ -58,8 +105,11 @@ function BidBoard.show(anchor, play, stations, busy)
         actions[id] = action
         return 'id="' .. id .. '" raycastTarget="true" onClick="Global/bidChoice"'
     end
-    local function text(x, y, width, size, color, value, action)
+    local function text(x, y, width, size, color, value, action, kind)
         local attr = click(action)
+        if BidType.print(xml, x, y, width, size, color, value, kind or "action") then
+            color = color .. "01"
+        end
         xml[#xml+1] = string.format(
             '<Text position="%d %d -516" width="%d" height="%d" fontSize="%d" fontStyle="Bold" color="%s" %s>%s</Text>',
             x, y, width, math.max(40, size+12), size, color, attr, label(value))
@@ -68,21 +118,30 @@ function BidBoard.show(anchor, play, stations, busy)
     local title = bid.turn and names[bid.turn] .. " to bid" or names[bid.high] .. " wins"
     local status = bid.turn and (bid.paused and "Paused" or auction.untimed and "No timer")
     local titleWidth = status and 342 or 464
-    text(status and -55 or 0, 216, titleWidth, math.min(47,math.floor(titleWidth*1.72/#title)), gold, title)
+    text(status and -55 or 0, 216, titleWidth, math.min(47,math.floor(titleWidth*1.72/#title)), gold, title, nil, "title")
     if status then text(185, 216, 112, 25, paper, status) end
 
     -- The long hand follows the turn. The centre keeps the leading faction's
     -- crest until someone outbids them, even if they turn their token over.
     local crest = faces[bid.high or bid.turn]
     if crest then
-        xml[#xml+1] = string.format('<Image image="%s" position="-137 4 -513" width="246" height="246" %s/>',
-            crest, click(bid.turn and "raise"))
+        local size = rows and 130 or 246
+        xml[#xml+1] = string.format('<Image image="%s" position="%d %d -513" width="%d" height="%d" %s/>',
+            crest, rows and -87 or -137, rows and 83 or 4, size, size, click(bid.turn and "raise"))
     end
     local amount = bid.high and tostring(bid.amount) or "Bid"
     local caption = bid.high and names[bid.high] or "Set amount"
-    local x = crest and 133 or 0
-    text(x, 35, 261, math.min(151,math.floor(402/#amount)), paper, amount, bid.turn and "amount")
-    text(x, -88, 256, math.min(38,math.floor(449/#caption)), gold, caption, bid.turn and "amount")
+    local x = crest and (rows and 90 or 133) or 0
+    text(x, rows and 83 or 35, rows and 195 or 261, math.min(rows and 117 or 151,math.floor(402/#amount)),
+        paper, amount, bid.turn and "amount", bid.high and "price" or "action")
+    if rows then
+        local prompt = bid.turn and "Start bid at" or "Start bid at " .. names[selected]
+        text(0, #rows > 8 and -2 or -10, 478, math.min(32, math.floor(810/#prompt)),
+            gold, prompt, nil, bid.turn and "action" or "title")
+        openingRow(xml, rows, selected, faces, click)
+    else
+        text(x, -88, 256, math.min(38,math.floor(449/#caption)), gold, caption, bid.turn and "amount", bid.high and "title" or "action")
+    end
     if bid.turn then
         text(-177, -210, 105, 57, bid.start and gold or "#856E52", "-1", bid.start and "lower")
         text(-53, -210, 107, 57, gold, "+1", "raise")
@@ -97,7 +156,7 @@ function BidBoard.show(anchor, play, stations, busy)
     else
         text(0, -210, 270, 54, paper, busy and "Dealing" or "Take", "finish")
     end
-    if catalogue ~= key then nextFace.UI.setXml(table.concat(xml), assets)
+    if catalogue ~= key then nextFace.UI.setXml(table.concat(xml), BidType.assets(assets))
     else nextFace.UI.setXml(table.concat(xml)) end
     catalogue = key
 end

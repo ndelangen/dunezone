@@ -158,15 +158,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Join or sit out',
-        body: 'Auto skips full hands and face-down crests. Flip your ring crest to sit out or rejoin. Your bid still stands. The table shows who peeked at the card.',
+        body: 'Full hands sit out. Flip your crest to skip or rejoin. Your bid still stands. History beside the draw pile lists bids, passes and peeks.',
       },
       {
         title: 'Bid or pass',
-        body: 'Bid beside the Treachery draw pile. Click Pass to skip your turn. To raise, use +1 and click Confirm. A raise clears all passes.',
+        body: 'On the centre dial, click Pass or set a price with +1 or the amount, then Confirm. Raising clears passes. The rim flashes for the last five seconds.',
       },
       {
         title: 'Take the card',
-        body: 'If you win, pay and click Take. If nobody bids, bidding ends. The unsold card and waiting cards go back on top of the deck in order.',
+        body: 'The winner or host can pick the next opener by crest. Pay, then click Take. If nobody bids, bidding ends and unsold cards return to the top in order.',
       },
     ],
   },
