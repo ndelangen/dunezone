@@ -32,9 +32,7 @@ function Seating.occupant(color)
     return true
 end
 
--- Only an explicit change to Seats should compact the draft. Reloading a
--- saved table must preserve its own color order, regardless of who is here.
-function Seating.compact(current, count)
+local function keepOccupied(current, count)
     if count >= #current then return current end
     local kept = {table.unpack(current)}
     for i = #kept, 1, -1 do
@@ -44,7 +42,18 @@ function Seating.compact(current, count)
             if #kept == count then return kept end
         end
     end
-    return nil, #kept
+    return kept
+end
+
+-- A fresh table can grow to fit everyone already seated in hotseat.
+function Seating.fresh()
+    return keepOccupied(available, 6)
+end
+
+function Seating.compact(current, count)
+    local kept = keepOccupied(current, count)
+    if #kept > count then return nil, #kept end
+    return kept
 end
 
 local function costs(pick, current, colors)

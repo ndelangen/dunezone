@@ -1278,7 +1278,12 @@ function onLoad(saved)
         if not ok or not result then return end
         data = result
     end
-    setSeats(data and data.count or 6, data and data.map, data and data.seats or {})
+    if data then
+        setSeats(data.count or 6, data.map, data.seats or {})
+    else
+        local initial = Seating.fresh()
+        setSeats(#initial, false, initial)
+    end
     if data then
         Pieces.clearUnattached()
         Pieces.resumeSheets(data.queue, data.later, data.sheetId)

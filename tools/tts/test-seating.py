@@ -62,7 +62,7 @@ class SeatingTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def draft(self, preferences, occupied=None, delay=0):
+    def table(self, preferences, occupied=None, delay=0):
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()
         fixtures = responses()
@@ -86,8 +86,12 @@ class SeatingTest(unittest.TestCase):
         game.delay = delay
         for data in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
-        self.load(dict(stage="draft", count=len(rows), rule="kiss"))
-        self.positions = [game.hand(color).getPosition() for color in COLORS[:len(rows)]]
+        return game
+
+    def draft(self, preferences, occupied=None, delay=0):
+        game = self.table(preferences, occupied, delay)
+        self.load(dict(stage="draft", count=len(preferences), rule="kiss"))
+        self.positions = [game.hand(color).getPosition() for color in COLORS[:len(preferences)]]
         return game
 
     def deal(self, preferences, occupied=None, delay=0, finish=True):
@@ -96,10 +100,10 @@ class SeatingTest(unittest.TestCase):
         start_draft(game, duration=None if finish else 0)
         return game
 
-    def load(self, saved):
+    def load(self, saved=None):
         self.game.discardCallbacks()
         self.lua.execute(self.save["LuaScript"])
-        self.game.onLoad(json.dumps(saved))
+        self.game.onLoad(json.dumps(saved) if saved is not None else "")
         self.game.flush()
 
     def state(self):
@@ -134,6 +138,39 @@ class SeatingTest(unittest.TestCase):
         offer = game.find("dz:swap:offer:1:2")
         game.rotate(offer, 0, True, recipient, None if finish else 0)
         self.assertTrue(offer.isDestroyed())
+
+    def test_fresh_load_seats_green_and_teal_before_the_first_resize(self):
+        game = self.table([{}, {}], occupied=0)
+        game.Player.White.host = False
+        game.Player.Green.host = True
+        game.Player.Green.seated = game.Player.Teal.seated = True
+        self.load()
+        self.assertEqual(self.state()["seats"], COLORS[:5] + ["Teal"])
+        self.assertEqual(len(game.Hands.getHands()), 6)
+        hands = {color: game.hand(color).getGUID() for color in ("Green", "Teal")}
+        game.rotate(game.find("KISS"), 0, True, "Green")
+        game.onObjectNumberTyped(game.find("dz:draft:count"), "Teal", 2)
+        game.flush()
+        self.assertEqual(self.state()["seats"], ["Green", "Teal"])
+        for color, guid in hands.items():
+            self.assertEqual(game.hand(color).getGUID(), guid)
+        self.assertEqual(len(game.attempts), 0)
+
+    def test_fresh_load_grows_for_players_but_skips_spectators_and_the_game_master(self):
+        game = self.table([{}, {}], occupied=0)
+        seated = COLORS[8:]
+        for color in seated + ["Grey", "Black"]:
+            game.Player[color].seated = True
+        self.load()
+        self.assertEqual(self.state()["seats"], seated)
+        self.assertCountEqual([hand.data.FogColor for hand in game.Hands.getHands().values()], seated)
+
+    def test_saved_seats_keep_their_order_even_if_other_colors_are_occupied(self):
+        self.table([{}, {}], occupied=3)
+        self.load(dict(stage="draft", rule="kiss", count=2, seats=["Teal", "Green"]))
+        self.assertEqual(self.state()["seats"], ["Teal", "Green"])
+        self.load(dict(stage="draft", rule="kiss", count=2))
+        self.assertEqual(self.state()["seats"], COLORS[:2])
 
     def five_seats_with_green_and_blue(self):
         game = self.draft([{} for _ in range(5)], occupied=0)
