@@ -33,6 +33,14 @@ end
 function refreshCounts() BidCounts.show(anchor, play, stations) end
 function closeCounts() BidCounts.show(anchor, play, nil) end
 function dialFaces() return BidCounts.show(nil, play, stations) end
+function showSale()
+    play.phaseStep = 3
+    play.auction = {current="sold", nextOpener={seat=2, step=3, lot="sold"}}
+    play.bidder = {opener=1, high=1, lot="sold", amount=10}
+    BidNeedle.show = function() return anchor end
+    BidBoard.show(anchor, play, stations, false, true)
+end
+function choice(id) return BidBoard.action(id, play.bidder) end
 """
 
 
@@ -53,6 +61,28 @@ class BidCountsTest(unittest.TestCase):
 
     def controls(self):
         return ElementTree.fromstring(f"<root>{self.game.markup}</root>")
+
+    def test_next_opener_crests_fit_the_dial_and_select_their_own_seats(self):
+        for count in range(2, self.game.maxSeats + 1):
+            with self.subTest(count=count):
+                self.game.layout(count)
+                self.game.showSale()
+                buttons = self.controls().findall("Image[@onClick]")
+                self.assertEqual(len(buttons), count)
+                bounds = []
+                for button in buttons:
+                    seat = self.game.choice(button.get("id"))
+                    self.assertEqual(button.get("image"), f"bidCrest{seat}")
+                    self.assertEqual(button.get("tooltip"), f"Start bid at Faction {seat}")
+                    x, y, _ = map(float, button.get("position").split())
+                    radius = float(button.get("width")) / 2
+                    # The XML rounds the centre and diameter independently.
+                    self.assertLessEqual(abs(x) + radius, 250.01)
+                    self.assertGreaterEqual(y - radius, -140)
+                    self.assertLessEqual(y + radius, -22)
+                    bounds.append((x, y, radius))
+                for (x, y, radius), (a, b, other) in combinations(bounds, 2):
+                    self.assertGreaterEqual(max(abs(x - a), abs(y - b)), radius + other)
 
     def test_sizes_and_hit_targets(self):
         for count in range(2, self.game.maxSeats + 1):
