@@ -1046,9 +1046,10 @@ end
 
 local function canBonus(play, owner, slots, count, needed)
     local draw, order = slots.treachery, play.auction.order
+    -- A native deck reports use_hands=false even when its cards can be dealt.
+    if not draw or draw.resting == false or (draw.type == "Card" and draw.use_hands == false) then return false end
     return BidPowers.bonus(play, play.bidder) and seats[play.bidder.high] == owner
         and count + needed <= handLimit(play, owner) and checkPiles(order, slots, needed == 1 and "current" or nil)
-        and draw and draw.resting ~= false and draw.use_hands ~= false
 end
 
 -- A saved transfer can finish but must never deal twice. Wait for this exact

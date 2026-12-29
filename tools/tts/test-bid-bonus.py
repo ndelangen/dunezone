@@ -90,6 +90,22 @@ class BidBonusTest(unittest.TestCase):
                 self.assertEqual(self.board.order("current"), self.board.cards[1:2])
                 self.assertEqual(self.board.order("treachery"), self.board.cards[4:])
 
+    def test_native_deck_can_deal_even_when_it_cannot_itself_enter_a_hand(self):
+        self.open()
+        self.execute('at("treachery").use_hands = false')
+        self.click()
+        self.assertEqual(self.game.bonusDeals, 1)
+        self.assertEqual(len(self.game.hands.White), 2)
+        self.assertEqual(self.board.order("current"), self.board.cards[1:2])
+        self.assertEqual(self.board.order("treachery"), self.board.cards[4:])
+
+    def test_single_card_with_hands_disabled_is_not_dealt_as_a_bonus(self):
+        self.open(size=4, count=3)
+        self.execute('at("treachery").use_hands = false')
+        self.click()
+        self.assertEqual(self.game.bonusDeals, 0)
+        self.assertEqual(len(self.game.hands.White), 0)
+
     def test_existing_copy_in_hand_does_not_confirm_a_lost_fresh_draw(self):
         self.open(fresh=True)
         self.execute("""
