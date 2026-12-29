@@ -10,17 +10,19 @@ import { beforeAll, expect, test } from 'vite-plus/test';
 import { generateBidDial } from './bidDial';
 import { stationDistance } from './rim';
 
-const parts = ['case', 'hand', 'high'] as const;
+const parts = ['case', 'hand', 'high', 'warning'] as const;
 const meshes = new Map<string, Mesh>();
 let paletteWidth: number;
+let palette: Buffer;
 
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-bid-dial-'));
   try {
-    await generateBidDial(root);
+    expect(await generateBidDial(root)).toBe(6);
     const dir = join(root, 'bidder');
     const texture = await sharp(join(dir, 'metal.png')).raw().toBuffer({ resolveWithObject: true });
     paletteWidth = texture.info.width;
+    palette = texture.data;
     if (texture.info.height !== 64 || texture.data.length === 0) {
       throw new Error('Missing metal swatches');
     }
@@ -76,6 +78,26 @@ test('both hands tuck under the bezel and have the same dark sidewall depth as t
   expect(clock.bottom).toBeLessThan(clock.shoulder - 170);
   expect(318 + clock.bottom).toBeGreaterThan(89);
   expect(leader.outer).toBeCloseTo(858);
+});
+
+test('the red warning covers the upper lip, bevel and vertical side of the case', () => {
+  const mesh = meshes.get('warning')!.geometry;
+  const position = mesh.getAttribute('position');
+  const uv = mesh.getAttribute('uv');
+  const profile = new Map<number, Set<number>>();
+  const colors = new Set<number>();
+  for (let i = 0; i < position.count; i++) {
+    const radius = Number(Math.hypot(position.getX(i), position.getZ(i)).toFixed(1));
+    const height = Number(position.getY(i).toFixed(1));
+    if (!profile.has(height)) profile.set(height, new Set());
+    profile.get(height)!.add(radius);
+    colors.add(palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3));
+  }
+  expect(profile.get(11.6)).toEqual(new Set([396, 397, 400.2]));
+  expect(profile.get(5.2)).toEqual(new Set([407.6]));
+  expect(profile.get(0)).toEqual(new Set([406.5, 407.6]));
+  expect(Math.min(...profile.keys())).toBe(0);
+  expect(colors).toEqual(new Set([0xff342b, 0xff8463]));
 });
 
 test.each(parts)('%s has a closed surface with outward winding and valid metal samples', (part) => {

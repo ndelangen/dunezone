@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { TABLE_SECTOR_COUNT } from '../../src/shared/play/tableSettings';
 import { rimTints, stationDistance } from './rim';
 
-// All three meshes use the same material. A constant UV per facet keeps the
+// The bidder meshes share one material. A constant UV per facet keeps the
 // narrow inlaid lines sharp even when the camera is close to the table.
 const metals = {
   ...rimTints,
@@ -15,6 +15,8 @@ const metals = {
   light: '#FFE5A1',
   copper: '#C26932',
   amber: '#FFB050',
+  red: '#FF342B',
+  redEdge: '#FF8463',
 };
 type Metal = keyof typeof metals;
 
@@ -52,6 +54,22 @@ export const pointer = {
   tip: (bezel + 0.9 * (stationDistance - crestRadius - bezel)) / 100,
   slope: (318 - 12 - 89) / (stationDistance - bezel),
 };
+// The sleeve and case share vertices around each sector divider so their
+// bevels stay parallel, even along the flat sides of each facet.
+const steps = 12;
+const count = TABLE_SECTOR_COUNT * steps;
+const sector = (2 * Math.PI) / TABLE_SECTOR_COUNT;
+function ring(m: ReturnType<typeof mesh>, radius: number, y: number) {
+  return Array.from({ length: count }, (_, i) => {
+    const col = i % steps;
+    const t =
+      Math.PI / 2 +
+      Math.floor(i / steps) * sector +
+      (col === 0 ? -0.005 : 0.005 + ((sector - 0.01) * (col - 1)) / (steps - 1));
+    return m.vertex(radius * Math.sin(t), y, radius * Math.cos(t));
+  });
+}
+
 function housing() {
   const m = mesh();
   const profile: [radius: number, height: number, surface: Metal][] = [
@@ -75,23 +93,9 @@ function housing() {
   ];
   const origin = m.vertex(0, 9, 0);
   const base = m.vertex(0, -32, 0);
-  const steps = 12;
-  const count = TABLE_SECTOR_COUNT * steps;
-  const sector = (2 * Math.PI) / TABLE_SECTOR_COUNT;
-  // Give each divider a slice of the groove instead of drawing on top of it.
-  function ring(radius: number, y: number) {
-    return Array.from({ length: count }, (_, i) => {
-      const col = i % steps;
-      const t =
-        Math.PI / 2 +
-        Math.floor(i / steps) * sector +
-        (col === 0 ? -0.005 : 0.005 + ((sector - 0.01) * (col - 1)) / (steps - 1));
-      return m.vertex(radius * Math.sin(t), y, radius * Math.cos(t));
-    });
-  }
   let previous: number[] = [];
   for (const [radius, y, metal] of profile) {
-    const row = ring(radius, y);
+    const row = ring(m, radius, y);
     for (let i = 0; i < count; i++) {
       const j = (i + 1) % count;
       if (previous.length) {
@@ -105,6 +109,33 @@ function housing() {
   }
   for (let i = 0; i < count; i++) {
     m.triangle(base, previous[(i + 1) % count]!, previous[i]!, 'shadow');
+  }
+  return m.obj();
+}
+
+function warning() {
+  const m = mesh();
+  // The sleeve stands .006 inches proud of the bezel. Its return faces
+  // tuck into the case at the inner lip and below the upper brass stripe.
+  const profile: [radius: number, height: number, surface: Metal][] = [
+    [396, 11.6, 'redEdge'],
+    [397, 11.6, 'redEdge'],
+    [400.2, 11.6, 'red'],
+    [407.6, 5.2, 'red'],
+    [407.6, 4.5, 'redEdge'],
+    [407.6, 0, 'red'],
+    [406.5, 0, 'red'],
+    [406.5, 4.8, 'red'],
+    [399.8, 10.5, 'red'],
+    [396, 10.5, 'red'],
+  ];
+  const rings = profile.map(([radius, height]) => ring(m, radius, height));
+  for (const [k, row] of rings.entries()) {
+    const previous = rings[(k + rings.length - 1) % rings.length]!;
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
+      m.quad(previous[i]!, row[i]!, row[j]!, previous[j]!, profile[k]![2]);
+    }
   }
   return m.obj();
 }
@@ -177,6 +208,7 @@ export async function generateBidDial(objRoot: string) {
   const dir = join(objRoot, 'bidder');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'case.obj'), housing());
+  writeFileSync(join(dir, 'warning.obj'), warning());
   writeFileSync(join(dir, 'hand.obj'), hand(true));
   writeFileSync(join(dir, 'high.obj'), hand(false));
   // TTS requires a mesh collider. Keep it at the buried pivot even while
@@ -194,5 +226,5 @@ export async function generateBidDial(objRoot: string) {
   await sharp(rgb, { raw: { width, height: 64, channels: 3 } })
     .png()
     .toFile(join(dir, 'metal.png'));
-  return 5;
+  return 6;
 }

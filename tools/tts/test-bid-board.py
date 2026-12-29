@@ -320,7 +320,7 @@ class BidBoardTest(unittest.TestCase):
         self.assertTrue(self.game.bidOption("Auto"))
         self.assertNotIn("30s", self.words())
         self.assertNotIn("No timer", self.words())
-        self.assertTrue(len(self.game.find("dz:auction:clock").lines))
+        self.assertTrue(len(self.game.find("dz:auction:hand").lines))
         self.assertIsNone(self.game.play.auction.fewer)
         self.assertIsNone(self.game.play.auction.count)
 

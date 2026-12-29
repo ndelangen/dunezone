@@ -1,11 +1,11 @@
--- The case and clock stay aligned with the sectors. The control face
--- follows the player, and each hand follows its own movable crest.
+-- The case stays aligned with the sectors. The face follows the player's
+-- seat, while the countdown follows the long hand to their movable crest.
 local BidNeedle = {}
 local layers, headings, restored, step = {}, {}, false, 0
 -- Mesh and XML share the same buried pivot. The case extends .32 below
 -- its origin. Leave .18 above a full stack on the .68 board surface.
 local tau, y = 2 * math.pi, 10
-local pivot, won
+local pivot, won, tipOffset, lit
 local revision = 0
 local function clearance()
     local height, settling = 3.18, false
@@ -42,7 +42,8 @@ function BidNeedle.stack(piece)
         if nextPivot <= pivot + .001 then return end
         pivot = nextPivot
         for key, object in pairs(layers) do
-            if (key ~= "hand" and key ~= "high" or headings[key]) and not object.isDestroyed() then
+            local parked = ((key == "hand" or key == "high") and not headings[key]) or (key == "warning" and not lit)
+            if not parked and not object.isDestroyed() then
                 object.setPosition({0, pivot, 0})
             end
         end
@@ -65,12 +66,12 @@ local function model(name)
     }
 end
 
-local function layer(tag, mesh, yaw)
+local function layer(tag, mesh, yaw, height)
     local object = spawnObjectData({data = {
         Name = "BlockSquare", GMNotes = "dz:auction:" .. tag, Locked = true, Hands = false,
         Tooltip = false, Sticky = false, DragSelectable = false, Snap = false, Grid = false,
         ChildObjects = mesh and {model(mesh)} or nil,
-        Transform = {posX = 0, posY = pivot, posZ = 0,
+        Transform = {posX = 0, posY = height or pivot, posZ = 0,
             rotX = 0, rotY = yaw or 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
     }})
     object.interactable, object.use_gravity = false, false
@@ -128,45 +129,53 @@ function BidNeedle.clear()
         if not object.isDestroyed() then object.destruct() end
     end
     layers, headings, step, won = {}, {}, 0, nil
+    tipOffset, lit = nil, false
     revision = revision + 1
 end
 
--- Only the leading half-second of the arc moves each frame. It overlaps
--- the stationary remainder, which changes twice a second. At the end,
--- shorten the last stroke so its tail never wraps past twelve o'clock.
-local function sweep(clock, tick, color, flash)
+-- The dark foot sits just above the groove. The narrow glint follows the
+-- inner edge, including the moving half-second at the front of the sweep.
+local function sweep(start, finish, n, color, glint)
     local lines = {}
-    if tick > 1 then
-        local start = tau * (1 - (tick-1)/60)
-        stroke(lines, color, .138, arc(3.655, y+.14, start, tau, (tick-1)*2))
+    stroke(lines, "#100D0C", .191, arc(3.66, y+.109, start, finish, n))
+    stroke(lines, "#94602B", .155, arc(3.655, y+.128, start, finish, n))
+    stroke(lines, color, .134, arc(3.655, y+.147, start, finish, n))
+    stroke(lines, glint, .024, arc(3.605, y+.151, start, finish, n))
+    return lines
+end
+
+local function alignTip()
+    if tipOffset and headings.hand and not layers.tip.isDestroyed() then
+        layers.tip.setRotation({0, (headings.hand.angle + tipOffset) % 360, 0})
     end
-    if flash then stroke(lines, color, .092, arc(3.97, y+.14, 0, tau, 100)) end
-    clock.setVectorLines(lines)
 end
 
 function BidNeedle.time(left)
-    local clock, tip = layers.clock, layers.tip
-    if not clock or not tip or clock.isDestroyed() or tip.isDestroyed() then return end
+    local hand, tip, warning = layers.hand, layers.tip, layers.warning
+    if not hand or not tip or hand.isDestroyed() or tip.isDestroyed() or warning.isDestroyed() then return end
     local tick = left and math.ceil(left*2) or 0
-    local flash = tick <= 10 and tick%2 == 0
+    local flash = tick > 0 and tick <= 10 and tick%2 == 0
     local color = tick > 10 and "#FFCC69" or (flash and "#FF5946" or "#FCA455")
+    local glint = tick > 10 and "#FFF0B7" or (flash and "#FFAC80" or "#FFDF8B")
+    if flash ~= lit then
+        lit = flash
+        warning.setPosition({0, lit and pivot or -15, 0})
+    end
     if tick ~= step then
-        sweep(clock, tick, color, tick > 0 and flash)
+        local start = tau * (1 - (tick-1)/60)
+        hand.setVectorLines(tick > 1 and sweep(start, tau, (tick-1)*2, color, glint) or {})
         if tick == 0 then tip.setVectorLines({})
-        elseif tick <= 10 or step <= 10 then
-            local lines = {}
-            stroke(lines, color, .138, arc(3.655, y+.14, 0, tau/60, 3))
-            tip.setVectorLines(lines)
+        elseif tick > 1 and (tick <= 10 or step <= 10) then
+            tip.setVectorLines(sweep(0, tau/60, 3, color, glint))
         end
         step = tick
     end
-    if tick == 0 then return end
+    tipOffset = tick > 0 and (360 - left*12) or nil
     if tick == 1 then
-        local lines = {}
-        stroke(lines, color, .138, arc(3.655, y+.14, 0, tau*left/30, 3))
-        tip.setVectorLines(lines)
+        -- Shorten the final stroke so it never crosses the long hand.
+        tip.setVectorLines(sweep(0, tau*left/30, 3, color, glint))
     end
-    tip.setRotation({0, 360 - left*12, 0})
+    alignTip()
 end
 
 -- Always turn from the visible angle, even if a player passes mid-turn.
@@ -176,8 +185,13 @@ local function rotate(key, target)
     if previous and previous.yaw == target then return end
     local move = {yaw=target}
     headings[key] = move
+    local function turn(angle)
+        move.angle = angle
+        object.setRotation({0,angle,0})
+        if key == "hand" then alignTip() end
+    end
     if not previous then
-        object.setRotation({0,target,0})
+        turn(target)
         object.setPosition({0,pivot,0})
         return
     end
@@ -185,7 +199,7 @@ local function rotate(key, target)
     local delta = (target - start + 180) % 360 - 180
     Motion.run(0, .34 + math.abs(delta)/420, function(t)
         if headings[key] ~= move or object.isDestroyed() then return false end
-        object.setRotation({0, (start + delta*t) % 360, 0})
+        turn((start + delta*t) % 360)
     end)
 end
 
@@ -247,6 +261,7 @@ function BidNeedle.show(play, bid, left)
         pivot = (clearance())
         layer("face", nil, yaw).setVectorLines(dial())
         layer("clock", "case")
+        layer("warning", "warning", 0, -15)
         layer("tip")
     end
     rotate("face", yaw)

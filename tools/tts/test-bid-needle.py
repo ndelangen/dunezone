@@ -40,11 +40,35 @@ class BidNeedleTest(unittest.TestCase):
         self.game.bidChoice(self.game.Player[color], "-1", self.button(text))
         self.game.flush()
 
-    def test_sweep_moves_every_frame_and_flashes_five_times_without_clock_digits(self):
-        face, clock, tip = self.layer("face"), self.layer("clock"), self.layer("tip")
+    def assert_clock_at_hand(self, left):
+        hand, tip = self.layer("hand"), self.layer("tip")
+        bearing = hand.getRotation().y
+        offset = (tip.getRotation().y - bearing) % 360
+        self.assertAlmostEqual(offset, 360 - left * 12)
+        # Shadow, bevel, face and highlight all start and end on the same ray.
+        self.assertEqual(len(tip.lines), 4)
+        self.assertEqual(len(hand.lines), 4 if left > 0.5 else 0)
+        for i in range(1, 5):
+            points = tip.lines[i].points
+            self.assertAlmostEqual(degrees(points[1]), 0)
+            span = degrees(points[len(points)])
+            self.assertAlmostEqual(span, min(6, left * 12))
+            if left > 0.5:
+                stationary = hand.lines[i].points
+                start = 360 - (math.ceil(left * 2) - 1) * 6
+                self.assertAlmostEqual(degrees(stationary[1]), start)
+                self.assertAlmostEqual(degrees(stationary[len(stationary)]), 360)
+                self.assertGreaterEqual(offset + span + 1e-8, start)
+            else:
+                self.assertAlmostEqual(offset + span, 360)
+
+    def test_sweep_moves_every_frame_and_flashes_the_bezel_five_times(self):
+        face, clock, warning = self.layer("face"), self.layer("clock"), self.layer("warning")
         original = face.xml
         self.assertNotIn("bidClock", original)
         self.assertNotRegex(original, r">(?:\d+:)?\d+s?<")
+        self.assertIn("/obj/bidder/warning.obj", warning.getData().ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(len(clock.lines), 0)
         flashes = []
         flashing = False
         # A binary fraction lands exactly on each half-second boundary.
@@ -52,44 +76,52 @@ class BidNeedleTest(unittest.TestCase):
             left = 30 - frame / 32
             with self.subTest(left=left):
                 self.assertEqual(face.xml, original)
-                self.assertAlmostEqual(tip.getRotation().y, 360 - left * 12)
-                points = tip.lines[1].points
-                span = degrees(points[len(points)])
-                self.assertAlmostEqual(span, min(6, left * 12))
-                if left > 0.5:
-                    stationary = clock.lines[1].points
-                    start = 360 - (math.ceil(left * 2) - 1) * 6
-                    self.assertAlmostEqual(degrees(stationary[1]), start)
-                    self.assertGreaterEqual(tip.getRotation().y + span + 1e-8, start)
-                else:
-                    self.assertFalse(len(clock.lines))
-                    self.assertAlmostEqual(tip.getRotation().y + span, 360)
-                if len(clock.lines) == 2:
-                    if not flashing:
-                        flashes.append(left)
-                    self.assertLess(clock.lines[2].color.g, 0.5)
-                flashing = len(clock.lines) == 2
+                self.assert_clock_at_hand(left)
+                lit = warning.getPosition().y == clock.getPosition().y
+                if lit and not flashing:
+                    flashes.append(left)
+                flashing = lit
                 self.assertEqual(flashing, left <= 5 and math.ceil(left * 2) % 2 == 0)
             self.game.onUpdate()
         self.assertEqual(flashes, [5, 4, 3, 2, 1])
         self.assertEqual(self.game.play.bidder.turn, 2)
-        self.assertEqual(tip.getRotation().y, 0)
-        self.assertEqual(len(clock.lines), 1)
+        self.assert_clock_at_hand(30)
 
-    def test_disabling_mid_warning_clears_both_clock_layers_until_reenabled(self):
+    def test_tip_follows_the_moving_long_hand_even_when_the_short_hand_stays_put(self):
+        self.table.execute("play.ring = {17, 8} Ring.start(play) flush() enableClock()")
+        self.click("+")
+        self.game.bidChoice(self.game.Player.White, "-1", self.button("Confirm"))
+        self.game.flush(1)
+        self.game.Decks.tick(self.game.play, 3.25)
+        angles = set()
+        for _ in range(60):
+            self.game.flush(1)
+            angles.add(self.layer("hand").getRotation().y)
+            self.assert_clock_at_hand(26.75)
+            self.assertAlmostEqual(self.layer("clock").getRotation().y, 0)
+            self.assertAlmostEqual(self.layer("high").getRotation().y, 80)
+        self.assertGreater(len(angles), 10)
+        self.assertAlmostEqual(self.layer("hand").getRotation().y, 260)
+        self.table.reload()
+        self.table.execute("Ring.start(play) Decks.phase(play) flush()")
+        self.assert_clock_at_hand(26.75)
+        self.assertAlmostEqual(self.layer("hand").getRotation().y, 260)
+
+    def test_disabling_mid_warning_clears_the_arc_and_bezel_until_reenabled(self):
         self.game.Decks.tick(self.game.play, 25)
-        self.assertEqual(len(self.layer("clock").lines), 2)
+        warning, clock = self.layer("warning"), self.layer("clock")
+        self.assertEqual(warning.getPosition().y, clock.getPosition().y)
         self.assertTrue(self.game.bidOption("Unlimited", "White"))
         self.game.Decks.tick(self.game.play, 90)
         self.assertEqual(self.game.play.bidder.turn, 1)
         self.assertNotIn("No timer", self.layer("face").xml)
-        for key in ("clock", "tip"):
+        self.assertLess(warning.getPosition().y, clock.getPosition().y)
+        for key in ("hand", "tip"):
             self.assertEqual(len(self.layer(key).lines), 0)
         self.assertTrue(self.game.bidOption("30 seconds", "White"))
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertEqual(self.game.play.bidder.seconds, 30)
-        self.assertEqual(self.layer("tip").getRotation().y, 0)
-        self.assertEqual(len(self.layer("clock").lines), 1)
+        self.assert_clock_at_hand(30)
 
     def test_face_follows_the_bidder_and_then_the_winner_even_after_crests_move(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
@@ -300,11 +332,11 @@ class BidNeedleTest(unittest.TestCase):
             onObjectSpawn(troop)
             flush()
         """)
-        for key in ("face", "tip", "clock", "high", "hand"):
+        for key in ("face", "tip", "clock", "high", "hand", "warning"):
             layer = self.layer(key)
             self.assertFalse(layer.solid)
             self.assertFalse(layer.use_gravity)
-            if key != "hand":
+            if key not in ("hand", "warning"):
                 self.assertAlmostEqual(layer.getPosition().y, clock.getPosition().y)
                 self.assertGreater(layer.getPosition().y + offset - .32, .68 + 3.4)
             else:
