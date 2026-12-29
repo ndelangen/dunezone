@@ -80,7 +80,6 @@ Right-click a ring crest for these actions.
 | **Read faction sheet** | Opens that faction's sheet behind your shield. Type a page number on it. |
 | **Ping player** | Alerts the player and confirms the ping to you. |
 | **Whisper** | Selects the recipient for one private message. |
-| **Offer alliance** | Places an offer for the other player to accept or decline. |
 | **How to pay and collect** | Shows you how to send spice and collect payments. Only you see the instructions. |
 | **Bidding and turns** | Shows a reminder of the controls. |
 
@@ -151,22 +150,24 @@ and drop the crest on the bank. The bank takes the spice immediately.
 
 ### Offer an alliance
 
-Drop your alliance stand on another faction's ring crest or right-click their
-crest and choose **Offer alliance**. If your faction has no card, use the piece
-marked **Alliance**. Several stands can hover over the same crest. They spin
-slowly and close the gap when one leaves.
+Drop your alliance stand on another faction's ring crest. Making a new offer
+immediately ends your current alliance and withdraws any earlier offer you
+made. If your faction has no card, use the piece marked **Alliance**.
 
-To accept, drop either stand on the other faction's alliance plate, even if
-the plate is empty. You can also bring the two stands together or flip the
-gold-rimmed offer crest. Either player can turn that crest to cancel.
+Several stands can hover over your crest. They spin slowly and close the
+gap when one leaves. Each stand returns home after one minute. Pick it up
+and put it back to renew the offer for another minute.
 
-Each stand moves to the plate in front of the other faction's shield.
-A new alliance replaces both players' previous alliances.
+To accept an offer, drop your stand on the other
+faction's ring crest, touch the two stands together or drop either stand on
+the other faction's alliance plate. An empty plate works too.
 
-To leave, right-click either stand and choose **End alliance**. You can also
-drop a stand on the board, on its own faction's ring crest or on its original
-plate. These drops also withdraw the stand's offer if it's hovering over a
-crest. Both stands return home when the alliance ends.
+Accepting an offer ends any alliance you already have. Each stand moves
+to the plate in front of the other faction's shield.
+
+To cancel an offer or leave an alliance, drop the stand on the map, on its
+own faction's ring crest or on its original plate. Both stands return home
+when the alliance ends.
 
 The table keeps track of pairs. Players decide when the rules allow negotiation,
 including what happens during a Nexus.

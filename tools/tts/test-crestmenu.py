@@ -214,28 +214,37 @@ class CrestTest(unittest.TestCase):
         self.select("Ping player")
         self.assertEqual([color for _, color in self.messages()], ["White"])
 
-    def test_context_alliance_still_requires_a_physical_answer(self):
+    def test_alliances_use_stands_after_the_opening_storm(self):
         game = self.game
-        # Offers stay closed until the opening storm has settled.
-        self.select("Offer alliance")
-        saved = json.loads(game.onSave())
-        self.assertFalse(saved["alliances"]["offers"])
-        saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
-        game.onLoad(json.dumps(saved))
+        white, red = game.find("dz:faction:1"), game.find("dz:faction:2")
+        for crest in (white, red):
+            self.assertFalse(any("alliance" in label.lower() for label in crest.menu))
+        opening = json.loads(game.onSave())["opening"]
+        for _ in range(opening["index"], len(opening["steps"])):
+            game.turn(game.find("dz:setup:coin"), 15)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:alliance:") for o in game.getObjects().values()))
+        game.answerStorm()
         game.flush()
-        self.select("Offer alliance", sender="Orange")
-        crest = game.find("dz:faction:2")
-        crest.zones[1] = game.find("dz:private")
-        self.select("Offer alliance")
+        sender, recipient = game.find("dz:alliance:1"), game.find("dz:alliance:2")
+        game.dropOn(sender, red, "Orange")
+        red.zones[1] = game.find("dz:private")
+        game.dropOn(sender, red, "White")
         self.assertFalse(json.loads(game.onSave())["alliances"]["offers"])
-        crest.zones[1] = None
-        self.select("Offer alliance")
-        self.select("Offer alliance")
+        red.zones[1] = None
+        game.dropOn(sender, red, "White")
+        game.dropOn(sender, red, "White")
         alliance = json.loads(game.onSave())["alliances"]
         self.assertEqual(len(alliance["offers"]), 1)
         self.assertFalse(alliance["pairs"])
-        game.rotate(game.find("dz:pact:offer:1"), 0, True, "Red")
-        self.assertEqual(len(json.loads(game.onSave())["alliances"]["pairs"]), 1)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:pact:") for o in game.getObjects().values()))
+        game.dropOn(recipient, white, "Red")
+        alliance = json.loads(game.onSave())["alliances"]
+        self.assertFalse(alliance["offers"])
+        self.assertEqual(len(alliance["pairs"]), 1)
+        for piece in (white, red, sender, recipient):
+            self.assertFalse(any("alliance" in label.lower() for label in piece.menu))
+        game.dropOn(recipient, game.find("dz:alliancePlate:2"), "Red")
+        self.assertFalse(json.loads(game.onSave())["alliances"]["pairs"])
 
     def test_selected_sheet_appears_only_behind_the_readers_shield(self):
         game = self.game

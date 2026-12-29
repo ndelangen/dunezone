@@ -903,7 +903,7 @@ end
 function onUpdate()
     local play = state.play
     if not play then return end
-    Alliance.tick(Time.delta_time)
+    Alliance.tick(play, Time.delta_time)
     Decks.tick(play, Time.delta_time)
     if Ring.tracking(play.turns) then
         Order.tick(play, Time.delta_time)
@@ -956,7 +956,7 @@ function tryObjectEnterContainer(container, object)
         if tag:match("^dz:beacon") or tag:match("^dz:battle:") or tag:match("^dz:revival:") then return false end
         if Prediction.identify(object)
             or tag:match("^dz:order:") or tag:match("^dz:faction:") or tag:match("^dz:result:")
-            or tag:match("^dz:pact:") or tag:match("^dz:alliance:") then return false end
+            or tag:match("^dz:alliance:") then return false end
         return Discoveries.accept(container, object) and Payments.accept(container, object)
             and Wheel.accept(container, object, state.play) and SharedCase.accept(container, object, Extras.deposit)
     end
@@ -1136,7 +1136,6 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         if play.queue then return end
         if Battle.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end
         Prediction.rotate(object, flip, oldFlip, play, color)
-        if Alliance.rotate(object, flip, oldFlip, play, color) then return end
         local previous = play.result
         if Result.rotate(object, flip, oldFlip, play, color) then
             if previous ~= play.result then Phase.refresh(play) end
@@ -1218,7 +1217,6 @@ function onObjectDestroy(object)
         Decks.releaseCard(state.play, object, owner ~= nil)
         Plan.hide(object)
         Battle.destroy(object, state.play)
-        Alliance.destroy(object, state.play)
         Result.destroy(object, state.play)
         Tanks.change(object, state.play)
         Revival.destroy(object, state.play)

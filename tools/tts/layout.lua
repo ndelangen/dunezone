@@ -90,13 +90,13 @@ function Layout.reserveTag(tag)
         or tag:match("^dz:reserve:%d+:%d+$") or tag:match("^dz:reserves:%d+$"))
 end
 
--- The public alliance cards, offer markers and payment inlays arrive
+-- The public alliance cards and payment inlays arrive
 -- together after the opening storm. Faction crests, purses and the bank
 -- stay available throughout setup.
 local function station(tag)
     if not tag then return end
-    if tag:match("^dz:alliance:%d+$") or tag:match("^dz:pact:") then return "token" end
-    if tag:match("^dz:offerLabel:%d+$") or tag:match("^dz:alliancePlate:%d+$") or tag:match("^dz:relation:dz:pact:")
+    if tag:match("^dz:alliance:%d+$") then return "token" end
+    if tag:match("^dz:offerLabel:%d+$") or tag:match("^dz:alliancePlate:%d+$")
         or tag:match("^dz:bribes:%d+$") or tag:match("^dz:receive:%d+$") then return "scenery" end
 end
 

@@ -74,7 +74,6 @@ function publicSpots()
     end
     return #zones == 2 * #seats
 end
-function contextOffer(from, to, color) return Alliance.offer(state.play, from, to, color) end
 function startRing() Ring.start(state.play) flush() end
 """
 
@@ -103,28 +102,20 @@ class AllianceTest(unittest.TestCase):
         saved = self.state()
         for field, expected in (("offers", offers), ("pairs", pairs)):
             self.assertCountEqual(((p["from"], p["to"], p["id"]) for p in saved[field]), expected)
-        tags = [f"dz:pact:offer:{serial}" for _, _, serial in offers]
-        self.assertCountEqual((o.getGMNotes() for o in self.markers()), tags)
+        for offer in saved["offers"]:
+            self.assertNotIn("hover", offer)
+        for pair in saved["pairs"]:
+            self.assertNotIn("remaining", pair)
         for obj in self.g.getObjects().values():
             notes = obj.getGMNotes()
-            if notes.startswith("dz:relation:dz:pact:"):
-                self.assertIn(notes.removeprefix("dz:relation:"), tags)
-
-    def markers(self):
-        return [o for o in self.g.getObjects().values() if o.getGMNotes().startswith("dz:pact:")]
+            self.assertFalse(notes.startswith(("dz:pact:", "dz:relation:dz:pact:")), notes)
+            if notes.startswith("dz:alliance:"):
+                self.assertFalse(list(obj.menu.keys()), notes)
+            if notes.startswith("dz:faction:"):
+                self.assertNotIn("Offer alliance", obj.menu)
 
     def offer(self, sender, target, actor=None):
-        g = self.g
-        g.dropOn(g.find(f"dz:alliance:{sender}"), g.find(f"dz:faction:{target}"), g.seatColor(actor or sender))
-
-    def answer(self, serial, actor, accept=True):
-        marker = self.g.find(f"dz:pact:offer:{serial}")
-        self.g.rotate(marker, 0 if accept else 15, accept, self.g.seatColor(actor))
-
-    def end_action(self, seat):
-        callback = self.g.find(f"dz:alliance:{seat}").menu["End alliance"]
-        self.assertIsNotNone(callback)
-        return callback
+        self.drop_stand(sender, f"dz:faction:{target}", actor or sender)
 
     def drop_stand(self, source, target, actor, duration=None):
         g = self.g
@@ -136,6 +127,11 @@ class AllianceTest(unittest.TestCase):
 
     def touch(self, source, target, actor):
         self.drop_stand(source, f"dz:alliance:{target}", actor)
+
+    def advance(self, seconds):
+        self.g.Time = self.lua.table(delta_time=seconds)
+        self.g.onUpdate()
+        self.g.flush()
 
     def assert_hovering(self, sender, target, centered=True):
         stand = self.g.find(f"dz:alliance:{sender}")
@@ -210,7 +206,7 @@ class AllianceTest(unittest.TestCase):
         self.lua.execute(self.script)
         g.dealAlliances(6, saved)
         self.assert_hovering(1, 2)
-        self.answer(1, 2, False)
+        self.drop_stand(1, "dz:map", 2)
         self.assert_docked(1, 1)
 
     def test_recipient_can_pick_up_either_stand_to_accept(self):
@@ -246,11 +242,31 @@ class AllianceTest(unittest.TestCase):
         self.assert_docked(2, 1)
         self.assert_docked(3, 3)
 
+    def test_a_low_drop_targets_the_plate_owner_and_a_high_drop_targets_the_visiting_stand(self):
+        for target, former in ((2, 3), (3, 2)):
+            with self.subTest(target=target):
+                self.table()
+                self.touch(2, 3, 2)
+                self.assert_docked(3, 2)
+                if target == 2:
+                    g = self.g
+                    p = g.find("dz:alliancePlate:2").getPosition()
+                    stand = g.find("dz:alliance:1")
+                    stand.setPosition(self.lua.table(p.x, p.y + 0.4, p.z))
+                    g.onObjectDrop(g.seatColor(1), stand)
+                    g.flush()
+                else:
+                    self.touch(1, 3, 1)
+                self.expect(pairs=[(1, target, 2)])
+                self.assert_docked(1, target)
+                self.assert_docked(target, 1)
+                self.assert_docked(former, former)
+
     def test_empty_plate_can_pair_directly_when_its_stand_is_away(self):
         self.table()
         self.offer(2, 3)
         self.drop_stand(1, "dz:alliancePlate:2", 1)
-        self.expect(offers=[(2, 3, 1)], pairs=[(1, 2, 2)])
+        self.expect(pairs=[(1, 2, 2)])
         self.assert_docked(1, 2)
         self.assert_docked(2, 1)
 
@@ -274,9 +290,97 @@ class AllianceTest(unittest.TestCase):
         stand.held_by_color = None
         self.offer(1, 2)
         self.assertAlmostEqual(rotation_in_one_second(), 12)
-        self.answer(1, 2)
+        self.touch(2, 1, 2)
         self.assertEqual(rotation_in_one_second(), 0)
         self.assert_docked(1, 2)
+
+    def test_each_offer_expires_after_its_own_minute_despite_group_reflow(self):
+        self.table()
+        self.g.startRing()
+        self.offer(1, 2)
+        self.advance(25)
+        self.offer(3, 2)
+        self.advance(34)
+        self.expect(offers=[(1, 2, 1), (3, 2, 2)])
+        self.g.dropOn(self.g.find("dz:faction:4"), self.g.find("dz:faction:2"), self.g.seatColor(4))
+        self.advance(1)
+        self.expect(offers=[(3, 2, 2)])
+        self.assert_docked(1, 1)
+        self.assert_hovering(3, 2)
+        self.advance(24)
+        self.expect(offers=[(3, 2, 2)])
+        self.advance(1)
+        self.expect()
+        self.assert_docked(3, 3)
+
+    def test_simultaneous_expiry_returns_every_due_stand_and_centers_the_newer_offer(self):
+        self.table()
+        self.offer(1, 2)
+        self.offer(3, 2)
+        self.offer(4, 5)
+        self.advance(10)
+        self.offer(6, 2)
+        self.advance(50)
+        self.expect(offers=[(6, 2, 4)])
+        self.assert_hovering(6, 2)
+        for seat in (1, 3, 4):
+            self.assert_docked(seat, seat)
+
+    def test_holding_an_offer_stops_its_timer_and_dropping_it_back_starts_a_full_minute(self):
+        self.table()
+        g = self.g
+        self.offer(1, 2)
+        self.advance(55)
+        stand = g.find("dz:alliance:1")
+        stand.held_by_color = g.seatColor(1)
+        g.onObjectPickUp(stand.held_by_color, stand)
+        stand.setPosition(self.lua.table(3, 4, 5))
+        self.advance(120)
+        self.expect(offers=[(1, 2, 1)])
+        self.assertEqual(stand.getPosition().x, 3)
+        stand.held_by_color = None
+        g.dropOn(stand, g.find("dz:faction:2"), g.seatColor(1))
+        self.advance(59)
+        self.assert_hovering(1, 2)
+        self.advance(1)
+        self.expect()
+        self.assert_docked(1, 1)
+
+    def test_accepting_an_offer_cancels_the_return_even_at_the_last_second(self):
+        self.table()
+        self.offer(1, 2)
+        self.advance(59)
+        self.touch(2, 1, 2)
+        self.advance(120)
+        self.expect(pairs=[(1, 2, 1)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+
+    def test_reload_preserves_the_remaining_seconds_of_an_offer(self):
+        self.table()
+        self.offer(1, 2)
+        self.advance(39)
+        saved = self.g.onSave()
+        self.lua.execute(self.script)
+        self.g.dealAlliances(6, saved)
+        self.advance(20)
+        self.assert_hovering(1, 2)
+        self.advance(1)
+        self.expect()
+        self.assert_docked(1, 1)
+
+    def test_a_displaced_stand_resumes_hovering_without_extending_its_offer(self):
+        self.table()
+        self.offer(1, 2)
+        self.advance(58)
+        stand = self.g.find("dz:alliance:1")
+        stand.use_gravity = True
+        stand.setPosition(self.lua.table(19, 1, 6))
+        self.advance(1)
+        self.assert_hovering(1, 2)
+        self.advance(1)
+        self.expect()
+        self.assert_docked(1, 1)
 
     def test_returning_a_stand_to_the_map_its_crest_or_its_occupied_plate_ends_the_alliance(self):
         for owner, partner in ((1, 2), (2, 1)):
@@ -315,7 +419,7 @@ class AllianceTest(unittest.TestCase):
                 self.g.startRing()
                 self.offer(1, 2)
                 if allied:
-                    self.answer(1, 2)
+                    self.touch(2, 1, 2)
                 self.offer(3, 1)
                 self.drop_stand(1, "dz:faction:1", 1, duration=60)
                 self.expect(offers=[(3, 1, 2)])
@@ -326,20 +430,13 @@ class AllianceTest(unittest.TestCase):
                 self.touch(1, 3, 1)
                 self.expect(pairs=[(3, 1, 2)])
 
-    def test_only_the_partners_can_end_an_alliance_from_either_stand_menu(self):
-        for owner in (1, 2):
-            for actor in (1, 2):
-                with self.subTest(owner=owner, actor=actor):
-                    self.table()
-                    self.touch(1, 2, 1)
-                    self.end_action(owner)(self.g.seatColor(3))
-                    self.expect(pairs=[(1, 2, 1)])
-                    self.end_action(owner)(self.g.seatColor(actor))
-                    self.g.flush()
-                    self.expect()
-                    for seat in (1, 2):
-                        self.assert_docked(seat, seat)
-                        self.assertNotIn("End alliance", self.g.find(f"dz:alliance:{seat}").menu)
+    def test_returning_a_stand_to_its_partner_does_not_create_a_new_offer(self):
+        self.table()
+        self.touch(1, 2, 1)
+        self.offer(1, 2)
+        self.expect(pairs=[(1, 2, 1)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
 
     def test_recipient_can_accept_while_their_stand_hovers_over_another_crest(self):
         self.table(16)
@@ -348,7 +445,7 @@ class AllianceTest(unittest.TestCase):
         self.assert_hovering(2, 3)
         self.assert_hovering(1, 2)
         self.touch(1, 2, 2)
-        self.expect(offers=[(2, 3, 1)], pairs=[(1, 2, 2)])
+        self.expect(pairs=[(1, 2, 2)])
         self.assert_docked(1, 2)
         self.assert_docked(2, 1)
 
@@ -358,7 +455,7 @@ class AllianceTest(unittest.TestCase):
                 self.table()
                 self.offer(1, 2)
                 self.touch(source, target, source)
-                self.expect(offers=[(1, 2, 1)], pairs=[(source, target, 2)])
+                self.expect(pairs=[(source, target, 2)])
                 self.assert_docked(1, 3)
                 self.assert_docked(3, 1)
         self.table()
@@ -367,7 +464,7 @@ class AllianceTest(unittest.TestCase):
         self.expect(offers=[(1, 2, 1), (3, 2, 2)])
         self.assert_hovering(1, 2, centered=False)
         self.assert_hovering(3, 2, centered=False)
-        self.answer(2, 2, False)
+        self.drop_stand(3, "dz:map", 2)
         self.assert_hovering(1, 2)
         self.assert_docked(3, 3)
 
@@ -594,8 +691,7 @@ class AllianceTest(unittest.TestCase):
         self.offer(2, 3)
         self.expect(offers=[(2, 3, 1)])
         self.assert_hovering(2, 3)
-        self.assertFalse(g.contextOffer(3, 2, "Orange"))
-        self.answer(1, 3)
+        self.offer(3, 2)
         self.expect(pairs=[(2, 3, 1)])
 
     def test_crest_offer_requires_one_public_unheld_target(self):
@@ -613,16 +709,7 @@ class AllianceTest(unittest.TestCase):
         g.dropOn(sender, target)
         self.expect()
 
-    def test_context_action_checks_sender_and_shares_offers_with_cards(self):
-        self.table()
-        g = self.g
-        self.assertFalse(g.contextOffer(2, 3, "White"))
-        self.assertFalse(g.contextOffer(2, 2, "Red"))
-        self.assertTrue(g.contextOffer(2, 3, "Red"))
-        self.offer(3, 2)
-        self.expect(offers=[(2, 3, 1)])
-
-    def test_only_the_recipient_can_accept(self):
+    def test_reply_on_the_senders_crest_accepts_the_existing_offer(self):
         self.table()
         card = self.g.find("dz:alliance:2")
         self.offer(2, 2)
@@ -631,32 +718,50 @@ class AllianceTest(unittest.TestCase):
         self.expect()
         self.offer(2, 3)
         self.offer(2, 3)
-        self.offer(3, 2)
-        for actor in (1, 2, 4):
-            self.answer(1, actor)
         self.expect(offers=[(2, 3, 1)])
-        self.answer(1, 3)
         self.offer(3, 2)
         self.expect(pairs=[(2, 3, 1)])
         self.assertEqual(self.g.find("dz:alliance:2").getGUID(), card.getGUID())
         self.assert_docked(2, 3)
         self.assert_docked(3, 2)
 
-    def test_decline_withdraw_and_late_answer(self):
+    def test_redirecting_a_stand_replaces_its_offer_and_recenters_the_previous_group(self):
         self.table()
         self.offer(1, 2)
-        old = self.g.find("dz:pact:offer:1")
-        self.answer(1, 3, False)
-        self.expect(offers=[(1, 2, 1)])
-        self.answer(1, 2, False)
+        self.offer(3, 2)
+        self.offer(1, 4)
+        self.expect(offers=[(3, 2, 2), (1, 4, 3)])
+        self.assert_hovering(3, 2)
+        self.assert_hovering(1, 4)
+        self.drop_stand(1, "dz:map", 2)
+        self.expect(offers=[(3, 2, 2), (1, 4, 3)])
+        self.drop_stand(1, "dz:map", 4)
+        self.expect(offers=[(3, 2, 2)])
+        self.assert_docked(1, 1)
+        self.drop_stand(3, "dz:map", 3)
         self.expect()
+        self.assertEqual(self.state()["serial"], 3)
+
+    def test_two_senders_can_offer_to_the_same_crest_after_one_offered_to_the_other(self):
+        self.table()
+        self.g.startRing()
         self.offer(1, 2)
-        self.g.rotate(old, 0, True, "Red")
-        self.g.rotate(old, -15, False, "White")
-        self.expect(offers=[(1, 2, 2)])
-        self.answer(2, 1, False)
-        self.expect()
-        self.assertEqual(self.state()["serial"], 2)
+        self.offer(2, 3)
+        self.offer(1, 3)
+        self.expect(offers=[(2, 3, 2), (1, 3, 3)])
+        self.assert_incoming_stands({3: (1, 2)})
+
+    def test_reciprocal_offer_uses_the_crest_below_another_spinning_stand(self):
+        self.table()
+        self.g.startRing()
+        self.offer(1, 2)
+        self.offer(2, 3)
+        self.offer(3, 1)
+        self.offer(2, 1)
+        self.expect(offers=[(3, 1, 3)], pairs=[(1, 2, 1)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+        self.assert_hovering(3, 1)
 
     def test_private_faction_crest_cannot_receive_an_offer(self):
         self.table()
@@ -668,25 +773,26 @@ class AllianceTest(unittest.TestCase):
         self.offer(1, 2)
         self.expect(offers=[(1, 2, 1)])
 
-    def test_recipient_must_flip_the_offer_in_public(self):
+    def test_private_stand_cannot_accept_an_offer(self):
         self.table()
         self.offer(1, 2)
-        marker = self.g.find("dz:pact:offer:1")
-        marker.zones[1] = self.g.find("dz:private")
-        self.answer(1, 2)
+        stand = self.g.find("dz:alliance:1")
+        stand.zones[1] = self.g.find("dz:private")
+        self.touch(2, 1, 2)
         self.expect(offers=[(1, 2, 1)])
-        marker.zones[1] = None
-        self.answer(1, 2)
+        stand.zones[1] = None
+        self.touch(2, 1, 2)
         self.expect(pairs=[(1, 2, 1)])
 
-    def test_container_rejects_alliance_card_and_markers(self):
+    def test_container_rejects_stands_at_home_hovering_or_exchanged(self):
         self.table()
         case = self.g.spawnObjectData(self.lua.table(data=self.lua.table(Name="Bag")))
-        self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:alliance:1")), False)
+        stand = self.g.find("dz:alliance:1")
+        self.assertIs(self.g.tryObjectEnterContainer(case, stand), False)
         self.offer(1, 2)
-        self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:pact:offer:1")), False)
-        self.answer(1, 2)
-        self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:alliance:2")), False)
+        self.assertIs(self.g.tryObjectEnterContainer(case, stand), False)
+        self.touch(2, 1, 2)
+        self.assertIs(self.g.tryObjectEnterContainer(case, stand), False)
 
     def test_legacy_save_recovers_the_original_card_from_its_faction_art(self):
         self.table()
@@ -718,117 +824,138 @@ class AllianceTest(unittest.TestCase):
         self.table()
         self.g.Player.Red.seated = False
         self.offer(2, 3, actor=1)
-        self.answer(1, 1)
+        self.offer(3, 2, actor=1)
         self.expect(offers=[(2, 3, 1)])
         self.g.Player.Orange.seated = False
-        self.answer(1, 1)
+        self.offer(3, 2, actor=1)
         self.expect(pairs=[(2, 3, 1)])
         self.g.Player.Red.seated = True
         self.g.Player.Orange.seated = True
-        self.end_action(2)("White")
+        self.drop_stand(2, "dz:map", 1)
         self.expect(pairs=[(2, 3, 1)])
         self.g.Player.Orange.seated = False
-        self.end_action(3)("White")
+        self.drop_stand(3, "dz:map", 1)
         self.expect()
 
-    def test_acceptance_replaces_both_pairs_and_keeps_unrelated_offers(self):
+    def test_an_offer_ends_only_the_senders_alliance_until_the_recipient_accepts(self):
         self.table()
-        for i, (a, b) in enumerate(((1, 2), (3, 4)), 1):
-            self.offer(a, b)
-            self.answer(i, b)
+        self.touch(1, 2, 1)
+        self.touch(3, 4, 3)
         self.offer(2, 3)
+        self.expect(offers=[(2, 3, 3)], pairs=[(3, 4, 2)])
+        self.assert_docked(1, 1)
+        self.assert_hovering(2, 3)
+        self.assert_docked(3, 4)
+        self.assert_docked(4, 3)
         self.offer(5, 3)
-        self.offer(2, 6)
-        other = [(5, 3, 4), (2, 6, 5)]
-        self.expect(offers=[(2, 3, 3), *other], pairs=[(1, 2, 1), (3, 4, 2)])
-        self.answer(3, 3)
-        self.expect(offers=other, pairs=[(2, 3, 3)])
+        self.drop_stand(2, "dz:alliancePlate:3", 3)
+        self.expect(offers=[(5, 3, 4)], pairs=[(2, 3, 3)])
         self.assert_docked(1, 1)
         self.assert_docked(2, 3)
         self.assert_docked(3, 2)
         self.assert_docked(4, 4)
-        old = self.end_action(2)
-        old("Red")
-        self.expect(offers=other)
-        self.offer(2, 3)
-        self.answer(6, 3)
-        old("Red")
-        self.expect(offers=other, pairs=[(2, 3, 6)])
+        self.assert_hovering(5, 3)
+
+    def test_declining_a_new_offer_does_not_restore_the_previous_alliance(self):
+        self.table()
+        self.touch(1, 2, 1)
+        self.offer(1, 3)
+        self.drop_stand(1, "dz:map", 3)
+        self.expect()
+        self.assert_docked(1, 1)
+        self.assert_docked(2, 2)
 
     def test_reload_preserves_offer_identity_and_cards(self):
         self.table()
         self.offer(1, 2)
-        self.answer(1, 2)
+        self.touch(2, 1, 2)
         self.offer(3, 2)
         saved = self.g.onSave()
         for _ in range(2):
             self.lua.execute(self.script)
             self.g.dealAlliances(6, saved)
             self.expect(offers=[(3, 2, 2)], pairs=[(1, 2, 1)])
-        self.answer(2, 2)
+        self.drop_stand(3, "dz:alliancePlate:2", 2)
         self.offer(1, 4)
         self.expect(offers=[(1, 4, 3)], pairs=[(3, 2, 2)])
         cards = [o.getGMNotes() for o in self.g.getObjects().values()
                  if o.data.ChildObjects and o.data.ChildObjects[1].Name == "CardCustom"]
         self.assertCountEqual(cards, [f"dz:alliance:{i}" for i in range(1, 7)])
 
-    def test_reload_retires_old_ally_crests_and_captions_but_preserves_pending_offers(self):
+    def test_reload_removes_old_offer_and_ally_markers_and_captions(self):
         self.table()
         g = self.g
         self.touch(1, 2, 1)
         self.offer(3, 2)
-        pending = g.find("dz:pact:offer:2")
-        for seat in (1, 2):
-            tag = f"dz:pact:ally:1:{seat}"
+        for tag in ("dz:pact:ally:1:1", "dz:pact:ally:1:2", "dz:pact:offer:2"):
             for kind, notes in (("Custom_Tile", tag), ("3DText", f"dz:relation:{tag}")):
                 g.spawnObjectData(self.lua.table(data=self.lua.table(Name=kind, GMNotes=notes)))
         saved = g.onSave()
         self.lua.execute(self.script)
         g.dealAlliances(6, saved)
         self.expect(offers=[(3, 2, 2)], pairs=[(1, 2, 1)])
-        self.assertEqual(pending.getGUID(), g.find("dz:pact:offer:2").getGUID())
         self.assert_docked(1, 2)
         self.assert_docked(2, 1)
         self.assert_hovering(3, 2)
-        self.end_action(1)(g.seatColor(2))
-        self.expect(offers=[(3, 2, 2)])
-        self.answer(2, 2)
+        self.drop_stand(3, "dz:alliancePlate:2", 2)
         self.expect(pairs=[(3, 2, 2)])
 
-    def test_deleting_an_offer_marker_restores_it_until_accepted(self):
+    def test_reload_prefers_an_old_hovering_offer_over_the_senders_stale_alliance(self):
         self.table()
-        self.offer(1, 2)
-        self.g.find("dz:pact:offer:1").destruct()
-        self.g.flush()
-        self.expect(offers=[(1, 2, 1)])
-        self.answer(1, 2)
-        self.expect(pairs=[(1, 2, 1)])
+        self.touch(1, 2, 1)
+        saved = json.loads(self.g.onSave())
+        saved["alliances"] = {
+            "serial": 4,
+            "pairs": [{"from": 1, "to": 2, "id": 1}],
+            "offers": [
+                {"from": 1, "to": 4, "id": 2, "hover": True},
+                {"from": 1, "to": 3, "id": 3},
+                {"from": 5, "to": 4, "id": 4, "hover": True},
+            ],
+        }
+        self.lua.execute(self.script)
+        self.g.dealAlliances(6, json.dumps(saved))
+        self.expect(offers=[(1, 4, 2), (5, 4, 4)])
+        self.assert_incoming_stands({4: (1, 5)})
+        self.assert_docked(2, 2)
+        self.offer(1, 6)
+        self.expect(offers=[(5, 4, 4), (1, 6, 5)])
+
+    def test_reload_of_a_pre_hover_save_keeps_the_last_offer_per_unpaired_sender(self):
+        self.table()
+        saved = json.loads(self.g.onSave())
+        saved["alliances"] = {
+            "serial": 5,
+            "pairs": [{"from": 1, "to": 2, "id": 1}],
+            "offers": [
+                {"from": 3, "to": 4, "id": 2},
+                {"from": 1, "to": 4, "id": 3},
+                {"from": 5, "to": 2, "id": 4},
+                {"from": 3, "to": 6, "id": 5},
+            ],
+        }
+        self.lua.execute(self.script)
+        self.g.dealAlliances(6, json.dumps(saved))
+        self.expect(offers=[(5, 2, 4), (3, 6, 5)], pairs=[(1, 2, 1)])
         self.assert_docked(1, 2)
         self.assert_docked(2, 1)
+        self.assert_hovering(5, 2)
+        self.assert_hovering(3, 6)
 
-    def assert_clear(self):
-        markers = self.markers()
-        for marker in markers:
-            p = marker.getPosition()
-            self.assertLess(math.hypot(p.x, p.z) + marker.getScale().x, self.g.publicRadius())
-        for a, b in combinations(markers, 2):
-            p, q = a.getPosition(), b.getPosition()
-            self.assertGreaterEqual(
-                math.hypot(p.x - q.x, p.z - q.z), a.getScale().x + b.getScale().x,
-                (a.getGMNotes(), b.getGMNotes()),
-            )
-
-    def test_fifteen_incoming_offers_fit_the_public_strip(self):
+    def test_accepting_one_of_fifteen_offers_leaves_the_rest_hovering(self):
         for troops in (1, 2, 3):
             with self.subTest(troops=troops):
                 self.table(16, troops)
+                self.g.startRing()
                 for sender in range(1, 16):
                     self.offer(sender, 16)
                 self.expect(offers=[(i, 16, i) for i in range(1, 16)])
-                self.assert_clear()
-                self.answer(11, 16)
-                self.expect(offers=[(i, 16, i) for i in range(1, 16) if i != 11], pairs=[(11, 16, 11)])
-                self.assert_clear()
+                self.drop_stand(11, "dz:alliancePlate:16", 16)
+                remaining = [i for i in range(1, 16) if i != 11]
+                self.expect(offers=[(i, 16, i) for i in remaining], pairs=[(11, 16, 11)])
+                self.assert_incoming_stands({16: remaining})
+                self.assert_docked(11, 16)
+                self.assert_docked(16, 11)
 
     def assert_spice_wells(self, slots):
         radius, scale = self.g.dimensions()
@@ -863,24 +990,13 @@ class AllianceTest(unittest.TestCase):
                 for shipment in shipments:
                     distance = math.hypot(stand.x - shipment * scale, stand.z + radius - 6.74 * scale)
                     self.assertGreater(distance, plate.getScale().x + 0.55 * scale)
+                self.g.startRing()
                 for sender in range(2, count + 1):
                     self.offer(sender, 1)
-                    self.assert_clear()
-                    self.assertEqual(len(self.markers()), sender - 1)
-                    for marker in self.markers():
-                        p = marker.getPosition()
-                        x, z = p.x / scale, (p.z + radius) / scale
-                        r = marker.getScale().x / scale
-                        self.assertGreater(abs(x) - r, 2.6)
-                        self.assertGreater(math.hypot(x + 5.4, z - 7.91), r + 0.67)
-                        for point in spots + adjacent:
-                            self.assertGreater(math.hypot(point.x - p.x, point.z - p.z), r * scale + well_radius)
-                        # The outer corner of a shared card well reaches this radius.
-                        self.assertGreater(math.hypot(p.x, p.z) - r * scale, 23.01)
-                        for shipment in shipments:
-                            self.assertGreater(math.hypot(x - shipment, z - 6.74), max(1.05, r + 0.55))
+                self.expect(offers=[(i, 1, i - 1) for i in range(2, count + 1)])
+                self.assert_incoming_stands({1: range(2, count + 1)})
 
-    def test_legacy_saves_keep_the_old_slot_beside_the_left_hand_plates(self):
+    def test_legacy_saves_keep_six_spice_wells_beside_the_left_hand_plates(self):
         for count in range(2, 17):
             with self.subTest(count=count):
                 self.table(count, 3)
@@ -889,10 +1005,9 @@ class AllianceTest(unittest.TestCase):
                 del saved["tanks"][0]["centered"]
                 self.lua.execute(self.script)
                 self.g.dealAlliances(count, json.dumps(saved))
-                p = self.g.find("dz:pact:offer:1").getPosition()
-                radius, scale = self.g.dimensions()
-                self.assertAlmostEqual(p.x, 0.97 * scale)
-                self.assertAlmostEqual(p.z, 7.6 * scale - radius)
+                self.expect(offers=[(2, 1, 1)])
+                self.assert_hovering(2, 1)
+                _, scale = self.g.dimensions()
                 self.assertAlmostEqual(self.g.spiceSpot(1).x, 2.28 * scale)
                 spots, well_radius = self.assert_spice_wells(6)
                 for spot in spots:
@@ -929,15 +1044,10 @@ class AllianceTest(unittest.TestCase):
         self.table(16, 3)
         self.g.startRing()
         self.offer(1, 16)
-        tag = "dz:pact:offer:1"
-        marker = self.g.find(tag)
-        size = marker.getScale().x
+        first = self.g.find("dz:alliance:1").getGUID()
         for sender in range(2, 16):
             self.offer(sender, 16)
-            self.assertEqual(self.g.find(tag).getGUID(), marker.getGUID())
-            self.assert_clear()
             self.assert_incoming_stands({16: range(1, sender + 1)})
-        self.assertLess(marker.getScale().x, size)
         all_offers = {16: range(1, 16)}
         old = self.assert_incoming_stands(all_offers)
         self.g.dropOn(self.g.find("dz:faction:8"), self.g.find("dz:faction:16"), self.g.seatColor(8))
@@ -947,25 +1057,23 @@ class AllianceTest(unittest.TestCase):
         saved = self.g.onSave()
         self.lua.execute(self.script)
         self.g.dealAlliances(16, saved)
-        self.assertEqual(self.g.find(tag).getGUID(), marker.getGUID())
+        self.assertEqual(self.g.find("dz:alliance:1").getGUID(), first)
         self.assertEqual(self.assert_incoming_stands(all_offers), moved)
         for sender in range(15, 1, -1):
-            self.answer(sender, 16, False)
-            self.assertEqual(self.g.find(tag).getGUID(), marker.getGUID())
-            self.assert_clear()
+            self.drop_stand(sender, "dz:map", 16)
             self.assert_docked(sender, sender)
             self.assert_incoming_stands({16: range(1, sender)})
-        self.assertAlmostEqual(marker.getScale().x, size)
-        self.assertFalse(marker.getLock())
-        self.assertIsNot(marker.interactable, False)
+        self.expect(offers=[(1, 16, 1)])
+        self.assertEqual(self.g.find("dz:alliance:1").getGUID(), first)
 
-    def test_crests_clear_reserve_plates_and_all_private_zones(self):
+    def test_hovering_stands_clear_reserve_plates_and_all_private_zones(self):
         for kinds in (3, 7):
             with self.subTest(kinds=kinds):
                 self.check_clearance(kinds)
 
     def check_clearance(self, kinds):
         self.table(16, kinds)
+        self.g.startRing()
         objects = list(self.g.getObjects().values())
         zones = [o for o in objects if o.getGMNotes() in ("dz:hand", "dz:private")]
         self.assertEqual(len(zones), 32)
@@ -973,16 +1081,20 @@ class AllianceTest(unittest.TestCase):
         edge = min(math.hypot(o.getPosition().x, o.getPosition().z) - o.getScale().z / 2 for o in zones)
         pieces = [o for o in objects if o.getGMNotes().startswith(("dz:reserve:", "dz:troop:"))]
         self.assertEqual(len(pieces), 16 * kinds * 2)
+        _, scale = self.g.dimensions()
+        radius = 1.08 * scale  # A spinning card extends beyond its foot.
+        edge = min(edge, self.g.publicRadius())
         for sender in range(1, 16):
             self.offer(sender, 16)
-            for marker in self.markers():
-                p, radius = marker.getPosition(), marker.getScale().x
+            for i in range(1, sender + 1):
+                stand = self.g.find(f"dz:alliance:{i}")
+                p = stand.getPosition()
                 self.assertLess(math.hypot(p.x, p.z) + radius, edge)
                 for piece in pieces:
                     q = piece.getPosition()
                     self.assertGreater(
                         math.hypot(p.x - q.x, p.z - q.z), radius + piece.getScale().x,
-                        (marker.getGMNotes(), piece.getGMNotes()),
+                        (stand.getGMNotes(), piece.getGMNotes()),
                     )
 
 

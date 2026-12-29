@@ -844,8 +844,10 @@ def check_payments(game):
 
 def check_transfers(game, load):
     token, other = game.find("dz:faction:1"), game.find("dz:faction:2")
-    game.dropOn(game.find("dz:alliance:1"), other)
-    game.turn(game.find("dz:pact:offer:1"), 15)
+    stand = game.find("dz:alliance:1")
+    game.dropOn(stand, other)
+    assert len(json.loads(game.onSave())["alliances"]["offers"]) == 1
+    game.dropOn(stand, token)
     assert not json.loads(game.onSave())["alliances"]["offers"]
     purse, recipient = game.find("dz:purse:1"), game.find("dz:purse:2")
     bank = game.find("dz:bank")

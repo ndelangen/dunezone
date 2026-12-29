@@ -128,7 +128,7 @@ export const guidePages = [
       },
       {
         title: 'Offer an alliance',
-        body: 'Offer on a faction crest. Drop either stand on the other faction’s alliance plate to accept. Drop a stand on the map or its home plate to leave.',
+        body: 'Offer on a crest for one minute. This ends your current alliance. To accept, put either stand on the other faction’s plate. Drop a stand on the map to leave.',
       },
     ],
   },

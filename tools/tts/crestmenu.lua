@@ -132,12 +132,6 @@ local function bind(play, token, to)
     action("Read faction sheet", function(from) read(play, from, to) end)
     action("Whisper", function(from) whisper(from, to) end)
     action("Ping player", function(from) ping(from, to) end)
-    action("Offer alliance", function(from, color)
-        if Tabletop.privateZone(token) or (token.held_by_color and token.held_by_color ~= "") then
-            return Tabletop.notify("Set the crest on the public table first.", color)
-        end
-        Alliance.offer(play, from, to, color)
-    end)
     action("Storm order", function(_, color) stormOrder(play, color) end)
     if play.tanks and #play.tanks > 0 then
         action(play.manualTanks and "Sort the tanks by faction" or "Arrange the tanks by hand", function()

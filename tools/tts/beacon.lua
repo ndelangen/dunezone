@@ -191,8 +191,9 @@ end
 -- From overhead the handle can cover the coin. Route the same turn keys
 -- to the coin, except while a player is carrying the handle.
 function Beacon.turn(object, play, color, spin, flip, oldSpin, oldFlip)
-    if handle(object) and not active.carrier and active.coin and not active.coin.isDestroyed() then
-        Phase.turn(active.coin, play, color, spin, flip, oldSpin, oldFlip)
+    local scene = active
+    if scene and handle(object) and not scene.carrier and scene.coin and not scene.coin.isDestroyed() then
+        Phase.turn(scene.coin, play, color, spin, flip, oldSpin, oldFlip)
     end
 end
 
