@@ -905,8 +905,7 @@ function onUpdate()
     if not play then return end
     Decks.tick(play, Time.delta_time)
     if play.turns and play.turns.movement then
-        if play.turns.storm ~= play.storm then Order.reorder(play) end
-        MoveClock.tick(play, Time.delta_time)
+        Order.tick(play, Time.delta_time)
     end
 end
 

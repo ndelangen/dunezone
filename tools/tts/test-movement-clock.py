@@ -120,11 +120,11 @@ class MovementClockTest(unittest.TestCase):
         self.assertFalse(any(o.getGMNotes().startswith("dz:movement:") for o in g.getObjects().values()))
         self.flip(3)
         g.elapse(1)
-        self.assertEqual(g.play.turns.elapsed["3"], 2)
+        self.assertEqual(g.play.turns.elapsed["3"], 1)
         self.assertEqual(g.find("dz:movement:active").data.Text.Text, "Orange to move")
         self.assertTrue(g.find("dz:movement:rim").getLock())
 
-    def test_ring_flips_and_undo_resume_each_factions_clock_after_reload(self):
+    def test_flip_back_restarts_only_the_reopened_turn_after_reload(self):
         g = self.game
         tags = [o.getGMNotes() for o in g.getObjects().values()]
         self.assertFalse(any(tag.startswith("dz:order:") for tag in tags))
@@ -137,13 +137,14 @@ class MovementClockTest(unittest.TestCase):
         self.table.reload()
         self.flip(2)
         g.elapse(1)
-        self.assertEqual(g.play.turns.elapsed["2"], 13.5)
+        self.assertEqual(g.play.turns.elapsed["2"], 1)
         self.flip(2)
         g.elapse(2)
         self.assertEqual(g.play.turns.elapsed["3"], 9)
 
-    def test_halfway_is_private_and_overtime_never_passes(self):
+    def test_halfway_is_private_and_three_minutes_flips_the_active_crest_once(self):
         g = self.game
+        red = g.find("dz:faction:2")
         private, public = [], []
         g.printToColor = lambda message, color, *_: private.append(color)
         g.printToAll = lambda message, *_: public.append(message)
@@ -153,12 +154,76 @@ class MovementClockTest(unittest.TestCase):
         self.assertEqual(private, ["Red"])
         g.elapse(89.75)
         self.assertEqual(public, [])
+        self.assertFalse(red.is_face_down)
         g.elapse(0.25)
+        g.flush()
+        self.assertTrue(red.is_face_down)
+        self.assertEqual(list(g.play.turns.done.values()), [2])
+        self.assertEqual(g.find("dz:movement:active").data.Text.Text, "Orange to move")
         self.assertEqual(len(public), 1)
         g.elapse(15)
         self.assertEqual(len(public), 1)
-        self.assertEqual(g.play.turns.elapsed["2"], 195)
+        self.assertEqual(g.play.turns.elapsed["3"], 15)
+
+    def test_timed_out_faction_can_reclaim_the_turn_repeatedly(self):
+        g = self.game
+        red = g.find("dz:faction:2")
+        for attempt in range(3):
+            with self.subTest(attempt=attempt):
+                g.elapse(180)
+                g.flush()
+                self.assertTrue(red.is_face_down)
+                g.elapse(4)
+                self.flip(2)
+                self.assertFalse(red.is_face_down)
+                self.assertEqual(g.find("dz:movement:active").data.Text.Text, "Red to move")
+                self.assertEqual(g.play.turns.elapsed["2"], 0)
+                self.assertEqual(g.play.turns.elapsed["3"], 4 * (attempt + 1))
+
+    def test_double_flip_extends_the_current_turn(self):
+        g = self.game
+        g.elapse(179.75)
+        self.flip(2)
+        self.flip(2)
+        g.elapse(1)
         self.assertEqual(len(g.play.turns.done), 0)
+        self.assertEqual(g.play.turns.elapsed["2"], 1)
+
+    def test_expiry_skips_finished_crests_and_the_last_timeout_waits_for_phase_advance(self):
+        g = self.game
+        self.flip(3)
+        g.elapse(179.75)
+        self.coin.menu["Pause timer"]("Orange")
+        g.elapse(2)
+        self.assertFalse(g.find("dz:faction:2").is_face_down)
+        self.coin.menu["Resume timer"]("Orange")
+        g.elapse(0.25)
+        g.flush()
+        self.assertEqual(g.find("dz:movement:active").data.Text.Text, "White to move")
+        g.elapse(180)
+        g.flush()
+        self.assertEqual(g.play.phaseStep, 2)
+        self.assertTrue(all(g.find(f"dz:faction:{i}").is_face_down for i in (1, 2, 3)))
+        self.assertFalse(any(o.getGMNotes().startswith("dz:movement:") for o in g.getObjects().values()))
+        self.table.reload()
+        self.flip(1)
+        self.assertEqual(g.find("dz:movement:active").data.Text.Text, "White to move")
+        self.assertEqual(g.play.turns.elapsed["1"], 0)
+
+    def test_timeout_leaves_a_held_crest_in_hand_until_dropped(self):
+        g = self.game
+        red = g.find("dz:faction:2")
+        red.held_by_color = "Orange"
+        red.setPosition(self.table.lua.table(0, 3, 0))
+        g.elapse(180)
+        self.assertEqual(g.find("dz:movement:active").data.Text.Text, "Orange to move")
+        self.assertEqual(red.getPosition().y, 3)
+        self.assertFalse(red.is_face_down)
+        red.held_by_color = ""
+        g.onObjectDrop("Orange", red)
+        g.flush()
+        self.assertTrue(red.is_face_down)
+        self.assertEqual(list(g.play.turns.done.values()), [2])
 
     def test_seated_players_can_pause_and_resume_for_someone_else(self):
         g = self.game

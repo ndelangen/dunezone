@@ -53,14 +53,23 @@ function Ring.rotation(play, seat)
     return rotation(sector)
 end
 
-function Ring.home(token, play, seat, canRelease)
+-- If time ran out while the crest was held, land it on the finished face.
+function Ring.faceDown(play, seat, original)
+    if not play.turns or not play.turns.movement then return original end
+    for _, id in ipairs(play.turns.done) do
+        if play.order[id].seat == seat then return true end
+    end
+    return false
+end
+
+function Ring.home(token, play, seat, canRelease, down)
     local sector = play.ring and play.ring[seat]
     if not sector then
         local p = Tabletop.station(play.count, seat, 4.67, 7.6)
         return Motion.home(token, {p.x, 0.74, p.z})
     end
-    local face = token.is_face_down and 180 or 0
-    Motion.home(token, spot(sector, token.is_face_down), {0, rotation(sector), face}, nil, canRelease)
+    if down == nil then down = Ring.faceDown(play, seat, token.is_face_down) end
+    Motion.home(token, spot(sector, down), {0, rotation(sector), down and 180 or 0}, nil, canRelease)
 end
 
 local function owner(piece)

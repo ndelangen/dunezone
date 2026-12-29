@@ -200,11 +200,11 @@ export const guidePages = [
       },
       {
         title: 'Ship and move',
-        body: 'The gold ring marks the moving faction. Each third lasts one minute. Right-click the phase token to pause or reset. You can finish in overtime.',
+        body: 'Gold arrows mark the first face-up crest in storm order. Pay for shipping and move. Right-click the phase token to pause or reset the timer.',
       },
       {
         title: 'Finish your turn',
-        body: 'Pay for shipping and move. Flip a crest to finish or flip it back to undo. Swap crests on the rim to change the order and restart the timer.',
+        body: 'Flip your crest when done. After three minutes it flips automatically. Flip it back for more time. Swapping crests also restarts the timer.',
       },
     ],
   },

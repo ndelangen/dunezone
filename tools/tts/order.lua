@@ -144,18 +144,15 @@ end
 -- Flips during movement are temporary. Restore each crest's bidding face on exit.
 local function movementFaces(play, turns)
     if not play.ring or not turns or not turns.movement then return end
-    local active = turns == play.turns
     turns.faces = turns.faces or {}
-    local done = {}
-    for _, id in ipairs(turns.done) do done[play.order[id].seat] = true end
     for _, token in ipairs(getObjects()) do
         local seat = tonumber(token.getGMNotes():match("^dz:faction:(%d+)$"))
         if seat then
             local key = tostring(seat)
             if turns.faces[key] == nil then turns.faces[key] = token.is_face_down == true end
-            local down = active and done[seat] == true or not active and turns.faces[key]
+            local down = Ring.faceDown(play, seat, turns.faces[key])
             if token.is_face_down ~= down or Motion.busy(token) then
-                Motion.home(token, nil, {0, Ring.rotation(play, seat), down and 180 or 0})
+                Ring.home(token, play, seat, nil, down)
             end
         end
     end
@@ -164,9 +161,24 @@ end
 local function follow(play, restart)
     local turns = play.turns
     for _, id in ipairs(turns.sequence) do
-        if not indexOf(turns.done, id) then return MoveClock.show(play, play.order[id], restart) end
+        if not indexOf(turns.done, id) then return MoveClock.show(play, id, restart) end
     end
     MoveClock.show(play, nil)
+end
+
+local function mark(play, id)
+    local turns = play.turns
+    local at = indexOf(turns.done, id)
+    if at then
+        table.remove(turns.done, at)
+        if turns.movement and turns.elapsed then turns.elapsed[tostring(play.order[id].seat)] = 0 end
+    else
+        table.insert(turns.done, id)
+    end
+    if turns.movement then
+        follow(play)
+        if #turns.done == #play.order then printToAll("Shipment and Movement complete.") end
+    end
 end
 
 -- Moving a crest changes the remaining order, never the record of finished turns.
@@ -184,6 +196,15 @@ function Order.reorder(play, swapped)
     end)
     turns.storm = play.storm
     follow(play, swapped)
+end
+
+function Order.tick(play, delta)
+    if play.turns.storm ~= play.storm then Order.reorder(play) end
+    local expired = MoveClock.tick(play, delta)
+    if expired then
+        mark(play, expired)
+        movementFaces(play, play.turns)
+    end
 end
 
 -- Keep the same crest from setup through the final vote. Release a held
@@ -387,12 +408,7 @@ function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     end
     if id == nil then return end
     if id and flip ~= oldFlip then
-        local at = indexOf(turns.done, id)
-        if at then table.remove(turns.done, at) else table.insert(turns.done, id) end
-        if turns.movement then
-            follow(play)
-            if #turns.done == #play.order then printToAll("Shipment and Movement complete.") end
-        end
+        mark(play, id)
     elseif id and spin ~= oldSpin and placing(play) and not Layout.revealing(play) then
         guide(play, play.order[id])
     end

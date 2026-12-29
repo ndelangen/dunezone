@@ -383,15 +383,17 @@ same move to continue anyway.
 ### Movement
 
 The name above the phase track tells you whose turn it is. Gold arrows point to
-that faction's crest on the rim. Each third of the ring around the crest lasts
-one minute. After three minutes the ring pulses red. You can finish
-in overtime. Right-click the phase token to pause, resume or reset the timer.
+that faction's crest. Each third of the ring lasts one minute. Flip the crest
+when you finish. After three minutes it flips automatically.
 
-Flip a faction crest on the rim to finish its turn. Flip it back to undo.
-Any seated player can do this for someone who stepped away. Move a crest along
-the rim to change the order. During movement, drop it on another crest to swap
-their places. A swap restarts the active faction's three minutes. Undo and
-reloads preserve each faction's time.
+Need more time? Flip the crest face up for another three minutes. The first
+face-up faction in storm order always goes first. If you interrupt another
+faction, its timer resumes where it left off. Even after the last crest flips,
+the table waits for someone to advance the phase.
+
+Any seated player can flip a crest for someone who stepped away. Swap two crests
+to change the order and restart the active faction's timer. Right-click the
+phase token to pause, resume or reset the timer.
 When the phase ends, each crest returns to the face it showed before movement.
 
 ### Battle

@@ -1,10 +1,10 @@
 -- Only elapsed time is saved. The ring follows the first unfinished faction.
 local MoveClock = {}
 local duration, tau = 180, 2 * math.pi
-local rim, yaw, painted, actor, current, caption
+local clock = {}
 local ink, brass = Pieces.tint("#1F150F"), Pieces.tint("#AF8553")
 local gold, light = Pieces.tint("#FFD073"), Pieces.tint("#FFF2BE")
-local amber, hot, dark = Pieces.tint("#FC923C"), Pieces.tint("#FF5538"), Pieces.tint("#A83820")
+local amber = Pieces.tint("#FC923C")
 
 -- The pivot stays below the board. Turning it carries the dial around the
 -- outside of the map without a collider or click target over the crest.
@@ -38,16 +38,14 @@ local function pointer(lines, side)
 end
 
 local function draw(elapsed, paused)
-    local overtime = elapsed >= duration
-    local stamp = paused and -1 or math.floor(elapsed * (overtime and 2 or 5))
-    if painted == stamp then return end
-    painted = stamp
+    local stamp = paused and -1 or math.floor(elapsed * 5)
+    if clock.painted == stamp then return end
+    clock.painted = stamp
     local lines = {}
     local color = gold
     if paused then color = brass
-    elseif overtime then color = stamp % 2 == 0 and hot or dark
     elseif elapsed >= duration - 30 then color = amber end
-    local length = overtime and tau or tau*(1-elapsed/duration)
+    local length = tau*(1-elapsed/duration)
     pointer(lines, -1)
     pointer(lines, 1)
     arc(lines, brass, .205, 1.418, 0, tau)
@@ -59,7 +57,7 @@ local function draw(elapsed, paused)
         lines[#lines+1] = {points={point(a, 1.33, .018), point(a, 1.505, .018)}, color=ink, thickness=.05}
         lines[#lines+1] = {points={point(a, 1.36, .024), point(a, 1.48, .024)}, color=light, thickness=.018}
     end
-    rim.setVectorLines(lines)
+    clock.rim.setVectorLines(lines)
 end
 
 local function displayName(row)
@@ -75,20 +73,20 @@ end
 
 local function identify(row)
     local text = displayName(row) .. " to move"
-    if caption and not caption.isDestroyed() then return caption.TextTool.setValue(text) end
-    caption = spawnObjectData({data={
+    if clock.caption and not clock.caption.isDestroyed() then return clock.caption.TextTool.setValue(text) end
+    clock.caption = spawnObjectData({data={
         Name="3DText", GMNotes="dz:movement:active", Locked=true, Hands=false,
         Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
         Text={Text=text, fontSize=52, colorstate=light},
         Transform={posX=0,posY=.56,posZ=Tabletop.phaseHeadingZ+1.01,rotX=90,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
     }})
-    caption.interactable = false
+    clock.caption.interactable = false
 end
 
 local function stop()
-    if rim and not rim.isDestroyed() then rim.destruct() end
-    if caption and not caption.isDestroyed() then caption.destruct() end
-    rim, actor, current, yaw, painted, caption = nil, nil, nil, nil, nil, nil
+    if clock.rim and not clock.rim.isDestroyed() then clock.rim.destruct() end
+    if clock.caption and not clock.caption.isDestroyed() then clock.caption.destruct() end
+    clock = {}
 end
 
 function MoveClock.restore()
@@ -104,44 +102,49 @@ local function paused(play)
 end
 
 local function aim(play)
-    yaw = Ring.rotation(play, actor.seat)
-    if not rim or rim.isDestroyed() then
-        rim = spawnObjectData({data={
+    local yaw = Ring.rotation(play, play.order[clock.id].seat)
+    clock.yaw = yaw
+    if not clock.rim or clock.rim.isDestroyed() then
+        clock.rim = spawnObjectData({data={
             Name="BlockSquare", GMNotes="dz:movement:rim", Locked=true, Hands=false,
             Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
             Transform={posX=0,posY=-5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
         }})
-        rim.interactable = false
+        clock.rim.interactable = false
     else
-        rim.setRotationSmooth({0,yaw,0}, false, true)
+        clock.rim.setRotationSmooth({0,yaw,0}, false, true)
     end
-    painted = nil
+    clock.painted = nil
 end
 
-function MoveClock.show(play, row, restart)
-    if not row then return stop() end
-    if actor ~= row or not caption or caption.isDestroyed() then identify(row) end
-    actor, current = row, play.turns
-    current.elapsed = current.elapsed or {}
+function MoveClock.show(play, id, restart)
+    if not id then return stop() end
+    local row, turns = play.order[id], play.turns
+    if clock.id ~= id or not clock.caption or clock.caption.isDestroyed() then identify(row) end
+    clock.id, clock.turns = id, turns
+    turns.elapsed = turns.elapsed or {}
     local key = tostring(row.seat)
-    current.elapsed[key] = restart and 0 or current.elapsed[key] or 0
-    if not rim or rim.isDestroyed() or yaw ~= Ring.rotation(play,row.seat) then aim(play) end
-    painted = nil
-    draw(current.elapsed[key], paused(play))
+    turns.elapsed[key] = restart and 0 or turns.elapsed[key] or 0
+    if not clock.rim or clock.rim.isDestroyed() or clock.yaw ~= Ring.rotation(play,row.seat) then aim(play) end
+    clock.painted = nil
+    draw(turns.elapsed[key], paused(play))
 end
 
 function MoveClock.tick(play, delta)
-    if not current or play.turns ~= current or not delta then return end
-    if rim.isDestroyed() then aim(play) end
-    local key = tostring(actor.seat)
-    local before = current.elapsed[key]
+    local turns, id = play.turns, clock.id
+    if not id or turns ~= clock.turns or not delta then return end
+    if clock.rim.isDestroyed() then aim(play) end
+    local row = play.order[id]
+    local key = tostring(row.seat)
+    local before = turns.elapsed[key]
     if paused(play) then return draw(before, true) end
     local elapsed = before + delta
-    current.elapsed[key] = elapsed
-    if before < duration and elapsed >= duration then
-        printToAll(actor.name:gsub("[%[%]<>]", "") .. " is in overtime. Flip the crest when finished.", amber)
+    turns.elapsed[key] = elapsed
+    if elapsed >= duration then
+        printToAll(displayName(row) .. " ran out of time. Flip the crest back up for another three minutes.", amber)
+        return id
     elseif before < duration/2 and elapsed >= duration/2 then
-        Tabletop.notify("Half your movement time remains. Flip your faction crest when you finish.", seats[actor.seat], gold)
+        Tabletop.notify("Half your movement time remains. Flip your faction crest when you finish.", seats[row.seat], gold)
     end
     draw(elapsed, false)
 end
@@ -149,11 +152,12 @@ end
 function MoveClock.controls(play, coin, refresh)
     local step = play.phaseStep
     local function change(color, reset)
+        local current = clock.turns
         if not current or play.turns ~= current or step ~= play.phaseStep or play.queue then return end
         if not Player[color] or not (Player[color].seated or Player[color].host) then return end
-        if reset then current.elapsed[tostring(actor.seat)] = 0
+        if reset then current.elapsed[tostring(play.order[clock.id].seat)] = 0
         else current.paused = not current.paused end
-        painted = nil
+        clock.painted = nil
         refresh(play)
     end
     local stopped = play.turns and play.turns.step == step and play.turns.paused
