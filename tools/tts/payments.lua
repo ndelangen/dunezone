@@ -601,15 +601,19 @@ local function offer(coins, crest, play, to, color)
     end)
 end
 
--- Both a typed payment and the auction hammer point to a physical recipient.
+-- The dial specifies a recipient directly. The hammer and typed payments
+-- identify one by position. Never substitute a nearby crest for a choice.
 local function transfer(p, order, play, seat, color, confirm)
     local to, receiver
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
         local index = tonumber(tag:match("^dz:faction:(%d+)$"))
-        if ((index and index ~= seat) or (tag == "dz:bank" and not order.bribe))
-            and close(p, piece.getPosition(), piece.getScale().x) then
-            if to or (piece.held_by_color and piece.held_by_color ~= "") then return end
+        local target = (index and index ~= seat) or (tag == "dz:bank" and not order.bribe)
+        if target and (order.payee == (index or 0) or p and close(p, piece.getPosition(), piece.getScale().x)) then
+            if to or (piece.held_by_color and piece.held_by_color ~= "") then
+                if order.payee then Tabletop.notify("Check the recipient's token. No spice moved.", color) end
+                return
+            end
             to, receiver = piece, index
         end
     end
@@ -653,11 +657,11 @@ local function send(token, order, play, seat, color)
     return transfer(p, order, play, seat, color)
 end
 
-function Payments.auction(point, play, seat, amount, confirm)
+function Payments.auction(point, play, seat, amount, confirm, payee)
     if orders[seat] then
         return Tabletop.notify("Cancel the payment on your crest first.", seats[seat])
     end
-    return transfer(point, {amount=amount}, play, seat, seats[seat], confirm)
+    return transfer(point, {amount=amount, payee=payee}, play, seat, seats[seat], confirm)
 end
 
 -- Dropping a crest on the board collects only the nearest unheld spice pile under it.

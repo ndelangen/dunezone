@@ -35,71 +35,154 @@ class BidPowersTest(unittest.TestCase):
             spiceCases(9)
         """)
 
-    def click(self, text, player="White"):
-        face = self.game.find("dz:auction:face")
-        nodes = ElementTree.fromstring(f"<root>{face.xml}</root>")
-        button = next(node for node in nodes.iter("Text") if node.text == text)
-        self.game.bidChoice(self.game.Player[player], "-1", button.get("id"))
+    def markup(self):
+        return self.game.find("dz:auction:face").xml
+
+    def button(self, text):
+        nodes = ElementTree.fromstring(f"<root>{self.markup()}</root>")
+        button = next(node for node in nodes if node.text == text or node.get("tooltip") == text)
+        self.assertEqual(button.get("onClick"), "Global/bidChoice")
+        return button.get("id")
+
+    def send(self, button, player="White"):
+        self.game.bidChoice(self.game.Player[player], "-1", button)
         self.game.flush()
 
-    def test_only_the_winner_can_pay_the_emperor_once(self):
+    def click(self, text, player="White"):
+        self.send(self.button(text), player)
+
+    def test_neither_a_name_nor_an_old_saved_collector_selects_the_recipient(self):
         self.execute("""
             configure(kit(1, "House Atreides"), kit(2, "Corrino", "emperor-2-dreamrules"))
+            assert(not play.auction.powers.emperor)
+            play.auction.powers.emperor = 2
+            play.auction.powers.ambiguous = true
             win("White", 3)
         """)
-        self.click("Pay Emperor", "Red")
+        self.table.reload()
+        self.assertNotIn("Pay Emperor", self.markup())
+        self.click("Pay")
         self.table.balances()
-        self.click("Pay Emperor")
+        self.assertIsNone(self.game.play.auction.payment)
+        self.assertIn("Pay Blue", self.markup())
+        self.assertNotIn("Pay Amber", self.markup())
+        self.click("Bank")
+        self.table.balances(white=6, bank=23)
+
+    def test_only_the_winner_can_choose_and_pay_once(self):
+        self.game.win("White")
+        self.click("Pay", "Red")
+        self.assertNotIn("Pay Blue", self.markup())
+        self.click("Pay")
+        target = self.button("Pay Blue")
+        self.send(target, "Red")
+        self.click("Bank", "Red")
+        self.table.balances()
+        self.send(target)
+        self.send(target)
         self.table.balances(white=6, red=9)
         self.table.reload()
-        self.assertNotIn("Pay Emperor", self.game.find("dz:auction:face").xml)
+        self.assertNotIn(">Pay</Text>", self.markup())
         self.click("Take")
         self.table.balances(white=6, red=9)
 
-    def test_emperor_pays_the_bank_on_legacy_saves(self):
-        self.execute("""
-            play.order = {{seat=1,name="Emperor"}, {seat=2,name="Other"}}
-            play.auction.powers = nil
-            win("White")
-        """)
-        self.click("Pay bank")
-        self.table.balances(white=6, bank=23)
+    def test_back_does_not_change_the_opener_or_authorize_a_late_click(self):
+        self.execute('waiting = card(-21.36) win("White")')
+        self.click("Start bid at Amber")
+        self.click("Pay")
+        target = self.button("Pay Blue")
+        self.click("Back")
+        self.send(target)
+        self.table.balances()
+        self.assertEqual(self.game.play.auction.nextOpener.seat, 1)
+        self.click("Pay")
+        self.click("Pay Blue")
+        self.assertEqual(self.game.play.auction.nextOpener.seat, 1)
+        self.click("Take")
+        self.assertEqual(self.game.play.bidder.opener, 1)
 
-    def test_no_emperor_means_the_bank(self):
+    def test_full_or_flipped_factions_can_collect_a_bid(self):
         self.game.win("White")
-        self.click("Pay bank")
-        self.table.balances(white=6, bank=23)
+        self.execute('receive(card(30), "Red") receive(card(30), "Red") receive(card(30), "Red") flush()')
+        self.assertTrue(self.game.find("dz:faction:2").is_face_down)
+        self.click("Pay")
+        self.click("Pay Blue")
+        self.table.balances(white=6, red=9)
 
-    def test_collector_who_leaves_between_render_and_click_never_redirects_payment(self):
-        self.execute("""
-            configure(kit(1, "Other"), kit(2, "Emperor"))
-            win("White")
-            find("dz:faction:2").held_by_color = "Red"
-        """)
-        self.click("Pay Emperor")
+    def test_overlapping_bank_and_faction_still_pay_only_the_chosen_recipient(self):
+        self.game.win("White")
+        self.click("Pay")
+        self.execute('find("dz:faction:2").setPosition(find("dz:bank").getPosition())')
+        self.click("Pay Blue")
+        self.table.balances(white=6, red=9)
+
+    def test_missing_held_or_duplicate_recipients_do_not_redirect_payment(self):
+        self.game.win("White")
+        self.click("Pay")
+        self.execute('find("dz:faction:2").held_by_color = "Red"')
+        self.click("Pay Blue")
         self.table.balances()
         self.assertIsNone(self.game.play.auction.payment)
-        self.assertNotIn("Pay bank", self.game.find("dz:auction:face").xml)
-
-    def test_missing_held_duplicate_or_ambiguous_collector_never_pays_the_bank(self):
         self.execute("""
-            configure(kit(1, "Emperor"),kit(2, "The Emperor"))
-            win("White")
-            assert(not powers.payment(play,play.bidder))
-            configure(kit(1, "Other"),kit(2, "Emperor"))
-            local crest = find("dz:faction:2")
-            crest.held_by_color = "White"
-            assert(not powers.payment(play,play.bidder))
-            crest.held_by_color = nil
-            local copy = spawnObjectData({data={Name="Custom_Tile",GMNotes="dz:faction:2"}})
-            assert(not powers.payment(play,play.bidder))
-            copy.destruct()
-            local label, spot = powers.payment(play,play.bidder)
-            assert(label == "Pay Emperor" and spot.x == crest.getPosition().x)
-            crest.destruct()
-            assert(not powers.payment(play,play.bidder))
+            find("dz:faction:2").held_by_color = nil
+            copy = spawnObjectData({data={Name="Custom_Tile",GMNotes="dz:faction:2"}})
         """)
+        self.click("Pay")
+        self.click("Pay Blue")
         self.table.balances()
+        self.execute('copy.destruct()')
+        self.click("Pay")
+        self.execute('find("dz:faction:2").destruct()')
+        self.click("Pay Blue")
+        self.table.balances()
+        self.assertIsNone(self.game.play.auction.payment)
+
+    def test_seat_change_and_reload_cancel_an_open_payment(self):
+        self.game.win("White")
+        self.click("Pay")
+        previous = self.button("Bank")
+        self.game.Player.White.steam_id = "another"
+        self.send(previous)
+        self.table.balances()
+        self.click("Pay")
+        self.table.reload()
+        self.assertIn(">Pay</Text>", self.markup())
+        self.assertNotIn("Pay Blue", self.markup())
+        self.table.balances()
+
+    def test_the_hammer_and_picker_cannot_pay_the_same_sale_twice(self):
+        self.game.win("White")
+        self.click("Pay")
+        old = self.button("Bank")
+        hammer = self.game.find("dz:bidder:coin")
+        self.game.turn(hammer, 15)
+        self.game.dropOn(hammer, self.game.find("dz:faction:2"))
+        self.send(old)
+        self.table.balances(white=6, red=9)
+
+    def test_disconnect_closes_the_picker_before_the_seat_is_reused(self):
+        self.game.win("White")
+        self.click("Pay")
+        stale = self.button("Bank")
+        self.game.Player.White.seated = False
+        self.game.onPlayerDisconnect(self.game.Player.White)
+        self.game.flush()
+        self.assertIn(">Pay</Text>", self.markup())
+        self.game.Player.White.seated = True
+        self.send(stale)
+        self.table.balances()
+
+    def test_a_partial_crest_payment_closes_the_picker(self):
+        self.game.win("White")
+        self.click("Pay")
+        stale = self.button("Bank")
+        token = self.game.find("dz:faction:1")
+        self.assertTrue(self.game.onObjectNumberTyped(token, "White", 1))
+        self.game.dropOn(token, self.game.find("dz:faction:2"))
+        self.assertNotIn(">Pay</Text>", self.markup())
+        self.assertNotIn("Pay Blue", self.markup())
+        self.send(stale)
+        self.table.balances(white=8, red=7)
 
     def test_private_reminders_are_once_per_lot_and_survive_reload(self):
         self.execute("""

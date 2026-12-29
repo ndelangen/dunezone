@@ -24,12 +24,14 @@ test('the bidder can print faction names, prices and every action label', () => 
       'Confirm',
       'Take',
       'Take + bonus',
-      'Pay bank',
-      'Pay Emperor',
+      'Pay',
+      'Bank',
       'Set amount',
       'Start bid at',
       '+1',
       '-1',
+      'Back',
+      'Pay spice to',
     ].sort()
   );
 });

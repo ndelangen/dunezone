@@ -166,7 +166,7 @@ export const guidePages = [
       },
       {
         title: 'Take the card',
-        body: 'The winner or host can pick the next opener by crest. Pay, then click Take. If nobody bids, bidding ends and unsold cards return to the top in order.',
+        body: 'The winner or host can pick the next opener. Click Pay, then a crest or Bank. Click Take. If nobody bids, bidding ends and unsold cards return in order.',
       },
     ],
   },

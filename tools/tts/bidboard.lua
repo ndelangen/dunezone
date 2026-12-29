@@ -39,7 +39,7 @@ local function openingSeats(play, bid, stations, waiting)
     return rows, selected, table.concat(ids, ",")
 end
 
-local function openingRow(xml, rows, selected, faces, click)
+local function crestRow(xml, rows, selected, faces, click, choosing)
     local columns = #rows > 8 and math.ceil(#rows/2) or #rows
     local step = math.min(#rows > 8 and 55 or 84, 500/columns)
     for i, row in ipairs(rows) do
@@ -47,11 +47,12 @@ local function openingRow(xml, rows, selected, faces, click)
         local count = math.min(columns, #rows-line*columns)
         local x = (col-(count-1)/2)*step
         local y = #rows > 8 and -52-line*step or -79
-        local active, crest = row.seat == selected, faces[row.seat]
-        local size = step * (active and 1 or .82)
+        local active, crest = choosing or row.seat == selected, faces[row.seat]
+        local size = step * (choosing and .9 or active and 1 or .82)
         local hint = (label(row.name):gsub('"', "&quot;"))
-        local attr = string.format('position="%.2f %.2f -517" width="%.2f" height="%.2f" %s tooltip="Start bid at %s" tooltipPosition="Above"',
-            x, y, size, size, click(row.seat), hint)
+        local action = choosing and {payee=row.seat} or row.seat
+        local attr = string.format('position="%.2f %.2f -517" width="%.2f" height="%.2f" %s tooltip="%s%s" tooltipPosition="Above"',
+            x, y, size, size, click(action), choosing and "Pay " or "Start bid at ", hint)
         if crest then
             xml[#xml+1] = string.format('<Image image="%s" %s color="%s"/>', crest, attr,
                 active and "#FFFFFF" or "#C7B79E")
@@ -81,19 +82,28 @@ function BidBoard.show(anchor, play, stations, busy, waiting)
     local nextFace = BidNeedle.show(play, bid, left)
     local receipt = auction.payment
     local settled = receipt and receipt.step == play.phaseStep and receipt.lot == bid.lot
-    local payment = not settled and not bid.turn and BidPowers.payment(play, bid)
+    local payment = not settled and not bid.turn
+    local choosing = payment and Bidder.choosing(bid)
     local winner = not bid.turn and stations[tostring(bid.high)]
     local bonus = winner and winner.held + 2 <= winner.limit and BidPowers.bonus(play, bid)
-    local rows, selected, candidates = openingSeats(play, bid, stations, waiting)
+    local rows, selected, candidates
+    if choosing then
+        rows = {}
+        for _, row in ipairs(BidCounts.inOrder(play)) do
+            if row.seat ~= bid.high then rows[#rows+1] = row end
+        end
+    else
+        rows, selected, candidates = openingSeats(play, bid, stations, waiting)
+    end
     if face == nextFace and catalogue == key and current and current.bid == bid and current.turn == bid.turn
         and current.amount == bid.amount and current.lot == bid.lot and current.busy == busy
         and current.payment == payment and current.bonus == bonus and current.paused == bid.paused
-        and current.selected == selected and current.candidates == candidates
+        and current.choosing == choosing and current.selected == selected and current.candidates == candidates
         and current.untimed == auction.untimed and current.high == bid.high then return end
     if face ~= nextFace then catalogue = nil end
     face, actions = nextFace, {}
     current = {bid=bid, turn=bid.turn, lot=bid.lot, amount=bid.amount, high=bid.high,
-        selected=selected, candidates=candidates,
+        choosing=choosing, selected=selected, candidates=candidates,
         busy=busy, paused=bid.paused, untimed=auction.untimed, payment=payment, bonus=bonus}
 
     local names, xml = {}, {}
@@ -135,10 +145,10 @@ function BidBoard.show(anchor, play, stations, busy, waiting)
     text(x, rows and 83 or 35, rows and 195 or 261, math.min(rows and 117 or 151,math.floor(402/#amount)),
         paper, amount, bid.turn and "amount", bid.high and "price" or "action")
     if rows then
-        local prompt = bid.turn and "Start bid at" or "Start bid at " .. names[selected]
+        local prompt = choosing and "Pay spice to" or bid.turn and "Start bid at" or "Start bid at " .. names[selected]
         text(0, #rows > 8 and -2 or -10, 478, math.min(32, math.floor(810/#prompt)),
-            gold, prompt, nil, bid.turn and "action" or "title")
-        openingRow(xml, rows, selected, faces, click)
+            gold, prompt, nil, (choosing or bid.turn) and "action" or "title")
+        crestRow(xml, rows, selected, faces, click, choosing)
     else
         text(x, -88, 256, math.min(38,math.floor(449/#caption)), gold, caption, bid.turn and "amount", bid.high and "title" or "action")
     end
@@ -146,13 +156,16 @@ function BidBoard.show(anchor, play, stations, busy, waiting)
         text(-177, -210, 105, 57, bid.start and gold or "#856E52", "-1", bid.start and "lower")
         text(-53, -210, 107, 57, gold, "+1", "raise")
         text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
+    elseif choosing then
+        text(-110, -210, 170, 45, gold, "Back", {payee="back"})
+        text(110, -210, 170, 45, paper, "Bank", {payee=0})
     elseif bonus and not busy then
-        if payment then text(0, -184, 320, 32, gold, payment, "pay") end
+        if payment then text(0, -184, 150, 32, gold, "Pay", "pay") end
         text(-132, -238, 110, 36, paper, "Take", "finish")
         text(56, -238, 235, 34, paper, "Take + bonus", "bonus")
     elseif payment and not busy then
-        text(-85, -210, 264, 38, gold, payment, "pay")
-        text(145, -210, 154, 48, paper, "Take", "finish")
+        text(-110, -210, 170, 48, gold, "Pay", "pay")
+        text(110, -210, 170, 48, paper, "Take", "finish")
     else
         text(0, -210, 270, 54, paper, busy and "Dealing" or "Take", "finish")
     end

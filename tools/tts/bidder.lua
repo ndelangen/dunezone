@@ -2,7 +2,7 @@ local Bidder = {maximum = 999}
 local x, z = -13.9, -13.9
 local offsets = {coin = 0, turn = 1.31, high = -1.10, hint = -1.54}
 local gold, mint = Pieces.tint("#F5C572"), Pieces.tint("#87DFD6")
-local parts, armed, pointed
+local parts, armed, pointed, choosing
 local paying = {}
 
 local function findParts()
@@ -225,8 +225,7 @@ local function underCoin(eligible)
     end
 end
 
--- Payment is optional. Only a deliberate turn and drop by the winner
--- can transfer spice. A seat change or a reload cancels the gesture.
+-- Payment is optional. The hammer and dial share one receipt per sale.
 local function receipt(play, lot)
     local payment = play.auction.payment
     if payment and payment.lot == lot and payment.step == play.phaseStep then return payment end
@@ -291,20 +290,24 @@ local function display(play, bid)
 end
 
 function Bidder.cancel(play)
-    if not armed then return end
-    armed = nil
-    if play.bidder then display(play, play.bidder) end
+    local closePicker = choosing ~= nil
+    if armed then
+        armed = nil
+        if play.bidder then display(play, play.bidder) end
+    end
+    choosing = nil
+    return closePicker
 end
 
 function Bidder.manual(play, color)
     local bid = play.bidder
     if not bid or bid.turn or not bid.lot or not bid.high or seats[bid.high] ~= color or receipt(play, bid.lot) then return end
-    armed = nil
+    armed, choosing = nil, nil
     recordSale(play, bid)
     display(play, bid)
 end
 
-local function pay(play, bid, point)
+local function pay(play, bid, point, payee)
     local payment = recordSale(play, bid)
     -- Only a live callback can confirm delivery. After a reload, keep
     -- the price visible and let the players check their cases.
@@ -314,9 +317,14 @@ local function pay(play, bid, point)
         if delivered == bid.amount then payment.recipient = recipient end
         if play.bidder and receipt(play, play.bidder.lot) == payment then display(play, play.bidder) end
     end
-    if not Payments.auction(point, play, bid.high, bid.amount, confirm) then
+    if not Payments.auction(point, play, bid.high, bid.amount, confirm, payee) then
         play.auction.payment, paying[payment] = nil, nil
     end
+end
+
+-- A saved game restores the sale, never an unfinished payment gesture.
+function Bidder.choosing(bid)
+    return choosing and choosing.bid == bid and choosing.actor == Seating.occupant(seats[bid.high])
 end
 
 -- Only a settled price belongs to a lot. Never restore a pending drop.
@@ -327,7 +335,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         BidHistory.sync(play)
         pointAt(nil)
         for _, piece in pairs(parts) do if not piece.isDestroyed() then piece.destruct() end end
-        parts, play.bidder, armed = {}, nil, nil
+        parts, play.bidder, armed, choosing = {}, nil, nil, nil
         return
     end
     if play.auction.nextOpener and play.auction.nextOpener.step ~= play.phaseStep then
@@ -341,6 +349,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
     local sold = lot and bid and bid.lot == lot and not bid.turn and bid.high and bid.amount > 0
     local claim = (action == "flip" or action == "finish") and sold
     if not sold or armed ~= bid or action == "reset" then armed = nil end
+    if not sold or paid or action == "reset" then choosing = nil end
     local winner, event, opened
     if not lot then
         if bid.turn then bid.high, bid.amount = nil, 0 end
@@ -375,7 +384,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
         elseif action == "moderate" then
             if host and not paid and not bid.unsold then
                 bid, event, opened = moderate(play, bid, eligible, value, color)
-                armed = nil
+                armed, choosing = nil, nil
             end
         elseif action == "drop" or action == "reset" then
             if armed == bid and won then
@@ -388,15 +397,20 @@ function Bidder.sync(play, eligible, action, color, value, stations)
                 if seat then bid, opened = open(lot, seat), true end
             end
             Motion.home(coin, {x, 0.67, z}, {0, 45, 0})
-        elseif action == "pay" and won and not paid then
-            local _, destination = BidPowers.payment(play, bid)
-            if destination then
+        elseif action == "pay" and not paid then
+            if not won then
+                printToColor("Only the winner can pay for this card.", color)
+            elseif not value then
                 armed = nil
-                pay(play, bid, destination)
-            else
-                printToColor("Check the recipient or use the hammer to pay.", color)
+                choosing = {bid=bid, actor=Seating.occupant(color)}
+            elseif Bidder.choosing(bid) then
+                choosing = nil
+                if type(value) == "number" and (value == 0 or (value ~= bid.high and stations[tostring(value)])) then
+                    pay(play, bid, nil, value)
+                end
             end
         elseif action == "turn" and won and not paid then
+            choosing = nil
             if armed == bid then armed = nil else armed = bid end
         elseif bid.paused then
             printToColor("Bidding is paused.", color)
@@ -407,7 +421,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
                 printToColor(claim and "Only " .. owner .. " can take this card."
                     or "Wait for " .. owner .. " to finish bidding.", color)
             elseif claim then
-                armed = nil
+                armed, choosing = nil, nil
                 winner = owner
             elseif action == "flip" or action == "finish" or action == "timeout" then
                 event = advance(play, bid, eligible, action)

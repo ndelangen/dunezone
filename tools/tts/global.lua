@@ -800,7 +800,7 @@ function onPlayerChangeColor(color)
         FirstStorm.changed(state.play)
         Prediction.changed(state.play)
         Payments.cancel()
-        Bidder.cancel(state.play)
+        Decks.cancelPayment(state.play)
         Result.check(state.play, color)
         Wait.frames(function()
             if state.play then
@@ -827,7 +827,7 @@ function onPlayerDisconnect(player)
         FirstStorm.changed(state.play)
         Prediction.changed(state.play)
         Payments.cancel()
-        Bidder.cancel(state.play)
+        Decks.cancelPayment(state.play)
         Result.check(state.play, player.color)
     end
 end

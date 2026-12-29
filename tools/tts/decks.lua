@@ -1205,6 +1205,8 @@ function Decks.choose(play, color, id)
         end)
     elseif action == "pay" then
         update(play, "pay", color)
+    elseif type(action) == "table" and action.payee then
+        update(play, "pay", color, action.payee)
     elseif action == "raise" or action == "lower" then
         update(play, "adjust", color, action == "raise" and 1 or -1)
     else
@@ -1469,6 +1471,10 @@ refreshHands = function(play)
         if bidding(play) then update(play) end
     end
     Wait.frames(refresh, 3)
+end
+
+function Decks.cancelPayment(play)
+    if Bidder.cancel(play) then refreshHands(play) end
 end
 
 -- Dragging between the hand and wheel must neither expose a draft nor

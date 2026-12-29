@@ -314,11 +314,12 @@ host can click a different crest before **Take**. The host can still change
 the opener on the new card until the first bid or pass. Full hands and
 face-down crests are skipped.
 
-If you win, click **Pay Emperor** or **Pay bank** when the recipient is
-correct. For other payments, turn the hammer and drop it on the recipient's
-crest or pay by hand. Click **Take** for the card or **Take + bonus** for
-the Harkonnen extra draw when it applies. If nobody bids, bidding ends.
-The unsold card and waiting cards return to the top in their original order.
+If you win, click **Pay**. Choose a faction crest or **Bank** to send the
+winning bid, or **Back** to cancel. A faction can collect even if it sat out.
+You can also turn the hammer and drop it on the recipient's crest or pay by
+hand. Click **Take** for the card or **Take + bonus** for the Harkonnen extra
+draw when it applies. If nobody bids, bidding ends. The unsold card and
+waiting cards return to the top in their original order.
 
 ### Revival
 
