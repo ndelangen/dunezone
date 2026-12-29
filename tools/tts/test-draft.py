@@ -9,7 +9,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
 MOTION = """
@@ -44,7 +44,8 @@ class DraftTest(unittest.TestCase):
         self.execute = lua.execute
         game = self.game = lua.globals()
         fixtures = responses()
-        self.rows = fixtures["rulesets/r"]["factions"] = catalogue()
+        self.rules = fixtures["rulesets/r"]
+        self.rows = self.rules["factions"] = catalogue()
         self.requests = []
 
         def fetch(key):
@@ -68,6 +69,9 @@ class DraftTest(unittest.TestCase):
     def load_all(self, count=2, **options):
         self.load(dict(stage="draft", count=count, rule="kiss", allFactions=True, **options))
 
+    def linked_picks(self):
+        return [dict(id=row["id"], enabled=True) for row in self.rows if row["linked"]]
+
     def state(self):
         return json.loads(self.game.onSave())
 
@@ -85,6 +89,12 @@ class DraftTest(unittest.TestCase):
         field = self.game.find("dz:draft:search")
         self.assertEqual(field.button.click_function, "toggleFactions")
         self.game.toggleFactions(field, color, False)
+        self.game.flush()
+
+    def add_random(self, color="White"):
+        piece = self.game.find("dz:draft:random")
+        self.assertEqual(piece.button.click_function, "addRandomFaction")
+        self.game.addRandomFaction(piece, color, False)
         self.game.flush()
 
     def token_guids(self):
@@ -135,8 +145,40 @@ class DraftTest(unittest.TestCase):
                 self.assertLess(crest.getPosition().z, 2.5)
         return selected
 
+    def test_fresh_draft_starts_empty_and_deals_only_the_chosen_families(self):
+        game = self.game
+        self.load(dict(stage="welcome", count=2))
+        game.flip(game.find("KISS"))
+        self.assertFalse(any(row["enabled"] for row in self.state()["draft"]))
+        self.assertEqual(set(self.positions()), {f"House {i} / Dawn" for i in range(60, 72)})
+        self.check_pool(0)
+        for crest in self.pieces():
+            self.assertLess(crest.getPosition().z, 2.5)
+            self.assertGreater(crest.getPosition().y, 0)
+            self.assertEqual(len(crest.lines), 0)
+        empty = game.find("dz:draft:empty")
+        self.assertEqual(empty.data.Text.Text, "Your picks appear here")
+        self.assertAlmostEqual(empty.getPosition().z, 7.65, delta=0.1)
+        status = game.find("dz:draft:status")
+        self.assertIn("0 in the draw", status.data.Text.Text)
+        start_draft(game)
+        self.assertEqual(self.state()["stage"], "draft")
+        self.assertIn("Add random", status.data.Text.Text)
+        game.dropOn(game.find("House 61 / Dawn"), empty)
+        self.check_selected_row([61])
+        self.assertFalse(empty.data.Text.Text)
+        start_draft(game)
+        self.assertEqual(self.state()["stage"], "draft")
+        game.dropOn(game.find("House 70 / Dawn"), game.find("dz:draft:start"))
+        self.check_selected_row([61, 70])
+        self.assertIn("2 in the draw", status.data.Text.Text)
+        start_draft(game)
+        self.assertEqual(self.state()["stage"], "swap")
+        self.assertCountEqual([row["id"] for row in self.state()["picks"]], [self.rows[i]["id"] for i in (61, 70)])
+
     def test_linked_families_open_first_and_toggling_preserves_the_draw(self):
         game = self.game
+        game.flip(game.find("House 60 / Dawn"))
         initial = self.state()
         self.assertFalse(initial.get("allFactions"))
         self.assertEqual(set(self.positions()), {f"House {i} / Dawn" for i in range(60, 72)})
@@ -253,8 +295,9 @@ class DraftTest(unittest.TestCase):
 
     def test_random_faction_opens_the_page_with_the_new_pick(self):
         g = self.game
+        self.load(dict(stage="draft", count=2, rule="kiss", draft=self.linked_picks()))
         before = {row["id"] for row in self.state()["draft"] if row["enabled"]}
-        g.turn(g.find("dz:draft:start"), 15)
+        self.add_random()
         after = {row["id"] for row in self.state()["draft"] if row["enabled"]}
         added, = after - before
         self.assertTrue(before <= after)
@@ -274,7 +317,7 @@ class DraftTest(unittest.TestCase):
         self.assertIn({"id": self.rows[48]["id"], "enabled": True}, self.state()["draft"])
 
     def test_selected_row_keeps_its_order_and_position_across_pages_and_search(self):
-        self.load_all()
+        self.load_all(draft=self.linked_picks())
         selected = self.check_selected_row(range(60, 72))
         seen = []
         for count, small in ((52, 0), (20, 12)):
@@ -294,7 +337,7 @@ class DraftTest(unittest.TestCase):
     def test_six_linked_families_leave_room_for_forty_other_results(self):
         for row in self.rows[:66]:
             row["linked"] = False
-        self.load_all()
+        self.load_all(draft=self.linked_picks())
         self.assertEqual(len(self.pieces()), 46)
         selected = self.check_selected_row(range(66, 72))
         self.game.flip(self.game.find("dz:draft:next"))
@@ -306,6 +349,7 @@ class DraftTest(unittest.TestCase):
     def test_dragging_between_the_row_and_results_adds_and_removes_a_pick(self):
         self.load_all()
         game = self.game
+        game.flip(game.find("House 60 / Dawn"))
         initial = self.state()["draft"]
         crest = game.find("House 04 / Dawn")
         self.assertLess(crest.getPosition().z, 2.5)
@@ -318,6 +362,7 @@ class DraftTest(unittest.TestCase):
 
     def test_search_includes_unselected_variants_without_choosing_them(self):
         game = self.game
+        self.load(dict(stage="draft", count=2, rule="kiss", draft=self.linked_picks()))
         start = self.state()
         for text in ("House 71", "FLEET-71", "Drift Moon", "silver_thread"):
             self.search(text)
@@ -371,6 +416,7 @@ class DraftTest(unittest.TestCase):
         self.rows[71]["variantName"] = "Dawn 2.0"
         self.rows.append(dict(self.rows[71], id="b" * 32, slug="sunrise", variantName="Dawn", linked=False))
         self.load(dict(stage="draft", count=2, rule="kiss"))
+        game.flip(game.find("House 71 / Dawn 2.0"))
         start, requests = self.state()["draft"], list(self.requests)
         for text in ("House 71 Dawn", "sunrise", "House 71 Dawn"):
             self.search(text, editing=True)
@@ -475,6 +521,7 @@ class DraftTest(unittest.TestCase):
 
     def test_hidden_pool_variant_returns_to_the_selected_row(self):
         game = self.game
+        self.load(dict(stage="draft", count=2, rule="kiss", draft=self.linked_picks()))
         initial = self.positions()
         old = game.find("House 60 / Dawn")
         choices = self.state()["draft"]
@@ -499,7 +546,7 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(self.positions(), initial)
 
     def test_reload_restores_the_filtered_page_and_all_choices(self):
-        self.load_all()
+        self.load_all(draft=self.linked_picks())
         game = self.game
         game.turn(game.find("House 71 / Dawn"), 15)
         self.search("fleet")
@@ -579,7 +626,7 @@ class DraftTest(unittest.TestCase):
         self.search("")
         self.assertEqual(len(self.pieces()), 3)
         self.assertFalse(self.pieces("pool"))
-        game.flip(game.find("dz:draft:start"))
+        start_draft(game)
         self.assertCountEqual([row["id"] for row in self.state()["picks"]], [row["id"] for row in saved["draft"]])
 
     def test_old_swap_with_two_copies_returns_to_a_single_enabled_pick(self):
@@ -597,7 +644,6 @@ class DraftTest(unittest.TestCase):
 
     def test_faction_link_can_select_a_hidden_variant(self):
         game = self.game
-        game.flip(game.find("House 71 / Dawn"))
         self.search("absent")
         game.onChat("https://dune.zone/factions/silver-thread", game.Player.White)
         self.assertEqual(game.find("dz:draft:search").input.value, "")
@@ -625,14 +671,73 @@ class DraftTest(unittest.TestCase):
         game.flush()
         self.assertEqual(self.state()["count"], 3)
 
-    def test_seated_nonhost_can_deal_with_the_sun(self):
+    def test_random_and_deal_require_a_seat_or_host(self):
         game = self.game
+        initial = self.state()
+        self.add_random("Red")
+        self.assertEqual(self.state(), initial)
         game.Player.Red.seated = True
-        game.rotate(game.find("dz:draft:start"), 0, True, "Red")
+        self.add_random("Red")
+        self.add_random("Red")
+        chosen = self.state()
+        self.assertEqual(sum(row["enabled"] for row in chosen["draft"]), 2)
+        game.Player.Red.seated = False
+        start_draft(game, "Red")
+        self.assertEqual(self.state(), chosen)
+        game.Player.Red.seated = True
+        start_draft(game, "Red")
         self.assertEqual(len(self.state()["picks"]), 2)
+
+    def test_draft_buttons_ignore_clicks_while_a_crest_is_held(self):
+        game = self.game
+        pick_factions(game)
+        before = self.state()
+        game.find("House 60 / Dawn").held_by_color = "White"
+        self.add_random()
+        self.assertEqual(self.state(), before)
+        start_draft(game)
+        self.assertEqual(self.state(), before)
+
+    def test_reloaded_draft_ignores_clicks_from_old_buttons(self):
+        game = self.game
+        pick_factions(game)
+        old = [game.find("dz:draft:" + key) for key in ("random", "start")]
+        before = self.state()
+        self.load(before)
+        for piece in old:
+            self.assertTrue(piece.isDestroyed())
+            game[piece.button.click_function](piece, "White", False)
+            game.flush()
+            self.assertEqual(self.state(), before)
+
+    def test_missing_pieces_control_depends_on_board_spice_and_treachery(self):
+        slots, board = self.rules["slots"], self.rules["board"]
+        for missing, label in (
+            ({"storm"}, None),
+            ({"spice"}, "Borrow Spice deck"),
+            ({"treachery"}, "Borrow Treachery deck"),
+            ({"spice", "treachery"}, "Borrow decks"),
+            ({"board"}, "Borrow a map"),
+            ({"board", "spice", "treachery"}, "Borrow map and decks"),
+        ):
+            with self.subTest(missing=missing):
+                self.rules["slots"] = [slot for slot in slots if slot["slot"] not in missing]
+                self.rules["board"] = None if "board" in missing else board
+                self.load(dict(stage="draft", count=2, rule="kiss"))
+                if label is None:
+                    tags = {piece.getGMNotes() for piece in self.game.getObjects().values()}
+                    self.assertFalse({"dz:draft:supply", "dz:draft:supplyValue"} & tags)
+                    continue
+                supply = self.game.find("dz:draft:supply")
+                self.assertGreater(supply.getPosition().y, 0)
+                self.assertEqual(supply.getName(), label)
+                self.assertEqual(self.game.find("dz:draft:supplyValue").data.Text.Text, label)
 
     def test_setup_controls_and_small_skin_are_visible_without_a_gear(self):
         game = self.game
+        self.rules["slots"] = []
+        self.requests.clear()
+        self.load(dict(stage="draft", count=2, rule="kiss"))
         tags = {piece.getGMNotes() for piece in game.getObjects().values()}
         self.assertFalse({"dz:draft:settings", "dz:draft:settingsTitle", "dz:rulebook:public"} & tags)
         for key in ("skin", "rule", "supply", "count"):
@@ -642,11 +747,20 @@ class DraftTest(unittest.TestCase):
             self.assertGreater(piece.getPosition().y, 0)
             self.assertGreater(piece.getPosition().z, 11)
         skin = game.find("dz:draft:skin")
-        for key in ("skin", "rule", "supply", "count", "start", "eye", "prev", "next"):
+        for key in ("skin", "rule", "supply", "count", "eye", "prev", "next"):
             mark = game.find("dz:draft:" + key)
             self.assertEqual(mark.data.ColorDiffuse.a, 0)
             self.assertLess(mark.getScale().y, .3)
             self.assertGreater(len(mark.data.ChildObjects), 0)
+        for key in ("random", "start"):
+            piece = game.find("dz:draft:" + key)
+            self.assertTrue(piece.interactable and piece.getLock())
+            self.assertEqual(len(piece.getButtons()), 1)
+            self.assertEqual(piece.data.ColorDiffuse.a, 0)
+            self.assertEqual(piece.button.color[4], 0)
+            self.assertGreater(piece.button.hover_color[4], 0)
+            self.assertEqual(len(piece.lines), 2)
+        self.assertEqual(game.find("dz:draft:randomTitle").data.Text.Text, "Add random")
         self.assertLess(skin.getScale().x, 2.5)
         self.assertIn("Alt", skin.data.Description)
         self.assertEqual(to_python(skin.data.AltLookAngle), dict(x=0, y=180, z=0))
@@ -666,16 +780,18 @@ class DraftTest(unittest.TestCase):
             game.dropOn(tile, tile)
             self.assertIn({"id": "0"*32, "enabled": enabled}, self.state()["draft"])
         self.assertEqual(self.state()["draft"], original)
+        self.assertEqual(game.find("dz:draft:empty").data.Text.Text, "Your picks appear here")
 
     def test_long_hold_moving_or_rotating_cancels_the_click(self):
         game = self.game
-        tile = self.pieces()[0]
+        # Turning a single-print family leaves the edition unchanged.
+        tile = game.find("House 60 / Dawn")
         before = self.state()["draft"]
         game.onObjectPickUp("White", tile)
         game.flush(36)
         game.dropOn(tile, tile)
         game.onObjectPickUp("White", tile)
-        game.dropOn(tile, self.pieces()[1])
+        game.dropOn(tile, game.find("House 61 / Dawn"))
         game.onObjectPickUp("White", tile)
         game.turn(tile, 15)
         game.dropOn(tile, tile)
@@ -683,7 +799,8 @@ class DraftTest(unittest.TestCase):
 
     def check_spacing(self):
         crests = self.pieces() + self.pieces("pool")
-        neighbours = crests + [self.game.find("dz:draft:" + key) for key in ("prev", "next", "start", "count", "skin", "rule", "supply", "eye")]
+        keys = ("prev", "next", "start", "random", "count", "skin", "rule", "eye")
+        neighbours = crests + [self.game.find("dz:draft:" + key) for key in keys]
         for i, crest in enumerate(crests):
             p = crest.getPosition()
             for other in neighbours[i + 1:]:
@@ -697,6 +814,8 @@ class DraftTest(unittest.TestCase):
         self.load_all()
         self.assertEqual(len(self.pieces()), 52)
         self.check_spacing()
+        self.load_all(draft=self.linked_picks())
+        self.check_spacing()
 
     def test_large_selections_use_multiple_rows_without_overlap(self):
         self.rows[:] = catalogue(116)
@@ -708,7 +827,7 @@ class DraftTest(unittest.TestCase):
         self.check_spacing()
 
     def test_single_variant_match_keeps_its_arrows_when_selected(self):
-        self.load_all()
+        self.load_all(draft=self.linked_picks())
         game = self.game
         selected = self.check_selected_row(range(60, 72))
         self.search("house 71")
@@ -739,7 +858,7 @@ class DraftTest(unittest.TestCase):
 
     def test_dropping_an_off_page_pick_on_a_lower_result_removes_it(self):
         game = self.game
-        self.load_all(count=6)
+        self.load_all(count=6, draft=self.linked_picks())
         game.flip(game.find("dz:draft:next"))
         result = game.find("House 48 / Dawn")
         small = self.pieces("pool")[0]
@@ -808,8 +927,6 @@ class DraftTest(unittest.TestCase):
         game = self.game
         first = game.find("House 60 / Dawn")
         other = game.find("House 61 / Dawn")
-        game.flip(first)
-        game.flip(other)
         self.execute('find("House 61 / Dawn").isSmoothMoving = function() return true end')
         game.flip(first, 1)
         self.assertTrue(other.getLock() and not other.interactable)
@@ -854,7 +971,6 @@ class DraftTest(unittest.TestCase):
     def test_search_clears_displaced_crests_from_the_match_and_variant_arrows_immediately(self):
         game = self.game
         self.load_all()
-        game.flip(game.find("House 71 / Dawn"))
         self.search("house 71")
         targets = [game.find("dz:draft:" + key).getPosition() for key in ("prev", "crest:1", "next")]
         self.search("")
@@ -903,7 +1019,7 @@ class DraftTest(unittest.TestCase):
             self.assertTrue(o.interactable)
             self.assertFalse(o.hidden and len(o.hidden))
         crest = game.find("House 60 / Dawn")
-        for expected in [0, 1]:
+        for expected in [1, 0]:
             game.flip(crest)
             self.assertEqual(len(crest.lines), expected)
             self.assertEqual(crest.getGUID(), initial["House 60 / Dawn"])
@@ -919,6 +1035,7 @@ class DraftTest(unittest.TestCase):
         self.search("house 71")
         crest = self.pieces()[0]
         self.assertEqual(crest.data.Name, "Custom_Tile")
+        self.game.flip(crest)
         self.assertEqual(len(crest.lines), 1)
         self.game.flip(crest)
         self.assertEqual(len(crest.lines), 0)
@@ -958,6 +1075,7 @@ class DraftTest(unittest.TestCase):
 
     def test_state_menu_rebinds_the_same_family_through_search_and_reload(self):
         game = self.game
+        game.flip(game.find("House 71 / Dawn"))
         self.search("house 71")
         search = game.find("dz:draft:search").getGUID()
         original = self.pieces()[0]
@@ -993,7 +1111,7 @@ class DraftTest(unittest.TestCase):
             dict(id=self.rows[i]["id"], enabled=True) for i in [60,71]]))
         game.find("House 71 / Dawn").setState(2)
         game.flush()
-        game.flip(game.find("dz:draft:start"))
+        start_draft(game)
         for stage in range(2):
             snapshot = self.state()
             self.assertEqual(snapshot["stage"], "swap")
