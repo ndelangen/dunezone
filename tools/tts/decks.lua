@@ -87,6 +87,14 @@ function Decks.dealSpot(s, x)
     return {x, 1.15, #(s.players or {}) > 8 and 5.25 or 4}
 end
 
+function Decks.treacherySpot(play)
+    if Decks.stage(play) == "all" then
+        return {wells.treachery.x, 0.96, wells.treachery.z}
+    end
+    local s = play.opening
+    return Decks.dealSpot(s, s.fate and -1.38 or 0)
+end
+
 local function visible(well)
     return shown == "all" or (shown == "treachery" and well == wells.treachery)
 end
@@ -760,7 +768,7 @@ local function supplies(play, animate)
     local s, draw, ambiguous = play.opening
     for _, data in ipairs(play.queue or {}) do
         if shown == "treachery" and data.GMNotes == treachery then
-            local spot = Decks.dealSpot(play.opening, play.opening.fate and -1.38 or 0)
+            local spot = Decks.treacherySpot(play)
             data.Transform.posX, data.Transform.posZ = spot[1], spot[3]
         elseif Decks.defer(play, data) and data.Transform.posY >= 0 then
             data.Transform.posY = data.Transform.posY - 5

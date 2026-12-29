@@ -189,7 +189,7 @@ local function present(play, piece, symbol, title, description, flip, turn)
     elseif step and step.kind == "traitors" and OpeningCards.canReset(play.opening) then
         piece.addContextMenuItem("Reset traitor deck", function(color)
             if medal ~= piece or piece.isDestroyed() or stepOf(play.opening) ~= step
-                or play.phaseStep ~= phase or not Tabletop.participating(color) or play.queue or busy or Decks.dealing() then return end
+                or play.phaseStep ~= phase or play.queue or busy or Decks.dealing() then return end
             cards(play, "reset", nil, color)
         end)
     end
@@ -420,13 +420,14 @@ end
 
 function Opening.press(play, object, color)
     local step = stepOf(play.opening)
-    if not Tabletop.participating(color) or not step or play.queue or busy or Decks.dealing() then return end
+    if not step or play.queue or busy or Decks.dealing() then return end
     if step.kind ~= "traitors" and step.kind ~= "treachery" then return end
     local key, seat = OpeningRail.action(object)
     if not key then return end
     if seat then key = step.kind == "traitors" and "deal" or "treachery" end
-    if (step.kind == "treachery" and (key == "treachery" or (key == "fate" and play.opening.fate and not seat))) or
-        (step.kind == "traitors" and (key == "deal" or key == "reset" or (key == "skills" and not seat))) then
+    if key == "reset" or
+        (step.kind == "treachery" and (key == "treachery" or (key == "fate" and play.opening.fate and not seat))) or
+        (step.kind == "traitors" and (key == "deal" or (key == "skills" and not seat))) then
         cards(play, key, seat, color)
     end
 end

@@ -15,45 +15,53 @@ local function publication(url)
     return "/published/" .. url:sub(#prefix + 1):gsub("%.png", ".jpg")
 end
 
-local function snapshot(s, piles)
+local function snapshot(piles, role, expected)
     local source = {}
     for _, data in ipairs(piles) do
         for _, card in ipairs(data.ContainedObjects or {data}) do
-            if card.GMNotes == traitor then
+            if card.GMNotes == role and not card.ContainedObjects then
                 local index = card.CardID and math.floor(card.CardID / 100)
-                local sheets = card.CustomDeck or data.CustomDeck
-                local sheet = index and sheets and (sheets[tostring(index)] or sheets[index])
+                local sheets, parent = card.CustomDeck or {}, data.CustomDeck or {}
+                local sheet = index and (sheets[tostring(index)] or sheets[index] or parent[tostring(index)] or parent[index])
                 local front, back = publication(sheet and sheet.FaceURL), publication(sheet and sheet.BackURL)
                 if not front or not back then return end
-                source[#source+1] = {front=front, back=back}
+                local print = {front=front, back=back}
+                local priority = Pieces.battlePriority({memo=card.Memo})
+                if priority < 3 then print.asset = {data={battlePriority=priority}} end
+                source[#source+1] = print
             end
         end
     end
-    if #source ~= s.traitors or #source == 0 then return end
+    if #source == 0 or (expected and #source ~= expected) then return end
     table.sort(source, function(a,b) return a.front < b.front end)
-    s.traitorSource = source
+    return source
 end
 
 function OpeningCards.prepare(s, plan)
     s.dealt = {traitors={}, treachery={}, skills={}, fate={}}
     local decks = {}
     for _, data in ipairs(plan) do
-        if data.GMNotes == traitor then decks[#decks+1] = data end
         if data.Memo == "dz:shared" then
             for _, deck in ipairs(data.ContainedObjects or {}) do
-                if deck.GMNotes == fate then s.fate = true end
+                if deck.GMNotes == fate then
+                    s.fate = true
+                    s.fateCount = (s.fateCount or 0) + SharedCase.size(deck)
+                    decks[#decks+1] = deck
+                end
             end
         end
     end
-    snapshot(s, decks)
+    s.traitorSource = snapshot(plan, traitor, s.traitors)
+    s.treacherySource = snapshot(plan, treachery, s.treachery)
+    s.fateSource = snapshot(decks, fate, s.fateCount)
 end
 
-local function traitorDeck(s)
-    local data = Pieces.deck("Traitors", s.traitorSource)
-    data.GMNotes = traitor
-    for _, card in ipairs(data.ContainedObjects or {data}) do card.GMNotes = traitor end
-    local t, spot = data.Transform, center(s)
-    t.posX, t.posY, t.posZ, t.rotZ = spot[1], spot[2], spot[3], 180
+local function freshDeck(role, source, spot)
+    local data = Pieces.deck(Extras.titles[role] or "Treachery", source)
+    data.GMNotes = role
+    for _, card in ipairs(data.ContainedObjects or {data}) do card.GMNotes = role end
+    local t = data.Transform
+    t.posX, t.posY, t.posZ, t.rotZ = spot[1], 0.57 + 0.0136 * #source, spot[3], 180
     return data
 end
 
@@ -71,9 +79,7 @@ function OpeningCards.centralize(s, plan)
             end
         end
     end
-    local deck = traitorDeck(s)
-    deck.Transform.posY = 0.57 + 0.0136 * s.traitors
-    plan[#plan+1] = deck
+    plan[#plan+1] = freshDeck(traitor, s.traitorSource, center(s))
     s.centralTraitors = true
 end
 
@@ -143,9 +149,9 @@ function OpeningCards.kept()
     return held
 end
 
-local function inBag(data)
+local function inBag(data, role)
     for _, member in ipairs(data.ContainedObjects or {}) do
-        if member.GMNotes == traitor or inBag(member) then return true end
+        if member.GMNotes == role or inBag(member, role) then return true end
     end
 end
 
@@ -173,8 +179,8 @@ local function scan(role, action, original, returned)
     local firstDeal = action == "deal" and original and next(held) == nil
     for _, piece in ipairs(getObjects()) do
         if action == "reset" and (piece.type == "Bag" or piece.type == "Custom_Model_Bag")
-            and inBag(piece.getData()) then
-            return nil, "Take the traitors out of their bags before resetting."
+            and inBag(piece.getData(), role) then
+            return nil, "Take the " .. (Extras.titles[role] or "Treachery") .. " cards out of their bags before resetting."
         end
         local n = count(piece, role)
         if n > 0 and action ~= "reset" then
@@ -208,12 +214,33 @@ function OpeningCards.start(play)
     s.dealt.skills = s.dealt.skills or {}
     s.dealt.fate = s.dealt.fate or {}
     Returns.restore(play)
-    if not s.traitorSource and (s.traitors or 0) > 0 then
+    -- Older saves can have their opening cards spread across hands and piles.
+    local function recover(role, expected)
         local data = {}
         for _, piece in ipairs(getObjects()) do
-            if count(piece, traitor) > 0 then data[#data+1] = piece.getData() end
+            if count(piece, role) > 0 then
+                if not expected then return end
+                data[#data+1] = piece.getData()
+            end
+            if role == fate and SharedCase.shared(piece) then
+                for _, deck in ipairs(piece.getData().ContainedObjects or {}) do
+                    if deck.GMNotes == fate then data[#data+1] = deck end
+                end
+            end
         end
-        snapshot(s, data)
+        return snapshot(data, role, expected)
+    end
+    if not s.traitorSource and (s.traitors or 0) > 0 then
+        s.traitorSource = recover(traitor, s.traitors)
+    end
+    if not s.treacherySource and (s.treachery or 0) > 0 then
+        s.treacherySource = recover(treachery, s.treachery)
+    end
+    -- Manual draws leave no ledger. Without an original count we can only
+    -- trust the unopened supply that is still in the shared case.
+    if s.fate and not s.fateSource and (s.fateCount or (not s.fateShown and not next(s.dealt.fate))) then
+        s.fateSource = recover(fate, s.fateCount)
+        if s.fateSource then s.fateCount = #s.fateSource end
     end
     if legacy then
         -- A completed deal in an old save may already have left the hand.
@@ -325,24 +352,65 @@ function OpeningCards.pack(play, done)
     end, 3)
 end
 
-function OpeningCards.canReset(s)
-    return s.traitorSource and #s.traitorSource > 0 and #s.traitorSource == s.traitors
+local function resetDecks(s)
+    local step = s.steps[s.index]
+    if step and step.kind == "traitors" then
+        return {{key="traitors", role=traitor, source=s.traitorSource, size=s.traitors}}
+    end
+    local decks = {}
+    if step and step.kind == "treachery" then
+        if (s.treachery or 0) > 0 then
+            decks[#decks+1] = {key="treachery", role=treachery, source=s.treacherySource, size=s.treachery}
+        end
+        if s.fate then
+            decks[#decks+1] = {key="fate", role=fate, source=s.fateSource, size=s.fateCount}
+        end
+    end
+    return decks
 end
 
-local function reset(play, cards, done)
-    local s = play.opening
-    if not OpeningCards.canReset(s) then
-        return done("This save needs all the original traitors to restore the deck.")
+function OpeningCards.canReset(s)
+    local decks = resetDecks(s)
+    for _, deck in ipairs(decks) do
+        if not deck.source or #deck.source == 0 or #deck.source ~= deck.size then return false end
     end
-    local pile = spawnObjectData({data=traitorDeck(s)})
-    if not pile then return done("Could not restore the deck. Check the traitor cards.") end
-    Returns.leave(play)
-    for _, old in ipairs(cards.piles) do old.destruct() end
-    s.dealt.traitors = {}
-    s.traitorsPlaced, s.centralTraitors = true, nil
+    return #decks > 0
+end
+
+local function reset(play, done)
+    local s = play.opening
+    if not OpeningCards.canReset(s) then return done("This save needs the original cards to restore the deck.") end
+    -- Check both inventories and build both replacements before removing any
+    -- cards. In particular a mixed Fate pile must leave Treachery untouched.
+    local decks = resetDecks(s)
+    for _, deck in ipairs(decks) do
+        local cards, issue = scan(deck.role, "reset")
+        if not cards then return done(issue) end
+        deck.old = cards.piles
+        local spot = deck.role == treachery and Decks.treacherySpot(play) or center(s, deck.role)
+        deck.data = freshDeck(deck.role, deck.source, spot)
+    end
+    for _, deck in ipairs(decks) do
+        local ok, pile = pcall(spawnObjectData, {data=deck.data})
+        if not ok or not pile then
+            for _, other in ipairs(decks) do if other.pile then other.pile.destruct() end end
+            return done("Could not restore the cards. The original cards are still in place.")
+        end
+        deck.pile = pile
+    end
+    if decks[1].role == traitor then
+        Returns.leave(play)
+        s.traitorsPlaced, s.centralTraitors = true, nil
+    end
+    for _, deck in ipairs(decks) do
+        for _, old in ipairs(deck.old) do old.destruct() end
+        s.dealt[deck.key] = {}
+    end
     Wait.frames(function()
-        if pile.isDestroyed() then return done("Check the restored traitor deck.") end
-        if pile.type == "Deck" then pile.shuffle() end
+        for _, deck in ipairs(decks) do
+            if deck.pile.isDestroyed() then return done("Check the restored deck.") end
+            if deck.pile.type == "Deck" then deck.pile.shuffle() end
+        end
         done()
     end, 12)
 end
@@ -380,7 +448,8 @@ end
 function OpeningCards.act(play, action, seat, done)
     local s = play.opening
     if s.skillsJoining then return done("Wait for the deck to land.") end
-    local roles = {deal=traitor, reset=traitor, skills=skills, treachery=treachery, fate=fate}
+    if action == "reset" then return reset(play, done) end
+    local roles = {deal=traitor, skills=skills, treachery=treachery, fate=fate}
     local role = roles[action]
     if not role or (role == fate and not s.fate) then return done("Choose a setup action.") end
     if action == "deal" and s.manualTraitors then return done("Deal this traitor deck by hand.") end
@@ -388,7 +457,6 @@ function OpeningCards.act(play, action, seat, done)
     local dealt = s.dealt[key]
     local cards, issue = scan(role, action, not s.traitorsPlaced and not next(dealt), s.returned)
     if not cards then return done(issue) end
-    if action == "reset" then return reset(play, cards, done) end
     local orders, wanted = recipients(s, key, seat, cards.held)
     if not orders then return done(wanted) end
     if wanted == 0 then return done() end

@@ -207,7 +207,7 @@ local function factionText(step)
 end
 
 function OpeningRail.guide(play, step)
-    if not step then
+    if not step or step.kind == "forces" then
         retire("guide")
         retire("advance")
         return
@@ -229,15 +229,9 @@ function OpeningRail.guide(play, step)
         else
             guide = "Keep your starting hand secret."
         end
-    elseif kind == "forces" or kind == "storm" then
-        z = Tabletop.phaseHeadingZ + (kind == "forces" and 2.73 or 1.52)
-        if kind == "storm" then
-            guide = "The two nearest players secretly pick 0 to 20.\nTheir total moves the storm."
-        elseif play.turns and #play.turns.done < #play.order then
-            guide = "Turn a crest to see starting areas.\nPlace troops, then flip your crest when ready."
-        else
-            guide = "Everyone is ready. Flip the gold phase icon (F)."
-        end
+    elseif kind == "storm" then
+        z = Tabletop.phaseHeadingZ + 1.52
+        guide = "The two nearest players secretly pick 0 to 20.\nTheir total moves the storm."
     elseif kind == "prediction" then
         local owner = seats[step.seat] or "The predicting player"
         guide = owner .. " chooses a faction and turn in private."
@@ -261,7 +255,7 @@ function OpeningRail.show(play, step)
     local dealing = traitors or (step and step.kind == "treachery")
     local s = play.opening
     local manual = traitors and s.manualTraitors
-    local reset = traitors and OpeningCards.canReset(s)
+    local reset = dealing and OpeningCards.canReset(s)
     local treachery = dealing and not traitors and s.treachery ~= 0
     local fate = dealing and not traitors and s.fate
     for key in pairs(objects) do
@@ -276,11 +270,16 @@ function OpeningRail.show(play, step)
     if not dealing or not play.order or #play.order == 0 then return end
     local lower = #play.order > 8 and -5.95 or -4.8
     if not manual and (traitors or treachery) then seatsFor(play, traitors) end
+    if reset then
+        local title, cards = "Redo traitors", "traitors"
+        if treachery and fate then title, cards = "Redo both decks", "Treachery and Fate cards"
+        elseif treachery then title, cards = "Redo treachery", "Treachery cards"
+        elseif fate then title, cards = "Redo Fate", "Fate cards" end
+        local shuffle = treachery and fate and "Shuffle both decks." or "Shuffle a fresh deck."
+        control("reset", 0, lower - 2.85, title,
+            "Remove all " .. cards .. " from hands, shields and the table. " .. shuffle, nil, true)
+    end
     if traitors then
-        if reset then
-            control("reset", 0, lower - 2.85, "Redo traitors",
-                "Remove all traitors from hands, shields and the table. Shuffle a fresh deck.", nil, true)
-        end
         if not manual then
             local title = s.count == 1 and "Deal 1 traitor each" or "Deal " .. s.count .. " traitors each"
             control("deal", s.skillBeside and -paired or 0, lower, title,

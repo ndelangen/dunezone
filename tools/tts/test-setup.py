@@ -291,9 +291,7 @@ class SetupTest(unittest.TestCase):
         g.dealHands()
         g.onObjectNumberTyped(tile, "White", 2)
         self.deal("deal", "Red")
-        self.assertEqual(g.calls, 0)
-        g.Player.Red.seated = True
-        self.deal("deal", "Red")
+        self.assertEqual(g.calls, 2)
         self.assertEqual([len(g.hands[color]) for color in SEATS], [2, 2])
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
         self.deal("deal")
@@ -406,9 +404,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(g.find("dz:opening:fate").data.Nickname, "Deal 1 Fate each")
         g.dealHands()
         self.deal("fate", "Red", x=4.55)
-        self.assertEqual(g.calls, 0)
-        g.Player.Red.seated = True
-        self.deal("fate", "Red", x=4.55)
+        self.assertEqual(g.calls, 2)
         self.assertEqual([len(g.hands[color]) for color in SEATS], [1, 1])
         self.assertEqual([o.getQuantity() for o in g.getObjects().values()
                           if o.type == "Deck" and o.getGMNotes() == "dz:supply:fate"], [2])
@@ -471,9 +467,9 @@ class SetupTest(unittest.TestCase):
         g.turn(tile, 15, "Red")
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 4)
         self.assertTrue(advance.isDestroyed())
-        self.assertIn("Place troops", guide.data.Text.Text)
-        self.assertGreater(guide.getPosition().z, 20)
-        self.assertEqual(guide.data.Text.fontSize, 38)
+        self.assertTrue(guide.isDestroyed())
+        self.assertFalse(any(o.getGMNotes() == "dz:opening:guide" for o in g.getObjects().values()))
+        self.assertIn("0 of 2 ready", g.find("dz:phase:title").data.Text.Text)
         reserve = g.find("dz:troop:1:1")
         self.assertFalse(reserve.getLock())
         self.assertFalse(list(reserve.hidden.values()))
@@ -481,10 +477,11 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 4)
         g.flip(g.find("dz:order:1"))
         g.rotate(g.find("dz:order:2"), 0, True, "Red")
-        self.assertIn("Everyone is ready", guide.data.Text.Text)
+        self.assertFalse(any(o.getGMNotes() == "dz:opening:guide" for o in g.getObjects().values()))
+        self.assertEqual(len(json.loads(g.onSave())["turns"]["done"]), 2)
         g.rotate(tile, 0, True, "Red")
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 5)
-        self.assertIn("moves the storm", guide.data.Text.Text)
+        self.assertIn("moves the storm", g.find("dz:opening:guide").data.Text.Text)
 
     def test_weather_coin_matches_the_phase_disc_and_returns_to_the_weather_station(self):
         self.check_deal()
@@ -755,22 +752,27 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(to_python(deck.getScale()), dict(x=0.8, y=0.9, z=1.0))
             self.assertEqual((deck.getPosition().x, deck.getPosition().z), wells[role])
 
-    def start_draw_flight(self, *, tech=False):
+    def start_draw_flight(self, *, draws=False):
         fixtures = setup_data()
-        if tech:
-            asset = dict(type="token-tech", slug="customs", name="Customs", id="customs")
-            fixtures["rulesets/r"]["slots"].append(dict(slot="techToken", asset=asset))
-            art = "/published/gear-tokens/customs/token.jpg"
-            fixtures["assets/token-tech/customs"] = dict(asset=asset, front=art, back=art, backMode="same")
+        if draws:
+            for name in ("customs", "hiereg", "smuggler"):
+                tech = name == "customs"
+                kind = "token-tech" if tech else "token-disc"
+                asset = dict(type=kind, slug=name, name=name, id=name)
+                fixtures["rulesets/r"]["slots"].append(dict(slot="techToken" if tech else "discovery", asset=asset))
+                family = "gear-tokens" if tech else "round-tokens"
+                art = f"/published/{family}/{name}/token.jpg"
+                fixtures[f"assets/{kind}/{name}"] = dict(asset=asset, front=art, back=art, backMode="same")
         fixtures["assets/deck/treachery"]["members"][0]["count"] = 8
         self.new_table(fixtures)
         self.check_deal()
         g = self.game
-        if tech:
-            self.assert_parked(g.find("dz:draw:tech"))
+        cases = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:draw:")]
+        for case in cases:
+            self.assert_parked(case)
         g.turn(g.find("dz:setup:coin"), 15)
-        if tech:
-            self.assert_parked(g.find("dz:draw:tech"))
+        for case in cases:
+            self.assert_parked(case)
         g.dealHands()
         self.deal("treachery")
         deck, = [piece for piece in g.getObjects().values()
@@ -855,23 +857,35 @@ class SetupTest(unittest.TestCase):
             g.flush()
             self.check_arrival(*flight)
 
-    def test_tech_stays_hidden_until_the_same_deck_case_has_finished_docking(self):
-        _, case, _, _ = self.start_draw_flight(tech=True)
+    def test_discovery_and_tech_cases_rise_together_when_the_deck_case_docks(self):
+        _, case, _, _ = self.start_draw_flight(draws=True)
         g = self.game
-        tech = g.find("dz:draw:tech")
-        guid = tech.getGUID()
+        draws = [g.find(tag) for tag in ("dz:draw:tech", "dz:draw:discovery:1", "dz:draw:discovery:2")]
         for _ in range(300):
             if case.getPosition().x > 10 and case.interactable:
                 break
-            self.assert_parked(tech)
+            for draw in draws:
+                self.assert_parked(draw)
             g.flush(1)
         self.assertGreater(case.getPosition().x, 10)
         self.assertTrue(case.interactable)
+        for draw in draws:
+            self.assertFalse(list(draw.hidden.values()))
+            self.assertAlmostEqual(draw.getPosition().y, case.getPosition().y - 0.08)
+        g.flush(10)
+        self.assertLess(draws[0].getPosition().y, case.getPosition().y)
+        for draw in draws:
+            self.assertAlmostEqual(draw.getPosition().y, draws[0].getPosition().y)
+        saved = g.onSave()
+        g.interrupt()
+        self.load(saved)
         g.flush()
-        self.assertEqual(g.find("dz:draw:tech").getGUID(), guid)
-        self.assertTrue(tech.interactable and tech.getLock())
-        self.assertGreater(tech.getPosition().x, case.getPosition().x)
-        self.assertAlmostEqual(tech.getPosition().y, case.getPosition().y)
+        for draw in draws:
+            self.assertEqual(g.find(draw.getGMNotes()).getGUID(), draw.getGUID())
+            self.assertTrue(draw.interactable and draw.getLock())
+            p, center = draw.getPosition(), case.getPosition()
+            self.assertGreater(p.x**2 + p.z**2, center.x**2 + center.z**2)
+            self.assertAlmostEqual(p.y, center.y)
 
     def test_reload_before_new_trays_and_existing_draw_register_their_guids(self):
         flight = self.start_draw_flight()

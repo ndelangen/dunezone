@@ -88,6 +88,14 @@ function Medal.revival()
     return segment("revival", "/obj/icon/revival_standalone.obj", 1.046)
 end
 
+function Medal.drawSlot(path, radius)
+    local tile = segment("draw", path, radius)
+    tile.Locked, tile.DragSelectable, tile.Tooltip = true, false, false
+    tile.CustomMesh.CastShadows = false
+    tile.ChildObjects[1].ColorDiffuse = Pieces.tint(rimTints.bevel)
+    return tile
+end
+
 function Medal.case(profile, path, radius, contents, back)
     local tile = segment(profile, path, radius, back)
     tile.Name, tile.Locked, tile.DragSelectable = "Custom_Model_Bag", true, false

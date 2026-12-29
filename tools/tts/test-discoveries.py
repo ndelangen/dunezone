@@ -4,7 +4,7 @@ import json
 import math
 import unittest
 from importlib import import_module
-from itertools import combinations
+from itertools import combinations, product
 
 
 supplies = import_module("test-supplies")
@@ -77,52 +77,77 @@ class DiscoveryTest(unittest.TestCase):
         self.assertIsNot(case.interactable, False)
         self.assertFalse(case.hidden and len(case.hidden))
 
-    def test_only_tech_is_available_until_the_opening_storm_finishes(self):
+    def check_slot_position(self, piece, index, height=0.516):
+        # The deck case itself can be absent when no tokens are in play.
+        middle = .61 + math.asin(.06 / 19.65) + .113
+        p = piece.getPosition()
+        self.assertAlmostEqual(p.y, height)
+        self.assertAlmostEqual(math.hypot(p.x, p.z), 20.505)
+        self.assertAlmostEqual(math.atan2(p.x, -p.z), middle + (index - 2) * .226 / 3)
+
+    def legacy_token(self, case):
+        # Older saves have a loose token with no record of a player draw.
+        piece = case.takeObject()
+        piece.setPosition(self.game.decode("[3,0.7,-2]"))
+        piece.setLock(False)
+        return piece
+
+    def test_all_draw_cases_are_available_before_the_opening_storm(self):
         self.bundle("discovery", token("shrine", "hiereg"), token("stash", "smuggler"))
         self.bundle("techToken", token("customs", kind="token-tech", copies=2))
         cases = self.deal()
-        tech = self.game.find("dz:draw:tech")
-        for stage in ("forces", "storm"):
-            if stage == "storm":
-                self.open_storm()
-            self.check_case(tech)
-            for case in cases:
-                if case.getGMNotes() != "dz:draw:tech":
-                    self.check_stowed(case)
-        tech.takeObject()
-        self.finish_storm()
-        self.assertEqual(tech.getQuantity(), 1)
         self.assertEqual(len(cases), 3)
         for case in cases:
             self.check_case(case)
+        discovery = self.game.find("dz:draw:discovery:1")
+        drawn = discovery.takeObject()
+        self.game.onObjectLeaveContainer(discovery, drawn)
+        drawn.setPosition(self.game.decode("[3,0.7,-2]"))
+        self.reload(json.loads(self.game.onSave()))
+        self.assertTrue(drawn.is_face_down)
+        self.assertEqual(supplies.to_python(drawn.getPosition()), dict(x=3, y=0.7, z=-2))
+        self.assertEqual(discovery.getQuantity(), 0)
+        self.open_storm()
+        for case in cases:
+            self.check_case(case)
+        self.finish_storm()
+        for case in cases:
+            self.check_case(case)
 
-    def test_extra_phase_and_failed_advance_delay_both_cases_but_rewinding_keeps_them(self):
+    def test_extra_phase_delays_only_legacy_loose_discoveries(self):
         self.bundle("discovery", token("shrine", "hiereg"), token("stash", "smuggler"))
         cases = self.deal(vote=True)
+        loose = self.legacy_token(cases[0])
+        self.reload(json.loads(self.game.onSave()))
         self.open_storm()
         self.finish_storm()
         vote = self.game.find("dz:phase:1")
         self.game.turn(vote, 15)
         for case in cases:
-            self.check_stowed(case)
+            self.check_case(case)
+        self.check_stowed(loose)
         self.ready()
         self.game.turn(vote, 30)
+        self.assertAlmostEqual(loose.getPosition().y, 0.7)
         for case in cases:
             self.check_case(case)
         self.game.turn(self.game.find("dz:phase:3"), -15)
         saved = json.loads(self.game.onSave())
         self.assertEqual(saved["phaseStep"], 0)
         self.reload(saved)
+        self.assertAlmostEqual(loose.getPosition().y, 0.7)
         for case in cases:
             self.check_case(case)
 
     def test_interrupted_deal_spawns_below_table_and_recovers_original_height(self):
+        self.table.data["factions/" + "a" * 32]["data"]["rules"]["treacheryCount"] = 1
         self.supply("discovery", token("shrine", "hiereg"))
         case, = self.deal()
+        y, _, _, x, z = json.loads(case.memo.removeprefix("dz:stowed:"))
         data = supplies.to_python(case.data)
         case.destruct()
         saved = json.loads(self.game.onSave())
-        data["Transform"]["posY"] = 0.516
+        data["Transform"].update(posX=x, posY=y, posZ=z)
         saved["queue"] = [data]
         spawned = []
         spawn = self.game.spawnObjectData
@@ -140,15 +165,13 @@ class DiscoveryTest(unittest.TestCase):
         self.check_stowed(case)
         self.reload(json.loads(self.game.onSave()))
         self.check_stowed(case)
-        self.open_storm()
-        self.finish_storm()
+        self.game.turn(self.game.find("dz:setup:coin"), 15)
         self.check_case(case)
+        self.check_slot_position(case, 1)
 
-    def test_interrupted_legacy_queue_unparks_discoveries_when_spice_has_started(self):
+    def test_interrupted_legacy_queue_unparks_discovery_cases_during_placement(self):
         self.supply("discovery", token("station", "hiereg"))
         case, = self.deal()
-        self.open_storm()
-        self.finish_storm()
         data = supplies.to_python(case.getData())
         data["Transform"]["posY"] = 0.516 - 5
         case.destruct()
@@ -164,9 +187,7 @@ class DiscoveryTest(unittest.TestCase):
         case.setPosition(self.game.decode("[18,0.69,-8]"))
         case.interactable = True
         case.setInvisibleTo(self.game.decode("[]"))
-        piece = case.takeObject()
-        piece.setPosition(self.game.decode("[3,0.7,-2]"))
-        piece.setLock(False)
+        piece = self.legacy_token(case)
         old = self.game.find("dz:map")
         old.data.Name = "backgammon_piece_white"
         old.data.CustomMesh = None
@@ -175,11 +196,11 @@ class DiscoveryTest(unittest.TestCase):
         self.game.onLoad(json.dumps(saved))
         # A legacy board can spend several frames waiting for its replacement.
         self.assertFalse(old.isDestroyed())
-        self.check_stowed(case)
+        self.check_case(case, height=0.69)
         self.check_stowed(piece)
         self.game.flush()
         self.assertTrue(old.isDestroyed())
-        self.check_stowed(case)
+        self.check_case(case, height=0.69)
         self.check_stowed(piece)
         saved["map"] = self.game.find("dz:map").getGUID()
         saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
@@ -192,14 +213,18 @@ class DiscoveryTest(unittest.TestCase):
         self.assertFalse(piece.getLock())
         self.assertTrue(piece.interactable)
 
-    def test_no_spice_blow_phase_releases_discoveries_at_end_of_setup(self):
+    def test_no_spice_blow_phase_releases_legacy_loose_tokens_at_end_of_setup(self):
         self.table.data["catalogue"]["phases"] = []
         self.supply("discovery", token("station", "hiereg"))
         case, = self.deal()
-        self.check_stowed(case)
+        loose = self.legacy_token(case)
+        self.reload(json.loads(self.game.onSave()))
+        self.check_case(case)
+        self.check_stowed(loose)
         self.open_storm()
         self.finish_storm()
         self.check_case(case)
+        self.assertAlmostEqual(loose.getPosition().y, 0.7)
 
     def test_discovery_piles_follow_the_back_and_keep_the_contents_secret(self):
         self.bundle("discovery", token("cistern", "hiereg", size=2, copies=2),
@@ -232,42 +257,87 @@ class DiscoveryTest(unittest.TestCase):
         self.assertTrue(item.is_face_down)
         self.assertIn("/station/token.png", item.data.CustomImage.ImageURL)
 
-    def test_stock_draws_centre_below_the_deck_case_without_reserving_missing_slots(self):
-        for tech, hiereg, smuggler in [(False, True, False), (False, False, True),
-                                         (True, False, True), (True, True, False),
-                                         (False, True, True), (True, True, True)]:
+    def check_stock_row(self, slots, brightness):
+        pieces = [o for o in self.game.getObjects().values()
+                  if o.getGMNotes().startswith(("dz:draw:", "dz:draw-slot:"))]
+        self.assertEqual(len(pieces), 3)
+        guids = []
+        for index, (present, title, symbol) in enumerate(slots, 1):
+            name = title + " tokens" if present else f"dz:draw-slot:{index}"
+            piece = self.game.find(name)
+            guids.append(piece.getGUID())
+            if present:
+                self.check_case(piece)
+                self.assertEqual(piece.data.Name, "Custom_Model_Bag")
+                self.assertEqual(piece.getQuantity(), 1)
+            else:
+                self.assertEqual(piece.data.Name, "Custom_Model")
+                self.assertIsNone(piece.data.Bag)
+                self.assertIsNone(piece.data.ContainedObjects)
+                self.assertTrue(piece.getLock())
+                self.assertIs(piece.interactable, False)
+                self.assertIs(piece.data.DragSelectable, False)
+                self.assertIs(piece.data.Tooltip, False)
+                self.assertFalse(piece.hidden and len(piece.hidden))
+            self.assertIn("/obj/vats/draw.obj", piece.data.CustomMesh.MeshURL)
+            self.assertIn("/obj/vats/draw-collider.obj", piece.data.CustomMesh.ColliderURL)
+            mark = piece.data.ChildObjects[1]
+            self.assertIn(f"/obj/{symbol}.obj", mark.CustomMesh.MeshURL)
+            ink = mark.ColorDiffuse
+            brightness[present].append((ink.r + ink.g + ink.b) * ink.a)
+            self.check_slot_position(piece, index)
+        return guids
+
+    def test_stock_slots_keep_their_positions_and_dim_missing_tokens_after_reload(self):
+        brightness = {True: [], False: []}
+        for hiereg, tech, smuggler in product((True, False), repeat=3):
             with self.subTest(tech=tech, hiereg=hiereg, smuggler=smuggler):
                 self.table.setUp()
-                expected, members = [], []
+                slots = [(hiereg, "Hiereg", "emblem/fremen"), (tech, "Tech", "decal/sun-gear"),
+                         (smuggler, "Smuggler", "emblem/guild")]
                 if tech:
                     self.supply("techToken", token("customs", kind="token-tech"))
-                    expected.append(("Tech tokens", "decal/sun-gear"))
-                for present, title, symbol in [(hiereg, "Hiereg", "emblem/fremen"),
-                                               (smuggler, "Smuggler", "emblem/guild")]:
+                members = []
+                # Supply the backs in reverse to catch layouts based on bundle order.
+                for present, title, symbol in (slots[2], slots[0]):
                     if present:
                         member = token(title, title)
                         member["asset"]["data"]["backKey"] = f"/vector/{symbol}.svg"
                         members.append(member)
-                        expected.append((title + " tokens", symbol))
-                self.bundle("discovery", *members)
+                if members:
+                    self.bundle("discovery", *members)
                 cases = self.deal()
+                self.assertEqual(len(cases), sum((hiereg, tech, smuggler)))
+                guids = self.check_stock_row(slots, brightness)
                 self.open_storm()
                 self.finish_storm()
-                self.assertEqual(len(cases), len(expected))
-                deck = self.game.find("More decks and tokens")
-                middle = -math.radians(deck.getRotation().y)
-                if len(expected) == 3:
-                    expected.insert(1, expected.pop(0))
-                for index, (name, symbol) in enumerate(expected):
-                    case = self.game.find(name)
-                    self.check_case(case)
-                    self.assertIn("/obj/vats/draw.obj", case.data.CustomMesh.MeshURL)
-                    self.assertIn("/obj/vats/draw-collider.obj", case.data.CustomMesh.ColliderURL)
-                    self.assertIn(f"/obj/{symbol}.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
-                    p = case.getPosition()
-                    self.assertAlmostEqual(math.hypot(p.x, p.z), 20.505)
-                    offset = (index - (len(expected) - 1) / 2) * .226 / 3
-                    self.assertAlmostEqual(math.atan2(p.x, -p.z), middle + offset)
+                self.assertEqual(self.check_stock_row(slots, brightness), guids)
+                # TTS saves the lock but resets interaction when loading the table.
+                for piece in self.game.getObjects().values():
+                    if piece.getGMNotes().startswith("dz:draw-slot:"):
+                        piece.interactable = True
+                self.reload(json.loads(self.game.onSave()))
+                self.assertEqual(self.check_stock_row(slots, brightness), guids)
+        self.assertLess(max(brightness[False]), min(brightness[True]))
+
+    def test_round_cases_from_old_saves_fit_their_slots_even_without_a_name(self):
+        member = token("stash", "smuggler")
+        member["asset"]["data"]["backKey"] = "/vector/emblem/guild.svg"
+        self.supply("discovery", member)
+        self.supply("techToken", token("customs", kind="token-tech"))
+        cases = self.deal()
+        for piece in cases:
+            piece.data.CustomMesh.MeshURL = "https://dune.zone/obj/cases/reserve.obj"
+            piece.setScale(self.game.decode("[0.963, 0.38, 0.963]"))
+        discovery = self.game.find("dz:draw:discovery:1")
+        discovery.setName("Discovery tokens")
+        discovery.setPosition(self.game.decode("[1,0.69,2]"))
+        self.reload(json.loads(self.game.onSave()))
+        self.check_slot_position(discovery, 3, height=0.69)
+        self.check_slot_position(self.game.find("dz:draw-slot:1"), 1)
+        for piece in cases:
+            self.assertLess(piece.getScale().x, 0.76)
+            self.assertEqual(piece.getQuantity(), 1)
 
     def test_distinct_prints_with_the_same_emblem_keep_their_own_backs(self):
         items = [token("a", "gold"), token("b", "silver")]

@@ -230,13 +230,17 @@ you want to deal again. Leader Skills stay where they are.
 When you advance, the table gathers the public cards into **More decks
 and tokens**, one deck each for the remaining traitors and Leader Skills.
 
-**Treachery** puts the draw deck in the center. If your ruleset has a Fate
-deck, it appears alongside Treachery. In Dreamrules, click
-**Deal 1 Fate each** before the Ixians inspect the Treachery deck.
-Fate cards do not count toward your starting hand.
+**Treachery** puts the draw deck in the center. If your ruleset includes
+Fate, click **Deal 1 Fate each** before the Ixians inspect the Treachery
+deck. Fate cards do not count toward your starting hand.
 
 Click a crest to deal that faction's starting Treachery cards, or click
 **Deal starting hands** for every faction still waiting.
+**Redo treachery** removes the Treachery cards from hands, shields and
+the table, then shuffles a fresh deck. With Fate in play, **Redo both decks**
+restores Treachery and Fate together. Click the deal controls when you're
+ready to deal again. Players keep their traitors.
+
 When you advance, spare Fate cards go back into the case. The card
 slots slide into place. The remaining Treachery cards land on the draw slot
 and shuffle. The Tleilaxu Tanks rise next, then the case moves to their right.
@@ -289,9 +293,9 @@ Search shows the back of each deck. The table removes the extra cover card
 when the deck lands and replaces it when you drop the deck back on the case. Extra spice cards
 start here too, so you can choose when to mix them into the spice deck.
 
-Once **More decks and tokens** reaches the Tanks, look for the sun gear just
-below it if your ruleset uses tech. Hiereg and Smuggler cases appear in the
-same row at the first Spice Blow if enabled. Drag from a case to draw at random.
+Once **More decks and tokens** reaches the Tanks, look below it for Hiereg,
+Tech and Smuggler tokens. A dim symbol marks a set your ruleset leaves out.
+Drag from a case to draw at random.
 Tech tokens come out face up. Discoveries come out face down. Match the symbol
 on the back to the case when returning a discovery.
 

@@ -98,6 +98,15 @@ def to_python(value):
 
 
 TABLE = """
+-- MoonSharp rejects an explicit out-of-range index. Lua 5.2 silently
+-- accepts table.remove({}, 1), which masked a failure loading empty slots.
+local remove = table.remove
+function table.remove(items, index)
+    if index == nil then return remove(items) end
+    assert(index >= 1 and index <= #items, "position out of bounds")
+    return remove(items, index)
+end
+
 math.randomseed(42)
 JSON = {decode = decode, encode = encode}
 local function noop() end
