@@ -1,11 +1,11 @@
 local Alliance = {}
 local markers, rows, reserves = {}, {}, {}
-local returns = {}
+local returns, flights, docks = {}, {}, {}
 local brass, mint = Pieces.tint("#F3C57C"), Pieces.tint("#78D1CA")
 -- Facing the shield from the board, negative X is on the right.
 local cardX, cardZ, foot = -5.4, Tabletop.reserveDepth, 0.54
 local depth, labelDepth = 7.6, 9.27
-local instructions = "Drop on another faction token to offer an alliance. They can flip your small crest to accept. Either player can turn it to cancel."
+local instructions = "Drop on a faction crest to offer an alliance. Bring two alliance stands together to become allies."
 
 local function well(seat)
     local data = Medal.reserve({vector="/obj/icon/alliance.obj"}, 1.34)
@@ -227,7 +227,7 @@ local function restoreCard(object)
 end
 
 function Alliance.start(play)
-    markers, rows, reserves, returns = {}, {}, {}, {}
+    markers, rows, reserves, returns, flights, docks = {}, {}, {}, {}, {}, {}
     if not play.order then return end
     for _, row in ipairs(play.order) do rows[row.seat] = row end
     for _, row in ipairs(play.tanks or {}) do reserves[row.seat] = row end
@@ -248,8 +248,26 @@ function Alliance.start(play)
     show(play)
 end
 
+local function stopWatching(piece)
+    local id = piece.getGUID()
+    if not flights[id] then return end
+    flights[id] = nil
+    piece.unregisterCollisions()
+end
+
+local function floating(piece, hover)
+    piece.use_gravity = not hover
+    if piece.getComponentsInChildren then
+        for _, collider in ipairs(piece.getComponentsInChildren("Collider")) do
+            collider.set("isTrigger", hover)
+        end
+    end
+end
+
 local function returnStand(play, seat, piece)
     returns[piece.getGMNotes()] = nil
+    stopWatching(piece)
+    floating(piece, false)
     -- Flat cards from older saves keep their original landing spot.
     local old = piece.type == "Card" or not (reserves[seat] and reserves[seat].centered)
     local q = Tabletop.station(play.count, seat, old and 7.05 or cardX, old and depth or cardZ)
@@ -257,9 +275,68 @@ local function returnStand(play, seat, piece)
     local heading = (old and 180 or 0) + yaw(play, seat)
     local p, r = piece.getPosition(), piece.getRotation()
     local function aligned(angle) return math.abs((angle+180)%360-180) < 1 end
-    if (p.x-q.x)^2 + (p.z-q.z)^2 < 0.04^2 and math.abs(p.y-y) < 0.04
+    if not Motion.busy(piece) and (p.x-q.x)^2 + (p.z-q.z)^2 < 0.04^2 and math.abs(p.y-y) < 0.04
         and aligned(r.x or 0) and aligned(r.y-heading) and aligned(r.z) then return end
     Motion.home(piece, {q.x, y, q.z}, {0, heading, 0})
+end
+
+-- The original tag stays with the stand. Each plate accepts the stand
+-- that belongs there now, including after a pair changes or separates.
+local function destinations(state)
+    local partners, offers = {}, {}
+    for _, pair in ipairs(state.pairs) do
+        partners[pair.from], partners[pair.to] = pair.to, pair.from
+    end
+    for _, pair in ipairs(state.offers) do
+        if pair.hover then offers[pair.from] = pair.to end
+    end
+    return partners, offers
+end
+
+local function hoverStand(play, piece, target, crest)
+    if not crest then return end
+    local p = crest.getPosition()
+    if play.ring and play.ring[target] then
+        local spot = (Ring.snap(play.ring[target]))
+        p = {x=spot[1], z=spot[3]}
+    end
+    returns[piece.getGMNotes()] = nil
+    stopWatching(piece)
+    floating(piece, true)
+    local function settle()
+        if piece.isDestroyed() or held(piece) then return end
+        floating(piece, true)
+    end
+    Motion.home(piece, {p.x, ringTop + 1.08, p.z}, {0, 180 + yaw(play, target), 0}, settle)
+end
+
+-- Only move stands whose assignment changed. Unrelated pieces can be in
+-- a player's hand or partway through the ordinary ten-second return.
+local function arrange(play, focus, moved)
+    if not play.alliances or not Alliance.open(play) or play.queue then return end
+    local partners, offers = destinations(play.alliances)
+    if moved and not next(offers) then return end
+    local pieces, nextDocks = {}, {}
+    for _, piece in ipairs(getObjects()) do pieces[piece.getGMNotes() or ""] = piece end
+    for seat in pairs(rows) do
+        local piece = pieces["dz:alliance:" .. seat]
+        local plate = pieces["dz:alliancePlate:" .. seat]
+        local old, partner, target = docks[seat] or {}, partners[seat], offers[seat]
+        nextDocks[seat] = {partner=partner, target=target}
+        if plate and (not docks[seat] or old.partner ~= partner) then
+            Medal.snap(plate, "dz:snap:alliance:" .. (partner or seat), 0)
+        end
+        if piece and not held(piece) and (focus == seat or old.partner ~= partner
+            or old.target ~= target or (target and moved)) then
+            if target then hoverStand(play, piece, target, pieces["dz:faction:" .. target])
+            else returnStand(play, partner or seat, piece) end
+        end
+    end
+    docks = nextDocks
+end
+
+function Alliance.reorder(play)
+    arrange(play, nil, true)
 end
 
 local function later(play, seat, piece)
@@ -271,12 +348,16 @@ local function later(play, seat, piece)
         if returns[key] ~= ticket then return end
         returns[key] = nil
         if piece.isDestroyed() or held(piece) or piece.getLock() or Motion.busy(piece) or not Alliance.open(play) then return end
-        returnStand(play, seat, piece)
+        arrange(play, seat)
     end, 10)
 end
 
 function Alliance.pick(piece)
     returns[piece.getGMNotes()] = nil
+    if piece.getGMNotes():match("^dz:alliance:%d+$") then
+        stopWatching(piece)
+        if piece.use_gravity == false then floating(piece, false) end
+    end
 end
 
 -- Wait until all the opening pieces have landed. An old shipment may
@@ -312,15 +393,16 @@ function Alliance.restoreWells(play, pieces, place)
             plate = spawnObjectData({data=plan[1]})
             plate.interactable = false
         end
+        if piece then piece.setDescription(instructions) end
         if plate and piece and piece.type ~= "Card" then
             local tag = "dz:snap:alliance:" .. seat
-            Medal.snap(plate, tag, 0)
             if not piece.hasTag(tag) then piece.addTag(tag) end
             piece.use_snap_points = true
             -- Restore a pending return without disturbing older hand-placed stands.
             if returns[piece.getGMNotes()] then later(play, seat, piece) end
         end
     end
+    arrange(play)
 end
 
 local function includes(pair, seat)
@@ -331,6 +413,25 @@ local function leave(state, seat)
     for i, pair in ipairs(state.pairs) do
         if includes(pair, seat) then table.remove(state.pairs, i) return end
     end
+end
+
+local function unite(play, pair)
+    local state = play.alliances
+    for i, offer in ipairs(state.offers) do
+        if offer.id == pair.id then table.remove(state.offers, i) break end
+    end
+    -- Other offers remain answerable by their gold crests, but the two
+    -- physical cards now belong on their partners' plates.
+    for _, offer in ipairs(state.offers) do
+        if includes(pair, offer.from) then offer.hover = nil end
+    end
+    leave(state, pair.from)
+    leave(state, pair.to)
+    pair.hover = nil
+    state.pairs[#state.pairs+1] = pair
+    show(play)
+    arrange(play)
+    printToAll(name(pair.from) .. " and " .. name(pair.to) .. " are allies.")
 end
 
 function Alliance.offer(play, from, to, color)
@@ -345,11 +446,64 @@ function Alliance.offer(play, from, to, color)
         if pair.from == from and pair.to == to then return printToColor("Your offer still stands.", color) end
         if pair.from == to and pair.to == from then return printToColor("Flip their offer to accept it.", color) end
     end
+    -- A single stand can hover in only one place. Keep older proposals
+    -- available at the shield without stacking stands on the same crest.
+    for _, offer in ipairs(state.offers) do
+        if offer.from == from or offer.to == to then offer.hover = nil end
+    end
     state.serial = state.serial + 1
-    state.offers[#state.offers+1] = {from=from, to=to, id=state.serial}
+    state.offers[#state.offers+1] = {from=from, to=to, id=state.serial, hover=true}
     show(play)
-    printToAll(name(from) .. " offers an alliance to " .. name(to) .. ". " .. seats[to] .. " can flip the small crest to accept.")
+    arrange(play, from)
+    printToAll(name(from) .. " offers an alliance to " .. name(to) .. ". Bring the stands together or flip the gold crest to accept.")
     return true
+end
+
+local function standSeat(piece)
+    return tonumber(piece.getGMNotes():match("^dz:alliance:(%d+)$"))
+end
+
+local function meet(play, piece, other, below)
+    local from, to = standSeat(piece), standSeat(other)
+    if not from or not to or from == to or not rows[from] or not rows[to] then return end
+    if held(other) or Motion.busy(other) or Tabletop.privateZone(other) or Tabletop.privateZone(piece) then return end
+    local state = play.alliances
+    for _, pair in ipairs(state.pairs) do
+        if includes(pair, from) and includes(pair, to) then
+            arrange(play, from)
+            return true
+        end
+    end
+    for _, pair in ipairs(state.offers) do
+        if includes(pair, from) and includes(pair, to) then
+            unite(play, pair)
+            return true
+        end
+    end
+    -- A low drop on the crest underneath another offer goes to the crest.
+    if below then return end
+    state.serial = state.serial + 1
+    unite(play, {from=from, to=to, id=state.serial})
+    return true
+end
+
+-- A dropped stand may touch the other base a moment after the drop.
+-- Ignore collisions caused by a scripted return or a bump much later.
+local function watchDrop(piece)
+    if not piece.registerCollisions then return end
+    local id, ticket = piece.getGUID(), {}
+    flights[id] = ticket
+    piece.registerCollisions(false)
+    Wait.time(function()
+        if flights[id] ~= ticket then return end
+        if piece.isDestroyed() then flights[id] = nil else stopWatching(piece) end
+    end, 1)
+end
+
+function Alliance.contact(play, piece, other)
+    if not other or not flights[piece.getGUID()] or not standSeat(other) then return end
+    if not play.alliances or play.queue or not Alliance.open(play) or held(piece) or Motion.busy(piece) then return end
+    meet(play, piece, other)
 end
 
 local function identify(object)
@@ -374,36 +528,46 @@ function Alliance.drop(object, play, color)
         if item.ally and Tabletop.canAct(item.seat, color) and p.x^2 + p.z^2 <= 15^2 then
             leave(play.alliances, item.seat)
             show(play)
+            arrange(play)
             printToAll(name(item.seat) .. " ended the alliance with " .. name(item.other) .. ".")
         else
             home(item)
         end
         return true
     end
-    -- A typed amount reserves the faction crest's next drop for Payments.
-    local card = tonumber((object.getGMNotes() or ""):match("^dz:alliance:(%d+)$"))
-    -- During movement, dropping one crest on another trades their places in storm order.
-    if not card and play.turns and play.turns.movement then return end
-    local from = card or Payments.battleSeat(object, color)
-    if not from or not play.alliances or play.queue then return end
-    if card then later(play, card, object) end
-    local p, target = object.getPosition(), nil
-    for _, crest in ipairs(getObjects()) do
-        local to = tonumber(crest.getGMNotes():match("^dz:faction:(%d+)$"))
-        if to and (card or to ~= from) then
-            local q = crest.getPosition()
-            if (p.x-q.x)^2 + (p.z-q.z)^2 <= crest.getScale().x^2 then
-                if held(crest) or target or Tabletop.privateZone(crest) then return end
+    local from = standSeat(object)
+    if not from or not play.alliances or play.queue or not Alliance.open(play) then return end
+    local p, target, contact = object.getPosition()
+    local scale = Tabletop.scale(play.count)
+    local ambiguous = false
+    for _, piece in ipairs(getObjects()) do
+        local to = tonumber(piece.getGMNotes():match("^dz:faction:(%d+)$"))
+        local stand = standSeat(piece)
+        if to or (stand and stand ~= from) then
+            local q = piece.getPosition()
+            local distance = (p.x-q.x)^2 + (p.z-q.z)^2
+            if stand and distance <= (scale*.98)^2 and math.abs(p.y-q.y) <= 3*scale then
+                if contact then ambiguous = true break end
+                contact = piece
+            elseif to and distance <= piece.getScale().x^2 then
+                if held(piece) or target or Tabletop.privateZone(piece) then ambiguous = true break end
                 target = to
             end
         end
     end
-    if not target then return end
-    Alliance.offer(play, from, target, color)
-    if card then
-        returnStand(play, from, object)
+    if ambiguous then
+        arrange(play, from)
+        return true
+    end
+    if contact then
+        local below = target and contact.use_gravity == false and p.y <= contact.getPosition().y + .3
+        if meet(play, object, contact, below) then return true end
+    end
+    if target then
+        if not Alliance.offer(play, from, target, color) then arrange(play, from) end
     else
-        Payments.home(object, play, from)
+        watchDrop(object)
+        later(play, from, object)
     end
     return true
 end
@@ -418,18 +582,15 @@ function Alliance.rotate(object, flip, oldFlip, play, color)
         and (recipient or (not accept and Tabletop.canAct(pair.from, color))) then
         for i, open in ipairs(state.offers) do
             if open.id == pair.id then
+                if accept then unite(play, pair) break end
                 table.remove(state.offers, i)
-                if accept then
-                    leave(state, pair.from)
-                    leave(state, pair.to)
-                    state.pairs[#state.pairs+1] = pair
-                    printToAll(name(pair.from) .. " and " .. name(pair.to) .. " are allies.")
-                elseif recipient and seats[pair.from] ~= color then
+                if recipient and seats[pair.from] ~= color then
                     printToAll(name(pair.to) .. " declined the offer from " .. name(pair.from) .. ".")
                 else
                     printToAll(name(pair.from) .. " withdrew the offer to " .. name(pair.to) .. ".")
                 end
                 show(play)
+                arrange(play)
                 break
             end
         end

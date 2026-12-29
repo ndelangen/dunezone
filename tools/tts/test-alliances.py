@@ -29,7 +29,7 @@ local function station(seat, count, kinds, planets)
         local t = piece.object.Transform
         local p = Tabletop.station(count, seat, piece.x, piece.z)
         t.posX, t.posY, t.posZ = p.x, 0.65, p.z
-        t.scaleX, t.scaleZ = t.scaleX*scale, t.scaleZ*scale
+        t.scaleX, t.scaleY, t.scaleZ = t.scaleX*scale, t.scaleY*scale, t.scaleZ*scale
         t.rotY = t.rotY - (seat-1)*360/count
         local object = spawnObjectData({data=piece.object})
         if object.type == "Custom_Tile" then object.type="Tile" end
@@ -75,6 +75,7 @@ function publicSpots()
     return #zones == 2 * #seats
 end
 function contextOffer(from, to, color) return Alliance.offer(state.play, from, to, color) end
+function startRing() Ring.start(state.play) flush() end
 """
 
 
@@ -120,6 +121,42 @@ class AllianceTest(unittest.TestCase):
     def break_pair(self, marker, actor):
         self.g.dropOn(marker, self.g.find("dz:map"), self.g.seatColor(actor))
 
+    def touch(self, source, target, actor):
+        g = self.g
+        stand = g.find(f"dz:alliance:{source}")
+        stand.held_by_color = color = g.seatColor(actor)
+        g.onObjectPickUp(color, stand)
+        stand.held_by_color = None
+        g.dropOn(stand, g.find(f"dz:alliance:{target}"), color)
+
+    def assert_hovering(self, sender, target):
+        stand = self.g.find(f"dz:alliance:{sender}")
+        p = stand.getPosition()
+        q = self.g.find(f"dz:faction:{target}").getPosition()
+        self.assertAlmostEqual(p.x, q.x)
+        self.assertAlmostEqual(p.z, q.z)
+        self.assertGreater(p.y, q.y)
+        self.assertIs(stand.use_gravity, False)
+        self.assertFalse(stand.getLock())
+        self.assertIsNot(stand.interactable, False)
+
+    def assert_docked(self, sender, seat):
+        stand = self.g.find(f"dz:alliance:{sender}")
+        plate = self.g.find(f"dz:alliancePlate:{seat}")
+        self.assertAlmostEqual(stand.getPosition().x, plate.getPosition().x)
+        self.assertAlmostEqual(stand.getPosition().z, plate.getPosition().z)
+        self.assertAlmostEqual(stand.getPosition().y, 0.51 + 0.125 * (plate.getScale().y + stand.getScale().y))
+        self.assertAlmostEqual(stand.getRotation().y % 360, plate.getRotation().y % 360)
+        self.assertEqual(stand.getRotation().z, 0)
+        self.assertIsNot(stand.use_gravity, False)
+        self.assertFalse(stand.getLock())
+        self.assertIsNot(stand.interactable, False)
+        tag = f"dz:snap:alliance:{sender}"
+        self.assertTrue(stand.hasTag(tag))
+        point, = plate.getSnapPoints().values()
+        self.assertEqual(to_python(point.tags), [tag])
+        self.assertTrue(point.rotation_snap)
+
     def test_face_the_shield_with_a_spice_well_on_the_left_and_a_movable_stand_on_the_right(self):
         self.table()
         g = self.g
@@ -156,11 +193,113 @@ class AllianceTest(unittest.TestCase):
         stand.setRotation(self.lua.table(0, 45, 0))
         g.dropOn(stand, g.find("dz:faction:2"), g.seatColor(1), 0)
         self.expect(offers=[(1, 2, 1)])
-        self.assertEqual(stand.getRotation().y, 0)
-        self.assertAlmostEqual(stand.getPosition().x, -5.4)
-        self.assertAlmostEqual(stand.getPosition().z + radius, 7.91)
-        self.assertAlmostEqual(stand.getPosition().y, 0.51 + 0.125 * (plate.getScale().y + stand.getScale().y))
-        self.assertFalse(stand.getLock())
+        self.assert_hovering(1, 2)
+        g.flush(601)
+        self.assert_hovering(1, 2)
+        saved = g.onSave()
+        self.lua.execute(self.script)
+        g.dealAlliances(6, saved)
+        self.assert_hovering(1, 2)
+        self.answer(1, 2, False)
+        self.assert_docked(1, 1)
+
+    def test_recipient_can_pick_up_either_stand_to_accept(self):
+        for source, target in ((1, 2), (2, 1)):
+            with self.subTest(source=source):
+                self.table()
+                self.offer(1, 2)
+                self.touch(source, target, 2)
+                self.expect(pairs=[(1, 2, 1)])
+                self.assert_docked(1, 2)
+                self.assert_docked(2, 1)
+                self.break_pair(self.g.find("dz:pact:ally:1:2"), 2)
+                self.expect()
+                self.assert_docked(1, 1)
+                self.assert_docked(2, 2)
+
+    def test_recipient_can_accept_while_their_stand_hovers_over_another_crest(self):
+        self.table(16)
+        self.offer(2, 3)
+        self.offer(1, 2)
+        self.assert_hovering(2, 3)
+        self.assert_hovering(1, 2)
+        self.touch(1, 2, 2)
+        self.expect(offers=[(2, 3, 1)], pairs=[(1, 2, 2)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+
+    def test_drop_on_a_hovering_stand_is_distinct_from_an_offer_on_the_crest_below(self):
+        for source, target in ((1, 3), (3, 1)):
+            with self.subTest(source=source):
+                self.table()
+                self.offer(1, 2)
+                self.touch(source, target, source)
+                self.expect(offers=[(1, 2, 1)], pairs=[(source, target, 2)])
+                self.assert_docked(1, 3)
+                self.assert_docked(3, 1)
+        self.table()
+        self.offer(1, 2)
+        self.offer(3, 2)
+        self.expect(offers=[(1, 2, 1), (3, 2, 2)])
+        self.assert_hovering(3, 2)
+        self.assert_docked(1, 1)
+
+    def test_only_a_fresh_drop_can_turn_a_collision_into_an_alliance(self):
+        self.table()
+        g = self.g
+        stand = g.find("dz:alliance:1")
+        contact = self.lua.table(collision_object=g.find("dz:alliance:2"))
+        stand.registerCollisions = lambda stay: setattr(stand, "registered", True)
+        stand.unregisterCollisions = lambda: setattr(stand, "registered", False)
+        g.dropOn(stand, g.find("dz:map"), "White", 61)
+        self.assertFalse(stand.registered)
+        g.onObjectCollisionEnter(stand, contact)
+        self.expect()
+        g.dropOn(stand, g.find("dz:map"), "White", 1)
+        self.assertTrue(stand.registered)
+        g.onObjectCollisionEnter(stand, contact)
+        self.assertFalse(stand.registered)
+        g.onObjectCollisionEnter(stand, self.lua.table(collision_object=g.find("dz:alliance:3")))
+        g.flush(610)
+        self.expect(pairs=[(1, 2, 1)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+
+    def test_direct_contact_swaps_stands_and_changes_their_return_destination(self):
+        self.table()
+        g = self.g
+        self.touch(1, 2, 1)
+        self.expect(pairs=[(1, 2, 1)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+        saved = g.onSave()
+        self.lua.execute(self.script)
+        g.dealAlliances(6, saved)
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+        stand = g.find("dz:alliance:1")
+        g.dropOn(stand, g.find("dz:map"), g.seatColor(2), 599)
+        self.assertEqual(stand.getPosition().x, 0)
+        g.flush(1)
+        self.assert_docked(1, 2)
+        self.touch(3, 1, 3)
+        self.expect(pairs=[(3, 1, 2)])
+        self.assert_docked(1, 3)
+        self.assert_docked(3, 1)
+        self.assert_docked(2, 2)
+
+    def test_offer_follows_its_recipient_when_two_crests_swap(self):
+        self.table()
+        g = self.g
+        g.startRing()
+        self.offer(1, 2)
+        self.assert_hovering(1, 2)
+        red, orange = g.find("dz:faction:2"), g.find("dz:faction:3")
+        original = to_python(red.getPosition())
+        g.dropOn(orange, red, "Orange")
+        self.assertEqual(to_python(orange.getPosition()), original)
+        self.assert_hovering(1, 2)
+        self.expect(offers=[(1, 2, 1)])
 
     def test_only_the_matching_stand_snaps_to_each_plate_after_reloading(self):
         self.table()
@@ -248,8 +387,8 @@ class AllianceTest(unittest.TestCase):
         g = self.g
         held, locked = g.find("dz:alliance:1"), g.find("dz:alliance:2")
         g.dropOn(held, g.find("dz:map"), g.seatColor(1), 0)
-        g.dropOn(locked, g.find("dz:map"), g.seatColor(2), 0)
         held.held_by_color = g.seatColor(1)
+        g.dropOn(locked, g.find("dz:map"), g.seatColor(2), 0)
         locked.setLock(True)
         g.flush(600)
         self.assertEqual(held.getPosition().x, 0)
@@ -304,7 +443,7 @@ class AllianceTest(unittest.TestCase):
         self.assertAlmostEqual(shipment.getPosition().x, -4.75)
         self.assertNotIn("dz:alliancePlate:1", [o.getGMNotes() for o in g.getObjects().values()])
 
-    def test_owner_can_offer_on_a_moved_crest_and_typed_payments_still_pay(self):
+    def test_stand_can_offer_on_a_moved_crest_and_typed_payments_still_pay(self):
         self.table()
         g = self.g
         sender, target = g.find("dz:faction:2"), g.find("dz:faction:3")
@@ -317,17 +456,15 @@ class AllianceTest(unittest.TestCase):
         self.assertTrue(g.onObjectNumberTyped(sender, "Red", 1))
         g.dropOn(sender, target, "Red")
         self.expect()
-        home = to_python(sender.getPosition())
-        self.assertNotEqual(home["x"], target.getPosition().x)
-        g.dropOn(sender, target, "Red")
-        self.expect(offers=[(2, 3, 1)])
-        self.assertEqual(to_python(sender.getPosition()), home)
+        self.assertNotEqual(sender.getPosition().x, target.getPosition().x)
         self.assertEqual((g.find("dz:purse:2").getQuantity(), g.find("dz:purse:3").getQuantity()), (1, 2))
         payment, = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:spice"]
         well = g.find("dz:bribes:3").getPosition()
         self.assertAlmostEqual(payment.getPosition().x, well.x)
         self.assertAlmostEqual(payment.getPosition().z, well.z)
         self.offer(2, 3)
+        self.expect(offers=[(2, 3, 1)])
+        self.assert_hovering(2, 3)
         self.assertFalse(g.contextOffer(3, 2, "Orange"))
         self.answer(1, 3)
         self.expect(pairs=[(2, 3, 1)])
@@ -335,7 +472,7 @@ class AllianceTest(unittest.TestCase):
     def test_crest_offer_requires_one_public_unheld_target(self):
         self.table()
         g = self.g
-        sender, target = g.find("dz:faction:1"), g.find("dz:faction:2")
+        sender, target = g.find("dz:alliance:1"), g.find("dz:faction:2")
         target.held_by_color = "Red"
         g.dropOn(sender, target)
         target.held_by_color = None
@@ -475,6 +612,10 @@ class AllianceTest(unittest.TestCase):
         self.expect(offers=[(2, 3, 3), *other], pairs=[(1, 2, 1), (3, 4, 2)])
         self.answer(3, 3)
         self.expect(offers=other, pairs=[(2, 3, 3)])
+        self.assert_docked(1, 1)
+        self.assert_docked(2, 3)
+        self.assert_docked(3, 2)
+        self.assert_docked(4, 4)
         old = self.g.find("dz:pact:ally:3:2")
         self.break_pair(old, 2)
         self.expect(offers=other)

@@ -962,7 +962,8 @@ function tryObjectEnterContainer(container, object)
     return true
 end
 
-function onObjectCollisionEnter(object)
+function onObjectCollisionEnter(object, collision)
+    if state.play and collision then Alliance.contact(state.play, object, collision.collision_object) end
     RevealFan.touch(object)
 end
 
@@ -1110,6 +1111,7 @@ function onObjectDrop(color, object)
                 Storm.refresh(play)
                 FirstStorm.changed(play)
                 Order.reorder(play, swapped)
+                Alliance.reorder(play)
             end
         end
         if payer then

@@ -128,7 +128,7 @@ export const guidePages = [
       },
       {
         title: 'Offer an alliance',
-        body: "Right-click another player's ring crest and choose Offer alliance. They flip your gold-rimmed crest to accept. Either player can turn it to cancel.",
+        body: "Drop your alliance stand on another faction's crest. It hovers there. Bring both stands together to ally, or turn the gold crest to cancel.",
       },
     ],
   },

@@ -210,6 +210,8 @@ local scenery = {
 -- felt still takes space. The decorative layers under it do not.
 local function blocks(piece, target)
     local tag = piece.getGMNotes() or ""
+    -- A hovering alliance offer follows the crest after it moves.
+    if tag:match("^dz:alliance:%d+$") and piece.use_gravity == false then return false end
     if scenery[tag:match("^dz:([^:]+)")] or tag:match("^dz:bay:tray:") or piece.type == "3DText" then return false end
     local p = piece.getPosition()
     if not p.x or not p.z or (p.y and p.y < 0) then return false end

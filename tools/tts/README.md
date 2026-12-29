@@ -70,9 +70,8 @@ Right-click a crest and choose **Storm order** to see the list. A faction in the
 storm's own sector goes last.
 
 Any seated player can arrange the crests. Each one stays with its faction.
-To trade places, aim beside the other crest in its sector. Keep both landing spots
-clear and both crests unlocked. Dropping your crest directly on another offers an
-alliance outside movement. If you typed an amount first, the drop pays it instead.
+To trade places, drop one crest on the other. Keep both landing spots clear
+and both crests unlocked. If you typed an amount first, the drop pays it instead.
 
 Right-click a ring crest for these actions.
 
@@ -152,15 +151,21 @@ and drop the crest on the bank. The bank takes the spice immediately.
 
 ### Offer an alliance
 
-Drag your standing alliance card onto another player's ring crest. The card and base
-move together and return home after the offer. If your faction has no published card,
-use the crest marked **Alliance**. You can also right-click their crest and choose
-**Offer alliance**. Outside movement, you can drop your own crest on theirs.
+Drop your alliance stand on another faction's ring crest. It hovers there until
+they bring it to their stand or you cancel. You can also right-click their crest
+and choose **Offer alliance**. If your faction has no card, use the piece marked
+**Alliance**.
 
-The other player gets a copy of your crest with a gold rim. They flip it to accept.
-Either of you can turn it to cancel the offer. If they accept, you each get the other's
-crest with a turquoise rim. Accepting replaces any previous alliance for both players.
-Move your ally's crest onto the map to leave.
+Bring two stands together to form an alliance, even without a prior offer.
+Each stand moves to the plate in front of the other faction's shield. If someone
+moves a stand aside, it returns to its assigned plate after ten seconds.
+
+The recipient can also flip the small gold-rimmed crest to accept. Either player
+can turn it to cancel. If several offers compete for one spot, the newest stand
+hovers there and the older offers stay available by the shield.
+
+A new alliance replaces both players' previous alliances. To leave, drag your
+ally's turquoise-rimmed crest onto the map. Both stands return home.
 
 The table keeps track of pairs. Players decide when the rules allow negotiation,
 including what happens during a Nexus.
@@ -387,7 +392,8 @@ that faction's crest. Each third of the ring lasts one minute. Flip the crest
 when you finish. After three minutes it flips automatically.
 
 Need more time? Flip the crest face up for another three minutes. The first
-face-up faction in storm order always goes first. If you interrupt another
+face-up faction in storm order always goes first. The arrows travel around the
+rim without crossing the storm. If you interrupt another
 faction, its timer resumes where it left off. Even after the last crest flips,
 the table waits for someone to advance the phase.
 
