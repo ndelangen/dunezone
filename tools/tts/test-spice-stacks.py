@@ -209,9 +209,9 @@ class SpiceStackTest(unittest.TestCase):
                     self.assertEqual((title.x, title.y, title.z), (0, 0.56, 20.36))
                     for crest in crests:
                         p = crest.getPosition()
-                        # Allow six inches of text either side of the centre.
-                        dx = max(0, abs(p.x - title.x) - 6)
-                        self.assertGreater(math.hypot(dx, p.z - title.z), crest.getScale().x + 0.5)
+                        # The nearest edge should sit just beyond the heading, even when flipped.
+                        gap = p.z - title.z - crest.getScale().x
+                        self.assertAlmostEqual(gap, 0.28)
                     pieces = fixed + [(crest, crest.getScale().x) for crest in crests]
                     for piece, radius in pieces:
                         p = piece.getPosition()

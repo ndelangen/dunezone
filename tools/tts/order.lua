@@ -1,7 +1,7 @@
-local Order = {}
+local Order = {headingZ = 20.36}
 local crests, checklist = {}, nil
 local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
-local pitch = 1.68
+local pitch = 1.52
 
 local function fremen(name)
     local normalized = (name or ""):lower():match("^%s*(.-)%s*$")
@@ -119,16 +119,19 @@ local function lineup(turns)
     return line
 end
 
--- Keep the crests beyond the heading, even where a long row curves towards the bank.
+local function crestRadius(done, active)
+    return done and 0.46 or active and 0.65 or 0.58
+end
+
+-- Align the edge facing the title as a crest grows or flips.
 local function spot(i, count, done, active)
-    local radius = 22.35
-    local angle = (i - (count + 1) / 2) * pitch / radius
-    local r = done and radius - 0.16 or radius
-    return {r * math.sin(angle), active and 0.63 or 0.58, r * math.cos(angle)}, 180 + math.deg(angle)
+    local x = (i - (count + 1) / 2) * pitch
+    local z = Order.headingZ + 0.28 + crestRadius(done, active)
+    return {x, active and 0.63 or 0.58, z}, 180
 end
 
 local function place(row, object, pos, yaw, done, active, fixed)
-    local scale = done and 0.46 or active and 0.65 or 0.58
+    local scale = crestRadius(done, active)
     local height, roll = active and 1.72 or 1, done and 180 or 0
     if not object or object.isDestroyed() then
         -- Both faces show the crest. The red faction back means passing in Bidding.
@@ -375,7 +378,7 @@ function Order.drop(object, play, color)
     if id and turns.movement and not indexOf(turns.done, id) then
         local line, p = lineup(turns), object.getPosition()
         for i = #turns.done + 1, #line do
-            local target = spot(i, #line)
+            local target = spot(i, #line, false, i == #turns.done + 1)
             if line[i] ~= id and (target[1] - p.x)^2 + (target[3] - p.z)^2 < (pitch / 2)^2 then
                 table.remove(line, indexOf(line, id))
                 table.insert(line, i, id)
