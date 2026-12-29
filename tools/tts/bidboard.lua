@@ -88,8 +88,8 @@ function BidBoard.show(anchor, play, stations, busy)
         local last = lot and bid.offers and bid.offers[key]
         local passed = lot and bid.passed and bid.passed[key]
         local status = station.full and "Full" or station.down and "Flipped" or passed and "Pass" or ""
-        if high then status = tostring(bid.amount)
-        elseif last then status = tostring(last) .. (status ~= "" and "  " .. status or "") end
+        local amount = high and bid.amount or last
+        if amount then status = tostring(amount) .. (status ~= "" and "  " .. status or "") end
         local y = 85 + math.floor((i-.5)*spacing)
         local ink = active and gold or (station.down or station.full) and quiet or paper
         local size = math.min(22, spacing-6)
@@ -97,12 +97,14 @@ function BidBoard.show(anchor, play, stations, busy)
         text(-121, y, 182, math.min(size, math.floor(323/math.max(1,#row.name))), ink, row.name, "MiddleLeft")
         text(5, y, 64, size-1, ink, station.held .. "/" .. station.limit)
         if seen[row.seat] then text(79, y, 84, size-2, gold, "Seen") end
-        text(164, y, 102, high and size+3 or size-2, high and gold or ink, status, "MiddleRight")
+        local bidSize = math.min(high and size+3 or size-2, math.floor(177/math.max(1,#status)))
+        text(164, y, 102, bidSize, high and gold or ink, status, "MiddleRight")
     end
     strip(bottom, 430, 1, "#826D50")
     local result = lot and lot.high and (names[lot.high] .. "   " .. lot.amount .. " spice") or "No bids"
     if manual then result = "Bid by hand"
     elseif auction.returning then result = "Returning cards"
+    elseif lot and lot.unsold then result = "Put the card back"
     elseif not lot then result = auction.closed and auction.closed == play.phaseStep and "No sale" or "Waiting for a card"
     elseif not lot.opener then result = "No eligible bidders" end
     text(-103, bottom+27, 218, math.min(21, math.floor(384/#result)), paper, result, "MiddleLeft")

@@ -262,12 +262,12 @@ function Bidder.sync(play, eligible, action, color, value)
         local host = Player[color] and Player[color].host
         local won = sold and color == seats[bid.high] and Player[color] and Player[color].seated
         if action == "drop" or action == "reset" then
-            if armed == bid then
+            if armed == bid and won then
                 armed = nil
-                if won and action == "drop" and not paid then
+                if action == "drop" and not paid then
                     pay(play, bid, coin.getPosition())
                 end
-            elseif action == "drop" and host and not paid then
+            elseif not armed and action == "drop" and host and not paid then
                 local seat = underCoin(eligible)
                 if seat then bid = open(lot, seat) end
             end

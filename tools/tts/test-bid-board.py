@@ -76,6 +76,17 @@ class BidBoardTest(unittest.TestCase):
         self.table.execute('play.phases[1].id = "battle" Decks.phase(play)')
         self.assertFalse(self.anchor.xml)
 
+    def test_a_standing_price_does_not_hide_the_bidders_status(self):
+        self.game.spiceCases(9)
+        self.table.reload()
+        self.anchor = self.game.find("dz:bay:tray:reserve")
+        self.click("+1")
+        self.click("Confirm")
+        self.table.execute('Decks.rotate(find("dz:faction:1"), 180, 0, play, 0, 0, "White")')
+        self.assertIn("1  Flipped", self.words())
+        self.table.execute('receive(card(30), "White") receive(card(30), "White") flush()')
+        self.assertIn("1  Full", self.words())
+
     def test_host_can_use_fewer_lots_and_disable_the_clock(self):
         self.table.install_bidding_menu()
         self.table.execute('menu["Turn off bid timer"]("Red")')

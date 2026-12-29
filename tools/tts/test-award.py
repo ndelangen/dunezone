@@ -732,6 +732,15 @@ class AwardTest(unittest.TestCase):
         self.assertIn("Paid 3 to Red", game.find("dz:bidder:coin").data.Nickname)
         self.balances(6, 9)
 
+    def test_another_player_cannot_cancel_the_winners_armed_payment(self):
+        game = self.game
+        hammer = self.sale()
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank, "Red")
+        self.balances()
+        game.dropOn(hammer, self.red, "White")
+        self.balances(6, 9)
+
     def test_pay_recipient_once_then_take_the_card(self):
         game = self.game
         hammer = self.sale()
