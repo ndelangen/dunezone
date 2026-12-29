@@ -31,6 +31,13 @@ local function canAct(color, seat)
     return Player[color] and Player[color].host
 end
 
+-- The offer identifies both factions. Hotseat reports the active color
+-- even when someone else is moving the receiving crest.
+local function canAccept(color)
+    local player = Player[color]
+    return player and (player.seated or player.host)
+end
+
 local function held(object)
     return object.held_by_color and object.held_by_color ~= ""
 end
@@ -194,7 +201,7 @@ local function showCrest(s, i, claim)
     local pick = s.picks[i]
     local crest = Medal.crest(pick, 4.1, false)
     local target = Medal.crest(pick, 3.12, false)
-    crest.Description = "Turn to read your sheet. Drop an offer here to compare. Drop your crest on another to offer a trade. Flip when ready." ..
+    crest.Description = "Drop your crest on another crest to offer a trade, or on an incoming offer to accept. Turn to read your sheet. Flip when ready." ..
         "\nFor a direct swap, bind Trade line to Tab in Game Keys. Start on your own crest and hold Tab over each other's crest for 0.6 seconds."
     if dealing then crest.Nickname, target.Nickname = "", "" end
     put("crest:" .. i, crest, position(i, Tabletop.radius(#seats), 0.75), 180 + yaw(i),
@@ -220,7 +227,7 @@ local function readingHint(s, seat)
     local other = comparisons[seat]
     local status = objects["state:" .. seat]
     local note = status.note
-    local hint = status.incoming and "Drop on your crest to compare" or ""
+    local hint = status.incoming and "Drop your crest on an offer to accept" or ""
     if other and Sheets.reading(prefix .. ":other") then
         local pick = s.picks[other.origin]
         note = seats[other.origin] .. " offers " .. short(pick.name, 15) .. "   /   " .. short(pick.variantName or "Original", 14)
@@ -254,7 +261,7 @@ local function showOffers(s, target, incoming)
     local scale, radius = Tabletop.scale(#seats), Tabletop.radius(#seats)
     if #incoming > 0 then
         if not objects[hint] then
-            label(hint, "Flip to accept   /   Turn to decline", position(target, radius - 7.16 * scale, 0.56),
+            label(hint, "F to accept   /   Q or E to decline", position(target, radius - 7.16 * scale, 0.56),
                 math.floor(36 * scale), gold, yaw(target))
         end
     else
@@ -281,7 +288,7 @@ local function showOffers(s, target, incoming)
         else
             local tile = Medal.crest(pick, width, false)
             tile.Nickname = name
-            tile.Description = "Drop on your crest to compare the sheets. Flip to accept. Turn to decline or withdraw."
+            tile.Description = "Press F or drop the receiving crest here to accept. Drop this offer on the crest to compare sheets. Turn to decline or withdraw."
             local item = put(key, tile, p, 180 + yaw(target), {from = position(offer.origin, ring, 2.8)})
             item.offer, item.width = offer, width
         end
@@ -566,7 +573,6 @@ local function propose(s, a, b)
     if s.picks[a].ready then return Swapping.message("Flip your crest to reopen trading.") end
     if s.picks[b].ready then return Swapping.message(seats[b] .. " is ready.") end
     for _, offer in ipairs(s.offers) do
-        if offer.origin == b and offer.target == a then return accept(s, offer) end
         if offer.origin == a and offer.target == b then
             expire(s, function(other) return other == offer end)
             return refresh(s)
@@ -574,6 +580,29 @@ local function propose(s, a, b)
     end
     table.insert(s.offers, proposal(s, a, b))
     refresh(s)
+end
+
+-- A sender's crest identifies the trade even if another token covers it.
+-- Away from the crests, only accept an unambiguous hit on a small offer.
+local function incomingAt(s, seat, p, target)
+    if target then
+        local item = objects["offer:" .. target .. ":" .. seat]
+        return item and item.offer
+    end
+    local match
+    for _, offer in ipairs(s.offers) do
+        if offer.target == seat then
+            local item = objects["offer:" .. offer.origin .. ":" .. seat]
+            if item and not item.object.isDestroyed() and not held(item.object) and not item.object.getLock() then
+                local q = item.object.getPosition()
+                if (p.x - q.x)^2 + (p.z - q.z)^2 <= (item.width / 2)^2 then
+                    if match then return end
+                    match = offer
+                end
+            end
+        end
+    end
+    return match
 end
 
 local function locate(object)
@@ -690,9 +719,11 @@ function Swapping.drop(s, color, object)
         if (p.x - q[1])^2 + (p.z - q[3])^2 <= 2.45^2 then
             read(s, seat, color, item.offer)
         end
-    elseif not s.busy and item.seat and canAct(color, item.seat) then
+    elseif not s.busy and item.seat and canAccept(color) then
         local target = (droppedOn(p))
-        if target and target ~= item.seat then propose(s, item.seat, target) end
+        local offer = incomingAt(s, item.seat, p, target)
+        if offer then accept(s, offer)
+        elseif target and target ~= item.seat and canAct(color, item.seat) then propose(s, item.seat, target) end
     end
     -- A reciprocal offer already sent the crest to its new seat.
     if item.object == original then home(item) end
@@ -711,7 +742,7 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if s.busy or Seating.busy() then return end
     local seat, offer = item.seat, item.offer
     if offer then
-        if flip ~= oldFlip and canAct(color, offer.target) then return accept(s, offer) end
+        if flip ~= oldFlip and canAccept(color) then return accept(s, offer) end
         if spin ~= oldSpin and flip == oldFlip and (canAct(color, offer.origin) or canAct(color, offer.target)) then
             expire(s, function(other) return other == offer end)
             refresh(s)

@@ -129,10 +129,24 @@ class SeatingTest(unittest.TestCase):
         source, recipient = self.state()["seats"][:2]
         game.dropOn(game.find("dz:swap:crest:1"), game.find("dz:swap:crest:2"), source)
         offer = game.find("dz:swap:offer:1:2")
-        game.rotate(offer, 0, True, source)
-        self.assertFalse(offer.isDestroyed())
         game.rotate(offer, 0, True, recipient, None if finish else 0)
         self.assertTrue(offer.isDestroyed())
+
+    def test_flip_accepts_the_offer_regardless_of_the_active_color(self):
+        for actor in ("White", "Red", "Orange"):
+            with self.subTest(actor=actor):
+                game = self.deal([{}, {}, {}])
+                game.Turns = self.lua.table(enable=True, turn_color=actor)
+                source, recipient = (game.find(f"dz:swap:crest:{i}") for i in (1, 2))
+                game.dropOn(source, recipient, "White")
+                offer = game.find("dz:swap:offer:1:2")
+                game.rotate(offer, 0, True, actor)
+                self.assertTrue(offer.isDestroyed())
+                self.assertFalse(self.state()["offers"])
+                self.assertEqual(game.find("dz:swap:crest:2").getGUID(), source.getGUID())
+                self.assertEqual(game.find("dz:swap:crest:1").getGUID(), recipient.getGUID())
+                self.assertEqual(game.Turns.turn_color, actor)
+                self.check_players()
 
     def test_contested_first_choice_uses_authored_alternative(self):
         self.deal([dict(preferredColors=["Green", "Teal"], color="#da1918"), "Green", "Navy"])

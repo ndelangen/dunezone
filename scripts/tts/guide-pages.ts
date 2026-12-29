@@ -33,7 +33,7 @@ export const guidePages = [
       },
       {
         title: 'Finish trading',
-        body: 'Flip an offer to accept or turn it to decline. Flip your crest when ready. The host flips the sun to start.',
+        body: 'Anyone can press F on the offer or drop the receiving crest on it to accept. Turn the offer to decline. Flip your crest when ready. The host flips the sun to start.',
       },
     ],
   },

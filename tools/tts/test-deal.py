@@ -75,6 +75,9 @@ class DealTest(unittest.TestCase):
     def picks(self):
         return {p["seat"]: p["id"] for p in json.loads(self.game.onSave())["picks"]}
 
+    def offers(self):
+        return [(o["origin"], o["target"]) for o in json.loads(self.game.onSave())["offers"]]
+
     def piece(self, key):
         return self.game.find("dz:swap:" + key)
 
@@ -205,6 +208,71 @@ class DealTest(unittest.TestCase):
         game.flush()
         self.assertEqual(self.piece("crest:1").getGUID(), second.getGUID())
         self.assignments[1], self.assignments[2] = self.assignments[2], self.assignments[1]
+        self.check_landing()
+
+    def test_recipient_can_drop_their_crest_on_the_incoming_offer(self):
+        game = self.deal()
+        game.flush()
+        recipient, sender = self.piece("crest:1"), self.piece("crest:2")
+        game.dropOn(sender, recipient)
+        self.assertEqual(self.offers(), [(2, 1)])
+        self.assertEqual(self.picks(), self.assignments)
+        game.dropOn(recipient, self.piece("offer:2:1"))
+        self.assertFalse(self.offers())
+        self.assertEqual(self.piece("crest:2").getGUID(), recipient.getGUID())
+        self.assignments[1], self.assignments[2] = self.assignments[2], self.assignments[1]
+        self.check_landing()
+
+    def test_another_player_can_accept_the_middle_offer_without_disturbing_other_trades(self):
+        game = self.deal()
+        game.flush()
+        game.Player.Purple.seated = True
+        game.onPlayerChangeColor("Purple")
+        pending = [(2, 1), (3, 1), (4, 1), (3, 5), (5, 6)]
+        for origin, target in pending:
+            game.dropOn(self.piece(f"crest:{origin}"), self.piece(f"crest:{target}"))
+        self.assertCountEqual(self.offers(), pending)
+        unrelated = self.piece("offer:5:6")
+        game.dropOn(self.piece("crest:1"), self.piece("offer:3:1"), "Purple")
+        self.assertEqual(self.offers(), [(5, 6)])
+        self.assertFalse(unrelated.isDestroyed())
+        self.assignments[1], self.assignments[3] = self.assignments[3], self.assignments[1]
+        self.check_landing()
+
+    def test_another_player_can_complete_a_reciprocal_crest_drop(self):
+        game = self.deal()
+        game.flush()
+        for color in ("Red", "Orange"):
+            game.Player[color].seated = True
+            game.onPlayerChangeColor(color)
+        first, second = self.piece("crest:1"), self.piece("crest:2")
+        game.dropOn(first, second, "White")
+        self.assertEqual(self.offers(), [(1, 2)])
+        game.dropOn(second, first, "Orange")
+        self.assertFalse(self.offers())
+        self.assignments[1], self.assignments[2] = self.assignments[2], self.assignments[1]
+        self.check_landing()
+
+    def test_overlapping_offers_do_not_pick_a_trade_by_arrival_order(self):
+        game = self.deal()
+        game.flush()
+        recipient = self.piece("crest:1")
+        for seat in (2, 3):
+            game.dropOn(self.piece(f"crest:{seat}"), recipient)
+        first, second = self.piece("offer:2:1"), self.piece("offer:3:1")
+        p = second.getPosition()
+        first.setPosition(self.lua.table(p.x, p.y + 0.3, p.z))
+        game.dropOn(recipient, second)
+        self.assertEqual(self.offers(), [(2, 1), (3, 1)])
+        self.assertEqual(self.picks(), self.assignments)
+
+        # A crest is an explicit choice even if a different offer covers it.
+        sender = self.piece("crest:3")
+        p = sender.getPosition()
+        first.setPosition(self.lua.table(p.x, p.y + 0.3, p.z))
+        game.dropOn(recipient, sender)
+        self.assertFalse(self.offers())
+        self.assignments[1], self.assignments[3] = self.assignments[3], self.assignments[1]
         self.check_landing()
 
     def test_ready_during_an_offer_cancels_the_flight(self):

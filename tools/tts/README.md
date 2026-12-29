@@ -37,9 +37,10 @@ pass control to the next player. The gold medallion still controls the Dune phas
 7. Turn your large faction crest to read your sheet. Drop it on another player's crest to
    offer a swap. If someone offers you a trade, drop their offer on your crest to see
    both sheets. Yours is on the left. Turn your crest to close them.
-8. Flip an offer to accept it. Either player can turn the offer to cancel it. Flip your
-   large crest when ready. The host flips the sun to start or flips **Redraft** twice
-   to undo the deal.
+8. To accept, press **F** on the small offer or drop the receiving faction's large crest
+   on the offer or the sender's crest. Anyone at the table can do this without switching
+   colors. Either player can turn the offer to cancel it. Flip your large crest when ready.
+   The host flips the sun to start or flips **Redraft** twice to undo the deal.
 
 For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
 Point at your own crest and hold **Tab**. Keep holding it while you point at the other
