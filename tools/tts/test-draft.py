@@ -142,7 +142,12 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(set(self.positions()), {f"House {i} / Dawn" for i in range(60, 72)})
         field = game.find("dz:draft:search")
         self.assertTrue(field.interactable and field.getLock())
-        self.assertEqual(field.button.label, "Show all factions")
+        toggle = game.find("dz:draft:toggle")
+        self.assertEqual(toggle.data.Text.Text, "Show all factions")
+        self.assertFalse(toggle.interactable)
+        self.assertAlmostEqual(toggle.getPosition().x,
+                               field.getPosition().x - field.button.position[1])
+        self.assertEqual(field.button.label, "")
         self.assertEqual(field.button.color[4], 0)
         self.assertGreater(field.button.hover_color[4], 0)
         self.assertEqual(len(field.lines), 5)
@@ -154,6 +159,7 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(self.state(), initial)
         game.Player.Red.seated = True
         self.toggle_scope("Red")
+        self.assertEqual(toggle.data.Text.Text, "Show linked only")
         self.assertEqual(len(self.pieces()), 52)
         self.assertEqual(self.state()["draft"], initial["draft"])
         game.flip(game.find("dz:draft:next"))
@@ -636,6 +642,11 @@ class DraftTest(unittest.TestCase):
             self.assertGreater(piece.getPosition().y, 0)
             self.assertGreater(piece.getPosition().z, 11)
         skin = game.find("dz:draft:skin")
+        for key in ("skin", "rule", "supply", "count", "start", "eye", "prev", "next"):
+            mark = game.find("dz:draft:" + key)
+            self.assertEqual(mark.data.ColorDiffuse.a, 0)
+            self.assertLess(mark.getScale().y, .3)
+            self.assertGreater(len(mark.data.ChildObjects), 0)
         self.assertLess(skin.getScale().x, 2.5)
         self.assertIn("Alt", skin.data.Description)
         self.assertEqual(to_python(skin.data.AltLookAngle), dict(x=0, y=180, z=0))

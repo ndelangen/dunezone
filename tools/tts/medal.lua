@@ -38,6 +38,19 @@ function Medal.control(symbolPath, diameter, color, ink)
     return base
 end
 
+-- An invisible, shallow collider keeps the normal turn and flip gestures.
+-- Only the flat symbol shows on the drafting surface.
+function Medal.mark(symbolPath, diameter, ink)
+    local base = Medal.control(symbolPath, diameter, "#000000", ink)
+    base.ColorDiffuse.a = 0
+    base.Transform.scaleY = .22
+    base.CustomMesh.CastShadows = false
+    local symbol = base.ChildObjects[1]
+    symbol.CustomMesh.CastShadows = false
+    symbol.CustomMesh.CustomShader.SpecularIntensity = 0
+    return base
+end
+
 -- The tray texture paints both the bed and its bevel. A neutral tint keeps
 -- the rim the same colour as the rest of the Tanks.
 Medal.segmentTint = Pieces.tint("#FFFFFF")

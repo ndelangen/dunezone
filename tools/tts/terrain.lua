@@ -213,8 +213,8 @@ function Terrain.sample(board, skin)
         Nickname = board.name .. "   /   " .. (skin and skin.name or "Classic"),
         Description = "Press Q or E to switch skins. Hold Alt for a closer look.",
         AltLookAngle = {x = 0, y = 180, z = 0},
-        ColorDiffuse = Pieces.tint("#B67C38"),
-        Transform = {rotX = 0, rotZ = 0, scaleX = 2.21, scaleY = 1.18, scaleZ = 2.21}
+        ColorDiffuse = {r=0,g=0,b=0,a=0},
+        Transform = {rotX = 0, rotZ = 0, scaleX = 2.21, scaleY = .26, scaleZ = 2.21}
     }
 end
 

@@ -215,8 +215,8 @@ local symbols = {
 
 local function control(key, title, x, z)
     local sun = key == "start"
-    local data = Medal.control("/vector/" .. symbols[key] .. ".svg", sun and 2.45 or 1.75,
-        sun and "#B99B61" or "#20232B", sun and "#211E18" or "#D5C49C")
+    local data = Medal.mark("/vector/" .. symbols[key] .. ".svg", sun and 2.45 or 1.75,
+        sun and "#EABA71" or "#D5C49C")
     data.Nickname = title
     data.Description = "Turn left or right to browse. Flip to advance."
     if key == "prev" or key == "next" then
@@ -226,7 +226,7 @@ local function control(key, title, x, z)
     if key == "rule" then data.Description = "Flip to return to the rulesets." end
     if key == "supply" then data.Description = "Turn to borrow a missing map or deck from another ruleset." end
     if key == "count" then data.Description = "Type a seat count from 2 to 16, or turn the coin." end
-    return put(key, data, x, 0.63, z, key == "prev" and -90 or key == "next" and 90 or 0)
+    return put(key, data, x, DraftLayout.controlY, z, key == "prev" and -90 or key == "next" and 90 or 0)
 end
 
 local function held(item)
@@ -261,7 +261,7 @@ local function swapSample(old, model, skin)
         if not retired.isDestroyed() then retired.destruct() end
     end
     if model then
-        put("skin", Terrain.sample(model, skin), skinX, 0.69, skinZ)
+        put("skin", Terrain.sample(model, skin), skinX, DraftLayout.controlY, skinZ)
     else
         control("skin", "Flip to change map skin", skinX, skinZ)
     end
@@ -301,7 +301,7 @@ local function arrows(plan, single)
         else
             local x = key == "prev" and -plan.arrowX or plan.arrowX
             if item.parked or item.p[1] ~= x or item.p[3] ~= plan.arrowZ then
-                item.p = {x, 0.63, plan.arrowZ}
+                item.p = {x, DraftLayout.controlY, plan.arrowZ}
                 item.parked = false
                 Motion.unpark(item.object, item.p, {0, item.yaw, 0})
                 item.object.setLock(false)
@@ -320,7 +320,7 @@ local function update(s, plan)
     local page = #s.pages > 1 and (s.page .. " / " .. #s.pages) or ""
     if s.matches == 0 then page = searching and "No matches" or "No linked factions" end
     write("page", page)
-    DraftLayout.scope(objects.search.object, s.allFactions and not searching)
+    write("toggle", s.allFactions and not searching and "Show linked only" or "Show all factions")
     local heading = objects.ruleHeading
     local hideHeading = not not single
     if heading and heading.parked ~= hideHeading then
@@ -566,9 +566,9 @@ end
 
 local function inspection()
     label("inspect", "Faction sheet", 37, brass, spotX, spotZ + 7.24, 0.55)
-    local eye = Medal.control("/vector/icon/eye.svg", 2.9, "#20232B", brass)
+    local eye = Medal.mark("/vector/icon/eye.svg", 2.9, brass)
     eye.Locked, eye.Tooltip = true, false
-    put("eye", eye, spotX, 0.61, spotZ)
+    put("eye", eye, spotX, DraftLayout.controlY, spotZ)
     label("read", "Drop a crest here", 37, pale, spotX, spotZ - 2.28, 0.55)
     label("sheet", "", 32, brass, spotX, spotZ - 6.72, 0.55)
 end
@@ -590,8 +590,11 @@ function Draft.create(s)
     label("page", "", 36, jade, 0, DraftLayout.searchZ - 1.08, 0.55)
     label("detail", "", 35, pale, 0, DraftLayout.focusZ, 0.55)
     local input = put("search", {Name="BlockSquare", Locked=true, Tooltip=false, ColorDiffuse={r=0,g=0,b=0,a=0},
-        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, -4.25,-0.65,DraftLayout.searchZ)
+        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, DraftLayout.searchX,-0.65,DraftLayout.searchZ)
     DraftLayout.field(input.object, s.search)
+    -- TTS darkens native button lettering on a transparent background. Put
+    -- the text just below the hit area, aligned with the search baseline.
+    label("toggle", "", 47, DraftLayout.switchInk, DraftLayout.switchX, DraftLayout.searchZ + .476, .536)
     control("rule", "Change ruleset", -DraftLayout.sideX, skinZ)
     label("ruleValue", "Rulesets", 36, jade, -DraftLayout.sideX, 11.49, 0.55)
     control("count", "Seats", -16.35, skinZ)

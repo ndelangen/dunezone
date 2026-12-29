@@ -2,6 +2,8 @@
 -- never on the search text or the page of alternatives below it.
 local DraftLayout = {focusZ = -4.5, searchZ = 2.85, drawZ = 7.65, pageSize = 52, sideX = 21.85, sideZ = -1.6, sheetScale = 3}
 local width = 31.7
+DraftLayout.searchX, DraftLayout.switchX, DraftLayout.switchInk = -4.25, 5.15, "#C3CCD0"
+DraftLayout.controlY = .53
 
 local function centre(i, count, columns, pitch)
     local line = math.floor((i-1)/columns)
@@ -101,7 +103,8 @@ function DraftLayout.field(o, search)
     end
     lines[#lines+1] = {points=lens, color=ink, thickness=.074}
     lines[#lines+1] = {points={{-3.86,1.21,-.09},{-3.66,1.21,-.29}}, color=ink, thickness=.084}
-    local grey, switch = Pieces.tint("#C3CCD0"), 9.4
+    local grey = Pieces.tint(DraftLayout.switchInk)
+    local switch = DraftLayout.switchX - DraftLayout.searchX
     for _, side in ipairs({-1, 1}) do
         local x = switch + side * 3.48
         lines[#lines+1] = {
@@ -119,16 +122,12 @@ function DraftLayout.field(o, search)
         color={1,1,1,0}, font_color=ink, tooltip="Search every faction and variant. Clear to return."
     })
     o.createButton({
-        click_function="toggleFactions", function_owner=Global, label="Show all factions", tooltip="",
+        click_function="toggleFactions", function_owner=Global, label="", tooltip="",
         -- Classic button X runs opposite to the vector stroke on this support.
-        position={-switch,1.245,0}, rotation={0,180,0}, width=3700, height=585, font_size=345,
-        color={0,0,0,0}, font_color=grey,
+        position={-switch,1.255,0}, rotation={0,180,0}, width=3700, height=585, font_size=1,
+        color={0,0,0,0},
         hover_color={.77,.8,.82,.16}, press_color={.77,.8,.82,.3}
     })
-end
-
-function DraftLayout.scope(o, all)
-    o.editButton({index=0, label=all and "Show linked only" or "Show all factions"})
 end
 
 return DraftLayout
