@@ -1,7 +1,7 @@
 local Ring = {depth = 0.22}
 -- The board ends at 15.07 inches. Crests span 15.20 to 17.80 inches.
 local radius = ringRadius
-local half, count = 1.3, 18
+local half, count = 1.3, ringSectors
 local step = 2 * math.pi / count
 local sectors = {}
 

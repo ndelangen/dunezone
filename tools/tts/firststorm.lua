@@ -9,9 +9,9 @@ local function nearest(play)
         local player = Seating.occupant(color)
         if player then
             local sector = play.ring and play.ring[i] or Ring.initial(i, play.count)
-            local ahead = (play.storm - sector) % 18
+            local ahead = (play.storm - sector) % ringSectors
             candidates[#candidates + 1] = {
-                color = color, player = player, ahead = ahead, distance = math.min(ahead, 18 - ahead)
+                color = color, player = player, ahead = ahead, distance = math.min(ahead, ringSectors - ahead)
             }
         end
     end
@@ -29,6 +29,7 @@ end
 -- A host can delete the setup medallion. The two private prompts still
 -- belong to this step and can finish it without the physical shortcut.
 local function describe(round, text)
+    round.description = text
     if not round.medal.isDestroyed() then round.medal.setDescription(text) end
 end
 
@@ -171,6 +172,12 @@ refresh = function(round, requester, redraw)
 end
 
 function FirstStorm.start(play, medal, done)
+    -- Replacing the shortcut must leave both private choices and any spin in progress.
+    if active and active.play == play and current(active) and active.medal.isDestroyed() then
+        active.medal, active.done = medal, done
+        if active.description then medal.setDescription(active.description) end
+        return
+    end
     local round = {play = play, medal = medal, index = play.opening.index, done = done}
     active = round
     Storm.hold(play, true)

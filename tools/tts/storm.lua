@@ -1,7 +1,7 @@
 local Storm = {}
-local count = 18
+local count = ringSectors
 local step = 2 * math.pi / count
-local moving, wedge, heldFor = false, nil, nil
+local moving, wedge, heldFor
 
 local function position(sector, lift)
     -- The wind symbol is off-centre on the artwork so a crest can share the sector.
@@ -147,7 +147,7 @@ local function drawStorm(play)
     wedge.interactable = false
     -- Older saves keep the red outline on the storm's parent object.
     wedge.setVectorLines({})
-    aim(play.storm)
+    aim(moving and moving.index or play.storm)
 end
 
 local function settle(marker, play)
@@ -180,8 +180,20 @@ local function tracker(marker, play)
     marker.setColorTint(Pieces.tint("#F5C572"))
     local size, scale = marker.getBoundsNormalized().size, marker.getScale()
     marker.setScale({0.70 * scale.x / size.x, 0.18 * scale.y / size.y, 0.70 * scale.z / size.z})
-    settle(marker, play)
+    if moving then
+        lock(marker, true)
+    else
+        settle(marker, play)
+    end
     Pieces.relief(marker, "/vector/icon/storrm_standalone.svg", 0.52, 0.09, Pieces.tint("#822D18"), 0, true)
+end
+
+local function spawnMarker(play)
+    local sector = moving and moving.carry and moving.index or play.storm
+    spawnObject({
+        type = "backgammon_piece_white", position = position(sector, 0.4), sound = false,
+        callback_function = function(object) tracker(object, play) end
+    })
 end
 
 function Storm.start(map, play)
@@ -193,10 +205,19 @@ function Storm.start(map, play)
         menu(marker, play)
         return settle(marker, play)
     end
-    spawnObject({
-        type = "backgammon_piece_white", position = position(play.storm, 0.4), sound = false,
-        callback_function = function(object) tracker(object, play) end
-    })
+    spawnMarker(play)
+end
+
+-- A covered map clears both GUIDs. Replace only a piece the table still
+-- expects, leaving the other piece and any spin in progress alone.
+function Storm.destroy(object, play)
+    local id = object.getGUID()
+    if not id or (id ~= play.stormGuid and id ~= play.wedgeGuid) then return end
+    Wait.frames(function()
+        if not object.isDestroyed() then return end
+        if id == play.stormGuid then spawnMarker(play)
+        elseif id == play.wedgeGuid then drawStorm(play) end
+    end, 1)
 end
 
 -- A flip carries the marker along the rim. A drop lets the sector catch
@@ -204,7 +225,7 @@ end
 local function move(play, delta, carry, afterSpin)
     local from = play.storm
     play.storm = (from + delta) % count
-    moving = true
+    moving = {index = from, carry = carry}
     local t, seconds = 0, afterSpin and 5.6 or math.min(4, 0.4 + (math.abs(delta) - 1) * 0.12)
     local function animate()
         local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
@@ -221,6 +242,7 @@ local function move(play, delta, carry, afterSpin)
         -- The final second takes the winds slowly over the last divider.
         if afterSpin then eased = 1 - (1 - t)^3 * (1 + 3*t) end
         local index = from + delta * eased
+        moving.index = index
         aim(index)
         if carry and marker then
             local lift
@@ -237,7 +259,7 @@ local function move(play, delta, carry, afterSpin)
             Wait.frames(animate, 1)
         else
             settle(marker, play)
-            moving = false
+            moving = nil
             if afterSpin then afterSpin() end
         end
     end

@@ -223,6 +223,19 @@ class BeaconTest(unittest.TestCase):
             self.assertFalse(self.game.tryObjectRotate(disc, spin, 0, "White", 0, 0))
         self.assertEqual(len(requests), 2)
 
+    def test_beacon_turns_the_replacement_coin(self):
+        self.state.play = self.play
+        disc = self.show()
+        tag = self.coin.getGMNotes()
+        self.coin.destruct()
+        self.game.flush(3)
+        self.coin = self.game.find(tag)
+        self.assertEqual(self.assert_over_coin().getGUID(), disc.getGUID())
+        requests = []
+        self.phase.request = lambda play, coin, color, delta: requests.append(coin.getGUID())
+        self.assertFalse(self.game.tryObjectRotate(disc, 15, 0, "White", 0, 0))
+        self.assertEqual(requests, [self.coin.getGUID()])
+
     def test_drag_projects_one_target_at_pointer_every_frame(self):
         disc = self.show()
         self.assertGreater(len(disc.lines), 0)

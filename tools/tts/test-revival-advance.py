@@ -24,6 +24,21 @@ class AdvanceTest(unittest.TestCase):
         self.phase.menu[action](color)
         self.game.flush(30)
 
+    def test_missing_phase_controls_recover_without_reopening_a_pass(self):
+        game = self.game
+        game.find("dz:order:3").menu["Pass"]("Orange")
+        self.phase.destruct()
+        game.find("dz:phase:title").destruct()
+        game.flush(3)
+        self.phase = game.find("dz:phase:2")
+        self.assertFalse(self.phase.getLock())
+        self.assertIn("2 not ready", game.find("dz:phase:title").data.Text.Text)
+        self.assertEqual(game.pendingSeats(), "1,2")
+        self.navigate()
+        self.navigate()
+        self.assertEqual(game.play.phaseStep, 2)
+        self.assertFalse(self.next.getLock())
+
     def test_pending_names_and_private_reminders_then_nonhost_override(self):
         game = self.game
         game.find("dz:order:3").menu["Pass"]("Orange")

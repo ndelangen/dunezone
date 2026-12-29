@@ -164,8 +164,8 @@ local function present(play, piece, symbol, title, description, flip, turn)
             end
         end)
         FirstStorm.start(play, piece, function()
-            if medal ~= piece or stepOf(play.opening) ~= step then return end
-            if piece.isDestroyed() then medal = nil end
+            if stepOf(play.opening) ~= step then return end
+            if medal == piece and piece.isDestroyed() then medal = nil end
             finish(play)
         end)
         return
@@ -214,7 +214,7 @@ local function show(play)
             present(play, medal, phase.symbol, title, description or hint,
                 hint:match("^Flip[^\n]*"), hint:match("\n(Turn[^\n]+)"))
         elseif medal then
-            medal.destruct()
+            if not medal.isDestroyed() then medal.destruct() end
             medal = nil
         end
         return
@@ -295,6 +295,24 @@ function Opening.order(play)
     end
 end
 
+local function mountMedal(play)
+    if not medal then
+        local position, yaw = pose(play)
+        medal = spawnObjectData({data={
+            Name = "backgammon_piece_white", GMNotes = "dz:setup:coin", Tooltip = true,
+            Sticky = false, Snap = false, Grid = false, Hands = false, DragSelectable = false,
+            HideWhenFaceDown = false,
+            Transform = {posX = position[1], posY = position[2], posZ = position[3], rotX = 0, rotY = yaw,
+                rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+        }})
+    end
+    local current = medal
+    if not current then return end
+    current.memo = edition
+    current.interactable = true
+    Wait.frames(function() if medal == current and not current.isDestroyed() then show(play) end end, 2)
+end
+
 function Opening.start(play)
     Opening.order(play)
     local s = play.opening
@@ -313,21 +331,20 @@ function Opening.start(play)
     OpeningRail.restore()
     if not wanted then return OpeningRail.show(play, nil) end
     if stepOf(s) then OpeningCards.start(play) end
-    if not medal then
-        local position, yaw = pose(play)
-        medal = spawnObjectData({data={
-            Name = "backgammon_piece_white", GMNotes = "dz:setup:coin", Tooltip = true,
-            Sticky = false, Snap = false, Grid = false, Hands = false, DragSelectable = false,
-            HideWhenFaceDown = false,
-            Transform = {posX = position[1], posY = position[2], posZ = position[3], rotX = 0, rotY = yaw,
-                rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
-        }})
+    mountMedal(play)
+end
+
+-- Keep the existing hands, votes and storm prompts. A normal phase exit
+-- clears the reference before this callback runs.
+function Opening.destroy(object, play)
+    if medal ~= object then return end
+    local function repair()
+        if medal ~= object or not object.isDestroyed() then return end
+        if busy or play.queue then return Wait.frames(repair, 2) end
+        medal = nil
+        if stepOf(play.opening) or weather(play) then mountMedal(play) end
     end
-    local current = medal
-    if not current then return end
-    current.memo = edition
-    current.interactable = true
-    Wait.frames(function() if medal == current and not current.isDestroyed() then show(play) end end, 2)
+    Wait.frames(repair, 1)
 end
 
 finish = function(play, problem)

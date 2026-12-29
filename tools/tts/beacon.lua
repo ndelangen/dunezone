@@ -217,9 +217,9 @@ function Beacon.show(play, hover)
     Beacon.hide()
     local current = Phase.at(play)
     if not current or current.id ~= "battle" then return end
-    local slot, coin = Phase.currentSpot(play)
+    local slot = Phase.currentSpot(play)
     local home = {x=slot[1], y=slot[2]+.099, z=slot[3]}
-    local scene = {home = home, hover = hover, coin = coin, disc = disc(home)}
+    local scene = {home = home, hover = hover, disc = disc(home)}
     active = scene
     Motion.run(0, 0.56, function(t)
         if active ~= scene or scene.disc.isDestroyed() then return false end
@@ -255,8 +255,9 @@ end
 -- to the coin, except while a player is carrying the handle.
 function Beacon.turn(object, play, color, spin, flip, oldSpin, oldFlip)
     local scene = active
-    if scene and handle(object) and not scene.carrier and scene.coin and not scene.coin.isDestroyed() then
-        Phase.turn(scene.coin, play, color, spin, flip, oldSpin, oldFlip)
+    if scene and handle(object) and not scene.carrier then
+        local _, coin = Phase.currentSpot(play)
+        if coin and not coin.isDestroyed() then Phase.turn(coin, play, color, spin, flip, oldSpin, oldFlip) end
     end
 end
 

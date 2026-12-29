@@ -469,6 +469,17 @@ function Phase.isCoin(object)
     return indexOf(object) ~= nil
 end
 
+-- A page change retires spare coins on purpose. Rebuild only the page
+-- that lost a piece, once TTS has removed it from the table.
+function Phase.destroy(object, play)
+    local key = (object.getGMNotes() or ""):match("^dz:phase:(.+)$")
+    if not key or pieces[key] ~= object then return end
+    local page = pieces
+    Wait.frames(function()
+        if pieces == page and object.isDestroyed() then Phase.start(play) end
+    end, 1)
+end
+
 function Phase.drop(object, play)
     local source = indexOf(object)
     if not source or spinning == object then return end

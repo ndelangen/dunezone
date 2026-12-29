@@ -1,6 +1,7 @@
 """Run python tools/tts/test-setup.py to exercise the compiled deal with late TTS callbacks."""
 
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -483,6 +484,22 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 5)
         self.assertIn("moves the storm", g.find("dz:opening:guide").data.Text.Text)
 
+    def test_replacing_the_setup_coin_keeps_the_deal_and_advances_once(self):
+        self.check_deal()
+        g = self.game
+        g.dealHands()
+        g.onObjectNumberTyped(g.find("dz:setup:coin"), "White", 2)
+        self.deal("deal")
+        opening = json.loads(g.onSave())["opening"]
+        g.find("dz:setup:coin").destruct()
+        g.flush()
+        coin, = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:setup:coin"]
+        self.assertEqual(json.loads(g.onSave())["opening"], opening)
+        self.assertEqual(g.calls, 2)
+        self.assertIn("Deal 2 traitors", coin.data.Nickname)
+        g.flip(coin)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+
     def test_weather_coin_matches_the_phase_disc_and_returns_to_the_weather_station(self):
         self.check_deal()
         g = self.game
@@ -504,6 +521,12 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(json.loads(g.onSave())["weather"]["second"])
         self.assertEqual(to_python(control.getPosition()), home)
         self.assertEqual(control.getRotation().y, -45)
+        control.destruct()
+        g.flush()
+        self.assertEqual(to_python(g.find("dz:setup:coin").getPosition()), home)
+        self.assertTrue(json.loads(g.onSave())["weather"]["second"])
+        g.turn(disc, 15)
+        self.assertFalse(any(o.getGMNotes() == "dz:setup:coin" for o in g.getObjects().values()))
 
     def test_reload_replaces_legacy_relief_and_captions_with_one_medallion(self):
         self.check_deal()
@@ -539,6 +562,49 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(controls[0].getAttachments()[1].gm_notes, "/obj/icon/traitor.obj")
             self.assertIn("Deal 4 traitors", controls[0].data.Nickname)
             self.assertIsNotNone(controls[0].menu["Flip to continue"])
+
+    def test_missing_storm_controls_keep_the_choices_and_finish_one_spin(self):
+        self.check_deal()
+        g = self.game
+        g.Player.Red.seated = True
+        saved = json.loads(g.onSave())
+        last = len(saved["opening"]["steps"])
+        saved["opening"]["index"] = last
+        g.interrupt()
+        self.load(json.dumps(saved))
+        g.flush()
+
+        def confirm(color):
+            button = re.search(rf'id="(storm_\d+_{color}_confirm)"', g.stormXml).group(1)
+            g.chooseStormNumber(g.Player[color], "", button)
+
+        confirm("White")
+        pending = g.stormXml
+        g.find("dz:setup:coin").destruct()
+        g.flush(5)
+        self.assertEqual(g.stormXml, pending)
+        self.assertIn("Show storm prompts", g.find("dz:setup:coin").menu.keys())
+        g.find("Storm").destruct()
+        confirm("Red")
+        g.flush(30)
+        self.assertTrue(json.loads(g.onSave())["opening"]["spinning"])
+        self.assertTrue(g.find("Storm").getLock())
+        g.find("dz:setup:coin").destruct()
+        g.find("dz:storm").destruct()
+        g.find("Storm").destruct()
+        g.flush(6)
+        self.assertTrue(json.loads(g.onSave())["opening"]["spinning"])
+        self.assertTrue(g.find("Storm").getLock())
+        angle = g.find("dz:storm").getRotation().y
+        g.flush(1)
+        self.assertLess(g.find("dz:storm").getRotation().y, angle)
+        g.flush(400)
+        result = json.loads(g.onSave())
+        self.assertEqual(result["opening"]["index"], last + 1)
+        self.assertEqual(result["storm"], (saved["storm"] - 20) % 18)
+        self.assertEqual(g.find("dz:storm").getRotation().y, result["storm"] * 20)
+        self.assertFalse(g.find("Storm").getLock())
+        self.assertFalse(any(o.getGMNotes() == "dz:setup:coin" for o in g.getObjects().values()))
 
     def test_only_the_two_private_storm_choices_can_finish_setup(self):
         self.check_deal()
