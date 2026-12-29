@@ -130,7 +130,7 @@ local function arrange(group, play, settled)
     -- Center the combined rows on the emblem. Keep one portrait size for
     -- the first two rows and put troops along their north edge.
     local limit = Tabletop.scale(play.count) / 0.96
-    local depth = 2 * (outer - 0.66 - center)
+    local depth = Vats.back - Vats.front
     local rows, portrait = math.ceil(#leaders / 3), math.min(width / 3, 0.63)
     local step, columns = grid(#piles, width, depth - math.min(rows, 2) * portrait, limit)
     local troopDepth = math.ceil(#piles / columns) * step
@@ -151,7 +151,7 @@ local function arrange(group, play, settled)
             local r = math.sqrt(x*x + z*z)
             local side = math.abs(x * math.cos(group.angle) + z * math.sin(group.angle))
             local along = x * math.sin(group.angle) - z * math.cos(group.angle)
-            if r - radius < inner + 0.12 or r + radius > outer - 0.62 or
+            if r - radius < Vats.front or r + radius > Vats.back or
                 along * math.sin(span/2) - side * math.cos(span/2) < radius + 0.04 then
                 straight = false
             end

@@ -78,7 +78,6 @@ local function progress(coin, done, count)
     shownDone = done
     local hint = done .. " of " .. count .. " done\nClick or flip for free troops. Turn to choose a type.\nRight-click to revive one troop. Pay its cost by hand."
     coin.setDescription(hint)
-    if coin.editButton then coin.editButton({index=0, tooltip=name .. "\n" .. hint}) end
 end
 
 local updateMenu, bindCrest
@@ -96,7 +95,7 @@ function Tanks.onChanged(play)
     if active(play) and play.revival then refresh(play) end
 end
 
-local function control(object)
+function Revival.isTile(object)
     return tile and not tile.isDestroyed() and tile.getGUID() == object.getGUID()
 end
 
@@ -105,7 +104,7 @@ local function actor(play, object, color, targetSeat)
     if object.held_by_color and object.held_by_color ~= "" then return end
     if Tabletop.privateZone(object) then return end
     local seat = targetSeat or Order.seat(object)
-    if control(object) then
+    if Revival.isTile(object) then
         local p = object.getPosition()
         if (p.x-x)^2 + (p.z-z)^2 > 0.4^2 then return end
         if not seat then
@@ -194,7 +193,7 @@ function Tanks.onManual(play, seat)
 end
 
 function Revival.click(object, color, play)
-    if not control(object) then return end
+    if not Revival.isTile(object) then return end
     local row = actor(play, object, color)
     if row then take(play, row, color) end
 end
@@ -203,7 +202,7 @@ function Revival.number(object, color, number, play)
     if not active(play) then return end
     if Order.seat(object) then return true end
     local seat = Tanks.troopSeat(object)
-    if not seat and not control(object) then return end
+    if not seat and not Revival.isTile(object) then return end
     local row = actor(play, object, color, seat)
     if row then take(play, row, color, number, seat and object) end
     return true
@@ -212,7 +211,7 @@ end
 -- This repeatable gesture is the same as taking one casualty by hand.
 -- Players settle any cost themselves, even after the free claim.
 local function one(play, object, color)
-    if not control(object) then return end
+    if not Revival.isTile(object) then return end
     local row = actor(play, object, color)
     if not row then return end
     local claim = play.revival.claims[tostring(row.seat)]
@@ -238,7 +237,7 @@ updateMenu = function(play, object)
         if claim and (claim.passed or claim.manual) then
             local label = (claim.passed and "Undo pass" or "Undo revival mark") .. " (" .. seats[row.seat] .. ")"
             object.addContextMenuItem(label, function(color)
-                if play.revival ~= round or not control(object) or claims[key] ~= claim then return end
+                if play.revival ~= round or not Revival.isTile(object) or claims[key] ~= claim then return end
                 if actor(play, object, color, row.seat) then
                     claims[key] = nil
                     refresh(play, true)
@@ -249,13 +248,13 @@ updateMenu = function(play, object)
 end
 
 function Revival.drop(object, play)
-    if not control(object) then return end
+    if not Revival.isTile(object) then return end
     Motion.home(object, {x,height,z}, {0,yaw,0})
     return true
 end
 
 function Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
-    if control(object) then
+    if Revival.isTile(object) then
         if not active(play) then return true end
         if flip ~= oldFlip then
             Revival.click(object, color, play)
@@ -338,14 +337,6 @@ function Revival.phase(play, stage)
     shownDone = -1
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     restoreClaims(play, turn)
-    -- Keep the hit area inside the rounded face so the edges stay easy to grab.
-    if coin.createButton then
-        coin.createButton({
-            click_function="takeMyFreeRevival", function_owner=Global, label="", tooltip=name,
-            position={0,.044,0}, width=228, height=428, font_size=1,
-            color={0,0,0,0}, hover_color={0,0,0,0}, press_color={0,0,0,0}
-        })
-    end
     refresh(play, true)
 end
 

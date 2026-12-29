@@ -12,23 +12,16 @@ from lupa.lua52 import LuaRuntime
 from test import TABLE, to_python
 
 
-BUTTONS = """
+INPUT = """
+Player.Action = {PickUp=8, FlipOver=5}
+Player.Grey = {color="Grey", seated=false}
 local spawn = spawnObjectData
 function spawnObjectData(params)
     local o = spawn(params)
     if o.interactable == nil then o.interactable = true end
-    o.createButton = function(button)
-        assert(not o.button)
-        o.button = button
-        o.click = function(color) _G[button.click_function](o, color, false) end
-    end
-    o.clearButtons = function() o.button, o.click = nil, nil end
-    o.editButton = function(changes)
-        assert(o.button and changes.index == 0)
-        for key, value in pairs(changes) do
-            if key ~= "index" then o.button[key] = value end
-        end
-    end
+    o.createButton = function(button) o.button = button end
+    o.clearButtons = function() o.button = nil end
+    o.click = function(color) return onPlayerAction(Player[color], Player.Action.PickUp, {o}) end
     return o
 end
 """
@@ -125,7 +118,7 @@ class RevivalTest(unittest.TestCase):
         self.g = self.lua.globals()
         self.g.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
         self.g.encode = lambda value: json.dumps(to_python(value))
-        self.lua.execute(TABLE + BUTTONS + before)
+        self.lua.execute(TABLE + INPUT + before)
         self.lua.execute(self.script + after)
 
     def start(self, rule="2 forces", multiple=False, count=2):
@@ -167,9 +160,9 @@ class RevivalTest(unittest.TestCase):
 
     def assert_progress(self, expected):
         coin = self.g.find("dz:revival:coin")
-        for hint in (coin.button.tooltip, coin.data.Description):
-            self.assertEqual(re.findall(r"\b\d+ of \d+ done\b", hint), [expected])
-            self.assertIn("Right-click to revive one troop. Pay its cost by hand.", hint)
+        hint = coin.data.Description
+        self.assertEqual(re.findall(r"\b\d+ of \d+ done\b", hint), [expected])
+        self.assertIn("Right-click to revive one troop. Pay its cost by hand.", hint)
 
     def take(self, color="White"):
         self.g.find("dz:revival:coin").click(color)
@@ -304,12 +297,32 @@ class RevivalTest(unittest.TestCase):
         self.assertEqual(left.getGUID(), g.find("dz:revival:coin").getGUID())
         self.assertEqual(to_python(left.data.ColorDiffuse), white)
 
+    def test_tile_vetoes_drags_and_only_single_picks_revive_the_acting_player(self):
+        g = self.start()
+        tile, troop = g.find("dz:revival:coin"), g.stock(1, 1)
+        for group in ((tile, troop), (troop, tile)):
+            self.assertFalse(g.onPlayerAction(g.Player.Red, g.Player.Action.PickUp, self.lua.table(*group)))
+        self.assertTrue(g.onPlayerAction(g.Player.Red, g.Player.Action.FlipOver, self.lua.table(tile)))
+        self.assertTrue(g.onPlayerAction(g.Player.White, g.Player.Action.PickUp, self.lua.table(troop)))
+        drops = []
+        tile.held_by_color = "Red"
+        tile.drop = lambda: drops.append(tile.getGUID())
+        g.onObjectPickUp("Red", tile)
+        self.assertEqual(drops, [tile.getGUID()])
+        tile.held_by_color = None
+        self.assert_status("Pending", 2)
+        self.assertFalse(tile.click("Red"))
+        g.flush()
+        self.assert_status("Taken", 2)
+        self.assert_status("Pending", 1)
+        self.assertEqual((self.quantity(1), self.quantity(2)), (2, 4))
+
     def test_instant_and_delayed_inputs_take_one_allowance_per_turn(self):
         g = self.start()
         medal = g.find("dz:revival:coin")
         self.assertEqual(medal.data.Nickname, "Take my free revival")
-        self.assertEqual(medal.button.color[4], 0)
-        medal.click("White")
+        self.assertIsNone(medal.button)
+        self.assertFalse(medal.click("White"))
         medal.click("White")
         g.flip(medal)
         self.assertEqual(self.quantity(), 4)

@@ -37,7 +37,7 @@ export const tanksPad = {
   inner,
   outer,
   halfAngle,
-  title: 20.95,
+  title: 20.86,
   ink: playUiColors.annotationGold,
   revivalAngle: halfAngle + tiles.revival.angle,
   revivalHeight: lipHeight / 2,
@@ -159,8 +159,13 @@ async function title() {
   const position = letters.getAttribute('position');
   const indices = letters.getIndex()!;
   const lines: string[] = [];
+  // Follow the outer brass rail so the end letters have the same clearance
+  // as the middle. The mesh origin stays on the centre of the text.
+  const baseline = tanksPad.title * 100;
   for (let i = 0; i < position.count; i++) {
-    lines.push(`v ${(-position.getX(i) * scale).toFixed(5)} 1.4 ${(-position.getY(i) * scale).toFixed(5)}`);
+    const angle = (-position.getX(i) * scale) / baseline;
+    const point = polar(baseline + position.getY(i) * scale, angle);
+    lines.push(`v ${point.x.toFixed(5)} 1.4 ${(point.y + baseline).toFixed(5)}`);
   }
   for (let i = 0; i < indices.count; i += 3) {
     lines.push(`f ${indices.getX(i) + 1} ${indices.getX(i + 2) + 1} ${indices.getX(i + 1) + 1}`);

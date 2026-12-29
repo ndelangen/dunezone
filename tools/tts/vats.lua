@@ -1,5 +1,8 @@
 local Vats = tanksPad
-Vats.center = (Vats.inner + Vats.outer) / 2 - 0.12
+-- Centre the art and casualties in the space between the inner rim and
+-- the lettering, leaving the full tray available for drops.
+Vats.front, Vats.back = Vats.inner + 0.16, Vats.outer - 0.66
+Vats.center = (Vats.front + Vats.back) / 2
 
 -- The revival control and cases follow the same curved rails as the Tanks.
 function Vats.pose(angle, radius)
@@ -67,12 +70,13 @@ end
 -- Keep the faction mark under the casualties. Its centre is the drop
 -- location even for homebrew factions that have no emblem.
 function Vats.symbol(play, row, angle, count, existing, stage)
-    local size = math.min(2.42, 2 * Vats.inner * math.sin(Vats.halfAngle/count) - 0.18)
+    local width = 2 * Vats.front * math.sin(Vats.halfAngle / count)
+    local size = 0.76 * math.min(width, Vats.back - Vats.front)
     local art
     for _, mark in ipairs(play.inlays or {}) do
         if mark.seat == row.seat then art = Inlay.model(mark, size) break end
     end
-    local key = "dz:vats:" .. count .. ":" .. (art and art.CustomMesh.MeshURL or "blank")
+    local key = "dz:vats:" .. count .. ":" .. string.format("%.3f", size) .. ":" .. (art and art.CustomMesh.MeshURL or "blank")
     if existing and existing.memo ~= key then
         existing.destruct()
         existing = nil

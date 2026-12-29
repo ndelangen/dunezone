@@ -212,8 +212,19 @@ test('each faction crest and its casualties sit on the same dark surface at ever
 test('the title clears the casualty rows and sits between the bed and the brass lip', () => {
   const { min, max } = new Box3().setFromObject(title);
   expect(min.y).toBeGreaterThan(surface(tanksPad.title, 0)!.point.y);
-  expect(max.x).toBeCloseTo(-min.x);
   expect(max.x - min.x).toBeGreaterThan(2);
-  expect(tanksPad.title - max.z).toBeGreaterThan(20.69);
-  expect(Math.hypot(max.x, tanksPad.title - min.z)).toBeLessThan(tanksPad.outer - 0.12);
+  const positions = (title.children[0] as Mesh).geometry.getAttribute('position');
+  let left = 0,
+    right = 0;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i) / 100;
+    const z = tanksPad.title - positions.getZ(i) / 100;
+    const angle = Math.atan2(x, z);
+    left = Math.min(left, angle);
+    right = Math.max(right, angle);
+    const r = Math.hypot(x, z);
+    expect(r).toBeGreaterThan(20.719);
+    expect(r).toBeLessThan(tanksPad.outer - 0.299);
+  }
+  expect(right).toBeCloseTo(-left, 6);
 });

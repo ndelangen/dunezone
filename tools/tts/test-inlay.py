@@ -1,6 +1,7 @@
 """Check the seat emblems in the compiled Tabletop Simulator script."""
 
 import json
+import math
 import subprocess
 import unittest
 from pathlib import Path
@@ -28,12 +29,12 @@ class InlayTest(unittest.TestCase):
         self.reload()
 
     def reload(self):
-        self.inlay, self.table, self.seats, self.vats = self.lua.execute(self.script + """
+        self.inlay, self.table, self.seats, self.vats, self.tanks = self.lua.execute(self.script + """
 function seatPlayers(n)
     seats = {}
     for i = 1, n do seats[i] = available[i] end
 end
-return Inlay, Tabletop, seatPlayers, Vats
+return Inlay, Tabletop, seatPlayers, Vats, Tanks
 """)
         self.seats(6)
 
@@ -59,6 +60,31 @@ return Inlay, Tabletop, seatPlayers, Vats
         self.assertFalse(empty.interactable)
         self.assertFalse(len(empty.data.ChildObjects))
         self.assertTrue(base.isDestroyed())
+
+    def test_tank_symbols_keep_even_margins_along_the_arc(self):
+        for count in range(2, 17):
+            self.seats(count)
+            rows = [{"seat": seat} for seat in range(1, count + 1)]
+            inlays = [{**ATREIDES, **row} for row in rows]
+            self.tanks.start(self.lua.table_from({"count": count, "tanks": rows, "inlays": inlays}, recursive=True))
+            self.game.flush()
+            for seat in range(1, count + 1):
+                mark = self.game.find(f"dz:tanks:{seat}")
+                p = mark.getPosition()
+                angle = math.atan2(p.x, -p.z)
+                self.assertAlmostEqual(angle, self.vats.halfAngle * ((2 * seat - 1) / count - 1))
+                self.assertAlmostEqual(mark.getRotation().y, -math.degrees(angle))
+                r = math.hypot(p.x, p.z)
+                art = mark.data.ChildObjects[1].Transform
+                half = 50 * art.scaleX
+                self.assertAlmostEqual(art.scaleX, art.scaleZ)
+                self.assertAlmostEqual(art.posX, -half)
+                self.assertAlmostEqual(art.posZ, -half)
+                self.assertAlmostEqual(r - self.vats.front, self.vats.back - r)
+                self.assertGreater(r - half - self.vats.inner, .4)
+                self.assertGreater(self.vats.title - r - half, .45)
+                # Even a square homebrew mark must clear the radial edges.
+                self.assertGreater((r - half) * math.tan(self.vats.halfAngle / count) - half, .15)
 
     def test_alignment_and_clearance(self):
         for count in range(2, 17):

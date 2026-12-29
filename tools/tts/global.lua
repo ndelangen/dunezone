@@ -812,13 +812,18 @@ end
 -- The floating controls take flips and turns in place. Veto a pickup
 -- before TTS moves anything, including a player's multi-selection.
 local function fixedControl(play, object)
-    if Phase.isCoin(object) or (play.battle and BattleRail.key(object)) then return true end
+    if Phase.isCoin(object) or Revival.isTile(object) or (play.battle and BattleRail.key(object)) then return true end
     local opening = play.opening
     return opening and opening.steps[opening.index] and object.getGMNotes() == "dz:setup:coin"
 end
 
-function onPlayerAction(_, action, targets)
+function onPlayerAction(player, action, targets)
     if action == Player.Action.PickUp and state.play then
+        -- Use the tile's curved collider. A group selection must never claim troops.
+        if #targets == 1 and Revival.isTile(targets[1]) then
+            Revival.click(targets[1], player.color, state.play)
+            return false
+        end
         for _, object in ipairs(targets) do
             if fixedControl(state.play, object) then return false end
         end
@@ -1063,12 +1068,6 @@ end
 
 function openingAction(object, color, alt)
     if state.play and not alt then Opening.press(state.play, object, color) end
-end
-
-function takeMyFreeRevival(object, color, alt)
-    if alt then return end
-    local play = state.play
-    if play and not play.queue and not play.battle then Revival.click(object, color, play) end
 end
 
 function onObjectSpawn(object)
