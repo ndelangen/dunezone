@@ -219,9 +219,9 @@ function OpeningRail.guide(play, step)
         nextStep = advance
         z, nextZ = #(play.order or {}) > 8 and -7.08 or -5.93, 9.15
         if kind == "traitors" then
-            if s.manualTraitors then guide = "Deal by hand. Drop unwanted cards face down on the table."
+            if s.manualTraitors then guide = "Deal by hand. Flip to return (F) or drag to the centre."
             elseif waiting(s, "deal") then guide = dealHint
-            else guide = "Keep your choices. Drop the rest on the table face down." end
+            else guide = "Flip unwanted traitors in your hand (F) or drag them to the centre." end
         elseif s.treachery == 0 then
             guide = "Each faction gets one Fate card."
         elseif waiting(s, "treachery") then

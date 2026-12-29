@@ -1081,6 +1081,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         if OpeningRail.action(object) then return false end
         if PlanPieces.owner(state.play, object) then return false end
+        if math.abs(flip - oldFlip) == 180 and Returns.flip(state.play, object) then return false end
         if Phase.turn(object, state.play, color, spin, flip, oldSpin, oldFlip) then return false end
         if object.getGMNotes():match("^dz:beacon") then
             Beacon.turn(object, state.play, color, spin, flip, oldSpin, oldFlip)

@@ -167,7 +167,7 @@ end
 
 -- A role on the deck itself can be lost when the last two cards separate.
 -- Check every member instead, and refuse to disturb an unrelated card.
-local function scan(role, action, original)
+local function scan(role, action, original, returned)
     local private, held = hands(role)
     local piles, total = {}, 0
     local firstDeal = action == "deal" and original and next(held) == nil
@@ -177,18 +177,24 @@ local function scan(role, action, original)
             return nil, "Take the traitors out of their bags before resetting."
         end
         local n = count(piece, role)
-        if n > 0 then
+        if n > 0 and action ~= "reset" then
             local hidden = private[piece.getGUID()] or Tabletop.inHandOrHidden(piece)
-            if action == "reset" or not hidden or (firstDeal and unopened(piece)) then
-                if n ~= math.max(1, piece.getQuantity()) then return nil, "Separate the mixed deck first." end
-                if carried(piece) then return nil, "Set the cards down first." end
-                if action ~= "reset" and (piece.getLock() or Motion.busy(piece)) then return nil, "Unlock the cards on the table first." end
-                if (action == "deal" or action == "treachery" or action == "skills" or action == "fate") and not piece.is_face_down then
-                    return nil, "Turn the draw pile face down first."
-                end
-                piles[#piles + 1] = piece
-                total = total + n
+            if hidden and not (firstDeal and unopened(piece)) then n = 0 end
+        end
+        if action == "deal" and n > 0 then
+            local seen = Returns.count(piece, returned)
+            if seen > 0 and seen < n then return nil, "Separate returned traitors from the draw pile first." end
+            n = n - seen
+        end
+        if n > 0 then
+            if n ~= math.max(1, piece.getQuantity()) then return nil, "Separate the mixed deck first." end
+            if carried(piece) then return nil, "Set the cards down first." end
+            if action ~= "reset" and (piece.getLock() or Motion.busy(piece)) then return nil, "Unlock the cards on the table first." end
+            if (action == "deal" or action == "treachery" or action == "skills" or action == "fate") and not piece.is_face_down then
+                return nil, "Turn the draw pile face down first."
             end
+            piles[#piles + 1] = piece
+            total = total + n
         end
     end
     return {piles=piles, count=total, held=held}
@@ -201,6 +207,7 @@ function OpeningCards.start(play)
     s.dealt = s.dealt or {traitors={}, treachery={}}
     s.dealt.skills = s.dealt.skills or {}
     s.dealt.fate = s.dealt.fate or {}
+    Returns.restore(play)
     if not s.traitorSource and (s.traitors or 0) > 0 then
         local data = {}
         for _, piece in ipairs(getObjects()) do
@@ -239,7 +246,7 @@ function OpeningCards.stage(play)
     local s = play.opening
     SharedCase.ensure()
     if s.traitorsPlaced or not s.dealt or next(s.dealt.traitors) or (s.traitors or 0) == 0 then return end
-    local cards = scan(traitor, "deal", not s.centralTraitors)
+    local cards = scan(traitor, "deal", not s.centralTraitors, s.returned)
     if not cards then return end
     if cards.count ~= s.traitors or next(cards.held) then return end
     if s.centralTraitors then
@@ -379,7 +386,7 @@ function OpeningCards.act(play, action, seat, done)
     if action == "deal" and s.manualTraitors then return done("Deal this traitor deck by hand.") end
     local key = role == traitor and "traitors" or action
     local dealt = s.dealt[key]
-    local cards, issue = scan(role, action, not s.traitorsPlaced and not next(dealt))
+    local cards, issue = scan(role, action, not s.traitorsPlaced and not next(dealt), s.returned)
     if not cards then return done(issue) end
     if action == "reset" then return reset(play, cards, done) end
     local orders, wanted = recipients(s, key, seat, cards.held)
@@ -418,7 +425,7 @@ function OpeningCards.act(play, action, seat, done)
                 -- Native deal can retire the deck before its last Card exists.
                 -- Let the other hands settle, then recheck the public card.
                 return Wait.frames(function()
-                    local last, problem = scan(role, action)
+                    local last, problem = scan(role, action, false, s.returned)
                     if last and last.count == 1 and not last.held[target.color] then
                         pile = last.piles[1]
                         if send(target) then complete() end

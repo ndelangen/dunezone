@@ -349,7 +349,9 @@ class OpeningRailTest(unittest.TestCase):
         self.assertFalse(done.lines and len(done.lines))
         self.assertEqual(done.data.Text.Text, "Traitors dealt")
         self.assertEqual(done.data.Text.fontSize, 34)
-        self.assertIn("face down", self.g.find("dz:opening:guide").data.Text.Text)
+        instructions = self.g.find("dz:opening:guide").data.Text.Text
+        self.assertIn("in your hand (F)", instructions)
+        self.assertIn("drag them to the centre", instructions)
         self.press("deal", "Red")
         self.assertEqual(len(self.g.calls), 2)
 

@@ -121,7 +121,7 @@ local function tooltip(play, step)
     if step.kind == "traitors" or step.kind == "treachery" then
         local hint = step.text .. "\nFlip (F) or rotate right (E) on the gold phase icon to continue."
         if step.kind == "traitors" then
-            hint = hint .. " Drop unwanted cards face down on the table."
+            hint = hint .. "\nTo return a traitor, flip it in your hand (F) or drag it to the centre."
             if OpeningCards.canReset(play.opening) then hint = hint .. " Click Redo traitors for a fresh deck." end
         end
         return hint

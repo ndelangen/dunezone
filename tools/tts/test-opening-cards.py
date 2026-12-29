@@ -233,6 +233,122 @@ class OpeningCardsTest(unittest.TestCase):
         self.assertEqual(len(g.calls), 2)
         self.assertEqual(g.supply.getQuantity(), 3)
 
+    def deal_white(self):
+        self.g.begin(6)
+        self.g.stage()
+        self.g.draw = self.g.find("dz:traitors")
+        self.act("deal", 1)
+        self.execute("play.count, play.ring = 2, {3, 11}")
+
+    def drop_white_traitor(self):
+        self.deal_white()
+        self.execute("""
+            discard = hands.White[1]
+            discard.data.GUID = discard.getGUID()
+            function dragDiscard(x)
+                discard.held_by_color = "White"
+                onObjectPickUp("White", discard)
+                if hands.White[1] == discard then table.remove(hands.White, 1) end
+                discard.setPosition({x, 1, 5})
+                discard.held_by_color = nil
+                onObjectDrop("White", discard)
+            end
+            dragDiscard(3)
+            flush(1)
+        """)
+
+    def check_red_draws_unseen_traitors(self):
+        g = self.g
+        seen = g.discard.data.CardID
+        self.act("deal")
+        self.assertEqual(to_python(g.calls), [[2, "White"], [2, "Red"]])
+        self.assertEqual((len(g.hands.White), len(g.hands.Red)), (1, 2))
+        self.assertNotIn(seen, [card.data.CardID for card in g.hands.Red.values()])
+        self.assertFalse(g.discard.isDestroyed())
+        self.assertTrue(g.discard.is_face_down)
+        self.assertEqual(g.draw.getQuantity(), 2)
+
+    def test_reload_one_frame_after_a_manual_drop_keeps_the_return_out_of_the_deal(self):
+        self.drop_white_traitor()
+        self.reload()
+        self.check_red_draws_unseen_traitors()
+
+    def test_moving_a_return_again_before_it_settles_keeps_it_out_of_the_deal(self):
+        self.drop_white_traitor()
+        self.execute("dragDiscard(6); flush()")
+        self.check_red_draws_unseen_traitors()
+
+    def partial_deal_with_return(self):
+        self.deal_white()
+        self.execute("""
+            function flipWhite()
+                local card = hands.White[1]
+                -- TTS keeps a card's GUID when it joins a deck and updates the hand on exit.
+                card.data.GUID = card.getGUID()
+                assert(tryObjectRotate(card, 0, 180, "White", 0, 0) == false)
+                assert(card.is_face_down)
+                table.remove(hands.White, 1)
+                flush()
+                return card
+            end
+            discard = flipWhite()
+        """)
+
+    def test_flip_then_reload_keeps_a_seen_traitor_out_of_the_next_hand_until_packing(self):
+        g = self.g
+        self.partial_deal_with_return()
+        self.reload()
+        self.check_red_draws_unseen_traitors()
+        self.assertIsNone(g.pack())
+        self.assertTrue(g.discard.isDestroyed())
+        deck = g.find("More decks and tokens").data.ContainedObjects[1]
+        self.assertEqual(len(deck.ContainedObjects), 4)  # Two undealt, one returned and the double back.
+        self.assertEqual((len(g.hands.White), len(g.hands.Red)), (1, 2))
+        self.assertIsNone(g.play.opening.returned)
+
+    def test_return_stack_stays_out_of_the_partial_deal_and_redo_collects_it(self):
+        g = self.g
+        self.partial_deal_with_return()
+        self.execute("""
+            flipWhite()
+            for _, pile in ipairs(getObjects()) do
+                if pile.type == "Deck" and pile ~= draw then
+                    for _, card in ipairs(pile.getObjects()) do
+                        if play.opening.returned[card.guid] then returns = pile end
+                    end
+                end
+            end
+            assert(returns and returns.is_face_down)
+        """)
+        self.reload()
+        self.act("deal", 2)
+        self.assertFalse(g.returns.isDestroyed())
+        self.assertEqual(g.returns.getQuantity(), 2)
+        self.assertEqual(len(g.hands.Red), 2)
+        self.act("reset")
+        self.assertTrue(g.returns.isDestroyed())
+        self.assertEqual(g.traits(), (6, 1))
+        self.assertIsNone(g.play.opening.returned)
+
+    def test_mixed_return_and_draw_pile_stops_the_deal_before_moving_or_shuffling(self):
+        g = self.g
+        self.partial_deal_with_return()
+        self.execute("""
+            mixed = group({draw, discard})[1]
+            mixed.setPosition({8, 1, 1})
+        """)
+        before = to_python(g.mixed.getObjects())
+        shuffles = g.shuffles
+        g.act("deal", 2)
+        self.assertEqual(g.completed, 1)
+        self.assertIn("returned", (g.problem or "").lower())
+        self.assertFalse(g.mixed.isDestroyed())
+        self.assertEqual(to_python(g.mixed.getObjects()), before)
+        self.assertEqual(g.mixed.getPosition().x, 8)
+        self.assertEqual(g.shuffles, shuffles)
+        self.assertEqual((len(g.hands.White), len(g.hands.Red)), (1, 0))
+        self.assertEqual(len(g.calls), 1)
+
     def test_starting_treachery_uses_each_seats_count_including_the_last_single(self):
         self.g.begin(6)
         self.act("treachery", 1)

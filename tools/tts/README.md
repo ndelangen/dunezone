@@ -216,8 +216,9 @@ table asks you to deal by hand, use the deck in the center. If your ruleset
 has a Leader Skill deck, it sits beside the traitors. Click **Deal 2 skills each**
 to deal them.
 
-Leave the traitors you want in your hand or behind your shield. Drop the rest
-face down on the table. They land just inside your ring crest. Only you can
+Keep the traitors you want in your hand or behind your shield. To return one,
+hover over it in your hand and press **F**, or drag it to the centre.
+Either way, it lands face down just inside your ring crest. Only you can
 see the returned and kept counts below your setup crest. If you see **0 kept**
 and meant to keep a card, put it back in your hand or behind your shield
 before advancing.

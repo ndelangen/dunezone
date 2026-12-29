@@ -1,5 +1,5 @@
 local Returns = {}
-local pending, released = {}, {}
+local pending, released, collecting = {}, {}, {}
 local screen = "dz:traitor:withdrawal"
 
 local function active(play)
@@ -28,7 +28,7 @@ local function skill(piece)
     return (piece.type == "Card" or piece.type == "Deck") and Extras.isSkill(piece.getData())
 end
 
-local function owner(piece)
+local function handOwner(piece)
     for _, color in ipairs(available) do
         local player = Player[color]
         if player and player.getHandObjects then
@@ -39,23 +39,31 @@ local function owner(piece)
             end
         end
     end
+end
+
+local function owner(piece)
+    local color = handOwner(piece)
+    if color then return color end
     for _, zone in ipairs(piece.getZones()) do
         if Tabletop.isHandOrHidden(zone) then return zone.getData().FogColor or true end
     end
 end
 
-local function remember(play, piece, color)
+local function ringSeat(play, color)
     for seat, player in ipairs(seats) do
-        if player == color and play.ring and play.ring[seat] then
-            pending[piece.getGUID()] = pending[piece.getGUID()] or seat
-            -- TTS reapplies the pointer's own flip while carrying a card.
-            -- Hide the face during that frame and turn the pointer as well.
-            if piece.attachHider then piece.attachHider(screen, true) end
-            piece.held_flip_index = 12
-            piece.setRotation({0, piece.getRotation().y, 180})
-            return
-        end
+        if player == color and play.ring and play.ring[seat] then return seat end
     end
+end
+
+local function remember(play, piece, color)
+    local seat = ringSeat(play, color)
+    if not seat then return end
+    pending[piece.getGUID()] = pending[piece.getGUID()] or seat
+    -- TTS reapplies the pointer's own flip while carrying a card.
+    -- Hide the face during that frame and turn the pointer as well.
+    if piece.attachHider then piece.attachHider(screen, true) end
+    piece.held_flip_index = 12
+    piece.setRotation({0, piece.getRotation().y, 180})
 end
 
 function Returns.pick(play, piece, color, container)
@@ -86,6 +94,17 @@ function Returns.inTransit(piece)
     return seat and seats[seat]
 end
 
+-- A manual return takes two frames to settle. Don't let another faction
+-- draw it in the meantime, even if TTS has already grouped the cards.
+function Returns.count(piece, returned)
+    if not returned and not next(released) then return 0 end
+    local n = 0
+    for _, guid in ipairs(cards(piece) or {}) do
+        if released[guid] or (returned and returned[guid]) then n = n + 1 end
+    end
+    return n
+end
+
 function Returns.destroy(piece)
     pending[piece.getGUID()] = nil
 end
@@ -100,19 +119,86 @@ local function near(piece, x, z)
     return (p.x-x)^2 + (p.z-z)^2 < 1.5^2
 end
 
-local function sector(play, piece, ids, seat)
-    local slot = play.ring[seat]
+local function place(piece, x, y, z, heading)
+    -- A dragged card can still be spinning or travelling when TTS lets go.
+    piece.setVelocity({0,0,0})
+    piece.setAngularVelocity({0,0,0})
+    piece.setRotation({0, heading, 180})
+    piece.setPosition({x, y, z})
+end
+
+local function belongs(ids, returned, seat)
+    for _, guid in ipairs(ids) do
+        if returned[guid] ~= seat then return false end
+    end
+    return true
+end
+
+-- TTS can replace either card with a deck during these frames. Find the
+-- survivors by their contents and group only this seat's loose returns.
+local function collect(play, seat, x, z, heading)
+    local returned = play.opening.returned
+    local request = {}
+    collecting[seat] = request
+    Wait.frames(function()
+        if collecting[seat] ~= request then return end
+        collecting[seat] = nil
+        if not active(play) or play.opening.returned ~= returned then return end
+        local piles = {}
+        for _, piece in ipairs(getObjects()) do
+            if not piece.isDestroyed() and (piece.type == "Card" or piece.type == "Deck") and near(piece, x, z) then
+                local ids = cards(piece)
+                if ids and belongs(ids, returned, seat) and loose(piece) and not Motion.busy(piece) then
+                    piles[#piles+1] = piece
+                end
+            end
+        end
+        if #piles < 2 then return end
+        local stack = group(piles)
+        if stack and #stack == 1 then place(stack[1], x, 1.05, z, heading) end
+    end, 6)
+end
+
+local function spot(slot)
     local point, heading = Ring.snap(slot)
     -- The south sector shares its radial line with the opening deck case.
     local radius = slot == 4 and 11.2 or 12.6
-    local x, z = point[1]*radius/ringRadius, point[3]*radius/ringRadius
+    return point[1]*radius/ringRadius, point[3]*radius/ringRadius, heading
+end
+
+function Returns.restore(play)
+    if not active(play) or not play.opening.returned then return end
+    for _, seat in pairs(play.opening.returned) do
+        local slot = play.ring and play.ring[seat]
+        if slot and not collecting[seat] then collect(play, seat, spot(slot)) end
+    end
+end
+
+local function sector(play, piece, ids, seat)
+    local x, z, heading = spot(play.ring[seat])
     local height = 1.05
     for _, other in ipairs(getObjects()) do
         local stack = other ~= piece and cards(other)
         if stack and near(other, x, z) then height = height + #stack * 0.0272 end
     end
-    piece.setRotation({0, heading, 180})
-    piece.setPosition({x, height + (#ids-1)*0.0136, z})
+    place(piece, x, height + (#ids-1)*0.0136, z, heading)
+    collect(play, seat, x, z, heading)
+end
+
+-- Only an explicit flip in a native hand takes this shortcut. Hidden zones
+-- and cards already being dragged keep the normal pickup and drop behaviour.
+function Returns.flip(play, piece)
+    if not active(play) or piece.type ~= "Card" or piece.getGMNotes() ~= "dz:traitors" then return end
+    local id = piece.getGUID()
+    if pending[id] or piece.getLock() or (piece.held_by_color and piece.held_by_color ~= "") then return end
+    local seat = ringSeat(play, handOwner(piece))
+    if not seat then return end
+    released[id] = nil
+    local s = play.opening
+    s.returned = s.returned or {}
+    s.returned[id] = seat
+    sector(play, piece, {id}, seat)
+    return true
 end
 
 local function settle(play, piece, ids, release)
@@ -136,11 +222,19 @@ function Returns.drop(play, piece)
     local seat = pending[id]
     pending[id] = nil
     if not seat then return end
-    if not owner(piece) then piece.setRotation({0, piece.getRotation().y, 180}) end
+    local public = not owner(piece)
+    if public then piece.setRotation({0, piece.getRotation().y, 180}) end
     if piece.attachHider then piece.attachHider(screen, false) end
     if not active(play) then return end
     local ids = cards(piece)
     if not ids then return end
+    -- Saving or picking up a public card again can cancel the delayed move.
+    -- Record it now so a later deal can never draw it during that gap.
+    if public then
+        local s = play.opening
+        s.returned = s.returned or {}
+        for _, guid in ipairs(ids) do s.returned[guid] = seat end
+    end
     local release = {seat=seat}
     for _, guid in ipairs(ids) do released[guid] = release end
     -- Wait for the destination hand or hidden zone to register the drop.
@@ -164,7 +258,7 @@ function Returns.drop(play, piece)
 end
 
 function Returns.leave(play)
-    released = {}
+    released, collecting = {}, {}
     play.opening.returned = nil
     -- Keep the hider on a held card until its drop, even in the next phase.
     for id in pairs(pending) do
