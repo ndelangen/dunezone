@@ -294,7 +294,11 @@ test.each([revisionA, 'local-fixture', 'revision_2.0~A', 'art%20version%3A1'])(
       async (path) =>
         path === 'playCatalogue:rulesetSupply'
           ? { ruleset: faction, slots: [], board: null }
-          : { factions: [{ ...faction, token, color: '#123456', linked: true, published: true }] },
+          : {
+              page: [{ ...faction, token, color: '#123456', linked: true, published: true }],
+              isDone: true,
+              continueCursor: '',
+            },
       id
     );
     const previewPath = draft!.factions[0]!.token!.replace('/published/', '').replace('.jpg', '.png');

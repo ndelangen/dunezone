@@ -21,6 +21,14 @@ const first = { id: 'a', name: 'First', slug: 'first' };
 const second = { id: 'b', name: 'Second', slug: 'second' };
 const today = Date.parse('2026-10-19T12:00:00Z');
 
+function lastFactionPage(page: unknown[]) {
+  return { page, isDone: true, continueCursor: '' };
+}
+
+function factionPageArgs(cursor: string | null) {
+  return { rulesetId: first.id, paginationOpts: { cursor, numItems: 128, maximumBytesRead: 4_000_000 } };
+}
+
 test('the catalogue keeps supplements in order and marks only the rulesets that can start a game', async () => {
   const cover = `/user-images/${'b'.repeat(64)}.jpg`;
   const query = vi.fn(async (_path: string, args: Record<string, unknown>) => ({
@@ -167,12 +175,10 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
           defaultStorm,
           board: { ...arrakisBoardCapture, asset: second },
         }
-      : {
-          factions: [
-            { ...one, background: {}, emblem: '/vector/emblem/choam.svg' },
-            { ...two, emblem: '/vector/generic/guildeyes.svg' },
-          ],
-        }
+      : lastFactionPage([
+          { ...one, background: {}, emblem: '/vector/emblem/choam.svg' },
+          { ...two, emblem: '/vector/generic/guildeyes.svg' },
+        ])
   );
   expect(await ttsRuleset(query, first.id, today)).toEqual({
     ruleset: first,
@@ -194,8 +200,82 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
   });
   expect(query.mock.calls).toEqual([
     ['playCatalogue:rulesetSupply', { rulesetId: first.id }],
-    ['playCatalogue:draftableFactions', { rulesetId: first.id, includeSheets: true }],
+    ['playCatalogue:draftableFactionPage', factionPageArgs(null)],
   ]);
+});
+
+test('the draft lists more than 500 variants once each and follows the cursor through an empty page', async () => {
+  const variants = Array.from({ length: 501 }, (_, index) => ({
+    id: String(index).padStart(32, '0'),
+    slug: 'variant-' + index,
+    name: 'Variant ' + index,
+    color: '#123456',
+    linked: index < 500,
+    published: true,
+  }));
+  const last = variants[500]!;
+  const sheet = `/published/factions/${last.id}/sheet.pdf?v=late-revision`;
+  const pages = [
+    variants.slice(0, 128),
+    [],
+    variants.slice(128, 256),
+    variants.slice(256, 384),
+    [variants[383], ...variants.slice(384, 500), { ...last, sheet }],
+  ];
+  const query = vi.fn().mockResolvedValueOnce({ ruleset: first, slots: [], board: null });
+  for (const [index, page] of pages.entries()) {
+    query.mockResolvedValueOnce({ page, isDone: index === pages.length - 1, continueCursor: String(index + 1) });
+  }
+  const ruleset = await ttsRuleset(query, first.id, today);
+  expect(ruleset?.factions.map(({ id }) => id)).toEqual(variants.map(({ id }) => id));
+  expect(ruleset?.factions.at(-1)).toMatchObject({ id: last.id, linked: false, sheet });
+  expect(query.mock.calls.slice(1)).toEqual(
+    [null, '1', '2', '3', '4'].map((cursor) => ['playCatalogue:draftableFactionPage', factionPageArgs(cursor)])
+  );
+});
+
+test.each([
+  ['a repeated cursor', { page: [], isDone: false, continueCursor: 'next' }],
+  ['a missing page', { isDone: true, continueCursor: '' }],
+  ['a missing completion flag', { page: [], continueCursor: 'another' }],
+  ['a malformed variant', { page: [{ id: 'broken' }], isDone: true, continueCursor: '' }],
+])('the draft rejects %s on a continuation', async (_label, continuation) => {
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({ ruleset: first, slots: [], board: null })
+    .mockResolvedValueOnce({ page: [], isDone: false, continueCursor: 'next' })
+    .mockResolvedValueOnce(continuation);
+  await expect(ttsRuleset(query, first.id, today)).rejects.toThrow();
+  expect(query).toHaveBeenCalledTimes(3);
+});
+
+test('a split retries the current page with fewer rows and drops its partial results', async () => {
+  const row = { ...first, color: '#123456', linked: true, published: true };
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({ ruleset: first, slots: [], board: null })
+    .mockResolvedValueOnce({ page: [], isDone: false, continueCursor: 'next' })
+    .mockResolvedValueOnce({ page: [row], isDone: true, continueCursor: 'skip', pageStatus: 'SplitRequired' })
+    .mockResolvedValueOnce({ page: [], isDone: false, continueCursor: 'dense', pageStatus: 'SplitRecommended' })
+    .mockResolvedValueOnce({ page: [], isDone: false, continueCursor: 'normal' })
+    .mockResolvedValueOnce({ page: [], isDone: true, continueCursor: '' });
+  expect((await ttsRuleset(query, first.id))?.factions).toEqual([]);
+  expect(query.mock.calls.at(-3)?.[1].paginationOpts).toEqual({
+    cursor: 'next',
+    maximumBytesRead: 4_000_000,
+    numItems: 64,
+  });
+  expect(query.mock.calls.at(-2)?.[1].paginationOpts).toMatchObject({ cursor: 'dense', numItems: 64 });
+  expect(query.mock.calls.at(-1)?.[1].paginationOpts).toMatchObject({ cursor: 'normal', numItems: 128 });
+});
+
+test('an incomplete single row fails the request instead of retrying forever', async () => {
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({ ruleset: first, slots: [], board: null })
+    .mockResolvedValue({ page: [], isDone: true, continueCursor: '', pageStatus: 'SplitRequired' });
+  await expect(ttsRuleset(query, first.id)).rejects.toThrow('single faction');
+  expect(query).toHaveBeenCalledTimes(9);
 });
 
 test('a missing or unsupported emblem leaves the draft token available without a mesh', async () => {
@@ -210,7 +290,7 @@ test('a missing or unsupported emblem leaves the draft token available without a
   ].map((emblem, index) => ({ ...variant, id: String(index).repeat(32), emblem, emblemObj: 'untrusted' }));
   const result = await ttsRuleset(
     async (path) =>
-      path === 'playCatalogue:rulesetSupply' ? { ruleset: first, slots: [], board: null } : { factions },
+      path === 'playCatalogue:rulesetSupply' ? { ruleset: first, slots: [], board: null } : lastFactionPage(factions),
     first.id,
     today
   );
@@ -232,7 +312,8 @@ test('a custom skin follows the three published built-in looks for the same boar
   const skin = { id: 'sunset', name: 'Sunset', creator: 'Author', textures };
   const board = { ...arrakisBoardCapture, skins: [skin] };
   const result = await ttsRuleset(
-    async (path) => (path === 'playCatalogue:rulesetSupply' ? { ruleset: first, slots: [], board } : { factions: [] }),
+    async (path) =>
+      path === 'playCatalogue:rulesetSupply' ? { ruleset: first, slots: [], board } : lastFactionPage([]),
     first.id
   );
   const imageId = customSkinImageId(skinFingerprint(skinOutline(board.definition)), customSkinLookHash(textures));
@@ -249,36 +330,38 @@ test('a preview only accepts the published front revision for its own faction', 
   const path = `/published/faction-tokens/${id}/token.jpg`;
   const front = `${path}?v=${revision}`;
   const variant = { ...first, id, color: '#123456', linked: true, published: true };
+  const otherId = 'b'.repeat(32);
   const invalid = [
-    front.replace(id, 'b'.repeat(32)),
-    front.replace(id, id + '.back'),
-    'https://example.org' + front,
-    front + '&other=1',
-    front + '?v=' + revision,
-    path + '?v=bad/part',
-    path + '?v=%xx',
-    path + '?v=',
-    front + '#other',
-    path,
-    null,
-    {},
-  ];
+    () => front,
+    (url: string, id: string) => url.replace(id, id + '.back'),
+    (url: string) => 'https://example.org' + url,
+    (url: string) => url + '&other=1',
+    (url: string) => url + '?v=' + revision,
+    (url: string) => url.replace(revision, 'bad/part'),
+    (url: string) => url.replace(revision, '%xx'),
+    (url: string) => url.replace(revision, ''),
+    (url: string) => url + '#other',
+    (url: string) => url.split('?')[0],
+    () => null,
+    () => ({}),
+  ].map((invalidToken, index) => {
+    const rowId = String(index).padStart(32, '0');
+    return { ...variant, id: rowId, token: invalidToken(front.replace(id, rowId), rowId) };
+  });
   const query = vi.fn(async (name: string) =>
     name === 'playCatalogue:rulesetSupply'
       ? { ruleset: first, slots: [], board: null }
-      : {
-          factions: [
-            { ...variant, token: front },
-            { ...variant, token: front, published: false },
-            ...invalid.map((token) => ({ ...variant, token })),
-          ],
-        }
+      : lastFactionPage([
+          { ...variant, token: front },
+          { ...variant, id: otherId, token: front.replace(id, otherId), published: false },
+          ...invalid,
+        ])
   );
   const result = await ttsRuleset(query, first.id, today);
   expect(result?.factions.map(({ token }) => token)).toEqual([
     front,
     null,
-    ...invalid.map(() => path + '?v=tts-2026-10-19'),
+    ...invalid.map((row) => path.replace(id, row.id) + '?v=tts-2026-10-19'),
   ]);
   expect(query).toHaveBeenCalledTimes(2);
   const tomorrow = await ttsRuleset(query, first.id, today + 86_400_000);
@@ -290,12 +373,10 @@ test('older catalogues refresh previews daily without a separate query per varia
   const query = vi.fn(async (path: string) =>
     path === 'playCatalogue:rulesetSupply'
       ? { ruleset: first, slots: [], board: null }
-      : {
-          factions: [
-            { ...variant, published: true, token: 'untrusted', emblem: '/vector/emblem/atreides.svg' },
-            { ...variant, id: 'b'.repeat(32), published: false },
-          ],
-        }
+      : lastFactionPage([
+          { ...variant, published: true, token: 'untrusted', emblem: '/vector/emblem/atreides.svg' },
+          { ...variant, id: 'b'.repeat(32), published: false },
+        ])
   );
   const result = await ttsRuleset(query, first.id, today);
   expect(result?.factions[0]?.variantName).toBe('Original');
@@ -317,30 +398,33 @@ test('only a revisioned PDF for the exact variant reaches the draft, with no ext
   const path = `/published/factions/${id}/sheet.pdf`;
   const sheet = path + '?v=revision-1';
   const variant = { ...first, id, color: '#123456', linked: true, published: true };
+  const otherId = 'b'.repeat(32);
+  const otherSheet = sheet.replace(id, otherId);
   const invalid = [
-    null,
-    {},
-    path,
-    path + '?v=',
-    path + '?v=%xx',
-    sheet.replace(id, 'b'.repeat(32)),
-    'https://example.org' + sheet,
-    sheet + '&other=1',
-    sheet + '#other',
-  ];
+    () => null,
+    () => ({}),
+    (url: string) => url.split('?')[0],
+    (url: string) => url.replace('revision-1', ''),
+    (url: string) => url.replace('revision-1', '%xx'),
+    () => sheet,
+    (url: string) => 'https://example.org' + url,
+    (url: string) => url + '&other=1',
+    (url: string) => url + '#other',
+  ].map((invalidSheet, index) => {
+    const rowId = String(index).padStart(32, '0');
+    return { ...variant, id: rowId, sheet: invalidSheet(sheet.replace(id, rowId)) };
+  });
   const query = vi.fn(async (name: string) =>
     name === 'playCatalogue:rulesetSupply'
       ? { ruleset: first, slots: [], board: null }
-      : {
-          factions: [
-            { ...variant, sheet },
-            { ...variant, sheet, published: false },
-            ...invalid.map((value) => ({ ...variant, sheet: value })),
-          ],
-        }
+      : lastFactionPage([
+          { ...variant, sheet },
+          { ...variant, id: otherId, sheet: otherSheet, published: false },
+          ...invalid,
+        ])
   );
   const result = await ttsRuleset(query, first.id, today);
-  expect(result?.factions.map((row) => row.sheet)).toEqual([sheet, sheet, ...invalid.map(() => false)]);
+  expect(result?.factions.map((row) => row.sheet)).toEqual([sheet, otherSheet, ...invalid.map(() => false)]);
   expect(query).toHaveBeenCalledTimes(2);
 });
 

@@ -21,7 +21,11 @@ import {
   factionDefinitionWireSchema,
   rulesetSupplySchema,
 } from '../../src/shared/play/capture';
-import { playDraftableFactionsSchema } from '../../src/shared/play/drafting';
+import {
+  DRAFT_CATALOGUE_PAGE_BYTES,
+  DRAFT_CATALOGUE_PAGE_SIZE,
+  playDraftableFactionsSchema,
+} from '../../src/shared/play/drafting';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
 import { spiceBlowOf } from '../../src/shared/play/spiceBlow';
 import type { SpiceBlow } from '../../src/shared/play/spiceBlow';
@@ -154,7 +158,51 @@ const variant = draftable
     /* A Convex deployment one release behind only supplies the hex theme colour. */
     preferredColors: draftable.shape.preferredColors.default([]),
   });
-const draft = z.object({ factions: z.array(variant) });
+const draftPage = z.object({
+  page: z.array(variant),
+  isDone: z.boolean(),
+  continueCursor: z.string(),
+  pageStatus: z.enum(['SplitRecommended', 'SplitRequired']).nullish(),
+});
+
+/* Finish the search index before caching the ruleset. A page of invalid editions can be empty. */
+async function draftVariants(query: TtsQuery, rulesetId: string) {
+  const rows = new Map<string, z.output<typeof variant>>();
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  let numItems = DRAFT_CATALOGUE_PAGE_SIZE;
+  for (;;) {
+    const result = draftPage.parse(
+      await query('playCatalogue:draftableFactionPage', {
+        rulesetId,
+        paginationOpts: { cursor, numItems, maximumBytesRead: DRAFT_CATALOGUE_PAGE_BYTES },
+      })
+    );
+    // A byte-limited page can be incomplete. Retry from its start before accepting any rows.
+    if (result.pageStatus === 'SplitRequired') {
+      if (numItems === 1) {
+        throw new Error('A single faction exceeded the catalogue read limit.');
+      }
+      numItems = Math.floor(numItems / 2);
+      continue;
+    }
+    for (const row of result.page) {
+      rows.set(row.id, row);
+    }
+    if (result.isDone) {
+      return [...rows.values()];
+    }
+    cursor = result.continueCursor;
+    if (!cursor || seen.has(cursor)) {
+      throw new Error('The faction catalogue returned a missing or repeated cursor.');
+    }
+    seen.add(cursor);
+    // Grow back after a dense stretch without forcing the next page to split all over again.
+    if (result.pageStatus !== 'SplitRecommended') {
+      numItems = Math.min(DRAFT_CATALOGUE_PAGE_SIZE, numItems * 2);
+    }
+  }
+}
 
 /* TTS caches by URL. Accept a revision only for this variant's own published file. */
 function revisionedPreview(path: string, href: string | null | undefined) {
@@ -170,10 +218,10 @@ export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.
   if (result.ruleset.id !== rulesetId) {
     throw new Error('The ruleset does not match the request.');
   }
-  const rows = draft.parse(await query('playCatalogue:draftableFactions', { rulesetId, includeSheets: true }));
+  const rows = await draftVariants(query, rulesetId);
   /* Older catalogue responses omit the front URL. Keep their daily refresh without reading every kit. */
   const previewKey = `tts-${new Date(now).toISOString().slice(0, 10)}`;
-  const factions = rows.factions.map(({ emblem, token, sheet, ...row }) => {
+  const factions = rows.map(({ emblem, token, sheet, ...row }) => {
     const front = row.published ? publishedPath('faction-token', row.id) : null;
     return {
       ...row,

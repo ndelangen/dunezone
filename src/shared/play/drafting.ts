@@ -53,6 +53,9 @@ const catalogueFaction = draftFactionSchema.extend({
   preferredColors: CanonicalFactionStoredObject.shape.colors.optional(),
 });
 export const playDraftableFactionsSchema = z.object({ factions: z.array(catalogueFaction).max(500) });
+/* A catalogue page reads both token faces and the sheet for each edition. */
+export const DRAFT_CATALOGUE_PAGE_SIZE = 128;
+export const DRAFT_CATALOGUE_PAGE_BYTES = 4_000_000;
 
 const seatLists = z.record(tableSeatSchema, z.array(tableIdentitySchema));
 
