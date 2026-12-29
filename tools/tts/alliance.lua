@@ -1,5 +1,6 @@
 local Alliance = {}
 local markers, rows, reserves = {}, {}, {}
+local returns = {}
 local brass, mint = Pieces.tint("#F3C57C"), Pieces.tint("#78D1CA")
 -- Facing the shield from the board, negative X is on the right.
 local cardX, cardZ, foot = -5.4, Tabletop.reserveDepth, 0.54
@@ -226,7 +227,7 @@ local function restoreCard(object)
 end
 
 function Alliance.start(play)
-    markers, rows, reserves = {}, {}, {}
+    markers, rows, reserves, returns = {}, {}, {}, {}
     if not play.order then return end
     for _, row in ipairs(play.order) do rows[row.seat] = row end
     for _, row in ipairs(play.tanks or {}) do reserves[row.seat] = row end
@@ -243,7 +244,39 @@ function Alliance.start(play)
         end
     end
     play.alliances = play.alliances or {offers={}, pairs={}, serial=0}
+    returns = play.alliances.returning or {}
     show(play)
+end
+
+local function returnStand(play, seat, piece)
+    returns[piece.getGMNotes()] = nil
+    -- Flat cards from older saves keep their original landing spot.
+    local old = piece.type == "Card" or not (reserves[seat] and reserves[seat].centered)
+    local q = Tabletop.station(play.count, seat, old and 7.05 or cardX, old and depth or cardZ)
+    local y = (old or not piece.getData().CustomMesh) and 0.74 or Alliance.standHeight(Tabletop.scale(play.count))
+    local heading = (old and 180 or 0) + yaw(play, seat)
+    local p, r = piece.getPosition(), piece.getRotation()
+    local function aligned(angle) return math.abs((angle+180)%360-180) < 1 end
+    if (p.x-q.x)^2 + (p.z-q.z)^2 < 0.04^2 and math.abs(p.y-y) < 0.04
+        and aligned(r.x or 0) and aligned(r.y-heading) and aligned(r.z) then return end
+    Motion.home(piece, {q.x, y, q.z}, {0, heading, 0})
+end
+
+local function later(play, seat, piece)
+    if piece.type == "Card" or not (reserves[seat] and reserves[seat].centered) then return end
+    local key, ticket = piece.getGMNotes(), {}
+    returns[key] = ticket
+    play.alliances.returning = returns
+    Wait.time(function()
+        if returns[key] ~= ticket then return end
+        returns[key] = nil
+        if piece.isDestroyed() or held(piece) or piece.getLock() or Motion.busy(piece) or not Alliance.open(play) then return end
+        returnStand(play, seat, piece)
+    end, 10)
+end
+
+function Alliance.pick(piece)
+    returns[piece.getGMNotes()] = nil
 end
 
 -- Wait until all the opening pieces have landed. An old shipment may
@@ -270,13 +303,22 @@ function Alliance.restoreWells(play, pieces, place)
     end
     for seat, row in pairs(reserves) do
         local piece = byTag["dz:alliance:" .. seat]
-        if row.centered and piece and piece.type ~= "Card" and not byTag["dz:alliancePlate:" .. seat]
-            and clear(seat, piece) then
+        local plate = byTag["dz:alliancePlate:" .. seat]
+        if row.centered and piece and piece.type ~= "Card" and not plate and clear(seat, piece) then
             align(seat, piece, cardX, piece.getData().CustomMesh and Alliance.standHeight(scale) or 0.74)
             align(seat, byTag["dz:offerLabel:" .. seat], cardX - 1.48, 0.51)
             local plan = {}
             place(plan, well(seat), cardX, cardZ, seat-1)
-            spawnObjectData({data=plan[1]}).interactable = false
+            plate = spawnObjectData({data=plan[1]})
+            plate.interactable = false
+        end
+        if plate and piece and piece.type ~= "Card" then
+            local tag = "dz:snap:alliance:" .. seat
+            Medal.snap(plate, tag, 0)
+            if not piece.hasTag(tag) then piece.addTag(tag) end
+            piece.use_snap_points = true
+            -- Restore a pending return without disturbing older hand-placed stands.
+            if returns[piece.getGMNotes()] then later(play, seat, piece) end
         end
     end
 end
@@ -342,6 +384,7 @@ function Alliance.drop(object, play, color)
     local card = tonumber((object.getGMNotes() or ""):match("^dz:alliance:(%d+)$"))
     local from = card or Payments.battleSeat(object, color)
     if not from or not play.alliances or play.queue then return end
+    if card then later(play, card, object) end
     local p, target = object.getPosition(), nil
     for _, crest in ipairs(getObjects()) do
         local to = tonumber(crest.getGMNotes():match("^dz:faction:(%d+)$"))
@@ -356,11 +399,7 @@ function Alliance.drop(object, play, color)
     if not target then return end
     Alliance.offer(play, from, target, color)
     if card then
-        -- Flat cards from older saves keep their original landing spot.
-        local old = object.type == "Card" or not (reserves[from] and reserves[from].centered)
-        local q = Tabletop.station(play.count, from, old and 7.05 or cardX, old and depth or cardZ)
-        local y = (old or not object.getData().CustomMesh) and 0.74 or Alliance.standHeight(Tabletop.scale(play.count))
-        Motion.home(object, {q.x, y, q.z}, {0, (old and 180 or 0) + yaw(play, from), 0})
+        returnStand(play, from, object)
     else
         Payments.home(object, play, from)
     end

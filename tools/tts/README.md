@@ -117,7 +117,9 @@ else, both face north.
 
 The strip in front of the shield is public. Looking from the board toward the shield,
 you'll see the payment area on the left, reserves in the middle and the alliance
-stand on the right.
+stand on the right. Set the stand on its plate to snap it into place.
+If you leave it elsewhere, it returns after ten seconds. Picking it up
+again cancels the return.
 
 Drop your ring crest on your shield to open your own sheet or close the one you're
 reading. If you've typed a payment, flip the crest to cancel it first.
@@ -138,8 +140,9 @@ in front of your shield until the active player, turn, phase or auction lot
 changes. Hover over a pile to see who paid and when. During bidding you'll
 also see the card number in Auto or the lot number in Manual.
 
-Collect when you're ready. Right-click a coin or pile and choose **Collect
-spice**, or drop it on your own crest or spice case. The other piles slide
+You can leave your own spice on the spice plate too. To collect it,
+right-click a coin or pile and choose **Collect spice**, or drop it on
+your own crest or spice case. The other piles slide
 in to fill the gap. One empty plate stays after you collect the last coin.
 If the row fills up, move a pile aside to make room.
 

@@ -83,6 +83,21 @@ function Medal.case(profile, path, radius, contents, back)
     return tile
 end
 
+-- The plate's local axes follow its seat. Its level top is 0.125 units
+-- above the origin, regardless of the scale used for this table.
+function Medal.snap(plate, tag, yaw)
+    local points = {}
+    for _, point in ipairs(plate.getSnapPoints() or {}) do
+        local tags = point.tags or {}
+        local old = #tags == 1 and tags[1]:lower() or ""
+        if old ~= "dz:snap:spice" and not old:match("^dz:payment:") and not old:match("^dz:snap:alliance:") then
+            points[#points+1] = point
+        end
+    end
+    points[#points+1] = {tags={tag}, position={0, 0.125, 0}, rotation={0, yaw, 0}, rotation_snap=true}
+    plate.setSnapPoints(points)
+end
+
 function Medal.reserve(troop, diameter)
     local radius = diameter / 2
     local plate = part("/obj/medal/reserve.obj", Pieces.tint(wellTints.bed), {

@@ -359,9 +359,16 @@ class SpiceStackTest(unittest.TestCase):
         p = g.bank.getPosition()
         rest = g.spicePile(4)
         rest.setPosition(self.lua.table(p.x, 1.3, p.z))
+        above = g.spicePile(2)
+        above.setName("Later")
+        above.addTag("personal")
+        above.setPosition(self.lua.table(p.x, 4, p.z))
         g.onObjectEnterContainer(g.bank, g.spicePile(1))
         g.flush()
         self.assertTrue(rest.isDestroyed())
+        self.assertFalse(above.isDestroyed())
+        self.assertEqual(above.getName(), "Later")
+        self.assertTrue(above.hasTag("personal"))
         self.assertTrue(all(not piece.isDestroyed() for piece in drawn))
 
     def test_old_bank_takes_the_coin_back_into_stock(self):

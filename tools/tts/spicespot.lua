@@ -1,4 +1,5 @@
 local SpiceSpot = {}
+SpiceSpot.loose = "dz:snap:spice"
 local across, depth = 5.4, Tabletop.reserveDepth
 local symbol = "/obj/icon/spice.obj"
 
@@ -73,10 +74,12 @@ function SpiceSpot.row(play, seat, pieces, ignore)
     for _, piece in ipairs(pieces) do
         local tag = piece.getGMNotes()
         local owner, slot = tag:match("^dz:spicePlate:(%d+):(%d+)$")
-        if tonumber(owner) == seat and row[tonumber(slot)] then
+        if tag == "dz:bribes:" .. seat then
+            row[1].plate = piece
+        elseif tonumber(owner) == seat and row[tonumber(slot)] then
             local spot = row[tonumber(slot)]
             if spot.plate then piece.destruct() else spot.plate = piece end
-        elseif piece ~= ignore and tag ~= "dz:bribes:" .. seat then
+        elseif piece ~= ignore then
             local payment = tag == "dz:spice" and SpiceSpot.recipient(piece) == seat
             local target = payment and Motion.busy(piece) and flights[piece.getGUID()]
             local zone = Tabletop.isHandOrHidden(piece)
@@ -114,13 +117,13 @@ local function refresh(play, seat)
                 end
             end
         end
-        if i > 1 then
-            if spot.pile then
-                local plate = spot.plate or spawnObjectData({data=replacement(play, seat, i)})
-                plate.interactable = false
-            elseif spot.plate then
-                spot.plate.destruct()
-            end
+        if spot.pile and (spot.plate or i > 1) then
+            local plate = spot.plate or spawnObjectData({data=replacement(play, seat, i)})
+            plate.interactable = false
+            Medal.snap(plate, spot.pile.memo, 180)
+        elseif spot.plate then
+            if i == 1 then Medal.snap(spot.plate, SpiceSpot.loose, 180)
+            else spot.plate.destruct() end
         end
     end
 end
@@ -163,7 +166,10 @@ function SpiceSpot.restore(play)
         if extra then schedule(tonumber(extra)) end
         if tag:match("^dz:receive:") or tag:match("^dz:bribes:") then
             if obsolete(tag, piece.getData()) then piece.destruct()
-            else piece.interactable = false end
+            else
+                piece.interactable = false
+                Medal.snap(piece, SpiceSpot.loose, 180)
+            end
         end
     end
     for _, queue in ipairs({play.queue or {}, play.later or {}}) do
@@ -176,7 +182,11 @@ function SpiceSpot.restore(play)
             local data = replacement(play, seat, 1)
             local queue = play.later or play.queue
             if queue then queue[#queue+1] = data
-            else spawnObjectData({data=data}).interactable = false end
+            else
+                local plate = spawnObjectData({data=data})
+                plate.interactable = false
+                Medal.snap(plate, SpiceSpot.loose, 180)
+            end
         end
     end
 end

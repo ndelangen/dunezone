@@ -186,10 +186,13 @@ end
 Payments.isSpice = spice
 
 -- An infinite bag consumes anything that lands in it.
+local function canDeposit(object)
+    return (object.type == "Tile" or object.type == "Custom_Tile" or object.type == "Stack") and spice(object)
+end
+
 function Payments.accept(bag, object)
     if not reserve(bag) then return true end
-    if object.type ~= "Tile" and object.type ~= "Custom_Tile" and object.type ~= "Stack" then return false end
-    if not spice(object) then return false end
+    if not canDeposit(object) then return false end
     SpiceDelivery.clear(object)
     return true
 end
@@ -198,8 +201,7 @@ local function onBank(coin, bank, p)
     if coin.isDestroyed() or coin.getLock() or Motion.busy(coin)
         or (coin.held_by_color and coin.held_by_color ~= "") then return false end
     local q = bank.getPosition()
-    return (p.x-q.x)^2 + (p.z-q.z)^2 <= bank.getScale().x^2
-        and Payments.accept(bank, coin)
+    return (p.x-q.x)^2 + (p.z-q.z)^2 <= bank.getScale().x^2 and canDeposit(coin)
 end
 
 -- Dropping directly into an Infinite bag skips onObjectDrop. TTS peels
@@ -209,7 +211,7 @@ local function clearBank(bank)
     for _, coin in ipairs(getObjects()) do
         if coin.getGMNotes() == "dz:spice" or coin.type == "Stack" then
             local p = coin.getPosition()
-            if onBank(coin, bank, p) and p.y >= .5 and p.y < 3 then coin.destruct() end
+            if p.y >= .5 and p.y < 3 and onBank(coin, bank, p) then coin.destruct() end
         end
     end
 end
@@ -268,6 +270,7 @@ local function withdraw(source, amount, color, pos, destination, confirm)
     local function receive(coin)
         if remaining <= 0 then return end
         if coin and not coin.isDestroyed() then
+            if destination then SpiceDelivery.clear(coin) end
             if coin.getQuantity() <= 1 and (not destination or
                 (not destination.isDestroyed() and destination.putObject(coin))) then
                 delivered = delivered + 1
@@ -461,16 +464,22 @@ local function resting(object)
         and (not object.held_by_color or object.held_by_color == "")
 end
 
-local function give(coins, crest, play, to, color)
+local function give(coins, crest, play, to, color, onPlate)
     local from
     for seat, owner in ipairs(seats) do if owner == color then from = seat break end end
-    if not from or not Seating.occupant(color) or not seats[to] or not resting(crest)
-        or Tabletop.privateZone(crest) or not resting(coins) or coins.getLock() then return end
-    if from == to then return SpiceDelivery.collect(coins, to, color) end
+    if not from or not Seating.occupant(color) or not seats[to] or not resting(coins) or coins.getLock() then return end
+    if from == to and not onPlate then return SpiceDelivery.collect(coins, to, color) end
+    if not resting(crest) or Tabletop.privateZone(crest) then return end
     local plan = SpiceDelivery.plan(play, from, to, color, coins)
     if not plan then return end
     local amount = math.max(1, coins.getQuantity())
-    SpiceDelivery.move(coins, plan, receipt(play, from, to, amount))
+    if onPlate then
+        SpiceDelivery.move(coins, plan, function(delivered, unsettled)
+            if unsettled or delivered ~= amount then Tabletop.notify("Check the spice by your shield.", color) end
+        end)
+    else
+        SpiceDelivery.move(coins, plan, receipt(play, from, to, amount))
+    end
 end
 
 -- Bid payments use the chosen recipient. A typed payment uses the drop position.
@@ -556,22 +565,31 @@ function Payments.drop(object, play, color)
     end
     if not spice(object) then return end
     local p = object.getPosition()
+    local other, plate, payee
+    for _, token in ipairs(getObjects()) do
+        local tag = token.getGMNotes()
+        local seat = tonumber(tag:match("^dz:faction:(%d+)$"))
+        if seat and close(p, token.getPosition(), token.getScale().x) then
+            if seats[seat] == color then return give(object, token, play, seat, color) end
+            other, payee = token, seat
+        end
+        local owner = tonumber(tag:match("^dz:bribes:(%d+)$") or tag:match("^dz:spicePlate:(%d+):"))
+        if owner and seats[owner] == color and close(p, token.getPosition(), token.getScale().x) then
+            plate = {token, owner}
+        end
+    end
     -- A drop on the bank's flat face can miss the native bag trigger.
     -- Native putObject takes just one tile off a stack. The infinite
     -- bank needs no restocking, so retire the verified pile in place.
     local bank = find("dz:bank")
     if bank and onBank(object, bank, p) then
         if bank.held_by_color and bank.held_by_color ~= "" then return end
-        if bank.type == "Infinite" then object.destruct() else Pieces.deposit(object, bank) end
+        if bank.type == "Infinite" then object.destruct() else Pieces.deposit(object, bank, SpiceDelivery.clear) end
         return
     end
-    for _, token in ipairs(getObjects()) do
-        local tag = token.getGMNotes()
-        local seat = tag:match("^dz:faction:(%d+)$")
-        if seat and close(p, token.getPosition(), token.getScale().x) then
-            give(object, token, play, tonumber(seat), color)
-            return
-        end
+    if other then return give(object, other, play, payee, color) end
+    if plate and not SpiceSpot.recipient(object) then
+        give(object, plate[1], play, plate[2], color, true)
     end
 end
 

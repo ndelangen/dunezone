@@ -153,12 +153,108 @@ class AllianceTest(unittest.TestCase):
         self.assertAlmostEqual(well.getPosition().x, 5.4)
         self.assertAlmostEqual(well.getPosition().z + radius, 7.91)
         self.assertFalse(any(o.getGMNotes().startswith("dz:receive:") for o in g.getObjects().values()))
-        self.offer(1, 2)
+        stand.setRotation(self.lua.table(0, 45, 0))
+        g.dropOn(stand, g.find("dz:faction:2"), g.seatColor(1), 0)
         self.expect(offers=[(1, 2, 1)])
+        self.assertEqual(stand.getRotation().y, 0)
         self.assertAlmostEqual(stand.getPosition().x, -5.4)
         self.assertAlmostEqual(stand.getPosition().z + radius, 7.91)
         self.assertAlmostEqual(stand.getPosition().y, 0.51 + 0.125 * (plate.getScale().y + stand.getScale().y))
         self.assertFalse(stand.getLock())
+
+    def test_only_the_matching_stand_snaps_to_each_plate_after_reloading(self):
+        self.table()
+        g = self.g
+        for reloading in (False, True):
+            if reloading:
+                saved = g.onSave()
+                self.lua.execute(self.script)
+                g.dealAlliances(6, saved)
+            for seat in range(1, 7):
+                stand = g.find(f"dz:alliance:{seat}")
+                plate = g.find(f"dz:alliancePlate:{seat}")
+                tag = f"dz:snap:alliance:{seat}"
+                self.assertTrue(stand.use_snap_points)
+                self.assertTrue(stand.hasTag(tag))
+                self.assertFalse(g.find(f"dz:alliance:{seat % 6 + 1}").hasTag(tag))
+                point, = plate.getSnapPoints().values()
+                self.assertEqual(to_python(point.tags), [tag])
+                self.assertEqual(to_python(point.position), [0, 0.125, 0])
+                self.assertTrue(point.rotation_snap)
+                self.assertEqual(to_python(point.rotation), [0, 0, 0])
+
+    def test_an_ordinary_drop_returns_the_stand_facing_its_seat_after_ten_seconds(self):
+        self.table()
+        g = self.g
+        stand = g.find("dz:alliance:3")
+        plate = g.find("dz:alliancePlate:3")
+        stand.setRotation(self.lua.table(0, 45, 0))
+        g.dropOn(stand, g.find("dz:map"), g.seatColor(3), 599)
+        self.assertEqual(stand.getPosition().x, 0)
+        self.assertEqual(stand.getRotation().y, 45)
+        g.flush(1)
+        self.assertAlmostEqual(stand.getPosition().x, plate.getPosition().x)
+        self.assertAlmostEqual(stand.getPosition().z, plate.getPosition().z)
+        self.assertAlmostEqual(stand.getRotation().y % 360, plate.getRotation().y % 360)
+        self.assertFalse(stand.getLock())
+        self.expect()
+
+    def test_picking_up_a_stand_cancels_the_pending_return(self):
+        self.table()
+        g = self.g
+        stand = g.find("dz:alliance:1")
+        g.dropOn(stand, g.find("dz:map"), "White", 300)
+        stand.held_by_color = "White"
+        g.onObjectPickUp("White", stand)
+        stand.held_by_color = None
+        g.flush(300)
+        self.assertEqual(stand.getPosition().x, 0)
+
+    def test_reload_restarts_the_return_for_a_stand_that_was_dropped(self):
+        self.table()
+        g = self.g
+        stand = g.find("dz:alliance:1")
+        g.dropOn(stand, g.find("dz:map"), "White", 300)
+        saved = g.onSave()
+        g.onObjectPickUp("White", stand)  # Cancel the old VM's queued callback.
+        self.lua.execute(self.script)
+        g.dealAlliances(6, saved)
+        self.assertAlmostEqual(stand.getPosition().x, g.find("dz:alliancePlate:1").getPosition().x)
+        self.assertFalse(self.state()["returning"])
+
+    def test_a_flipped_stand_on_its_plate_returns_upright(self):
+        self.table()
+        g = self.g
+        stand = g.find("dz:alliance:1")
+        stand.setRotation(self.lua.table(0, 0, 180))
+        g.onObjectDrop("White", stand)
+        g.flush(600)
+        self.assertAlmostEqual(stand.getRotation().z, 0)
+
+    def test_a_second_drop_restarts_the_ten_seconds(self):
+        self.table()
+        g = self.g
+        stand = g.find("dz:alliance:1")
+        g.dropOn(stand, g.find("dz:map"), "White", 300)
+        stand.setPosition(self.lua.table(2, 1, 3))
+        g.onObjectDrop("White", stand)
+        g.flush(599)
+        self.assertEqual(stand.getPosition().x, 2)
+        g.flush(1)
+        self.assertAlmostEqual(stand.getPosition().x, g.find("dz:alliancePlate:1").getPosition().x)
+
+    def test_a_scheduled_return_leaves_held_and_locked_stands_alone(self):
+        self.table()
+        g = self.g
+        held, locked = g.find("dz:alliance:1"), g.find("dz:alliance:2")
+        g.dropOn(held, g.find("dz:map"), g.seatColor(1), 0)
+        g.dropOn(locked, g.find("dz:map"), g.seatColor(2), 0)
+        held.held_by_color = g.seatColor(1)
+        locked.setLock(True)
+        g.flush(600)
+        self.assertEqual(held.getPosition().x, 0)
+        self.assertEqual(locked.getPosition().x, 0)
+        self.assertTrue(locked.getLock())
 
     def test_ringed_planet_and_second_world_share_the_stand_and_spice_axis(self):
         self.table(16, 2, [

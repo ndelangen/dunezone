@@ -265,7 +265,9 @@ function spawnObjectData(p)
     end
     o.getGMNotes = function() return d.GMNotes or "" end
     o.setGMNotes = function(value) d.GMNotes = value end
-    o.getTags = function() return d.Tags or {} end
+    o.getTags = function() return {table.unpack(d.Tags or {})} end
+    o.getSnapPoints = function() return o.snapPoints or {} end
+    o.setSnapPoints = function(points) o.snapPoints = points end
     o.hasTag = function(tag)
         for _, name in ipairs(o.getTags()) do if name == tag then return true end end
         return false

@@ -4,11 +4,15 @@ local SpiceDelivery = {}
 local pending = {}
 local recipient = SpiceSpot.recipient
 
+local function resetTags(coin)
+    for _, tag in ipairs(coin.getTags()) do coin.removeTag(tag) end
+end
+
 function SpiceDelivery.clear(coin)
-    -- A purse's leave event can arrive after draw has stamped an outgoing tile.
-    if not recipient(coin) or pending[coin.memo] then return end
+    -- Names, notes and tags can also come from a player's hand-labelled pile.
+    -- Once in a case the coins must stack with any other ordinary spice.
     SpiceSpot.changed(coin)
-    coin.removeTag(coin.memo)
+    resetTags(coin)
     coin.memo = ""
     coin.setName("Spice")
     coin.setDescription("")
@@ -37,8 +41,13 @@ function SpiceDelivery.collect(coins, seat, color)
 end
 
 function SpiceDelivery.bind(piece)
+    if piece.getGMNotes() ~= "dz:spice" then return end
     local seat = recipient(piece)
-    if not seat or piece.getGMNotes() ~= "dz:spice" then return end
+    piece.use_snap_points = true
+    if not seat then
+        if not piece.hasTag(SpiceSpot.loose) then piece.addTag(SpiceSpot.loose) end
+        return
+    end
     -- Older saves have a receipt but no native stacking tag.
     if not piece.hasTag(piece.memo) then piece.addTag(piece.memo) end
     SpiceSpot.changed(piece)
@@ -49,6 +58,13 @@ function SpiceDelivery.bind(piece)
         if seats[seat] ~= color then return Tabletop.notify("Only the recipient can collect this payment.", color) end
         if not piece.isDestroyed() and recipient(piece) == seat then SpiceDelivery.collect(piece, seat, color) end
     end)
+end
+
+function SpiceDelivery.withdrawn(coin)
+    -- A purse's leave event can arrive after draw has stamped an outgoing tile.
+    if coin.getGMNotes() ~= "dz:spice" or pending[coin.memo] then return end
+    SpiceDelivery.clear(coin)
+    SpiceDelivery.bind(coin)
 end
 
 -- Prefer an open payment over a free plate, including while its first
@@ -83,12 +99,11 @@ end
 
 local function stamp(coin, plan)
     -- TTS stacks tiles with matching tags even when their memos differ.
-    if recipient(coin) then
-        SpiceSpot.changed(coin)
-        coin.removeTag(coin.memo)
-    end
+    SpiceSpot.changed(coin)
+    resetTags(coin)
     coin.memo = plan.memo
     coin.addTag(plan.memo)
+    coin.use_snap_points = true
     coin.setName(plan.name)
     coin.setDescription("Drop on your crest or spice case to collect.")
     coin.interactable = false
