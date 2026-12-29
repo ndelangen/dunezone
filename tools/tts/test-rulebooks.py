@@ -322,6 +322,19 @@ class RulebookTest(unittest.TestCase):
         self.pages()
         self.assertEqual(self.requests.count(INDEX), 1)
 
+    def test_one_book_stops_the_batch_before_a_second_remove(self):
+        # TTS raises on table.remove({}, 1). Lua 5.2 silently returns nil.
+        self.lua.execute("""
+            local remove = table.remove
+            table.remove = function(list, index)
+                assert(not index or index <= #list, "position out of bounds")
+                return remove(list, index)
+            end
+        """)
+        self.fixtures[INDEX] = dict(books=[GUIDE])
+        self.draft()
+        self.pages(public=[GUIDE])
+
     def test_sixteen_readers_share_one_frame_budget_and_get_all_twenty_books(self):
         self.fixtures[INDEX] = dict(books=volumes(20))
         self.play()

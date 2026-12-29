@@ -215,8 +215,8 @@ end
 local function batch(work)
     if work ~= queue then return end
     for _ = 1, 4 do
+        if #work == 0 then return end
         local job = table.remove(work, 1)
-        if not job then return end
         local reader = job.reader
         if reader.job == job then
             showBook(reader, job)
@@ -464,8 +464,10 @@ function Rulebooks.destroy(object)
                 owner.volumes[index] = nil
                 releaseVolume(owner, volume)
                 return Wait.frames(function()
-                    if readers.public ~= owner or not owner.slug or owner.volumes[index] then return end
-                    showBook(owner, {rule = shelf, index = index, grid = layout(owner, #shelf.books)})
+                    local rule = shelf
+                    if readers.public ~= owner or not rule or not rule.books or owner.slug ~= rule.slug
+                        or owner.volumes[index] then return end
+                    showBook(owner, {rule = rule, index = index, grid = layout(owner, #rule.books)})
                 end, 1)
             end
         end
