@@ -200,9 +200,9 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
             crestRow(xml, rows, selected, faces, click, true)
             return draw()
         elseif manual or prepared and bid and bid.lot and not bid.turn then
-            text(0, 216, 460, 46, gold, "Cards ready", nil, "title")
+            text(0, 216, 460, 46, gold, manual and "Start bid at" or "Cards ready", nil, "title")
             text(0, 30, 488, 40, paper, "Waiting for players", nil, "title")
-            text(0, -65, 466, 30, gold, "Flip a crest to join", nil, "title")
+            if not manual then text(0, -65, 466, 30, gold, "Flip a crest to join", nil, "title") end
             return draw()
         end
         text(0, 216, 458, 46, gold, finished and "Bidding over" or "Treachery", nil, "title")

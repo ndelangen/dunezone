@@ -47,7 +47,7 @@ test('the bidder can print faction names, prices and every action label', () => 
       'Start bidding',
       'Paused',
       'History',
-        'Close',
+      'Close',
     ].sort()
   );
 });

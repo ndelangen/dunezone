@@ -68,6 +68,7 @@ local function panel(color, host, auction, bid, correct)
             or auction.count and tostring(auction.count) or "Auto", "#FFF0D3")
     end
     local hint = not host and "Only the host can change these settings."
+        or auction.standalone and "Pick a faction to start each bid."
         or manual and "Pick a faction to start each bid. Move cards by hand."
         or auction.count and "The dial is set to " .. auction.count .. (auction.count == 1 and " card." or " cards.")
         or auction.fewer and "Deal one fewer card than the number of eligible bidders."

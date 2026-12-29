@@ -75,6 +75,58 @@ class ManualBidTest(unittest.TestCase):
             assert(play.phaseStep == 1 and #calls == 0)
         """)
 
+    def test_setup_prompts_keep_the_screen_until_play_starts(self):
+        self.outside()
+        self.execute("""
+            play.opening = {steps={{kind="prediction"}}, index=1}
+            Decks.openBidder(play,"White")
+            assert(not play.auction.standalone)
+            play.opening.index = 2
+            Decks.openBidder(play,"White")
+            assert(play.auction.standalone)
+        """)
+
+    def test_return_control_to_auctioneer_after_everyone_passes_then_restore_turn(self):
+        self.outside()
+        self.execute("""
+            Turns = {enable=true, turn_color="Red"}
+            Decks.openBidder(play,"White")
+            flush()
+            assert(clickOpener("Amber"))
+            assert(bidClick("Pass","White") and Turns.turn_color == "Red")
+            assert(bidClick("Pass","Red") and Turns.turn_color == "White")
+            assert(bidClick("Close") and Turns.turn_color == "Red")
+        """)
+
+    def test_ignore_unrelated_payments_and_finish_transfers_before_close(self):
+        self.outside()
+        self.execute("""
+            spiceCases(9)
+            Decks.openBidder(play,"White")
+            flush()
+            assert(clickOpener("Amber"))
+            win("White",3)
+            Decks.manualPayment(play,"White")
+            flush()
+            assert(bidButton("Pay"))
+            assert(payBid("Pay Blue","White",0))
+            assert(bidClick("Close","White",0) and play.auction.standalone)
+            flush()
+            assert(bidClick("Close") and not play.auction.standalone)
+        """)
+        self.table.balances(6,9)
+
+    def test_switching_back_to_auto_preserves_the_unstarted_deal(self):
+        self.table.prepare_turns()
+        self.execute("""
+            enter(1)
+            assert(bidClick("Lay out cards"))
+            local preview = play.auction.preparedLot
+            assert(preview and bidOption("Manual") and not play.bidder)
+            assert(bidOption("Auto"))
+            assert(play.auction.preparedLot == preview and bidButton("Start bidding"))
+        """)
+
     def test_standalone_survives_reload_and_ends_on_phase_change(self):
         self.outside()
         self.execute("""
@@ -89,6 +141,7 @@ class ManualBidTest(unittest.TestCase):
         self.table.reload()
         self.execute("""
             assert(play.bidder.amount == 1 and play.bidder.turn == 2)
+            assert(find("dz:bay:tray:reserve").xml == "")
             assert(not bidButton("Take") and bidButton("Confirm"))
             assert(bidClick("Close","Red") and play.bidder)
             local stale = bidButton("Confirm")

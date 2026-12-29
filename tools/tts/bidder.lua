@@ -220,6 +220,25 @@ function Bidder.choosing(bid)
     end
 end
 
+function Bidder.settling(play)
+    local bid = play.bidder
+    return bid and (Bidder.choosing(bid) or paying[receipt(play, bid.lot)])
+end
+
+local function seatedHost()
+    for _, color in ipairs(seats) do
+        if Player[color] and Player[color].seated and Player[color].host then return color end
+    end
+end
+
+function Bidder.pickerTurn(play)
+    if not Turns or not Turns.enable then return end
+    local extra = play.auction.standalone
+    local color = extra and extra.owner
+    if not color or not Player[color] or not Player[color].seated then color = seatedHost() end
+    if color and color ~= Turns.turn_color then pcall(function() Turns.turn_color = color end) end
+end
+
 -- Hotseat sends clicks and flips as the native TTS turn color. Always
 -- resolve a retry against the live lot so a late callback can't steal a turn.
 local retry = 0
@@ -239,13 +258,7 @@ function Bidder.handoff(play, busy, elapsed)
         -- The host can act for an empty seat until its owner joins.
         retry = .5
         if native and Player[native] and Player[native].seated and Player[native].host then return end
-        color = nil
-        for _, candidate in ipairs(seats) do
-            if Player[candidate] and Player[candidate].seated and Player[candidate].host then
-                color = candidate
-                break
-            end
-        end
+        color = seatedHost()
     end
     if not color or color == native then return end
     pcall(function() Turns.turn_color = color end)
@@ -263,7 +276,7 @@ function Bidder.startManual(play, eligible, seat, color)
         printToColor("Only the host, auctioneer or last winner can start the next bid.", color)
         return false
     end
-    if previous and (Bidder.choosing(previous) or paying[previous.payment]) then
+    if Bidder.settling(play) then
         printToColor("Finish the payment first.", color)
         return false
     end

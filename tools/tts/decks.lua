@@ -577,6 +577,7 @@ update = function(play, action, color, value)
     local active, bidders, stations = participants(play)
     local show = phase or auction.standalone ~= nil
     local manual = show and (auction.count == 0 or auction.standalone ~= nil)
+    if not phase then auction.preview = nil end
     if not show or manual or auction.prepared ~= play.phaseStep then auction.prepared, auction.preparedLot = nil, nil end
     local bid = play.bidder
     if bid and ((bid.manualStep ~= nil) ~= manual or bid.manualStep and bid.manualStep ~= play.phaseStep) then
@@ -599,6 +600,7 @@ update = function(play, action, color, value)
         Bidder.sync(play, nil)
         auction.current = nil
     end
+    if manual and not play.bidder then Bidder.pickerTurn(play) end
     Bidder.handoff(play, busy)
     if show and not manual then
         returnUnsold(play)
@@ -614,6 +616,10 @@ function Decks.openBidder(play, color)
         return printToColor("Wait until the table is ready.", color)
     end
     if dialOpen(play) then return end
+    local opening = play.opening
+    if opening and opening.steps and opening.steps[opening.index] then
+        return printToColor("Finish setup before opening the bidder.", color)
+    end
     play.auction.standalone = {step=play.phaseStep, owner=color,
         turn=Turns and Turns.enable and Turns.turn_color or nil, untimed=play.auction.untimed}
     update(play)
@@ -951,8 +957,20 @@ end
 local function setCount(play, color, count, fewer)
     if not Player[color] or not Player[color].host then return end
     if busy or play.queue then return printToColor("Wait for the cards to land.", color) end
-    if count == 0 then move = move + 1 end -- Cancel any offer waiting for a dropped card to settle.
-    play.auction.count, play.auction.fewer = count, fewer
+    if Bidder.settling(play) then return printToColor("Finish the payment first.", color) end
+    local auction = play.auction
+    if count == 0 then
+        move = move + 1 -- Cancel any offer waiting for a dropped card to settle.
+        if auction.preparedLot then auction.preview = {step=play.phaseStep, lot=auction.preparedLot} end
+    elseif auction.preview then
+        local preview = auction.preview
+        auction.preview = nil
+        local lot = preview.step == play.phaseStep and getObjectFromGUID(preview.lot)
+        if lot and (inspected(lot) or piles().current == lot) then
+            auction.prepared, auction.preparedLot = preview.step, preview.lot
+        end
+    end
+    auction.count, auction.fewer = count, fewer
     update(play)
 end
 
@@ -1222,6 +1240,7 @@ function Decks.choose(play, color, id)
         if color ~= extra.owner and not Player[color].host then
             return printToColor("Only the auctioneer or host can close the bidder.", color)
         end
+        if Bidder.settling(play) then return printToColor("Finish the payment first.", color) end
         play.auction.standalone, play.auction.untimed = nil, extra.untimed
         update(play)
         if extra.turn and Turns and Turns.enable then pcall(function() Turns.turn_color = extra.turn end) end
@@ -1521,6 +1540,7 @@ refreshHands = function(play)
 end
 
 function Decks.manualPayment(play, payer)
+    if play.auction and play.auction.standalone then return end
     if Bidder.manual(play, payer) then refreshHands(play) end
 end
 
