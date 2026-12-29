@@ -146,13 +146,19 @@ local function closed(play)
     return play.auction.closed ~= nil and play.auction.closed == play.phaseStep
 end
 
-local function current(play)
+local function inspected(lot)
+    return lot and lot.held_by_color and lot.held_by_color ~= ""
+end
+
+local function current(play, color)
     if busy then return false end
     if closed(play) then play.auction.current = nil return false end
     local previous = play.auction.current and getObjectFromGUID(play.auction.current)
-    if previous and previous.held_by_color and previous.held_by_color ~= "" then
-        -- Wait for the drop. Picking a lot up to inspect it does not cancel the bid.
-        return false
+    if inspected(previous) then
+        -- The active player and clock can still bid during inspection.
+        -- Host overrides and settlement require a card back in its well.
+        local bid = play.bidder
+        return bid and bid.turn and color == seats[bid.turn] and bid.lot == play.auction.current
     end
     local slots = piles()
     local lot = slots.current
@@ -383,6 +389,7 @@ end
 local function returnUnsold(play)
     local auction, bid = play.auction, play.bidder
     if busy or not bid or not bid.unsold or not bid.lot then return end
+    if inspected(getObjectFromGUID(bid.lot)) then return end
     local order = auction.order
     local function stop(message)
         busy, auction.returning, bid.unsold = false, nil, nil
@@ -477,7 +484,7 @@ update = function(play, action, color, value)
     local show = not manual and bidding(play)
     if manual then play.auction.current = nil end
     -- Hotkeys and containers can take a card without an onObjectDrop event.
-    if show and not current(play) and action ~= "crest" then action = action and "reset" end
+    if show and not current(play, color) and action ~= "crest" then action = action and "reset" end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value)
     if show then returnUnsold(play) end
     BidBoard.show(reserve, play, bidding(play) and stations, busy)
@@ -501,7 +508,7 @@ function Decks.tick(play, delta)
         or busy or play.queue or not play.auction or play.auction.untimed
         or play.auction.count == 0 or play.auction.current ~= bid.lot or not bidding(play) then return end
     local lot = getObjectFromGUID(bid.lot)
-    if not lot or lot.resting == false or (lot.held_by_color and lot.held_by_color ~= "") then return end
+    if not lot or (lot.resting == false and not inspected(lot)) then return end
     local before = math.ceil(bid.seconds)
     bid.seconds = bid.seconds - delta
     if bid.seconds <= 0.00001 then
@@ -967,6 +974,8 @@ function Decks.setup(play, initial, done)
     end)
 end
 
+local resumeSplit
+
 function Decks.start(play)
     for guid, owner in pairs(play.handDrops or {}) do
         watchHandDrop(play, guid, owner, Motion.find(guid))
@@ -977,6 +986,7 @@ function Decks.start(play)
     Decks.setup(play, true)
     if busy then awaitHand(play, play.auction.award)
     elseif play.auction.returning then returnUnsold(play)
+    elseif play.auction.split then resumeSplit(play)
     elseif play.auction.flight then
         local flight, slots = play.auction.flight, piles()
         play.auction.flight = nil
@@ -1029,6 +1039,31 @@ function Decks.choose(play, color, id)
     end
 end
 
+local function queueAuction(play, split, deck, rest)
+    play.auction.split = nil
+    if not publicDraw(deck) or (split and not publicDraw(rest)) then return checkAuction() end
+    if rest then
+        -- Equal halves can arrive in either order. The original top cards
+        -- belong in the waiting slot, including on a resumed deal.
+        local cards, count = split.cards, split.count
+        if not inOrder(deck, cards, 1, count) then deck, rest = rest, deck end
+        if not inOrder(deck, cards, 1, count) or not inOrder(rest, cards, count+1) then return checkAuction() end
+        if rest.type == "Card" and deck.getGUID() ~= split.guid then return checkAuction() end
+    end
+    play.auction.flight = {step=play.phaseStep, waiting=recordPile(deck), treachery=recordPile(rest)}
+    if rest then
+        rest.setRotation({0,180,180})
+        Motion.arc(rest, position("treachery"), 0, 0.24, 0.08)
+    end
+    deck.setRotation({0,180,180})
+    Motion.arc(deck, position("waiting"), 0, 0.44, 0.88, function()
+        local flight = play.auction.flight
+        play.auction.flight = nil
+        if not checkPiles(flight, piles()) then return checkAuction() end
+        offer(play, deck)
+    end)
+end
+
 -- TTS can cut only if both resulting stacks are decks.
 local function open(play, draw, count)
     local quantity = math.max(1, draw.getQuantity())
@@ -1036,48 +1071,56 @@ local function open(play, draw, count)
     play.auction.order, play.auction.flight = nil, nil
     if Tabletop.inHandOrHidden(draw) then return checkAuction() end
     if count == 1 or quantity == 1 then return offer(play, draw) end
-    local cards = cardsIn(draw)
     count = math.min(count, quantity)
     moving(240)
-    local function queue(deck, rest)
-        if not canDraw(deck) or (rest and not canDraw(rest)) then return checkAuction() end
-        if rest and (not inOrder(deck, cards, 1, count) or not inOrder(rest, cards, count+1)) then
-            return checkAuction()
-        end
-        play.auction.flight = {step=play.phaseStep, waiting=recordPile(deck), treachery=recordPile(rest)}
-        if rest then
-            rest.setRotation({0,180,180})
-            Motion.arc(rest, position("treachery"), 0, 0.24, 0.08)
-        end
-        deck.setRotation({0,180,180})
-        Motion.arc(deck, position("waiting"), 0, 0.44, 0.88, function()
-            local flight = play.auction.flight
-            play.auction.flight = nil
-            if not checkPiles(flight, piles()) then return checkAuction() end
-            offer(play, deck)
-        end)
-    end
-    if count == quantity then return queue(draw) end
+    if count == quantity then return queueAuction(play, nil, draw) end
+    local split = recordPile(draw)
+    split.step, split.count = play.phaseStep, count
+    play.auction.split = split
     if count == quantity - 1 then
         -- Leave the bottom card in the draw slot while its deck lifts away.
         local p = draw.getPosition()
         draw.takeObject({index=quantity-1, position={p.x, p.y + 0.55, p.z},
             rotation={0,180,180}, smooth=false, callback_function=function(last)
-                Wait.frames(function() queue(draw, last) end, 2)
+                Wait.frames(function() queueAuction(play, split, draw, last) end, 2)
             end})
         return
     end
     -- On a face-down deck TTS counts the cards left below the cut.
     -- Its takeObject indices, in contrast, start at the top.
-    local split = draw.cut(quantity - count)
+    local halves = draw.cut(quantity - count)
     Wait.frames(function()
-        if not split or not canDraw(split[1]) or not canDraw(split[2]) then return checkAuction() end
-        -- A cut can produce equal piles. Use their members, not the sizes
-        -- or the order in which the new objects became available.
-        local bottom, top = split[1], split[2]
-        if not inOrder(top, cards, 1, count) then top, bottom = bottom, top end
-        queue(top, bottom)
+        queueAuction(play, split, halves and halves[2], halves and halves[1])
     end, 2)
+end
+
+-- A save can catch a native cut before either Lua callback runs. Let the
+-- old deck disappear before deciding whether the cut still needs to run.
+resumeSplit = function(play)
+    local split, frames = play.auction.split, 0
+    moving(240)
+    local function reconcile()
+        if play.auction.split ~= split then return end
+        frames = frames + 2
+        local slots = piles()
+        local draw = slots.treachery
+        if not play.queue and automated(play) and not closed(play) and split.step == play.phaseStep
+            and not slots.waiting and not slots.current then
+            if slots.conflicts.treachery then
+                local other = piles(draw.getGUID())
+                if not other.conflicts.treachery and other.treachery and not draw.spawning
+                    and not other.treachery.spawning then
+                    return queueAuction(play, split, draw, other.treachery)
+                end
+            elseif frames >= 8 and draw and not draw.spawning and matches(draw, split) then
+                return open(play, draw, split.count)
+            end
+            if frames < 30 then return Wait.frames(reconcile, 2) end
+        end
+        play.auction.split = nil
+        checkAuction()
+    end
+    Wait.frames(reconcile, 2)
 end
 
 local function deal(play, byFlip, count)
@@ -1226,6 +1269,12 @@ function Decks.drop(object, play, color)
     if play.auction.award and object.getGUID() == play.auction.award.lot then return end
     local p = object.getPosition()
     local slot = wellAt(p)
+    if automated(play) and play.bidder and play.bidder.unsold and play.bidder.lot == object.getGUID() then
+        -- The last pass may have happened while someone held this card.
+        -- A release away from its well isn't a purchase of the next lot.
+        if piles(object.getGUID()).current then return update(play) end
+        slot = "current"
+    end
     if slot then
         local w = wells[slot]
         object.setPosition({w.x, p.y, w.z})

@@ -75,6 +75,18 @@ class BidClockTest(unittest.TestCase):
         self.assertEqual(play.bidder.turn, 1)
         self.assertEqual(play.bidder.seconds, 30)
 
+    def test_inspection_does_not_pause_another_bidder_or_block_their_raise(self):
+        self.table.execute('lot.held_by_color = "Red" lot.resting = false lot.setPosition({30,2,20})')
+        self.elapse(20)
+        self.game.Decks.number(self.coin, "White", 5, self.game.play)
+        self.elapse(10)
+        bid = self.game.play.bidder
+        self.assertEqual((bid.turn, bid.high, bid.offers["1"]), (2, 1, 5))
+        self.elapse(30)
+        self.assertIsNone(bid.turn)
+        self.game.hammer("White")
+        self.assertFalse(len(self.game.calls))
+
     def test_missing_lot_cannot_trigger_a_pass(self):
         play = self.game.play
         self.game.lot.destruct()

@@ -31,6 +31,7 @@ local function stack(cards, slot, height)
         end
         local take = pile.takeObject
         pile.takeObject = function(opts)
+            if deferSplit and opts.index == #cards - 1 then return end
             if opts.top == false and not opts.guid and not opts.index then opts.index = #cards - 1 end
             -- In TTS the rotation lands before is_face_down catches up.
             local callback = opts.callback_function
@@ -44,6 +45,7 @@ local function stack(cards, slot, height)
         end
         pile.cut = function(count)
             assert(count >= 2 and count <= #cards - 2)
+            if deferSplit then return end
             local top = {}
             for i = 1, #cards - count do top[i] = table.remove(cards, 1) end
             pile.destruct()
@@ -104,13 +106,14 @@ class AuctionOrderTest(unittest.TestCase):
     def setUpClass(cls):
         award.AwardTest.setUpClass()
 
-    def open(self, size, count, reverse=False, fresh=False, frames=None):
+    def open(self, size, count, reverse=False, fresh=False, frames=None, defer_split=False):
         self.table = award.AwardTest()
         self.table.new_table()
         self.table.execute(PILES)
         game = self.game = self.table.game
         game.reverseCut = reverse
         game.fresh = fresh
+        game.deferSplit = defer_split
         game.pack("treachery", size, 100000)
         game.pack("reserve", 2, 200000)
         game.play.auction.count = count
@@ -220,6 +223,82 @@ class AuctionOrderTest(unittest.TestCase):
                     self.assert_offer(0, count)
                     self.table.execute("passBid() passBid()")
                     self.assert_returned()
+
+    def test_all_pass_during_inspection_returns_the_lot_only_after_release(self):
+        self.open(9, 4)
+        self.table.execute("""
+            local lot = at("current")
+            lot.held_by_color = "Red"
+            lot.resting = false
+            lot.setPosition({30,2,20})
+            Decks.tick(play, 30)
+            Decks.tick(play, 30)
+            assert(play.bidder.unsold and not play.auction.returning)
+            lot.held_by_color = nil
+            lot.resting = true
+            Decks.drop(lot, play, "Red")
+            flush()
+        """)
+        self.assert_returned()
+
+    def test_reload_before_the_cut_or_bottom_card_callback(self):
+        for count in (4, 8):
+            for frames in (0, 1):
+                for fresh in (False, True):
+                    with self.subTest(count=count, frames=frames, fresh=fresh):
+                        self.open(9, count, reverse=True, fresh=fresh, frames=frames)
+                        # TTS finishes spawning the halves even though the old Lua callbacks are gone.
+                        self.table.script = self.table.script.replace("return Decks,", """
+                            Wait.frames(function()
+                                for _, piece in ipairs(getObjects()) do piece.spawning = false end
+                            end, 2)
+                            return Decks,""")
+                        self.table.reload()
+                        self.assert_offer(0, count)
+                        self.table.execute("passBid() passBid()")
+                        self.assert_returned()
+
+    def test_reload_retries_only_an_intact_original_draw(self):
+        for count in (4, 8):
+            for replace in (False, True):
+                with self.subTest(count=count, replace=replace):
+                    self.open(9, count, frames=0, fresh=True, defer_split=True)
+                    self.game.deferSplit = False
+                    if replace:
+                        self.game.at("treachery").destruct()
+                        self.game.pack("treachery", 9, 100000)
+                    self.table.reload()
+                    if replace:
+                        self.assertEqual(self.order("current"), [])
+                        self.assertEqual(self.order("waiting"), [])
+                        self.assertEqual(self.order("treachery"), self.cards)
+                    else:
+                        self.assert_offer(0, count)
+
+    def test_reload_waits_for_a_pending_native_cut_without_repeating_it(self):
+        self.open(9, 4, frames=0, defer_split=True)
+        self.game.deferSplit = False
+        self.table.script = self.table.script.replace("return Decks,", """
+            local draw = at("treachery")
+            local cut = draw.cut
+            draw.cut = function() error("Retried the cut while TTS was still splitting the deck") end
+            Wait.frames(function() cut(5) end, 4)
+            return Decks,""")
+        self.table.reload()
+        self.assert_offer(0, 4)
+
+    def test_reload_leaves_changed_halves_in_the_draw_slot(self):
+        self.open(9, 4, frames=1)
+        top, = [piece for piece in self.game.getObjects().values()
+                if piece.type == "Deck" and piece.getQuantity() == 4]
+        cards = top.data.ContainedObjects
+        cards[1], cards[2] = cards[2], cards[1]
+        self.table.reload()
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertIsNone(self.game.play.auction.split)
+        self.assertEqual(self.order("current"), [])
+        self.assertEqual(self.order("waiting"), [])
+        self.assertEqual(top.getQuantity(), 4)
 
     def test_reload_during_a_later_offer_never_returns_the_earlier_lot(self):
         self.open(9, 4)

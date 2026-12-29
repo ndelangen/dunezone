@@ -293,7 +293,8 @@ host can turn the bidding coin to set a count. For Richese, right-click the
 coin and choose **Auto deal one fewer lot**. Use the spare tray for the cache
 card and run its auction by hand. **Use Auto bidding** restores the usual count.
 Choose **Bid by hand** to handle the whole phase manually.
-Each bidder gets 30 seconds. The host can right-click the coin to turn off the timer.
+Each bidder gets 30 seconds. The clock keeps running while someone holds the card.
+The host can right-click the coin to turn off the timer.
 
 The bidding table beside the Treachery draw pile follows storm order.
 **Flipped** means your ring crest is face down. Flip it up to rejoin.
