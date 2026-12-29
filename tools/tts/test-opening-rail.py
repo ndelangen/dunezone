@@ -1,7 +1,9 @@
-"""Use the native deal controls and move cards between hands, shields and the table."""
+"""Click the deal controls and move cards between hands, shields and the table."""
 
 import unittest
 from importlib import import_module
+
+from test import check_control, click_control
 
 cards = import_module("test-opening-cards")
 
@@ -12,13 +14,6 @@ class OpeningRailTest(unittest.TestCase):
         cards.OpeningCardsTest.setUpClass()
         cls.script = cards.OpeningCardsTest.script + """
             railModule, cardModule = OpeningRail, OpeningCards
-            local spawn = spawnObjectData
-            function spawnObjectData(params)
-                local piece = spawn(params)
-                piece.createButton = function(button) piece.button = button end
-                piece.clearButtons = function() piece.button = nil end
-                return piece
-            end
             function rail()
                 play.order = {
                     {seat=1, name="West", token="/published/cards/one/face.jpg", color="#882233"},
@@ -55,7 +50,14 @@ class OpeningRailTest(unittest.TestCase):
         self.g.rail()
 
     def press(self, key, color="White", alt=False):
-        self.g.openingAction(self.g.find("dz:opening:" + key), color, alt)
+        tag = "dz:opening:" + key
+        piece = self.g.find(tag)
+        if key.startswith("seat"):
+            self.g.openingAction(piece, color, alt)
+        elif piece.interactable:
+            return click_control(self.g, tag, color)
+        else:
+            self.g.press(piece, color)
         self.g.flush()
 
     def label(self, seat):
@@ -215,7 +217,8 @@ class OpeningRailTest(unittest.TestCase):
         deal = self.g.find("dz:opening:deal")
         self.assertEqual((deal.getPosition().x, deal.getPosition().z), (0, -4.8))
         self.assertEqual(deal.data.Nickname, "Deal 2 traitors each")
-        self.assert_lettering(deal)
+        self.assert_tile(deal)
+        label = self.g.find("dz:opening:deal:label")
         self.execute("""
             for _, key in ipairs({"reset","collect","delete","proceed","deal"}) do
                 for _, suffix in ipairs({"",":label"}) do
@@ -226,41 +229,52 @@ class OpeningRailTest(unittest.TestCase):
             rail()
         """)
         self.assertTrue(deal.isDestroyed())
-        self.assert_missing("deal:label")
-        self.assert_lettering(self.g.find("dz:opening:deal"))
+        self.assertTrue(label.isDestroyed())
+        self.assert_tile(self.g.find("dz:opening:deal"))
         self.g.openingAction(deal, "Red", False)
         self.g.flush()
         self.assertEqual(len(self.g.calls), 0)
         self.assert_no_old_controls()
         self.execute("play.opening.index=2; rail()")
         self.assert_missing("deal")
+        self.assert_missing("deal:label")
         control = self.g.find("dz:opening:treachery")
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -4.8))
-        self.assert_lettering(control)
+        self.assert_tile(control)
         self.assert_no_old_controls()
 
-    def assert_lettering(self, piece):
-        self.assertGreater(len(piece.data.ChildObjects), 5)
-        self.assertEqual(piece.button.click_function, "openingAction")
-        self.assertEqual(piece.button.label, "")
-        self.assertFalse(piece.tooltip)
-        self.assertEqual(piece.button.tooltip, "")
-        self.assertEqual(piece.button.color[4], 0)
-        self.assertGreater(piece.button.hover_color[4], 0)
-        self.assertGreater(piece.button.press_color[4], piece.button.hover_color[4])
-        self.assertGreater(piece.button.width, 790)
-        self.assertEqual(len(piece.lines), 2)
-        for side, line in zip((-1, 1), piece.lines.values()):
-            outer, tip, end = line.points.values()
-            self.assertGreater(side * outer[1], side * tip[1])
-            self.assertEqual(outer[1], end[1])
-            self.assertLess(abs(outer[1]) + line.thickness / 2, piece.button.width / (2 * 482))
-        self.assertTrue(piece.interactable)
+    def assert_tile(self, piece, width=10.8):
+        label = self.g.find(piece.getGMNotes() + ":label")
+        check_control(piece, label, piece.getName())
+        self.assertAlmostEqual(piece.getPosition().y, .53)
+        self.assertAlmostEqual(piece.getScale().x * 2.544, width)
+        self.assertAlmostEqual(piece.getScale().z * .768, 1.2)
+        self.assertFalse(piece.lines and len(piece.lines))
 
-    def test_finished_deal_replaces_the_hit_area_with_plain_text(self):
+    def test_selecting_a_group_does_not_deal(self):
+        deal = self.g.find("dz:opening:deal")
+        crest = self.g.find("dz:opening:seat1")
+        for first, last in ((deal, crest), (crest, deal)):
+            self.assertFalse(self.g.press(first, "Red", last))
+            self.g.flush()
+            self.assertEqual(len(self.g.calls), 0)
+
+    def test_treachery_tile_deals_each_factions_starting_hand_once(self):
+        self.execute("play.opening.index=2; rail()")
+        for _ in range(2):
+            self.press("treachery", "Red")
+            self.assertEqual((len(self.g.hands.White), len(self.g.hands.Red)), (2, 1))
+            self.assertEqual(len(self.g.calls), 2)
+        self.assert_missing("treachery:label")
+        done = self.g.find("dz:opening:treachery")
+        self.assertFalse(done.interactable)
+        self.assertEqual(done.data.Text.Text, "Starting hands dealt")
+
+    def test_finished_deal_replaces_the_tile_with_plain_text(self):
         deal = self.g.find("dz:opening:deal")
         self.press("deal", "Red")
         self.assertTrue(deal.isDestroyed())
+        self.assert_missing("deal:label")
         done = self.g.find("dz:opening:deal")
         self.assertFalse(done.interactable)
         self.assertIsNone(done.button)
@@ -279,9 +293,10 @@ class OpeningRailTest(unittest.TestCase):
         self.assertIn("by hand", guide())
         self.execute("play.opening.index=2; play.opening.treachery=0; play.opening.fate=true; rail()")
         self.assert_missing("treachery")
-        self.assert_lettering(self.g.find("dz:opening:fate"))
+        self.assert_tile(self.g.find("dz:opening:fate"))
         self.assertIn("Fate", guide())
         self.execute('play.opening.steps[2]={kind="instruction",text="Choose a leader.",ready=true}; rail()')
+        self.assert_missing("fate:label")
         self.assertEqual(guide(), "Choose a leader.")
         self.assertIn("when ready", self.g.find("dz:opening:advance").data.Text.Text)
         self.execute("railModule.show(play, nil)")
@@ -304,18 +319,19 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual((deal.getPosition().x, skills.getPosition().x), (-4.55, 4.55))
         self.assertEqual((deal.getPosition().z, skills.getPosition().z), (-4.8, -4.8))
         self.assertEqual(skills.data.Nickname, "Deal 2 skills each")
-        self.assert_lettering(deal)
-        self.assert_lettering(skills)
-        self.assertLess((deal.button.width + skills.button.width) / (2 * 482), 9.1)
+        self.assert_tile(deal, 8)
+        self.assert_tile(skills, 8)
+        self.assertLess(deal.getPosition().x + 4, skills.getPosition().x - 4)
         guide = self.g.find("dz:opening:guide")
         for action in (deal, skills):
-            self.assertGreater(action.getPosition().z - action.button.height / (2 * 482), guide.getPosition().z)
+            self.assertGreater(action.getPosition().z - .6, guide.getPosition().z)
         self.press("skills", "Green")
         self.assertIsNone(self.g.skillCalls)
         self.press("skills", "Red")
         self.assertEqual(self.g.skillCalls, 1)
         self.execute("play.opening.index=2; rail()")
         self.assert_missing("skills")
+        self.assert_missing("skills:label")
 
     def test_flip_waits_for_packing_and_turn_retries_after_a_failure(self):
         self.g.medallion()
