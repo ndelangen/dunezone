@@ -903,8 +903,9 @@ end
 function onUpdate()
     local play = state.play
     if not play then return end
+    Alliance.tick(Time.delta_time)
     Decks.tick(play, Time.delta_time)
-    if play.turns and play.turns.movement then
+    if Ring.tracking(play.turns) then
         Order.tick(play, Time.delta_time)
     end
 end

@@ -42,7 +42,7 @@ function Payments.place(place, seat, name, definition, spice, warn)
     token.Description = dropHint .. "\nDrop your alliance stand here to offer an alliance.\n" .. orderHint .. "\n"
         .. "Drop on your shield to open or close your faction sheet.\n"
         .. "In battle, drop on your revealed wheel to pay its spice cost to the bank.\n"
-        .. "Drop troops here to return them. Flip to sit out of bidding or rejoin. During movement, flip when done.\n"
+        .. "Drop troops here to return them. Flip to sit out of bidding or rejoin. During movement or battle, flip when done.\n"
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
         .. (data.rules.startText or "")
@@ -114,6 +114,7 @@ function Payments.start(play)
             object.UI.setXml("")
             local text = object.getData().Description or ""
             local updated = (text:gsub("Turn to receive bribes or payments%.", dropHint)
+                :gsub("During movement, flip when done%.", "During movement or battle, flip when done.")
                 :gsub("Drop on another crest to offer an alliance%.", "Drop your alliance stand here to offer an alliance.")
                 :gsub("Drop spice on another crest to pay or leave a bribe%.[^\n]*", dropHint)
                 :gsub("Type an amount%. Drop this crest [^\n]*Turn for a bribe%. Flip to cancel%.", orderHint))

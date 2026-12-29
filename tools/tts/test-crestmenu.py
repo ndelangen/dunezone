@@ -281,7 +281,7 @@ class CrestTest(unittest.TestCase):
             game.resetMessages()
             self.select("Storm order")
             self.assertIn("1. " + first, self.messages()[-1][0])
-        self.select("Bidding and movement")
+        self.select("Bidding and turns")
         self.assertIn("flip", self.messages()[-1][0])
         self.assertTrue(all(color == "White" for _, color in self.messages()))
 

@@ -82,7 +82,7 @@ Right-click a ring crest for these actions.
 | **Whisper** | Selects the recipient for one private message. |
 | **Offer alliance** | Places an offer for the other player to accept or decline. |
 | **How to pay and collect** | Shows you how to send spice and collect payments. Only you see the instructions. |
-| **Bidding and movement** | Shows a reminder of the controls. |
+| **Bidding and turns** | Shows a reminder of the controls. |
 
 **Plain chat stays public.** After choosing **Whisper**, check the recipient.
 Start your message with `!whisper` and a space, as in `!whisper Can we trade?`.
@@ -117,9 +117,9 @@ else, both face north.
 
 The strip in front of the shield is public. Looking from the board toward the shield,
 you'll see the payment area on the left, reserves in the middle and the alliance
-stand on the right. Set the stand on its plate to snap it into place.
-If you leave it elsewhere, it returns after ten seconds. Picking it up
-again cancels the return.
+stand on the right. If you leave a stand on bare felt outside the board,
+it returns to its assigned spot after ten seconds. Pick it up again to
+cancel the return.
 
 Drop your ring crest on your shield to open your own sheet or close the one you're
 reading. If you've typed a payment, flip the crest to cancel it first.
@@ -151,21 +151,22 @@ and drop the crest on the bank. The bank takes the spice immediately.
 
 ### Offer an alliance
 
-Drop your alliance stand on another faction's ring crest. It hovers there until
-they bring it to their stand or you cancel. You can also right-click their crest
-and choose **Offer alliance**. If your faction has no card, use the piece marked
-**Alliance**.
+Drop your alliance stand on another faction's ring crest or right-click their
+crest and choose **Offer alliance**. If your faction has no card, use the piece
+marked **Alliance**. Several stands can hover over the same crest. They spin
+slowly and close the gap when one leaves.
 
-Bring two stands together to form an alliance, even without a prior offer.
-Each stand moves to the plate in front of the other faction's shield. If someone
-moves a stand aside, it returns to its assigned plate after ten seconds.
+Flip the small gold-rimmed crest to accept an offer. Either player can turn
+it to cancel. You can also bring two stands together to form an alliance,
+even without an offer.
 
-The recipient can also flip the small gold-rimmed crest to accept. Either player
-can turn it to cancel. If several offers compete for one spot, the newest stand
-hovers there and the older offers stay available by the shield.
+Each stand moves to the plate in front of the other faction's shield.
+A new alliance replaces both players' previous alliances.
 
-A new alliance replaces both players' previous alliances. To leave, drag your
-ally's turquoise-rimmed crest onto the map. Both stands return home.
+To leave, right-click either stand and choose **End alliance**. You can also
+drop a stand on the board, on its own faction's ring crest or on its original
+plate. These drops also withdraw the stand's offer if it's hovering over a
+crest. Both stands return home when the alliance ends.
 
 The table keeps track of pairs. Players decide when the rules allow negotiation,
 including what happens during a Nexus.
@@ -403,6 +404,10 @@ phase token to pause, resume or reset the timer.
 When the phase ends, each crest returns to the face it showed before movement.
 
 ### Battle
+
+Gold arrows mark the first face-up crest in storm order, just as in Shipment
+and Movement. Battle turns have no time limit. Flip your ring crest when
+you finish to pass the turn to the next faction.
 
 Drag the marker floating to the right of the phase track onto the contested territory.
 While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move

@@ -1,4 +1,4 @@
-"""Play Shipment and Movement with the compiled table's ring crests and phase coin."""
+"""Play timed movement and untimed battle turns on the compiled table's faction rim."""
 
 import math
 import unittest
@@ -38,11 +38,11 @@ class MovementClockTest(unittest.TestCase):
     def flip(self, seat):
         self.game.rotate(self.game.find(f"dz:faction:{seat}"), 0, True, self.game.play.order[seat].name)
 
-    def sweep(self, frames=120):
+    def sweep(self, frames=120, tag="dz:movement:rim"):
         """Sample the visible rim at 60 Hz and unwrap its angle across zero."""
         g = self.game
         g.Time = self.table.lua.table(delta_time=1 / 60)
-        rim = g.find("dz:movement:rim")
+        rim = g.find(tag)
         angles = [rim.getRotation().y]
         for _ in range(frames):
             g.onUpdate()
@@ -50,8 +50,8 @@ class MovementClockTest(unittest.TestCase):
             angles.append(angles[-1] + math.remainder(rim.getRotation().y - angles[-1], 360))
         return angles
 
-    def assert_sweep(self, degrees):
-        angles = self.sweep()
+    def assert_sweep(self, degrees, tag="dz:movement:rim"):
+        angles = self.sweep(tag=tag)
         self.assertAlmostEqual(angles[-1] - angles[0], degrees)
         steps = [b - a for a, b in zip(angles, angles[1:]) if abs(b - a) > 1e-8]
         self.assertGreater(len(steps), 8)
@@ -345,6 +345,80 @@ class MovementClockTest(unittest.TestCase):
         self.assertEqual(elapsed["2"], 5)
         self.assertFalse(any(o.getGMNotes().startswith("dz:movement:") for o in g.getObjects().values()))
         self.assertNotIn("Pause timer", self.coin.menu)
+
+    def test_battle_points_to_the_active_faction_without_a_timer(self):
+        g = self.game
+        g.step(3)
+        self.assertTrue(g.play.turns.battle)
+        self.assertFalse(g.play.turns.movement)
+        menu = g.find("dz:phase:4").menu
+        self.assertFalse({"Pause timer", "Resume timer", "Reset timer"}.intersection(menu.keys()))
+        rim = g.find("dz:battleTurn:rim")
+        self.assertFalse(rim.interactable)
+        self.assertEqual(rim.getRotation().y, g.find("dz:faction:2").getRotation().y)
+        # Only the two chevrons remain. A timer would add circular arcs and minute ticks.
+        tips = set()
+        for line in rim.getVectorLines().values():
+            self.assertEqual(len(line.points), 3)
+            a, tip, b = line.points[1], line.points[2], line.points[3]
+            self.assertLess(abs(tip[1]), min(abs(a[1]), abs(b[1])))
+            tips.add(math.copysign(1, tip[1]))
+        self.assertEqual(tips, {-1, 1})
+        g.elapse(360)
+        self.assertIsNone(g.play.turns.elapsed)
+        self.assertFalse(g.find("dz:faction:2").is_face_down)
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "Red to battle")
+
+    def test_battle_follows_manual_flips_and_reopens_in_storm_order_after_reload(self):
+        g = self.game
+        g.step(3)
+        self.flip(3)
+        g.rotate(g.find("dz:faction:2"), 0, True, "Orange")
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "White to battle")
+        self.assert_sweep(-240, "dz:battleTurn:rim")
+        self.table.reload()
+        tags = [o.getGMNotes() for o in g.getObjects().values()]
+        self.assertEqual(tags.count("dz:battleTurn:rim"), 1)
+        self.assertEqual(tags.count("dz:battleTurn:active"), 1)
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "White to battle")
+        self.flip(2)
+        self.assert_sweep(240, "dz:battleTurn:rim")
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "Red to battle")
+        self.flip(2)
+        self.flip(1)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:battleTurn:") for o in g.getObjects().values()))
+        self.flip(3)
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "Orange to battle")
+
+    def test_battle_order_updates_after_a_swap_and_a_storm_move(self):
+        g = self.game
+        g.step(3)
+        red, orange = g.find("dz:faction:2"), g.find("dz:faction:3")
+        g.dropOn(red, orange, "White")
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "Orange to battle")
+        g.play.storm = 13
+        g.elapse(2)
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "Red to battle")
+        self.assertEqual(g.find("dz:battleTurn:rim").getRotation().y, red.getRotation().y)
+        self.assertIsNone(g.play.turns.elapsed)
+
+    def test_battle_starts_fresh_and_restores_the_original_bidding_faces_on_exit(self):
+        g = self.game
+        crests = [g.find(f"dz:faction:{i}") for i in (1, 2, 3)]
+        g.step(0)
+        crests[0].setRotation(self.table.lua.table(0, crests[0].getRotation().y, 180))
+        g.step(2)
+        for seat in (2, 3, 1):
+            self.flip(seat)
+        self.assertTrue(all(o.is_face_down for o in crests))
+        g.step(3)
+        self.assertFalse(any(o.is_face_down for o in crests))
+        self.assertEqual(g.find("dz:battleTurn:active").data.Text.Text, "Red to battle")
+        self.flip(3)
+        self.table.reload()
+        g.step(0)
+        self.assertEqual([o.is_face_down for o in crests], [True, False, False])
+        self.assertFalse(any(o.getGMNotes().startswith("dz:battleTurn:") for o in g.getObjects().values()))
 
 
 if __name__ == "__main__":

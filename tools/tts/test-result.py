@@ -12,6 +12,7 @@ from test import TABLE, to_python
 
 
 FIXTURE = """
+MoveClock.restore()
 function phase(step)
     play.phaseStep = step
     Order.phase(play)

@@ -85,7 +85,7 @@ local hints = {
     bidding = "Bid or pass on the centre dial. Flip your crest to sit out. Find hand counts and History below the current card, beside the reserve slot.",
     revival = "Click the gold figure beside the Tanks for free troops, or type a count on a troop stack. Hover over the figure to check progress.\nThe row shows who can still revive. Right-click your crest to pass. Right-click the figure to undo a pass or manual mark.",
     ["shipment-and-movement"] = "Gold arrows mark the first face-up crest in storm order. Flip it when done. After three minutes it flips automatically. Flip it back for more time.",
-    battle = "Drop the floating marker on a territory. Flip a side to claim it, then flip your crest when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
+    battle = "The arrows mark whose turn it is. Flip your rim crest when you finish all your battles. Flip it back to reopen your turn.\nDrop the marker on a territory. Flip a side to claim it, then flip that side when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }

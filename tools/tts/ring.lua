@@ -53,9 +53,13 @@ function Ring.rotation(play, seat)
     return rotation(sector)
 end
 
--- If time ran out while the crest was held, land it on the finished face.
+function Ring.tracking(turns)
+    return turns and (turns.movement or turns.battle)
+end
+
+-- A turn may have ended while someone was holding the crest.
 function Ring.faceDown(play, seat, original)
-    if not play.turns or not play.turns.movement then return original end
+    if not Ring.tracking(play.turns) then return original end
     for _, id in ipairs(play.turns.done) do
         if play.order[id].seat == seat then return true end
     end

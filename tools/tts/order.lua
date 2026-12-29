@@ -86,10 +86,10 @@ local function guide(play, row)
     end
 end
 
-local function begin(play, step, movement)
+local function begin(play, step, movement, battle, revival)
     local sequence = {}
     for i in ipairs(play.order) do sequence[i] = i end
-    return {step = step, movement = movement, sequence = sequence, done = {}}
+    return {step = step, movement = movement, battle = battle, revival = revival, sequence = sequence, done = {}}
 end
 
 local function indexOf(list, value)
@@ -141,9 +141,9 @@ local function place(row, object, pos, yaw, done, fixed)
     return object
 end
 
--- Flips during movement are temporary. Restore each crest's bidding face on exit.
-local function movementFaces(play, turns)
-    if not play.ring or not turns or not turns.movement then return end
+-- Movement and Battle borrow the same crests. Restore their bidding faces on exit.
+local function ringFaces(play, turns)
+    if not play.ring or not Ring.tracking(turns) then return end
     turns.faces = turns.faces or {}
     for _, token in ipairs(getObjects()) do
         local seat = tonumber(token.getGMNotes():match("^dz:faction:(%d+)$"))
@@ -175,16 +175,18 @@ local function mark(play, id)
     else
         table.insert(turns.done, id)
     end
-    if turns.movement then
+    if Ring.tracking(turns) then
         follow(play)
-        if #turns.done == #play.order then printToAll("Shipment and Movement complete.") end
+        if #turns.done == #play.order then
+            printToAll(turns.battle and "All factions have finished their battle turns." or "Shipment and Movement complete.")
+        end
     end
 end
 
 -- Moving a crest changes the remaining order, never the record of finished turns.
 function Order.reorder(play, swapped)
     local turns = play.turns
-    if not turns or not turns.movement then return end
+    if not Ring.tracking(turns) then return end
     local ring = play.ring or Storm.ring()
     local function rank(i)
         if not play.storm then return play.order[i].seat end
@@ -204,7 +206,7 @@ function Order.tick(play, delta)
     local expired = MoveClock.tick(play, delta)
     if expired then
         mark(play, expired)
-        movementFaces(play, play.turns)
+        ringFaces(play, play.turns)
     end
 end
 
@@ -261,8 +263,8 @@ local function show(play)
         if checklist then showRevival(play, checklist) end
         return
     end
-    if turns.movement then
-        movementFaces(play, turns)
+    if Ring.tracking(turns) then
+        ringFaces(play, turns)
         return Order.reorder(play)
     end
     for i, id in ipairs(turns.sequence) do
@@ -290,22 +292,31 @@ function Order.checklist(play, waiting, hints, bind)
     showRevival(play, checklist)
 end
 
-local function track(play, step, movement, revival)
+local function track(play, step, phase)
     local tracking = not play.result and play.order and #play.order > 0 and step ~= nil
-    local visible = tracking and not movement
+    local movement = phase == "shipment-and-movement" or nil
+    local battle = phase == "battle" or nil
+    local revival = phase == "revival" or nil
     local wanted = {}
     for _, row in ipairs(play.order or {}) do wanted[row.seat] = true end
     local previous = play.turns
-    if tracking then
-        if not play.turns or play.turns.step ~= step then play.turns = begin(play, step, movement) end
-        play.turns.revival = revival or nil
-    else
+    if not tracking then
         play.turns = nil
+    elseif not previous or previous.step ~= step or (previous.movement or nil) ~= movement
+        or previous.battle ~= battle or previous.revival ~= revival then
+        play.turns = begin(play, step, movement, battle, revival)
     end
     if previous ~= play.turns then
         checklist = nil
-        movementFaces(play, previous)
+        if Ring.tracking(previous) and Ring.tracking(play.turns) then
+            -- The next phase starts face up, even if everyone just finished.
+            -- Keep the original faces until both phases have ended.
+            play.turns.faces = previous.faces
+        else
+            ringFaces(play, previous)
+        end
     end
+    local visible = tracking and not Ring.tracking(play.turns)
     crests = {}
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
@@ -327,7 +338,7 @@ local function track(play, step, movement, revival)
             wanted[seat] = nil
         end
     end
-    if not tracking or not movement then MoveClock.show(play, nil) end
+    if not Ring.tracking(play.turns) then MoveClock.show(play, nil) end
     if tracking then show(play) end
 end
 
@@ -335,7 +346,7 @@ end
 -- even when two factions give their instructions the same ID.
 function Order.setup(play, step, index)
     local required = step and step.kind ~= "prediction"
-    track(play, required and "setup:" .. index or nil, false)
+    track(play, required and "setup:" .. index or nil)
 end
 
 function Order.phase(play)
@@ -349,16 +360,18 @@ function Order.phase(play)
     end
     local index = play.phaseStep or 0
     local entry = play.phases and #play.phases > 0 and play.phases[1 + index % #play.phases]
-    local movement = entry and not entry.before and entry.id == "shipment-and-movement"
-    local revival = entry and not entry.before and entry.id == "revival" and not play.battle
+    local phase = entry and not entry.before and entry.id
+    local revival = phase == "revival" and not play.battle
         and play.tanks and #play.tanks > 0 and #Order.revivalRows(play) > 0
     local ready = entry and ((entry.before and entry.allPlayersMustBeReady)
         or (not entry.before and entry.id == "mentat-pause"))
-    track(play, (movement or ready or revival) and index or nil, movement, revival)
+    local required = phase == "shipment-and-movement" or phase == "battle" or ready or revival
+    track(play, required and index or nil, phase)
 end
 
 function Order.ready(play)
-    if not play.turns or play.turns.revival or #play.turns.done == #play.order then return true end
+    -- An open fight blocks advancement in Phase. A faction may have no battles.
+    if not play.turns or play.turns.battle or play.turns.revival or #play.turns.done == #play.order then return true end
     for _, crest in pairs(crests) do
         if crest.isDestroyed() then show(play) break end
     end
@@ -394,7 +407,7 @@ function Order.drop(object, play, color)
 end
 
 function Order.sharedFlip(play, object, color, flip, oldFlip)
-    if play.turns and play.turns.movement and flip ~= oldFlip and Player[color]
+    if Ring.tracking(play.turns) and flip ~= oldFlip and Player[color]
         and (Player[color].seated or Player[color].host) then
         return tonumber(object.getGMNotes():match("^dz:faction:(%d+)$"))
     end

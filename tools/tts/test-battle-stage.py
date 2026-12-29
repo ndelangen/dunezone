@@ -706,6 +706,7 @@ class BattleStageTest(unittest.TestCase):
             self.assertEqual(dict(red[i].ColorDiffuse or {}), dict(source.ColorDiffuse or {}))
 
     def test_reveal_shows_both_plans_and_agreement_settles_once(self):
+        active = self.game.find("dz:battleTurn:active").data.Text.Text
         self.prepare()
         self.game.flush(210)
         self.assertEqual(self.state()["battle"]["stage"], "countdown")
@@ -742,6 +743,9 @@ class BattleStageTest(unittest.TestCase):
         self.result("left")
         self.table.load(self.state())
         self.result("left")
+        # A faction may fight several battles before it passes the turn.
+        self.assertEqual(self.game.find("dz:battleTurn:active").data.Text.Text, active)
+        self.assertFalse(self.state()["turns"]["done"])
         self.game.dropOn(self.table.crest, self.white)
         self.table.balances(2)
 

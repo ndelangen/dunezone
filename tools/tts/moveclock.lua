@@ -1,4 +1,4 @@
--- Only elapsed time is saved. The ring follows the first unfinished faction.
+-- The arrows follow storm order in both phases. Only Movement has a clock.
 local MoveClock = {}
 local duration, tau = 180, 2 * math.pi
 local clock = {}
@@ -37,17 +37,22 @@ local function pointer(lines, side)
     stroke(2.17, .03, .07, gold)
 end
 
+local function arrows()
+    local lines = {}
+    pointer(lines, -1)
+    pointer(lines, 1)
+    return lines
+end
+
 local function draw(elapsed, paused)
     local stamp = paused and -1 or math.floor(elapsed * 5)
     if clock.painted == stamp then return end
     clock.painted = stamp
-    local lines = {}
+    local lines = arrows()
     local color = gold
     if paused then color = brass
     elseif elapsed >= duration - 30 then color = amber end
     local length = tau*(1-elapsed/duration)
-    pointer(lines, -1)
-    pointer(lines, 1)
     arc(lines, brass, .205, 1.418, 0, tau)
     arc(lines, ink, .175, 1.418, .006, tau)
     arc(lines, color, .114, 1.418, .012, math.max(.001, length))
@@ -72,10 +77,10 @@ local function displayName(row)
 end
 
 local function identify(row)
-    local text = displayName(row) .. " to move"
+    local text = displayName(row) .. (clock.turns.battle and " to battle" or " to move")
     if clock.caption and not clock.caption.isDestroyed() then return clock.caption.TextTool.setValue(text) end
     clock.caption = spawnObjectData({data={
-        Name="3DText", GMNotes="dz:movement:active", Locked=true, Hands=false,
+        Name="3DText", GMNotes=clock.prefix .. "active", Locked=true, Hands=false,
         Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
         Text={Text=text, fontSize=52, colorstate=light},
         Transform={posX=0,posY=.56,posZ=Tabletop.phaseHeadingZ+1.01,rotX=90,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
@@ -93,7 +98,8 @@ function MoveClock.restore()
     stop()
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
-        if tag == "dz:movement:rim" or tag == "dz:movement:active" then piece.destruct() end
+        if tag == "dz:movement:rim" or tag == "dz:movement:active"
+            or tag == "dz:battleTurn:rim" or tag == "dz:battleTurn:active" then piece.destruct() end
     end
 end
 
@@ -113,11 +119,12 @@ local function aim(play)
     local yaw = Ring.rotation(play, play.order[clock.id].seat)
     if not clock.rim or clock.rim.isDestroyed() then
         clock.rim = spawnObjectData({data={
-            Name="BlockSquare", GMNotes="dz:movement:rim", Locked=true, Hands=false,
+            Name="BlockSquare", GMNotes=clock.prefix .. "rim", Locked=true, Hands=false,
             Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
             Transform={posX=0,posY=-5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
         }})
         clock.rim.interactable = false
+        if clock.turns.battle then clock.rim.setVectorLines(arrows()) end
         clock.angle, clock.travel = yaw, nil
         clock.painted = nil
     elseif clock.yaw == yaw and clock.storm == play.storm then
@@ -150,12 +157,18 @@ end
 function MoveClock.show(play, id, restart)
     if not id then return stop() end
     local row, turns = play.order[id], play.turns
+    if clock.turns ~= turns then
+        stop()
+        clock.turns = turns
+        clock.prefix = turns.battle and "dz:battleTurn:" or "dz:movement:"
+    end
     if clock.id ~= id or not clock.caption or clock.caption.isDestroyed() then identify(row) end
-    clock.id, clock.turns = id, turns
+    clock.id = id
+    aim(play)
+    if turns.battle then return end
     turns.elapsed = turns.elapsed or {}
     local key = tostring(row.seat)
     turns.elapsed[key] = restart and 0 or turns.elapsed[key] or 0
-    aim(play)
     clock.painted = nil
     draw(turns.elapsed[key], paused(play))
 end
@@ -165,6 +178,7 @@ function MoveClock.tick(play, delta)
     if not id or turns ~= clock.turns or not delta then return end
     if clock.rim.isDestroyed() then aim(play) end
     rotate(delta)
+    if turns.battle then return end
     local row = play.order[id]
     local key = tostring(row.seat)
     local before = turns.elapsed[key]
@@ -184,7 +198,7 @@ function MoveClock.controls(play, coin, refresh)
     local step = play.phaseStep
     local function change(color, reset)
         local current = clock.turns
-        if not current or play.turns ~= current or step ~= play.phaseStep or play.queue then return end
+        if not current or not current.movement or play.turns ~= current or step ~= play.phaseStep or play.queue then return end
         if not Player[color] or not (Player[color].seated or Player[color].host) then return end
         if reset then current.elapsed[tostring(play.order[clock.id].seat)] = 0
         else current.paused = not current.paused end

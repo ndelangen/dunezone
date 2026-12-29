@@ -150,8 +150,8 @@ local function bind(play, token, to)
             "Flip to cancel. During CHOAM Charity, typing a number claims spice instead.\n" ..
             "Payments wait in front of your shield. Right-click a stack and choose Collect spice, or drop it on your crest or spice case.", color)
     end)
-    action("Bidding and movement", function(_, color)
-        Tabletop.notify("Before bidding, flip your crest face down to sit out. During movement, gold arrows mark the active crest. It flips after three minutes. Flip it back for more time.", color)
+    action("Bidding and turns", function(_, color)
+        Tabletop.notify("Before bidding, flip your crest face down to sit out. Gold arrows mark the active crest in movement and battle. Flip it when done or flip it back to resume. Only movement has a three-minute timer.", color)
     end)
 end
 
