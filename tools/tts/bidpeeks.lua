@@ -19,12 +19,21 @@ local function who(play, color)
 end
 
 local function slotOf(play, object, slots)
+    if object.held_by_color and object.held_by_color ~= "" then
+        local guid, auction = object.getGUID(), play.auction
+        if guid and guid ~= "" then
+            if object.type == "Card" and auction.current == guid then return "current" end
+            local order = auction.order
+            if order and order.step == play.phaseStep then
+                for _, key in ipairs({"waiting", "treachery"}) do
+                    if order[key] and order[key].guid == guid then return key end
+                end
+            end
+        end
+    end
     for key in pairs(labels) do
         if slots[key] == object and not slots.conflicts[key] then return key end
     end
-    -- A player can hold the current lot away from its well to inspect it.
-    if object.type == "Card" and object.held_by_color and object.held_by_color ~= ""
-        and play.auction.current == object.getGUID() then return "current" end
 end
 
 -- TTS reports native peeks and container searches through separate object events.
@@ -53,7 +62,12 @@ function BidPeeks.observe(play, player, action, targets, slots)
                 local known = false
                 for _, prior in ipairs(names) do if prior == seat then known = true break end end
                 if seat and not known then names[#names + 1] = seat end
-                if key ~= "current" then subject = "the card in " .. subject end
+                if key ~= "current" then
+                    subject = "the card in " .. subject
+                elseif play.auction.lotStep == play.phaseStep and play.auction.lotGuid == guid and play.auction.number then
+                    event.number = play.auction.number
+                    subject = "lot " .. event.number
+                end
             end
             audit.events[#audit.events + 1] = event
             local verb = action == "search" and " searched " or object.type == "Deck" and " peeked under " or " peeked at "

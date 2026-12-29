@@ -37,7 +37,7 @@ local function stack(cards, slot, height)
         pile.cut = function(count)
             assert(count >= 2 and count <= #cards - 2)
             local top = {}
-            for i = 1, count do top[i] = table.remove(cards, 1) end
+            for i = 1, #cards - count do top[i] = table.remove(cards, 1) end
             pile.destruct()
             local lower, upper = stack(cards, slot), stack(top, slot, 1.5)
             lower.spawning, upper.spawning = true, true
@@ -96,7 +96,7 @@ class AuctionOrderTest(unittest.TestCase):
     def setUpClass(cls):
         award.AwardTest.setUpClass()
 
-    def open(self, size, count, reverse=False, fresh=False):
+    def open(self, size, count, reverse=False, fresh=False, frames=None):
         self.table = award.AwardTest()
         self.table.new_table()
         self.table.execute(PILES)
@@ -107,9 +107,20 @@ class AuctionOrderTest(unittest.TestCase):
         game.pack("reserve", 2, 200000)
         game.play.auction.count = count
         game.Decks.phase(game.play)
-        game.flush()
+        game.flush(frames)
         self.cards = [str(100001 + i) for i in range(size)]
-        self.assert_offer(0, count or 2)
+        if frames is None:
+            self.assert_offer(0, count or 2)
+
+    def reload_flight(self):
+        self.assertTrue(self.game.Decks.dealing())
+        # The full onLoad restores a saved flight before starting the deck scripts.
+        self.table.script = self.table.script.replace("return Decks,", """
+            assert(state.play.moving)
+            Motion.restore(state.play.moving)
+            state.play.moving = nil
+            return Decks,""")
+        self.table.reload()
 
     def order(self, slot):
         pile = self.game.at(slot)
@@ -171,6 +182,55 @@ class AuctionOrderTest(unittest.TestCase):
         self.assert_offer(1, 4)
         self.table.execute("passBid() passBid()")
         self.assert_returned(1)
+
+    def test_reload_during_the_deal_preserves_the_offer_and_return_order(self):
+        for count, frames in ((4, 8), (4, 36), (2, 36), (1, 8)):
+            for fresh in (False, True):
+                with self.subTest(count=count, frames=frames, fresh=fresh):
+                    self.open(9, count, fresh=fresh, frames=frames)
+                    self.reload_flight()
+                    self.assert_offer(0, count)
+                    self.table.execute("passBid() passBid()")
+                    self.assert_returned()
+
+    def test_reload_during_a_later_offer_never_returns_the_earlier_lot(self):
+        self.open(9, 4)
+        self.table.execute("""
+            local lot = at("current")
+            lot.setPosition({30,2,20})
+            Decks.drop(lot, play, "White")
+            flush(16)
+        """)
+        self.reload_flight()
+        self.assert_offer(1, 4)
+        self.table.execute("passBid() passBid()")
+        self.assert_returned(1)
+
+    def test_reload_during_the_deal_leaves_a_replacement_draw_alone(self):
+        for frames in (20, 36):
+            with self.subTest(frames=frames):
+                self.open(9, 4, frames=frames)
+                self.game.at("treachery").destruct()
+                self.game.pack("treachery", 5, 300000)
+                self.reload_flight()
+                self.assertFalse(self.game.Decks.dealing())
+                self.assertIsNone(self.game.play.auction.order)
+                self.assertEqual(self.order("current"), [] if frames == 20 else self.cards[:1])
+                self.assertEqual(self.order("waiting"), self.cards[0 if frames == 20 else 1:4])
+                self.assertEqual(self.order("treachery"), [str(i) for i in range(300001, 300006)])
+
+    def test_reload_cannot_offer_a_queue_reordered_in_flight(self):
+        self.open(9, 4, frames=8)
+        queue, = [piece for piece in self.game.getObjects().values()
+                  if piece.type == "Deck" and piece.getQuantity() == 4]
+        self.assertTrue(queue.getLock())
+        cards = queue.data.ContainedObjects
+        cards[1], cards[2] = cards[2], cards[1]
+        self.reload_flight()
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertEqual(self.order("current"), [])
+        self.assertEqual(self.order("waiting"), [self.cards[1], self.cards[0], *self.cards[2:4]])
+        self.assertEqual(self.order("treachery"), self.cards[4:])
 
     def test_only_a_host_restart_can_reopen_a_closed_auction_this_round(self):
         self.open(8, 4)
@@ -254,14 +314,7 @@ class AuctionOrderTest(unittest.TestCase):
                     self.game.flush(1)
                 self.game.flush(4)
                 self.assertTrue(source.getLock())
-                self.assertTrue(self.game.Decks.dealing())
-                # The full onLoad restores a saved flight before starting the deck scripts.
-                self.table.script = self.table.script.replace("return Decks,", """
-                    assert(state.play.moving)
-                    Motion.restore(state.play.moving)
-                    state.play.moving = nil
-                    return Decks,""")
-                self.table.reload()
+                self.reload_flight()
                 self.assert_returned()
 
     def test_passes_leave_manually_changed_piles_alone(self):
@@ -316,6 +369,34 @@ class AuctionOrderTest(unittest.TestCase):
         self.assertIsNone(self.game.play.auction.closed)
         self.assertEqual(self.order("current"), self.cards[:1])
         self.assertEqual(self.order("treachery"), self.cards[4:])
+
+    def test_waiting_cards_stay_above_the_table_if_both_slots_fill_midflight(self):
+        self.open(7, 4)
+        waiting = self.game.at("waiting")
+        self.table.execute("passBid() passBid(4)")
+        self.assertTrue(waiting.getLock())
+        self.game.at("treachery").destruct()
+        draw = self.game.pack("treachery", 3, 300000)
+        origin = self.game.pack("waiting", 2, 400000)
+        replacements = (
+            (draw, dict(draw.getPosition()), ["300001", "300002", "300003"]),
+            (origin, dict(origin.getPosition()), ["400001", "400002"]),
+        )
+        self.game.flush()
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertIsNone(self.game.play.auction.closed)
+        self.assertFalse(waiting.isDestroyed())
+        self.assertTrue(waiting.getLock())
+        self.assertTrue(waiting.interactable)
+        self.assertTrue(waiting.is_face_down)
+        self.assertEqual([entry.guid for entry in waiting.getObjects().values()], self.cards[1:4])
+        for pile, position, ids in replacements:
+            self.assertFalse(pile.isDestroyed())
+            self.assertFalse(pile.getLock())
+            self.assertTrue(pile.is_face_down)
+            self.assertEqual(dict(pile.getPosition()), position)
+            self.assertEqual([entry.guid for entry in pile.getObjects().values()], ids)
+            self.assertGreater(waiting.getPosition().y, position["y"] + 1)
 
 
 if __name__ == "__main__":

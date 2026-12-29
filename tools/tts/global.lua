@@ -888,6 +888,14 @@ function onObjectPickUp(color, object)
     end
 end
 
+function onUpdate()
+    if state.play then Decks.tick(state.play, Time.delta_time) end
+end
+
+function bidChoice(player, button, id)
+    if state.play and (button == "-1" or button == "1") then Decks.choose(state.play, player.color, id) end
+end
+
 function onObjectPeek(object, color)
     if state.play then Decks.observe(state.play, object, color, "peek") end
 end

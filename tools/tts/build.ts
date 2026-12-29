@@ -140,6 +140,7 @@ const script = [
     'Lettering',
     'Storm',
     'BidPeeks',
+    'BidBoard',
     'Bidder',
     'SharedCase',
     'Extras',

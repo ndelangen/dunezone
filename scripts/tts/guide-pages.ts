@@ -62,12 +62,12 @@ export const guidePages = [
     icon: '/vector/icon/spice.svg',
     steps: [
       {
-        title: 'Pay from your case',
-        body: 'Outside Charity, type an amount on your crest on the brass ring. Drop it on another crest or the bank to pay. Flip to cancel.',
+        title: 'Drop a stack',
+        body: "Drop spice on another player's crest. Choose Pay to put it in their case or Bribe to leave it on their public emblem. Cancel leaves the stack in place.",
       },
       {
-        title: 'Leave a bribe',
-        body: "After typing, turn your crest to Bribe. Drop it on another player's crest to leave the spice on their emblem.",
+        title: 'Pay from your case',
+        body: 'Outside Charity, type an amount on your ring crest. Drop it on another crest or the bank to pay. Turn first for a bribe or flip to cancel.',
       },
       {
         title: 'Whisper to a player',
@@ -82,11 +82,11 @@ export const guidePages = [
     steps: [
       {
         title: 'Plan behind your shield',
-        body: 'Drop leaders and up to four cards on your wheel. Press 1 over a card to take it back. Click a dial to add one, press Q to subtract one or type a count.',
+        body: 'Drop leaders and up to four cards on the wheel. Lifting a leader carries those above it. Press 1 over a card to take it back. Click a dial to add one or press Q to subtract.',
       },
       {
         title: 'Basic and Advanced',
-        body: 'Basic uses full troop strength. In Advanced, turn the spice disc to spend. Flip a troop disc to support one more troop.',
+        body: 'Basic uses full strength. In Advanced, turn the spice disc to spend or flip a troop disc to support one more troop. The wheel shows half points as ½.',
       },
       {
         title: 'GF9 2.0 and KISS',
@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'The host can turn the bidding coin to set the number of lots or right-click it and choose Bid by hand. The open hand holds cards for faction effects.',
+        body: 'The host turns the bidding coin to set the lot count or choose Manual for exceptions. Right-click the coin to turn off the 30-second timer.',
       },
     ],
   },
@@ -158,15 +158,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Join or sit out',
-        body: 'Auto counts face-up crests with room in hand. Flip your ring crest face down to sit out or face up to rejoin. Your bid still stands.',
+        body: 'Auto skips full hands and face-down crests. Flip your ring crest to sit out or rejoin. Your bid still stands. The table shows who peeked at the card.',
       },
       {
         title: 'Bid or pass',
-        body: 'Follow storm order. Type your bid on the hammer or turn it to adjust. Flip to finish or flip without raising to pass. A raise clears all passes.',
+        body: 'Bid beside the Treachery draw pile. Click Pass to skip your turn. To raise, use +1 and click Confirm. A raise clears all passes.',
       },
       {
         title: 'Take the card',
-        body: 'To pay the winning bid, turn the hammer and drop it on a ring crest or the bank. Skip this if paying by hand. Flip the hammer to take the card.',
+        body: 'If you win, pay and click Take. If nobody bids, bidding ends. The unsold card and waiting cards go back on top of the deck in order.',
       },
     ],
   },
@@ -219,11 +219,11 @@ export const guidePages = [
       },
       {
         title: 'Claim a side and plan',
-        body: 'Click Claim left or Claim right to visit your wheel. Click Ready to commit. Click your crest to stop the countdown and edit your plan.',
+        body: 'Claim a side. Your wheel sets aside spice from your case as you dial. Spend less to get the difference back. Drop spice on the wheel to pay by hand.',
       },
       {
         title: 'Call the result',
-        body: 'At zero, both crests flip in place to reveal the plans. Click Left won, Right won or No winner. Matching calls settle it. Click Resolve battle to accept a lone call or record no winner if calls differ.',
+        body: 'Click Ready battleplan below your wheel. Click your crest to stop the countdown. At zero the plans appear and the bank takes reserved spice. Click Left won, Right won or No winner.',
       },
     ],
   },

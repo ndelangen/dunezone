@@ -2,6 +2,7 @@
 
 import unittest
 from importlib import import_module
+from xml.etree import ElementTree
 
 
 stage = import_module("test-battle-stage")
@@ -38,15 +39,24 @@ class BattleClickTest(unittest.TestCase):
         if not piece.isDestroyed():
             self.assertEqual(pose, (dict(piece.getPosition()), dict(piece.getRotation())))
 
+    def ready(self, wheel, color="White"):
+        root = ElementTree.fromstring(f"<root>{wheel.xml}</root>")
+        button = root.find('Text[@onClick="Global/lockBattlePlan"]')
+        self.assertIsNotNone(button)
+        self.assertEqual(button.text, "Ready battleplan")
+        self.game.lockBattlePlan(self.game.Player[color], "-1", button.get("id"))
+        self.game.flush()
+
     def test_from_claim_to_agreement_using_clicks_only(self):
         self.game.Player.Red.lookAt = lambda view: None
         self.battle.mark()
+        self.assertNotIn("Ready battleplan", self.battle.white.xml or "")
         self.click("left")
         self.click("right", "Red")
         self.click("plan")
-        self.press(self.battle.white)
+        self.ready(self.battle.white)
         self.assertTrue(self.battle.sides()["left"]["ready"])
-        self.press(self.battle.red, color="Red")
+        self.ready(self.battle.red, color="Red")
         self.assertEqual(self.battle.state()["battle"]["stage"], "revealed")
         self.click("right")
         self.assertEqual(self.battle.sides()["left"]["choice"], "right")
@@ -70,7 +80,7 @@ class BattleClickTest(unittest.TestCase):
         self.game.flush()
         self.assertEqual(self.battle.state()["battle"]["stage"], "preparing")
         card.setPosition(self.lua.table(home.x, home.y, home.z))
-        self.press(self.battle.white)
+        self.ready(self.battle.white)
         self.assertTrue(self.battle.sides()["left"]["ready"])
 
     def test_votes_and_resolve_use_the_acting_players_color(self):

@@ -46,6 +46,41 @@ class BidPeekTest(unittest.TestCase):
         self.assertIsNone(self.play.auction.peeks.events[1].card)
         self.assertEqual(self.names(), [])
 
+    def test_held_piles_keep_their_roles_away_from_their_wells(self):
+        order = self.lua.table(step=3, waiting=self.lua.table(guid="df101a"), treachery=self.lua.table(guid="df101b"))
+        self.play.auction.order = order
+        self.deck.held_by_color = "White"
+        self.deck.getGUID = lambda: "df101a"
+        self.assertTrue(self.visit(self.deck))
+        self.deck.getGUID = lambda: "df101b"
+        self.assertTrue(self.visit(self.deck))
+        self.assertTrue(self.visit(self.deck, "search"))
+        self.assertEqual(self.chat, [
+            "White peeked under the waiting pile.",
+            "White peeked under the treachery draw pile.",
+            "White searched the treachery draw pile.",
+        ])
+        self.deck.held_by_color = ""
+        self.assertFalse(self.visit(self.deck))
+        self.deck.held_by_color = "White"
+        self.play.phaseStep += 1
+        self.assertFalse(self.visit(self.deck))
+
+    def test_only_the_number_assigned_to_this_lot_in_this_phase_is_announced(self):
+        self.slots.current = self.card
+        auction = self.play.auction
+        auction.lotStep, auction.lotGuid, auction.number = 3, "abc123", 4
+        self.assertTrue(self.visit(self.card))
+        self.assertEqual(self.chat[-1], "White peeked at lot 4.")
+        self.assertEqual(auction.peeks.events[1].number, 4)
+        auction.lotGuid, auction.number = "other", 5
+        self.assertTrue(self.visit(self.card))
+        self.assertEqual(self.chat[-1], "White peeked at the current lot.")
+        auction.lotGuid = "abc123"
+        self.play.phaseStep += 1
+        self.assertTrue(self.visit(self.card))
+        self.assertIsNone(auction.peeks.events[1].number)
+
     def test_ignore_unrelated_ambiguous_and_face_up_targets(self):
         self.assertFalse(self.visit(self.card))
         self.slots.current = self.card

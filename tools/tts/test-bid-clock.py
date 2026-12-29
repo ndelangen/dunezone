@@ -1,0 +1,108 @@
+"""Drive the auction clock through the compiled table's frame callback."""
+
+import unittest
+from importlib import import_module
+
+award = import_module("test-award")
+
+
+class BidClockTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        award.AwardTest.setUpClass()
+
+    def setUp(self):
+        self.table = award.AwardTest()
+        self.table.new_table()
+        self.game = self.table.game
+        self.table.execute("Time = {delta_time = 1/60}")
+        self.coin = self.game.find("dz:bidder:coin")
+
+    def elapse(self, seconds):
+        self.table.execute(f"for frame = 1, {seconds * 60} do onUpdate() end")
+
+    def test_editing_a_raise_keeps_the_deadline_and_expiry_hands_off(self):
+        bid = self.game.play.bidder
+        self.assertEqual(bid.seconds, 30)
+        self.elapse(17)
+        self.game.Decks.number(self.coin, "White", 4, self.game.play)
+        self.game.turn(self.coin, 15)
+        self.assertEqual(bid.amount, 5)
+        self.game.turn(self.coin, -15)
+        self.assertAlmostEqual(bid.seconds, 13)
+        self.elapse(14)
+        self.assertEqual((bid.turn, bid.high, bid.amount), (2, 1, 4))
+        self.assertFalse(bid.passed["1"])
+        self.assertAlmostEqual(bid.seconds, 29)
+        self.elapse(30)
+        self.assertIsNone(bid.turn)
+        self.assertEqual(bid.high, 1)
+        self.assertEqual(len(self.game.calls), 0)
+
+    def test_expiry_passes_and_a_raise_reopens_bidding(self):
+        bid = self.game.play.bidder
+        self.elapse(31)
+        self.assertEqual(bid.turn, 2)
+        self.assertTrue(bid.passed["1"])
+        self.game.Decks.number(self.coin, "Red", 3, self.game.play)
+        self.game.hammer("Red")
+        self.assertEqual(bid.turn, 1)
+        self.assertFalse(bid.passed["1"])
+        self.assertEqual(bid.seconds, 30)
+
+    def test_sitting_out_skips_a_previous_passer(self):
+        self.game.spiceCases(9)
+        self.table.reload()
+        self.game.hammer("White")
+        bid = self.game.play.bidder
+        self.assertTrue(bid.passed["1"])
+        self.table.execute('Decks.rotate(find("dz:faction:2"), 180, 0, play, 0, 0, "Red")')
+        self.assertIsNone(bid.turn)
+        self.assertFalse(bid.high)
+
+    def test_untimed_auction_waits_for_a_manual_pass(self):
+        play = self.game.play
+        play.auction.untimed = True
+        self.elapse(35)
+        self.assertEqual(play.bidder.turn, 1)
+        self.game.hammer("White")
+        self.assertEqual(play.bidder.turn, 2)
+
+    def test_queue_pauses_the_clock(self):
+        play = self.game.play
+        play.queue = True
+        self.elapse(35)
+        self.assertEqual(play.bidder.turn, 1)
+        self.assertEqual(play.bidder.seconds, 30)
+
+    def test_missing_lot_cannot_trigger_a_pass(self):
+        play = self.game.play
+        self.game.lot.destruct()
+        self.elapse(35)
+        if play.bidder:
+            self.assertNotEqual(play.bidder.turn, 2)
+            self.assertFalse(play.bidder.passed and play.bidder.passed["1"])
+        self.assertEqual(len(self.game.calls), 0)
+
+    def test_manual_bidding_keeps_the_card_on_the_table(self):
+        dial = self.game.find("dz:bay:auction")
+        self.game.turn(dial, -15)
+        self.game.turn(dial, -15)
+        self.elapse(35)
+        self.assertIsNone(self.game.play.bidder)
+        self.assertFalse(self.game.lot.isDestroyed())
+        self.assertEqual(len(self.game.calls), 0)
+
+    def test_paid_lot_waits_for_the_winner(self):
+        hammer = self.table.sale()
+        self.game.turn(hammer, 15)
+        self.game.dropOn(hammer, self.table.red)
+        self.elapse(65)
+        self.table.balances(6, 9)
+        self.assertEqual(len(self.game.calls), 0)
+        self.assertIsNone(self.game.play.bidder.turn)
+        self.assertEqual(self.game.play.bidder.high, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

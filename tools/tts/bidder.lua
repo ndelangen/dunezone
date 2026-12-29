@@ -51,7 +51,7 @@ function Bidder.owns(object)
 end
 
 local function open(lot, first)
-    return {lot = lot, opener = first, turn = first, amount = 0, passed = {}}
+    return {lot = lot, opener = first, turn = first, amount = 0, passed = {}, offers = {}, seconds = 30}
 end
 
 local function pointAt(station, raised)
@@ -87,12 +87,17 @@ local function contested(bid, eligible)
 end
 
 local function advance(play, bid, eligible)
+    if bid.start then
+        bid.offers = bid.offers or {}
+        bid.offers[tostring(bid.turn)] = bid.amount
+    end
     bid.start = nil
     local remaining = {}
     for seat, station in pairs(eligible) do
         if seat ~= bid.high and not bid.passed[tostring(seat)] then remaining[seat] = station end
     end
     bid.turn = nextSeat(play, remaining, bid.turn)
+    bid.seconds = 30
 end
 
 local function change(bid, amount)
@@ -225,6 +230,7 @@ function Bidder.sync(play, eligible, action, color, value)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
+    local previous = bid and bid.turn
     local paid = receipt(play, lot)
     -- A flip that closes the bidding can never also take the card.
     local sold = lot and bid and bid.lot == lot and not bid.turn and bid.high and bid.amount > 0
@@ -249,7 +255,9 @@ function Bidder.sync(play, eligible, action, color, value)
     elseif bid.turn and (action == "crest" or not bid.start) and not contested(bid, eligible) then
         bid.turn, bid.start = nil, nil
     end
-    if action and action ~= "crest" then
+    -- A hand can fill on the same frame as a click or timeout. Never apply
+    -- that action to the player who just inherited the turn.
+    if action and action ~= "crest" and (previous == bid.turn or action == "reset" or action == "drop") then
         local coin = parts.coin
         local host = Player[color] and Player[color].host
         local won = sold and color == seats[bid.high] and Player[color] and Player[color].seated
@@ -289,8 +297,17 @@ function Bidder.sync(play, eligible, action, color, value)
         end
     end
     play.bidder = bid
-    if bid.lot and bid.opener and not bid.turn and not bid.high and not paid
-        and (action == "flip" or action == "crest" or action == "timeout") then
+    if bid.lot then
+        local auction = play.auction
+        if auction.lotStep ~= play.phaseStep then
+            auction.lotStep, auction.lotGuid, auction.number = play.phaseStep, nil, 0
+        end
+        if auction.lotGuid ~= bid.lot then
+            auction.lotGuid, auction.number = bid.lot, (auction.number or 0) + 1
+        end
+        bid.seconds = bid.seconds or 30
+    end
+    if previous and bid.lot and bid.opener and not bid.turn and not bid.high and not paid then
         bid.unsold = true
     end
     pointAt(eligible[bid.turn], bid.start)

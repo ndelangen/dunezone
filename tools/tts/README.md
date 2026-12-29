@@ -122,18 +122,18 @@ stand on the right.
 Drop your ring crest on your shield to open your own sheet or close the one you're
 reading. If you've typed a payment, flip the crest to cancel it first.
 
-To pay, type the amount on your ring crest and drop it on another crest or
-the bank. Only you see the amount until you drop it. **Pay** sends spice to the other
-player's private case. Turn once for **Bribe** to leave a public stack on their emblem.
-Flip to cancel. During CHOAM Charity, typing a number claims spice instead.
-
 To take a stack, point at the bank beside the phase track or at your spice case.
 Type an amount or press **0** for ten. Right-click for stacks of 1, 2, 5 or 10.
 Drag for a single coin. Drop a stack back to return it.
 
-Turn your crest before typing an amount to choose where loose spice lands when
-another player drops it on your crest. **Bribes** stay on the emblem.
-**Payments** go into your case.
+Drop spice on another player's ring crest. Only you see the choice. **Pay** puts
+the spice in their case. **Bribe** leaves it on their public emblem. **Cancel**
+leaves the stack where you dropped it. Chat announces completed transfers.
+Drop spice on your own crest to put it in your case.
+
+To send spice straight from your case, type the amount on your ring crest.
+Drop the crest on another crest or the bank to pay. Turn it first for a bribe
+or flip it to cancel. During CHOAM Charity, typing a number claims spice instead.
 
 ### Offer an alliance
 
@@ -249,7 +249,7 @@ During Revival, any seated player can confirm their own move.
 | Storm                 | Flip the weather coin to draw, again to move the storm, then once more to return the card. The red wedge marks the affected sector. |
 | Spice Blow            | Turn the weather coin to choose a discard pile. Flip to draw. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand. |
 | CHOAM Charity         | Flip your ring crest to claim one spice or type your claim. Return excess spice to the bank. |
-| Bidding               | Use your ring crest to sit out or rejoin. Bid with the hammer. See [Bidding](#bidding). |
+| Bidding               | Bid or pass beside the Treachery draw pile. See [Bidding](#bidding). |
 | Revival               | If your crest is above the phase track, revive or pass. See [Revival](#revival). |
 | Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
 | Battle                | Drag the floating marker from the right of the phase track to the contested territory. See [Battle](#battle) for planning and results. |
@@ -288,29 +288,29 @@ leaves their seat.
 
 ### Bidding
 
-The hammer marks the current bid. The stack to its left holds the remaining
-lots face down. The open hand below that stack stays free for faction effects.
-The discard pile sits beside the draw deck.
+**Auto** deals one lot per face-up crest with room in hand. Before Bidding, the
+host can turn the bidding coin to set a count. For Richese, right-click the
+coin and choose **Auto deal one fewer lot**. Use the spare tray for the cache
+card and run its auction by hand. **Use Auto bidding** restores the usual count.
+Choose **Bid by hand** to handle the whole phase manually.
+Each bidder gets 30 seconds. The host can right-click the coin to turn off the timer.
 
-The brass lettering below the bidding coin shows the lot count. **Auto** counts
-face-up factions with room in hand. Before Bidding, the host can turn the coin
-to set the number of lots or right-click it and choose **Bid by hand**. Cards
-still line up in their slots. The hammer goes away and the table stops dealing.
-The host can choose **Use Auto bidding** to resume.
+The bidding table beside the Treachery draw pile follows storm order.
+**Flipped** means your ring crest is face down. Flip it up to rejoin.
+**Full** means you have no room in hand. Either status skips your turn.
+Your standing bid still counts.
 
-Flip your ring crest face down to sit out or face up to rejoin. A bid you already
-made still stands. The hammer names the next bidder in storm order. Type a bid
-on the hammer or turn it to adjust the amount. Flip to finish. Flipping without
-raising counts as a pass. A raise clears all passes.
+Click **Pass** to skip your turn. To raise, click **+1** until you reach your bid,
+then click **Confirm**. When time runs out, the table confirms your raise or
+passes if you haven't raised. A raise clears all passes.
 
-To pay the winning bid, turn the hammer and drop it on the recipient's ring crest
-or the bank. Turn again before dropping to cancel. For a split payment, use your
-ring crest. If you pay by hand, skip the hammer payment.
+If you win, turn the hammer and drop it on the recipient's crest or the bank
+to pay. You can also pay by hand. Click **Take** to draw the card. If nobody
+bids, bidding ends. The unsold card and waiting cards return to the draw pile
+in their original order.
 
-Flip the hammer to take the card into your hand. The next lot moves into place once
-the card arrives. You can also take the card by hand.
-The host can restart an unpaid lot by dropping the hammer on an eligible ring crest
-or flip the bidding coin to bring out the next card once the space is clear.
+The table names players who peek at the current card. Chat also announces
+peeks and searches of the face-down piles without revealing any cards.
 
 ### Revival
 
@@ -371,11 +371,12 @@ Turn your crest on the panel to leave your side before you're ready.
 Your wheel stays in the lower right behind your shield. Click **Battle plan** to see it again after a reload.
 Drop up to four cards on the wheel. Weapons go on the left, then defenses, then other cards.
 Cards of the same kind stay in the order you played them. Drop leaders into the well.
-Each leader’s strength stays visible on the right.
+Each leader's strength stays visible on the right.
 
-Pick up any card or leader to take it back. Press **1** over a card to draw it
-straight into your hand. The remaining pieces close the gap.
-Drop a treachery card elsewhere behind a shield to put it in that player’s hand.
+Lift the top leader to move it alone. Lifting a lower leader carries everyone
+above it. Cards move individually. Press **1** over a card to draw it straight
+into your hand. Drop a treachery card elsewhere behind a shield to put it in
+that player's hand.
 
 Click a troop disc or press **E** to add one. Press **Q** to subtract one.
 You can also type a count. Both sides of a troop draw on the
@@ -391,12 +392,21 @@ four on the back. Check how many are actually in the territory before you commit
 
 Right-click the wheel or type a strength to handle exceptions. Once you have counted troops,
 the wheel keeps your adjustment as you change troop counts or spice.
+The wheel shows half points as **½**. **3/5 supported** means three of the five
+troops have support.
+
+The wheel sets aside spice from your case as you dial. You can spend only what
+your case holds. Lowering the cost returns the difference. Leaving your side or
+cancelling the battle before reveal returns all the spice you set aside.
+To pay by hand, drop loose spice on your private wheel. This returns the
+reserved spice and leaves payment to you.
 
 #### Reveal and call the result
 
-Click **Ready** on your wheel to lock your plan and return
-to the battle. You can also flip your crest on the panel. Its dashed yellow
-ring turns solid green. Once both players are ready, a five-second countdown
+Once you claim a side, **Ready battleplan** appears below your wheel.
+Click it to lock your plan and return to the battle. You can also flip
+your crest on the panel. Its dashed yellow ring turns solid green.
+Once both players are ready, a five-second countdown
 starts. Click your crest to stop the countdown and edit your plan.
 At zero, both crests flip in place to show the plans with the original cards
 and leaders. The private wheels stay behind the shields. Reloading during
@@ -417,20 +427,20 @@ If the calls differ, either player can change their vote. Click **Resolve battle
 to accept a single call. If the calls disagree or nobody has voted, clicking
 **Resolve battle** records no winner.
 
-#### Pay and clear the board
+#### Clear the board
 
-After traitor calls, drop your ring crest on your revealed wheel to pay the printed
-cost from your spice case to the bank. Wait for **Paid** before clearing the wheel.
-For a split payment or a different price, use the coins or type a payment on your crest
-instead. The wheel stops offering the full payment if you commit coins to the plan,
-drop spice on the wheel or send a payment with your crest. If you move coins straight
-to the bank yourself, skip the token drop. Move losses to the Tanks. Resolving
-the battle clears both public wheels and resets the private dials.
+When both plans appear, the reserved spice goes to the bank. Check **Paid**
+before moving any more spice. Settle manual payments and move losses to the
+Tanks. Resolving the battle clears both public wheels and resets the private dials.
 
 Players decide legality, special abilities and scoring. A save contains private choices.
 Share it only with people you trust.
 
 ## Build and test
+
+The tracked Lua modules and build scripts define the mod. Each build creates
+a starter table from scratch. Use populated saves to test specific positions.
+Rebuild from source to pick up script changes.
 
 Run these commands from the repository root with dependencies installed. Copy the JSON
 file into Tabletop Simulator's Saves folder. The save expects the matching Worker and
