@@ -117,7 +117,7 @@ local function paymentPanel(play, choice, assets, faces, key)
     return {choice=choice, actions=targets, xml=BidPanel.finish(xml), assets=assets, key=key}
 end
 
-function BidBoard.show(anchor, play, stations, busy, waiting, count)
+function BidBoard.show(anchor, play, stations, busy, waiting, count, source)
     local assets, faces, key = BidCounts.show(anchor, play, stations)
     local auction, bid = play.auction, play.bidder
     local choice = stations and not busy and bid and Bidder.choosing(bid)
@@ -151,13 +151,13 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
         and current.amount == active.amount and current.lot == active.lot and current.busy == busy
         and current.payment == payment and current.bonus == bonus and current.paused == active.paused
         and current.selected == selected and current.candidates == candidates and current.setup == setup
-        and current.prepared == prepared and current.finished == finished
+        and current.prepared == prepared and current.finished == finished and current.source == source
         and current.count == count and current.override == auction.count and current.fewer == auction.fewer
         and current.untimed == auction.untimed and current.high == active.high then return end
     if face ~= nextFace then catalogue = nil end
     face, actions = nextFace, {}
     current = {bid=bid, turn=active.turn, lot=active.lot, amount=active.amount, high=active.high,
-        selected=selected, candidates=candidates, setup=setup, prepared=prepared, finished=finished,
+        selected=selected, candidates=candidates, setup=setup, prepared=prepared, finished=finished, source=source,
         count=count, override=auction.count, fewer=auction.fewer,
         busy=busy, paused=active.paused, untimed=auction.untimed, payment=payment, bonus=bonus}
 
@@ -196,8 +196,14 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
         local manual = auction.count == 0
         text(0, 216, 458, 46, gold, finished and "Bidding over" or "Treachery", nil, "title")
         if manual then
-            text(0, 54, 490, 44, gold, "Place a card", nil, "title")
-            text(0, -22, 498, 44, gold, "on the hammer", nil, "title")
+            if source then
+                local nextCard = source == "loose" and "Loose card" or source == "stack" and "Top of stack" or "Waiting pile"
+                text(0, 68, 440, 32, gold, "Next up", nil, "title")
+                text(0, -18, 490, 54, paper, nextCard, nil, "title")
+            else
+                text(0, 54, 490, 44, gold, "Place a card", nil, "title")
+                text(0, -22, 498, 44, gold, "on the hammer", nil, "title")
+            end
             text(0, -210, 407, 46, paper, "Offer one card", "layout")
         else
             local adjust = count > 1

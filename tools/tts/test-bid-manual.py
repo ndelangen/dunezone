@@ -25,6 +25,31 @@ class ManualDealTest(unittest.TestCase):
         self.game.Decks.phase(self.game.play)
         self.assertTrue(self.game.bidOption("Manual"))
 
+    def test_loose_card_beside_a_stack_is_offered_without_reordering_the_stack(self):
+        self.empty()
+        self.game.pack("current", 4, 200000)
+        self.game.pack("waiting", 1, 300000)
+        self.game.Decks.phase(self.game.play)
+        self.assertIn(">Loose card</Text>", self.game.find("dz:auction:face").xml)
+        stack = self.board.order("current")
+        draw = self.board.order("treachery")
+        self.assertTrue(self.game.bidClick("Offer one card"))
+        self.assertEqual(self.board.order("waiting"), stack)
+        self.assertEqual(self.board.order("current"), ["300001"])
+        self.assertEqual(self.board.order("treachery"), draw)
+        self.table.reload()
+        self.board.start_prepared()
+        self.table.execute("passBid() passBid()")
+        self.assertEqual(self.board.order("treachery"), ["300001"] + stack + draw)
+
+    def test_a_stack_on_the_hammer_can_offer_its_top_card(self):
+        self.empty()
+        self.game.pack("current", 3, 200000)
+        self.assertTrue(self.game.bidClick("Offer one card"))
+        self.assertEqual(self.board.order("current"), ["200001"])
+        self.assertEqual(self.board.order("waiting"), ["200002", "200003"])
+        self.board.start_prepared()
+
     def test_old_manual_save_waits_for_the_host_then_accepts_a_bid(self):
         self.table.execute("play.auction.count = 0 play.bidder = nil play.auction.current = nil")
         self.table.reload()
@@ -78,6 +103,72 @@ class ManualDealTest(unittest.TestCase):
         self.assertFalse(self.game.bidButton("Pass"))
         self.board.start_prepared()
         self.assertEqual(self.game.play.bidder.lot, "300001")
+
+    def test_returning_a_paid_card_after_take_requires_a_new_auction(self):
+        self.assertTrue(self.game.bidOption("Manual"))
+        self.table.sale()
+        self.assertTrue(self.game.payBid("Pay Blue"))
+        self.assertEqual(self.game.play.auction.payment.recipient, "Red")
+        self.assertTrue(self.game.bidClick("Take"))
+        self.table.execute("""
+            assert(#calls == 1 and #hands.White == 1 and hands.White[1] == lot)
+            table.remove(hands.White)
+            lot.setPosition({-19.03,1,0})
+            Decks.drop(lot, play, "White")
+            flush()
+        """)
+        self.assertFalse(self.game.bidButton("Take"))
+        self.board.start_prepared()
+        self.assertIsNone(self.game.play.bidder.high)
+        self.assertEqual(self.game.play.bidder.amount, 0)
+        self.table.balances(6, 9)
+
+    def test_switching_to_auto_after_a_manual_drop_leaves_the_queue_in_place(self):
+        self.empty()
+        self.table.execute("""
+            pack("waiting", 2, 300000)
+            local offered = pack("current", 1, 200000)
+            Decks.drop(offered, play, "White")
+            flush()
+            assert(bidClick("Start bidding"))
+            offered.setPosition({30,2,20})
+            Decks.drop(offered, play, "White")
+            assert(bidOption("Auto", "White", 0))
+            flush()
+        """)
+        self.assertEqual(self.board.order("current"), [])
+        self.assertEqual(self.board.order("waiting"), ["300001", "300002"])
+
+    def test_all_pass_returns_a_hand_placed_card_above_the_draw(self):
+        self.empty()
+        draw = self.board.order("treachery")
+        self.table.execute('Decks.drop(pack("current", 1, 200000), play, "White") flush()')
+        self.board.start_prepared()
+        self.table.execute("passBid() passBid()")
+        self.assertEqual(self.board.order("treachery"), ["200001", *draw])
+        self.assertEqual(self.board.order("current"), [])
+        self.assertEqual(self.board.order("waiting"), [])
+
+    def test_returning_a_preview_after_mode_changes_still_requires_start(self):
+        self.empty()
+        self.assertTrue(self.game.bidOption("Auto"))
+        self.assertTrue(self.game.bidClick("Lay out cards"))
+        self.table.execute("""
+            local preview = at("current")
+            assert(preview.getGUID() == play.auction.preparedLot)
+            local position = preview.getPosition()
+            preview.setPosition({30,2,20})
+            Decks.drop(preview, play, "White")
+            flush()
+            assert(bidOption("Manual"))
+            assert(bidOption("Auto"))
+            preview.setPosition({position.x,position.y,position.z})
+            Decks.drop(preview, play, "White")
+            flush()
+        """)
+        self.assertFalse(self.game.bidButton("Pass"))
+        self.board.start_prepared()
+        self.assertEqual(self.game.play.bidder.lot, "100001")
 
 
 if __name__ == "__main__":
