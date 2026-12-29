@@ -1,6 +1,5 @@
 local Returns = {}
 local pending, released = {}, {}
-local radius = 12.6
 local screen = "dz:traitor:withdrawal"
 
 local function active(play)
@@ -102,7 +101,10 @@ local function near(piece, x, z)
 end
 
 local function sector(play, piece, ids, seat)
-    local point, heading = Ring.snap(play.ring[seat])
+    local slot = play.ring[seat]
+    local point, heading = Ring.snap(slot)
+    -- The south sector shares its radial line with the opening deck case.
+    local radius = slot == 4 and 11.2 or 12.6
     local x, z = point[1]*radius/ringRadius, point[3]*radius/ringRadius
     local height = 1.05
     for _, other in ipairs(getObjects()) do

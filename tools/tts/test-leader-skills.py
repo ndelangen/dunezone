@@ -10,6 +10,10 @@ setup = import_module("test-setup")
 
 PROBE = """
 isSkill, sharedCase, findCase = Extras.isSkill, SharedCase.shared, SharedCase.find
+function legacyCase(case)
+    case.setPosition({0, 0.516, 9})
+    case.setScale({1, 1, 1})
+end
 function takeAt(case, index) return case.takeObject({index=index}) end
 function hideIn(piece, zone)
     piece.zones[1] = spawnObjectData({data={Name=zone, FogColor="White"}})
@@ -82,7 +86,16 @@ class LeaderSkillTest(unittest.TestCase):
         self.deck("mixed", mixed=True)
         self.begin()
         case, g = self.case, self.game
-        self.assertEqual((case.getPosition().x, case.getPosition().z), (0, 9))
+        self.assertEqual(case.getPosition().x, 0)
+        self.assertAlmostEqual(case.getPosition().z, -18.795 * (14.58 / 19.59))
+        self.assertAlmostEqual(case.getScale().x * 19.59, 14.58)
+        self.assertEqual(case.getScale().z, case.getScale().x)
+        self.assertEqual(case.getScale().y, 1)
+        g.legacyCase(case)
+        g.onLoad(g.onSave())
+        g.flush()
+        self.assertAlmostEqual(case.getPosition().z, -18.795 * (14.58 / 19.59))
+        self.assertAlmostEqual(case.getScale().x * 19.59, 14.58)
         self.assertEqual(case.getQuantity(), 1)
         tile = g.find("dz:setup:coin")
         g.turn(tile, 15)

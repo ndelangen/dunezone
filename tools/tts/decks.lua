@@ -41,7 +41,7 @@ function Decks.plan(plan, shared, spice, place)
     end
     if #extras > 0 or shared.draws then
         local case = SharedCase.case(extras)
-        place(plan, case, 0, SharedCase.center)
+        place(plan, case, 0, case.Transform.posZ)
     end
     -- Phase.start moves the bank onto the arc when the table has a phase track.
     place(plan, Payments.bankData(spice.front), bankX, bankZ)

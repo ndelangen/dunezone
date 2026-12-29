@@ -71,6 +71,19 @@ class ReturnsTest(unittest.TestCase):
         self.assertEqual(piece.getRotation().y, angle)
         self.assertTrue(piece.is_face_down)
 
+    def test_south_return_clears_the_opening_case(self):
+        self.execute("""
+            play.ring[1] = 4
+            a = pile("dz:traitors", 3)
+            take(a, white, "White")
+            release(a, "White")
+            flush()
+        """)
+        p = self.g.a.getPosition()
+        self.assertAlmostEqual(p.x, 0)
+        self.assertAlmostEqual(p.z, -11.2)
+        self.assertTrue(self.g.a.is_face_down)
+
     def test_skill_withdrawal_stays_face_down_away_from_the_traitor_pile(self):
         self.execute("""
             a = pile("dz:supply:leaderSkills",1)

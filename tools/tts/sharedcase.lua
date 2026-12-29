@@ -2,6 +2,9 @@
 local SharedCase = {}
 local cover = "dz:double-back"
 local title = "More decks and tokens"
+-- Fit the case's outer curve a quarter inch inside the map's 14.83-inch rim.
+local openingScale = (14.83 - 0.25) / (2 * tanksPad.decksRadius - tanksPad.inner)
+local openingZ = -tanksPad.decksRadius * openingScale
 local packingMark = "dz:packing:"
 local function isCase(data)
     return data.Name == "Custom_Model_Bag" and data.GMNotes == "dz:case"
@@ -46,10 +49,7 @@ end
 function SharedCase.ensure()
     local case = SharedCase.find()
     if case then return case end
-    local data = SharedCase.case({})
-    local t = data.Transform
-    t.posX, t.posY, t.posZ = 0, 0.5 + Vats.revivalHeight, SharedCase.center
-    return spawnObjectData({data=data})
+    return spawnObjectData({data=SharedCase.case({})})
 end
 
 local function backOf(data)
@@ -337,9 +337,7 @@ end
 
 -- A case holds whole native decks. Search sees their public names and
 -- lets players take one deck at a time without disturbing the shuffle.
--- During the opening deals the case sits above the two deal controls. Its
--- permanent home is above the small token cases at the right end of the Tanks.
-SharedCase.center = 9
+-- After the opening deals the case docks beside the Tanks.
 local traveling
 
 function SharedCase.moving(piece)
@@ -350,22 +348,28 @@ local function move(piece, centered, animate, done)
     if SharedCase.moving(piece) then return Wait.frames(function() move(piece, centered, animate, done) end, 2) end
     local p = piece.getPosition()
     local x, height, z, yaw = Vats.pose(Vats.decksAngle, Vats.decksRadius)
-    if centered then x, z, yaw = 0, SharedCase.center, 0 end
+    local scale = centered and openingScale or 1
+    if centered then x, z, yaw = 0, openingZ, 0 end
     piece.setLock(true)
     local function settle()
         if piece.isDestroyed() then return done() end
+        piece.setScale({scale, 1, scale})
         piece.setPosition({x, height, z})
         piece.setRotation({0, yaw, 0})
         piece.interactable = true
         done()
     end
     if not animate or (p.x-x)^2 + (p.z-z)^2 < 0.01 then return settle() end
+    local startScale = piece.getScale()
+    local startYaw = piece.getRotation().y
+    local turn = (yaw - startYaw + 180) % 360 - 180
     traveling = piece
     piece.interactable = false
     Motion.run(0, 1.15, function(t)
         if piece.isDestroyed() then traveling = nil done() return false end
-        piece.setPosition({p.x + (x-p.x)*t, height + 2.8*math.sin(math.pi*t), p.z + (z-p.z)*t})
-        piece.setRotation({0, yaw*t, 0})
+        piece.setScale({startScale.x + (scale-startScale.x)*t, 1, startScale.z + (scale-startScale.z)*t})
+        piece.setPosition({p.x + (x-p.x)*t, p.y + (height-p.y)*t + 2.8*math.sin(math.pi*t), p.z + (z-p.z)*t})
+        piece.setRotation({0, startYaw + turn*t, 0})
     end, function() traveling = nil settle() end)
 end
 
@@ -378,6 +382,9 @@ end
 
 function SharedCase.case(contents)
     local data = Medal.case("decks", "/obj/decal/tarot-deck.obj", 1.08, contents)
+    local t = data.Transform
+    t.posX, t.posY, t.posZ = 0, 0.5 + Vats.revivalHeight, openingZ
+    t.scaleX, t.scaleZ = openingScale, openingScale
     data.Nickname, data.GMNotes, data.Memo = title, "dz:case", "dz:shared"
     data.Description = "Right-click and choose Search to take a deck. Drop it here to put it back."
     prepare(data)

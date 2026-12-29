@@ -710,7 +710,8 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(json.loads(g.onSave())["opening"]["shuffleOnArrival"], deck.getGUID())
         self.assertLess(-19.03, deck.getPosition().x)
         self.assertLess(deck.getPosition().x, 0)
-        self.assertEqual((case.getPosition().x, case.getPosition().z), (0, 9))
+        self.assertEqual(case.getPosition().x, 0)
+        self.assertAlmostEqual(case.getPosition().z, -18.795 * (14.58 / 19.59))
         self.assert_parked(g.find("dz:tanks:rim"))
         tray = g.find("dz:bay:tray:treachery")
         self.assertGreater(tray.getPosition().x, -19.03)
@@ -730,6 +731,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(len(g.hands.White), 1)
         self.assertGreater(case.getPosition().x, 10)
         self.assertLess(case.getPosition().z, -10)
+        self.assertEqual((case.getScale().x, case.getScale().y, case.getScale().z), (1, 1, 1))
         self.assertTrue(case.interactable and case.getLock())
         self.assertTrue(tray.getLock() and not tray.interactable)
         for piece in (deck, tray):
@@ -752,11 +754,14 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(all(o.getPosition().y == -0.5 for o in g.getObjects().values()
                             if o.getGMNotes().startswith("dz:bay:tray:")))
         for _ in range(120):
-            self.assertEqual((case.getPosition().x, case.getPosition().z), (0, 9))
+            self.assertEqual(case.getPosition().x, 0)
+            self.assertAlmostEqual(case.getPosition().z, -18.795 * (14.58 / 19.59))
             g.flush(1)
             if case.getPosition().x > 0:
                 break
         self.assertTrue(0 < case.getPosition().x < 10)
+        self.assertTrue(14.58 / 19.59 < case.getScale().x < 1)
+        self.assertEqual(case.getScale().x, case.getScale().z)
         self.assertTrue(case.getLock() and not case.interactable)
         for piece in (rim, symbol):
             self.assertEqual(piece.getPosition().y, -0.5)
