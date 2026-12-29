@@ -184,9 +184,9 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
 
     local function draw()
         if auction.standalone then
-            text(-135, -268, 124, 29, gold, "History", "history")
-            text(0, -268, 124, 29, gold, "Options", "options")
-            text(135, -268, 116, 29, gold, "Close", "dismiss")
+            text(-123, -254, 108, 27, gold, "History", "history")
+            text(0, -254, 108, 27, gold, "Options", "options")
+            text(123, -254, 108, 27, gold, "Close", "dismiss")
         else
             text(0, -282, 192, 32, gold, "Options", "options")
         end
@@ -249,14 +249,15 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
     else
         text(x, -88, 256, math.min(38,math.floor(449/#caption)), gold, caption, bid.turn and "amount", bid.high and "title" or "action")
     end
+    local actionY = auction.standalone and -196 or -210
     if prepared then
         text(0, -210, 388, 47, paper, "Start bidding", "start")
     elseif bid.turn then
-        text(-165, -210, 110, 57, bid.start and gold or "#856E52", "-", bid.start and "lower")
-        text(-55, -210, 110, 57, gold, "+", "raise")
-        text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
+        text(-165, actionY, 110, 57, bid.start and gold or "#856E52", "-", bid.start and "lower")
+        text(-55, actionY, 110, 57, gold, "+", "raise")
+        text(133, actionY, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
     elseif manual then
-        text(0, -210, 260, 42, gold, payment or "Pay", not payment and "pay")
+        text(0, actionY, 260, 42, gold, payment or "Pay", not payment and "pay")
     elseif bonus and not busy then
         text(0, -184, 238, 32, gold, payment or "Pay", not payment and "pay")
         text(-132, -234, 110, 36, paper, "Take", "finish")
