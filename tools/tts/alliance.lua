@@ -6,7 +6,7 @@ local brass = Pieces.tint("#F3C57C")
 -- Facing the shield from the board, negative X is on the right.
 local cardX, cardZ, foot = -5.4, Tabletop.reserveDepth, 0.54
 local depth, labelDepth = 7.6, 9.27
-local instructions = "Drop on a faction crest to offer an alliance. Bring two stands together to ally. Drop on the map or your own crest to leave."
+local instructions = "Drop on a faction crest to offer an alliance. Drop on their stand or alliance plate to ally. Drop on the map or your own crest to leave."
 
 local function well(seat)
     local data = Medal.reserve({vector="/obj/icon/alliance.obj"}, 1.34)
@@ -516,8 +516,7 @@ function Alliance.offer(play, from, to, color)
         if pair.from == from and pair.to == to then return printToColor("Your offer still stands.", color) end
         if pair.from == to and pair.to == from then return printToColor("Flip their offer to accept it.", color) end
     end
-    -- A single stand can hover in only one place. Keep older proposals
-    -- available at the shield without stacking stands on the same crest.
+    -- Older proposals from this sender remain available at the shield.
     for _, offer in ipairs(state.offers) do
         if offer.from == from then offer.hover = nil end
     end
@@ -525,7 +524,7 @@ function Alliance.offer(play, from, to, color)
     state.offers[#state.offers+1] = {from=from, to=to, id=state.serial, hover=true}
     show(play)
     arrange(play, from)
-    printToAll(name(from) .. " offers an alliance to " .. name(to) .. ". Bring the stands together or flip the gold crest to accept.")
+    printToAll(name(from) .. " offers an alliance to " .. name(to) .. ". Drop either stand on the other's plate or flip the gold crest to accept.")
     return true
 end
 
@@ -533,28 +532,30 @@ local function standSeat(piece)
     return tonumber(piece.getGMNotes():match("^dz:alliance:(%d+)$"))
 end
 
-local function meet(play, piece, other, below)
-    local from, to = standSeat(piece), standSeat(other)
+local function join(play, from, to, offerOnly)
     if not from or not to or from == to or not rows[from] or not rows[to] then return end
-    if held(other) or Motion.busy(other) or Tabletop.privateZone(other) or Tabletop.privateZone(piece) then return end
     local state = play.alliances
-    for _, pair in ipairs(state.pairs) do
-        if includes(pair, from) and includes(pair, to) then
-            arrange(play, from)
-            return true
-        end
-    end
     for _, pair in ipairs(state.offers) do
         if includes(pair, from) and includes(pair, to) then
             unite(play, pair)
             return true
         end
     end
-    -- A low drop on the crest underneath another offer goes to the crest.
-    if below then return end
+    if offerOnly then return end
+    for _, pair in ipairs(state.pairs) do
+        if includes(pair, from) and includes(pair, to) then
+            arrange(play, from)
+            return true
+        end
+    end
     state.serial = state.serial + 1
     unite(play, {from=from, to=to, id=state.serial})
     return true
+end
+
+local function meet(play, piece, other, below)
+    if held(other) or Motion.busy(other) or Tabletop.privateZone(other) or Tabletop.privateZone(piece) then return end
+    return join(play, standSeat(piece), standSeat(other), below)
 end
 
 -- A dropped stand may touch the other base a moment after the drop.
@@ -599,16 +600,18 @@ function Alliance.drop(object, play, color)
     if not play.alliances or play.queue or not Alliance.open(play) then return end
     local p, target, contact = object.getPosition()
     local scale = Tabletop.scale(play.count)
-    local ambiguous, homePlate = false, false
+    local ambiguous, plate = false, nil
     for _, piece in ipairs(getObjects()) do
-        local to = tonumber(piece.getGMNotes():match("^dz:faction:(%d+)$"))
-        local stand = standSeat(piece)
-        local plate = piece.getGMNotes() == "dz:alliancePlate:" .. from
-        if to or plate or (stand and stand ~= from) then
+        local tag = piece.getGMNotes()
+        local to = tonumber(tag:match("^dz:faction:(%d+)$"))
+        local stand = tonumber(tag:match("^dz:alliance:(%d+)$"))
+        local owner = tonumber(tag:match("^dz:alliancePlate:(%d+)$"))
+        if to or owner or (stand and stand ~= from) then
             local q = piece.getPosition()
             local distance = (p.x-q.x)^2 + (p.z-q.z)^2
-            if plate then
-                homePlate = distance <= (scale*.98)^2
+            if owner and distance <= (scale*.98)^2 then
+                if plate or Tabletop.privateZone(piece) or Tabletop.privateZone(object) then ambiguous = true break end
+                plate = owner
             elseif stand and distance <= (scale*.98)^2 and math.abs(p.y-q.y) <= 3*scale then
                 if contact then ambiguous = true break end
                 contact = piece
@@ -623,6 +626,7 @@ function Alliance.drop(object, play, color)
         return true
     end
     local dock = docks[from] or {}
+    local homePlate = plate == from
     -- The visitor is standing on the original plate. Returning its owner
     -- here must take precedence over touching that visitor a second time.
     local onBoard = not target and p.x^2 + p.z^2 <= 15.07^2
@@ -642,6 +646,9 @@ function Alliance.drop(object, play, color)
             return true
         end
     end
+    -- A plate belongs to its faction even when the stand is away. An
+    -- outstanding offer for that plate takes priority over a visiting ally.
+    if plate and not homePlate and join(play, from, plate, contact ~= nil) then return true end
     if contact and meet(play, object, contact, below) then return true end
     if target then
         if not Alliance.offer(play, from, target, color) then arrange(play, from) end

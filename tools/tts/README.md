@@ -156,9 +156,9 @@ crest and choose **Offer alliance**. If your faction has no card, use the piece
 marked **Alliance**. Several stands can hover over the same crest. They spin
 slowly and close the gap when one leaves.
 
-Flip the small gold-rimmed crest to accept an offer. Either player can turn
-it to cancel. You can also bring two stands together to form an alliance,
-even without an offer.
+To accept, drop either stand on the other faction's alliance plate, even if
+the plate is empty. You can also bring the two stands together or flip the
+gold-rimmed offer crest. Either player can turn that crest to cancel.
 
 Each stand moves to the plate in front of the other faction's shield.
 A new alliance replaces both players' previous alliances.
@@ -273,7 +273,7 @@ During Revival, any seated player can confirm their own move.
 | Bidding               | Bid or pass on the center dial. See [Bidding](#bidding). |
 | Revival               | If your crest is above the phase track, revive or pass. See [Revival](#revival). |
 | Shipment and Movement | Ship troops and pay for shipping. Move, then flip your faction crest on the rim to finish. See [Movement](#movement). |
-| Battle                | Drag the floating marker from the right of the phase track to the contested territory. See [Battle](#battle) for planning and results. |
+| Battle                | Drag the floating marker above the Battle coin to the contested territory. See [Battle](#battle) for planning and results. |
 | Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
 | Mentat Pause          | Check for victory. To keep playing, flip your small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
 
@@ -409,7 +409,7 @@ Gold arrows mark the first face-up crest in storm order, just as in Shipment
 and Movement. Battle turns have no time limit. Flip your ring crest when
 you finish to pass the turn to the next faction.
 
-Drag the marker floating to the right of the phase track onto the contested territory.
+Drag the marker floating above the Battle coin onto the contested territory.
 While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move
 the panel above the target or **E** to move it below. Click **Cancel** to end
 the battle. Once a player claims a side, only a combatant or the host can

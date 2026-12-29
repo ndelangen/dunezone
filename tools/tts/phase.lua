@@ -65,10 +65,13 @@ local function view(play)
     return first, math.min(11, total - first), index - first + 1
 end
 
-function Phase.setupSpot(play)
-    if not setup(play) then return end
+function Phase.currentSpot(play)
     local _, count, current = view(play)
-    return position(current, count)
+    return position(current, count), pieces[tostring(current)]
+end
+
+function Phase.setupSpot(play)
+    if setup(play) then return (Phase.currentSpot(play)) end
 end
 
 local function rail(count)

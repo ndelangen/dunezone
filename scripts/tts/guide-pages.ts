@@ -128,7 +128,7 @@ export const guidePages = [
       },
       {
         title: 'Offer an alliance',
-        body: 'Drop your stand on another crest. Bring stands together to ally or flip the gold crest to accept. Turn it to cancel. Right-click either stand and choose End alliance to leave.',
+        body: 'Offer on a faction crest. Drop either stand on the other faction’s alliance plate to accept. Drop a stand on the map or its home plate to leave.',
       },
     ],
   },
@@ -215,7 +215,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Mark the territory',
-        body: 'Gold arrows mark the first face-up crest in storm order. Turns have no timer. Drag the marker onto the battle site. Hover over Cancel and press Q or E to move the panel up or down.',
+        body: 'Gold arrows mark the first face-up crest in storm order. Drag the marker above the Battle coin onto the battle site. Hover over Cancel and press Q or E to move the panel.',
       },
       {
         title: 'Claim a side and plan',

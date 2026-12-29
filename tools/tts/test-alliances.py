@@ -223,6 +223,37 @@ class AllianceTest(unittest.TestCase):
                 self.assert_docked(1, 2)
                 self.assert_docked(2, 1)
 
+    def test_either_stand_can_accept_at_the_other_factions_plate(self):
+        for source, target in ((1, 2), (2, 1)):
+            with self.subTest(source=source):
+                self.table()
+                self.offer(1, 2)
+                self.offer(3, 2)
+                self.drop_stand(source, f"dz:alliancePlate:{target}", 2)
+                self.expect(offers=[(3, 2, 2)], pairs=[(1, 2, 1)])
+                self.assert_docked(1, 2)
+                self.assert_docked(2, 1)
+                self.assert_hovering(3, 2)
+
+    def test_accept_at_a_plate_occupied_by_the_previous_partner(self):
+        self.table()
+        self.touch(2, 3, 2)
+        self.offer(1, 2)
+        self.assert_docked(3, 2)
+        self.drop_stand(1, "dz:alliancePlate:2", 2)
+        self.expect(pairs=[(1, 2, 2)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+        self.assert_docked(3, 3)
+
+    def test_empty_plate_can_pair_directly_when_its_stand_is_away(self):
+        self.table()
+        self.offer(2, 3)
+        self.drop_stand(1, "dz:alliancePlate:2", 1)
+        self.expect(offers=[(2, 3, 1)], pairs=[(1, 2, 2)])
+        self.assert_docked(1, 2)
+        self.assert_docked(2, 1)
+
     def test_only_hovering_stands_rotate_twelve_degrees_per_second(self):
         self.table()
         g = self.g

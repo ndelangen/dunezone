@@ -1,6 +1,7 @@
 """Exercise the moving battle marker and reloads in the compiled TTS save."""
 
 import json
+import math
 import subprocess
 import unittest
 from pathlib import Path
@@ -25,7 +26,7 @@ class BeaconTest(unittest.TestCase):
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[2]
         save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
-        cls.script = save["LuaScript"] + "\nreturn Phase, Beacon"
+        cls.script = save["LuaScript"] + "\nreturn Phase, Beacon, state"
 
     def setUp(self):
         self.lua = LuaRuntime()
@@ -44,7 +45,7 @@ class BeaconTest(unittest.TestCase):
 
     def reload(self):
         self.game.discardCallbacks()
-        self.phase, self.beacon = self.lua.execute(self.script)
+        self.phase, self.beacon, self.state = self.lua.execute(self.script)
         self.phase.start(self.play)
 
     def parts(self):
@@ -60,7 +61,26 @@ class BeaconTest(unittest.TestCase):
     def show(self):
         self.beacon.show(self.play, self.game.hover)
         self.game.flush(45)
-        return self.game.find("dz:beacon")
+        return self.assert_over_coin()
+
+    def assert_over_coin(self):
+        home = self.coin.getPosition()
+        parts = self.parts()
+        self.assertCountEqual(
+            [p.getGMNotes() for p in parts],
+            ["dz:beacon", "dz:beacon:target", "dz:beacon:dashes", "dz:beacon:scan"],
+        )
+        for piece in parts:
+            p = piece.getPosition()
+            self.assertAlmostEqual(p.x, home.x)
+            self.assertAlmostEqual(p.z, home.z)
+        disc = self.game.find("dz:beacon")
+        self.assertGreater(disc.getPosition().y, home.y)
+        return disc
+
+    def target_inner_radius(self):
+        target = self.game.find("dz:beacon:target")
+        return min(math.hypot(p[1], p[3]) for line in target.lines.values() for p in line.points.values())
 
     def carry(self, disc):
         self.game.Player.White.pointer = self.lua.table(x=2.125, y=2.2, z=3.25)
@@ -79,20 +99,18 @@ class BeaconTest(unittest.TestCase):
 
     def test_tracker_rise_and_animated_projection(self):
         self.beacon.show(self.play, self.game.hover)
-        disc = self.game.find("dz:beacon")
+        disc = self.assert_over_coin()
         start, home = disc.getPosition(), self.coin.getPosition()
         self.assertFalse(self.coin.getLock())
         self.assertTrue(self.game.find("dz:phase:1").getLock())
         self.assertTrue(disc.getLock())
         self.assertFalse(disc.interactable)
-        self.assertGreater(start.x, 10)
-        self.assertGreater(start.z, 16)
-        for i in range(1, 10):
-            coin = self.game.find(f"dz:phase:{i}").getPosition()
-            self.assertGreater((coin.x - start.x)**2 + (coin.z - start.z)**2, 1.5**2)
         self.game.flush(15)
+        self.assert_over_coin()
         self.assertGreater(disc.getPosition().y, start.y)
         self.game.flush(30)
+        self.assert_over_coin()
+        self.assertGreaterEqual(self.target_inner_radius(), 0.75)
         self.assertTrue(disc.interactable)
         self.assertFalse(disc.getLock())
         self.assertIs(disc.use_gravity, False)
@@ -108,6 +126,31 @@ class BeaconTest(unittest.TestCase):
         self.assertNotEqual(dashes.getRotation().y, angle)
         self.assertLess(scan.getPosition().y, height)
 
+    def test_beacon_tracks_the_visible_battle_coin_across_pages_and_turns(self):
+        # A homebrew track can have a second Battle at a different slot on page one.
+        self.play.phases[2] = self.play.phases[self.play.phaseStep + 1]
+        second_page = self.play.phaseStep
+        for index, slot in ((1, 2), (second_page, second_page - 11 + 1), (len(self.play.phases) + 1, 2)):
+            with self.subTest(step=index):
+                self.play.phaseStep = index
+                self.phase.start(self.play)
+                self.coin = self.game.find(f"dz:phase:{slot}")
+                self.assertFalse(self.coin.getLock())
+                self.show()
+
+    def test_turn_keys_reach_the_battle_coin_only_while_the_beacon_is_idle(self):
+        disc = self.show()
+        self.state.play = self.play
+        requests = []
+        self.phase.request = lambda play, coin, color, delta: requests.append((coin.getGUID(), color, delta))
+        for spin in (-15, 15):
+            self.assertFalse(self.game.tryObjectRotate(disc, spin, 0, "White", 0, 0))
+        self.assertEqual(requests, [(self.coin.getGUID(), "White", direction) for direction in (-1, 1)])
+        self.carry(disc)
+        for spin in (-15, 15):
+            self.assertFalse(self.game.tryObjectRotate(disc, spin, 0, "White", 0, 0))
+        self.assertEqual(len(requests), 2)
+
     def test_drag_projects_one_target_at_pointer_every_frame(self):
         disc = self.show()
         self.assertGreater(len(disc.lines), 0)
@@ -115,6 +158,7 @@ class BeaconTest(unittest.TestCase):
         player = self.game.Player.White
         player.pointer = self.lua.table(x=-5, y=2, z=4)
         self.assertTrue(self.beacon.pick(disc, "White"))
+        self.assertLess(self.target_inner_radius(), 0.1)
         self.assertEqual(len(disc.lines), 0)
         self.assertIn("White", disc.hidden.values())
         self.assertIn("Red", disc.hidden.values())
@@ -168,13 +212,10 @@ class BeaconTest(unittest.TestCase):
 
     def test_reload_returns_a_carried_beacon_and_removes_a_landed_one(self):
         first = self.show()
-        origin = first.getPosition()
         self.carry(first)
         self.reload()
         second = self.show()
         self.assertTrue(first.isDestroyed())
-        self.assertEqual(len(self.parts()), 4)
-        self.assertAlmostEqual(second.getPosition().x, origin.x)
         self.carry(second)
         point = self.beacon.drop(second, "White")
         self.beacon.mark(point)
@@ -190,7 +231,6 @@ class BeaconTest(unittest.TestCase):
         self.beacon.mark(self.beacon.drop(disc, "White"))
         self.game.flush(28)
         next_disc = self.show()
-        self.assertEqual(len(self.parts()), 4)
         self.carry(next_disc)
         self.beacon.hide()
         self.game.flush()
@@ -198,16 +238,18 @@ class BeaconTest(unittest.TestCase):
 
     def test_failed_drop_and_phase_exit_cancel_old_animations(self):
         first = self.show()
-        origin = first.getPosition()
         self.carry(first)
         self.beacon.drop(first, "White")
         self.beacon.show(self.play, self.game.hover)
         self.game.flush(8)
         self.assertTrue(first.isDestroyed())
+        self.assert_over_coin()
         self.play.phaseStep += 1
+        self.phase.refresh(self.play)
         self.beacon.show(self.play, self.game.hover)
         self.game.flush()
         self.assertEqual(self.parts(), [])
+        self.assertTrue(self.coin.getLock())
 
 
 if __name__ == "__main__":

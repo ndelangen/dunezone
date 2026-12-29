@@ -1017,7 +1017,10 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         if PlanPieces.owner(state.play, object) then return false end
         if Phase.turn(object, state.play, color, spin, flip, oldSpin, oldFlip) then return false end
-        if object.getGMNotes():match("^dz:beacon") then return false end
+        if object.getGMNotes():match("^dz:beacon") then
+            Beacon.turn(object, state.play, color, spin, flip, oldSpin, oldFlip)
+            return false
+        end
         if state.play.turns and state.play.turns.revival and Order.seat(object) then return false end
         if flip ~= oldFlip and Battle.flipPrivate(state.play, object, color) then return false end
         local shared = Order.sharedFlip(state.play, object, color, flip, oldFlip)

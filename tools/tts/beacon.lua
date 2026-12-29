@@ -74,7 +74,7 @@ end
 local function disc(point)
     local object = spawnObjectData({data = {
         Name = "backgammon_piece_white", Nickname = "Battle beacon", GMNotes = "dz:beacon",
-        Description = "Drag onto the battlefield.", ColorDiffuse = acrylic, Locked = true,
+        Description = "Drag onto the battlefield. Press Q or E to change phase.", ColorDiffuse = acrylic, Locked = true,
         Sticky = false, DragSelectable = false, Snap = false, Grid = false, Hands = false,
         Transform = {posX = point.x, posY = point.y + 0.15, posZ = point.z,
             rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.05, scaleY = 0.6, scaleZ = 1.05}
@@ -148,24 +148,25 @@ local function animate(scene)
     end
 end
 
-local function tracker(play)
-    local current = Phase.at(play)
-    if not current or current.id ~= "battle" then return end
-    -- Mirror the bank across the track. The picker must leave the active
-    -- Battle medallion clear for hover turns from either side of the table.
-    return {x = -bankX, y = 0.65, z = bankZ}
+local function ticks(radius)
+    local lines = {}
+    for i = 0, 11 do arc(lines, mark, 0.036, lift, radius, i * turn / 12, 0.55 * turn / 12) end
+    return lines
 end
 
 function Beacon.show(play, hover)
     Beacon.hide()
-    local home = tracker(play)
-    if not home then return end
-    local dashes, scan = {}, {}
-    for i = 0, 11 do arc(dashes, mark, 0.036, lift, 0.5, i * turn / 12, 0.55 * turn / 12) end
+    local current = Phase.at(play)
+    if not current or current.id ~= "battle" then return end
+    local slot, coin = Phase.currentSpot(play)
+    local home = {x=slot[1], y=slot[2]+.099, z=slot[3]}
+    -- Leave the combat symbol clear until someone picks up the marker.
+    local rim, scan = {}, {}
+    arc(rim, shadow, .055, lift, .805)
     arc(scan, mark, 0.021, lift, 0.8)
     local scene = {
-        home = home, hover = hover, disc = disc(home), target = layer("target", home, footprint(false)),
-        dashes = layer("dashes", home, dashes), scan = layer("scan", home, scan)
+        home = home, hover = hover, coin = coin, disc = disc(home), target = layer("target", home, rim),
+        dashes = layer("dashes", home, ticks(.825)), scan = layer("scan", home, scan)
     }
     active = scene
     Motion.run(0, 0.56, function(t)
@@ -187,6 +188,14 @@ function Beacon.lost(object)
     return active and active.disc and active.disc.getGUID() == object.getGUID()
 end
 
+-- From overhead the handle can cover the coin. Route the same turn keys
+-- to the coin, except while a player is carrying the handle.
+function Beacon.turn(object, play, color, spin, flip, oldSpin, oldFlip)
+    if handle(object) and not active.carrier and active.coin and not active.coin.isDestroyed() then
+        Phase.turn(active.coin, play, color, spin, flip, oldSpin, oldFlip)
+    end
+end
+
 function Beacon.pick(object, color)
     local scene = active
     if not scene then return end
@@ -195,6 +204,8 @@ function Beacon.pick(object, color)
     -- TTS can hold the disc away from the pointer. Keep it as the drag
     -- handle and draw the entire reticle on the map from the first frame.
     scene.carrier = color
+    scene.target.setVectorLines(footprint(false))
+    scene.dashes.setVectorLines(ticks(.5))
     object.setVectorLines({})
     Tabletop.onlyFor(object)
     animate(scene)
