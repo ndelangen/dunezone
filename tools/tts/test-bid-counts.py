@@ -14,7 +14,7 @@ from test import TABLE, to_python
 
 FIXTURE = """
 maxSeats = #available
-loads, renders = 0, 0
+loads, renders, reads = 0, 0, 0
 anchor = {isDestroyed=function() return false end, UI={setXml=function(xml, assets)
     if assets then loads = loads + 1; catalogue = assets end
     renders, markup = renders+1, xml
@@ -24,8 +24,8 @@ function layout(count)
     stations = {}
     for seat=1,count do
         local face = Pieces.image("/published/faction-tokens/" .. seat .. "/token.jpg?v=one")
-        local crest = {getData=function() return {CustomImage={ImageURL=face}} end}
-        stations[tostring(seat)] = {faction=crest, held=seat}
+        local crest = {getData=function() reads=reads+1; return {CustomImage={ImageURL=face}} end}
+        stations[tostring(seat)] = {faction=crest, held=seat, limit=20}
         play.tanks[seat] = {seat=seat, name="Faction " .. seat}
     end
     BidCounts.show(anchor, play, stations)
@@ -60,8 +60,10 @@ class BidCountsTest(unittest.TestCase):
                 self.game.layout(count)
                 controls = self.controls()
                 self.assertEqual(len(controls.findall("Image")), count)
-                self.assertEqual([item.get("id") for item in controls if item.get("raycastTarget") != "false"],
+                self.assertEqual([item.get("id") for item in controls if item.get("onClick")],
                                  ["bidHistoryOpen"])
+                self.assertTrue(all(item.get("tooltip") and item.get("raycastTarget") == "true"
+                                    for item in controls.findall("Image")))
                 self.assertEqual(controls.find("Text[@id='bidHistoryOpen']").get("onClick"), "Global/bidHistory")
                 for seat in range(1, count+1):
                     self.assertEqual(controls.find(f"Text[@id='bidHeld{seat}']").text, str(seat))
@@ -89,10 +91,37 @@ class BidCountsTest(unittest.TestCase):
         self.assertEqual(self.game.renders, 2)
         self.assertNotEqual(first, self.controls().find("Image").get("image"))
         self.assertEqual(self.game.loads, 1)
+        self.assertEqual(self.game.reads, 6)
         self.game.closeCounts()
         self.assertFalse(self.game.markup)
         self.game.refreshCounts()
         self.assertEqual(self.controls().find("Text[@id='bidHeld1']").text, "4")
+        self.assertEqual(self.game.reads, 12)
+
+    def test_only_the_replaced_token_is_read_again(self):
+        self.game.layout(6)
+        self.lua.execute('stations["1"].faction=stations["2"].faction; refreshCounts()')
+        self.assertEqual(self.game.reads, 7)
+        self.assertEqual(self.game.loads, 2)
+        self.assertEqual(self.game.catalogue[1].url, self.game.catalogue[2].url)
+
+    def test_full_hands_get_a_bar_and_manual_skips_only_dim(self):
+        self.game.layout(6)
+        self.lua.execute("""
+            stations["1"].down=true
+            stations["2"].down=true
+            stations["2"].full=true
+            stations["2"].limit=2
+            play.tanks[1].name='Ash & "Dust"'
+            refreshCounts()
+        """)
+        entries = self.controls()
+        left, right = (entries.find(f"Image[@image='bidCrest{n}']") for n in (1, 2))
+        self.assertEqual(left.get("color"), right.get("color"))
+        self.assertEqual(left.get("tooltip"), 'Ash & "Dust"   1/20   Sitting out')
+        self.assertEqual(right.get("tooltip"), "Faction 2   2/2   Full")
+        self.assertEqual([panel.get("id") for panel in entries.findall("Panel")], ["bidFull2"])
+        self.assertEqual(entries.find("Panel").get("raycastTarget"), "false")
 
     def test_dial_shares_the_same_fronts_if_the_tray_or_a_token_is_missing(self):
         self.game.layout(6)

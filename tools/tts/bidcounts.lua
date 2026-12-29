@@ -1,18 +1,33 @@
 local BidCounts = {}
 local previous, catalogue, markup
+local crests = {}
+
+-- TTS serializes the whole token for getData(). Read it once per physical
+-- crest. A replacement can keep the same seat and GUID after a reload.
+local function front(seat, token)
+    if not token then crests[seat] = nil; return end
+    local entry = crests[seat]
+    if not entry or entry.token ~= token then
+        local image = token.getData().CustomImage
+        local url, root = image and image.ImageURL, api .. "images/"
+        entry = {token=token}
+        if url and url:sub(1, #root) == root and url:sub(#root+1):match("^faction%-tokens/[%w_%-]+/token%.png") then
+            entry.url = Pieces.rounded(url)
+        end
+        crests[seat] = entry
+    end
+    return entry.url
+end
 
 -- The centre dial and the hand counts both show the front, even after a
 -- player flips the physical token to sit out.
 function BidCounts.assets(stations)
     local assets, faces = {}, {}
-    local root = api .. "images/"
     for seat, station in pairs(stations) do
-        local token = station.faction
-        local image = token and token.getData().CustomImage
-        local url = image and image.ImageURL
-        if url and url:sub(1, #root) == root and url:sub(#root+1):match("^faction%-tokens/[%w_%-]+/token%.png") then
+        local url = front(seat, station.faction)
+        if url then
             local name = "bidCrest" .. seat
-            assets[#assets+1] = {name=name, url=Pieces.rounded(url)}
+            assets[#assets+1] = {name=name, url=url}
             faces[tonumber(seat)] = name
         end
     end
@@ -47,6 +62,14 @@ local function inOrder(play)
     return rows
 end
 
+local function tooltip(row, station)
+    local name = row.name:gsub("[%[%]<>%c]", ""):gsub("&", "&amp;"):gsub('"', "&quot;")
+    local count = station.limit and station.held .. "/" .. station.limit or tostring(station.held)
+    local status = station.full and "   Full" or station.down and "   Sitting out" or ""
+    return string.format('raycastTarget="true" tooltip="%s   %s%s" tooltipPosition="Above" tooltipBorderColor="#B99157" tooltipBackgroundColor="#211C18" tooltipTextColor="#FFE1A8"',
+        name, count, status)
+end
+
 local function render(play, stations, faces)
     local xml, rows = {}, inOrder(play)
     local cols, step = grid(#rows)
@@ -54,7 +77,7 @@ local function render(play, stations, faces)
     local function text(id, value, x, y, width, size, color, action)
         xml[#xml+1] = string.format(
             '<Text id="%s" position="%.1f %.1f -109" width="%d" height="%d" fontSize="%d" fontStyle="Bold" alignment="MiddleCenter" color="%s" %s>%s</Text>',
-            id, x, y, width, action and 48 or step, size, color, action or 'raycastTarget="false"', value)
+            id, x, y, width, id == "bidHistoryOpen" and 48 or step, size, color, action or 'raycastTarget="false"', value)
     end
     for i, row in ipairs(rows) do
         local station = stations[tostring(row.seat)]
@@ -65,16 +88,22 @@ local function render(play, stations, faces)
         local y = -183 - (line+0.5) * step
         local gold = dim and "#B5A68C" or "#F8C574"
         local face = faces[row.seat]
+        local hint = tooltip(row, station)
         if face then
             xml[#xml+1] = string.format(
-                '<Image image="%s" position="%.1f %.1f -109" width="%d" height="%d" color="%s" raycastTarget="false"/>',
-                face, x-step*0.385, y, diameter, diameter, dim and "#B0B0B0AA" or "#FFFFFF")
+                '<Image image="%s" position="%.1f %.1f -109" width="%d" height="%d" color="%s" %s/>',
+                face, x-step*0.385, y, diameter, diameter, dim and "#B0B0B0AA" or "#FFFFFF", hint)
         else
             local initials = row.name:gsub("[^%w]", ""):sub(1,2):upper()
-            text("bidMark"..row.seat, initials, x-step*0.385, y, diameter, step*0.42, gold)
+            text("bidMark"..row.seat, initials, x-step*0.385, y, diameter, step*0.42, gold, hint)
         end
         local held = tostring(station.held)
         text("bidHeld"..row.seat, held, x+step*0.44, y, step*0.75, math.min(diameter, step*1.1/#held), gold)
+        if station.full then
+            xml[#xml+1] = string.format(
+                '<Panel id="bidFull%d" position="%.1f %.1f -109" width="%d" height="%d" color="#DBA965" raycastTarget="false"/>',
+                row.seat, x+step*0.44, y-step*0.40, step*0.54, math.max(3, step*0.055))
+        end
     end
     text("bidHistoryOpen", "History", 117, -215-math.ceil(#rows/cols)*step, 162, 30, "#F8C574",
         'raycastTarget="true" onClick="Global/bidHistory"')
@@ -83,7 +112,8 @@ end
 
 function BidCounts.show(anchor, play, stations)
     local assets, faces, key
-    if stations then assets, faces, key = BidCounts.assets(stations) end
+    if stations then assets, faces, key = BidCounts.assets(stations)
+    else crests = {} end
     if not anchor or anchor.isDestroyed() then return assets, faces, key end
     if anchor ~= previous then previous, catalogue, markup = anchor, nil, nil end
     if not stations or not play.tanks then

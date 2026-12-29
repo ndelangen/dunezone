@@ -246,7 +246,9 @@ class BidBoardTest(unittest.TestCase):
         self.table.reload()
         self.assertIn("No timer", self.words())
         self.table.execute('menu["Use 30s bid timer"]("White") menu["Use Auto bidding"]("White")')
-        self.assertIn("30s", self.words())
+        self.assertNotIn("30s", self.words())
+        self.assertNotIn("No timer", self.words())
+        self.assertTrue(len(self.game.find("dz:auction:clock").lines))
         self.assertEqual(self.game.find("dz:bay:count").data.Text.Text, "Auto 2")
 
     def test_manual_keeps_counts_and_removes_the_controls(self):

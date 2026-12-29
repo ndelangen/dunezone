@@ -1,4 +1,4 @@
-local Bidder = {}
+local Bidder = {maximum = 999}
 local x, z = -13.9, -13.9
 local offsets = {coin = 0, turn = 1.31, high = -1.10, hint = -1.54}
 local gold, mint = Pieces.tint("#F5C572"), Pieces.tint("#87DFD6")
@@ -172,6 +172,7 @@ local function moderate(play, bid, eligible, command, color)
 end
 
 local function change(bid, amount)
+    if amount > Bidder.maximum then return end
     if amount > bid.amount then
         bid.start = bid.start or {amount = bid.amount, high = bid.high, passed = bid.passed}
         bid.passed, bid.amount, bid.high = {}, amount, bid.turn
@@ -306,7 +307,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
     local paid = receipt(play, lot)
     -- A flip that closes the bidding can never also take the card.
     local sold = lot and bid and bid.lot == lot and not bid.turn and bid.high and bid.amount > 0
-    local claim = action == "flip" and sold
+    local claim = (action == "flip" or action == "finish") and sold
     if not sold or armed ~= bid or action == "reset" then armed = nil end
     local winner, event, opened
     if not lot then
@@ -371,7 +372,7 @@ function Bidder.sync(play, eligible, action, color, value, stations)
             elseif claim then
                 armed = nil
                 winner = owner
-            elseif action == "flip" or action == "timeout" then
+            elseif action == "flip" or action == "finish" or action == "timeout" then
                 event = advance(play, bid, eligible, action)
             else
                 change(bid, action == "type" and value or bid.amount + value)

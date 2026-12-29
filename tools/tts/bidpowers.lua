@@ -4,7 +4,7 @@ local BidPowers = {}
 -- flags for collecting bids or drawing a bonus, so those stay optional.
 local function include(roles, seat, variant, tracker)
     local name = (variant.name or ""):lower():gsub("[%s%p]+", " "):match("^%s*(.-)%s*$")
-    local slug = (variant.slug or ""):gsub("%-dreamrules$", ""):gsub("%-kiss$", ""):gsub("%-gf9$", "")
+    local slug = ((variant.slug or ""):gsub("%-dreamrules$", ""):gsub("%-kiss$", ""):gsub("%-gf9$", ""))
     if name == "emperor" or name == "the emperor" or name == "emperor choam" or slug == "emperor-2" then
         if roles.emperor then roles.ambiguous = true end
         roles.emperor = seat

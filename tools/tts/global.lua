@@ -898,7 +898,12 @@ function onUpdate()
 end
 
 function bidChoice(player, button, id)
-    if state.play and (button == "-1" or button == "1") then Decks.choose(state.play, player.color, id) end
+    if not state.play or (button ~= "-1" and button ~= "1") then return end
+    local play, color = state.play, player.color
+    -- Finish the native click before touching the dial or dealing its card.
+    Wait.frames(function()
+        if state.play == play then Decks.choose(play, color, id) end
+    end, 1)
 end
 
 function bidHistory(player, button, id)

@@ -7,19 +7,6 @@ local function label(value)
     return (tostring(value):gsub("[%[%]<>%z\1-\31\127]", ""):gsub("&", "&amp;"))
 end
 
-local function seconds(left)
-    return tostring(math.ceil(left)) .. "s"
-end
-
-function BidBoard.time(left)
-    BidNeedle.time(left)
-    if not face or face.isDestroyed() or face.UI.loading then return end
-    if face.UI.setValue then face.UI.setValue("bidClock", seconds(left)) end
-    if left <= 5 and face.UI.setAttribute then
-        face.UI.setAttribute("bidClock", "color", math.ceil(left*2)%2 == 0 and "#FF7456" or paper)
-    end
-end
-
 function BidBoard.action(id, bid)
     local command = actions[id]
     if command and bid and current and current.bid == bid and current.turn == bid.turn
@@ -35,12 +22,19 @@ function BidBoard.show(anchor, play, stations, busy)
     BidJournal.update(play, stations)
     local assets, faces, key = BidCounts.show(anchor, play, stations)
     local auction, bid = play.auction, play.bidder
+    -- Taking a card briefly empties the current well. Keep the same face and
+    -- its loaded crest images while the next card slides into place.
+    if stations and busy and face and not face.isDestroyed() and not auction.returning then
+        actions = {}
+        BidNeedle.time(nil)
+        return
+    end
     if not stations or not bid or not bid.lot or bid.lot ~= auction.current
         or not (bid.turn or bid.high) or auction.returning then return hide() end
 
     local left = bid.turn and not bid.paused and not auction.untimed and bid.seconds or nil
     busy = busy or bid.paused
-    local nextFace = BidNeedle.point(play, bid.turn or bid.high, left)
+    local nextFace = BidNeedle.show(play, bid, left)
     local receipt = auction.payment
     local settled = receipt and receipt.step == play.phaseStep and receipt.lot == bid.lot
     local payment = not settled and not bid.turn and BidPowers.payment(play, bid)
@@ -65,21 +59,19 @@ function BidBoard.show(anchor, play, stations, busy)
         return 'id="' .. id .. '" raycastTarget="true" onClick="Global/bidChoice"'
     end
     local function text(x, y, width, size, color, value, action)
-        local attr = action == "clock" and 'id="bidClock" raycastTarget="false"' or click(action)
+        local attr = click(action)
         xml[#xml+1] = string.format(
             '<Text position="%d %d -516" width="%d" height="%d" fontSize="%d" fontStyle="Bold" color="%s" %s>%s</Text>',
-            x, y, width, math.max(90, size+40), size, color, attr, label(value))
+            x, y, width, math.max(40, size+12), size, color, attr, label(value))
     end
 
     local title = bid.turn and names[bid.turn] .. " to bid" or names[bid.high] .. " wins"
-    local titleWidth = bid.turn and 346 or 470
-    text(bid.turn and -55 or 0, 216, titleWidth, math.min(47,math.floor(titleWidth*1.72/#title)), gold, title)
-    if bid.turn then
-        text(185, 216, 112, left and 49 or 25, left and left <= 5 and "#FF7456" or paper,
-            bid.paused and "Paused" or left and seconds(left) or "No timer", "clock")
-    end
+    local status = bid.turn and (bid.paused and "Paused" or auction.untimed and "No timer")
+    local titleWidth = status and 342 or 464
+    text(status and -55 or 0, 216, titleWidth, math.min(47,math.floor(titleWidth*1.72/#title)), gold, title)
+    if status then text(185, 216, 112, 25, paper, status) end
 
-    -- The pointer follows the turn. The centre keeps the leading faction's
+    -- The long hand follows the turn. The centre keeps the leading faction's
     -- crest until someone outbids them, even if they turn their token over.
     local crest = faces[bid.high or bid.turn]
     if crest then
@@ -105,8 +97,8 @@ function BidBoard.show(anchor, play, stations, busy)
     else
         text(0, -210, 270, 54, paper, busy and "Dealing" or "Take", "finish")
     end
-    if catalogue ~= key then face.UI.setXml(table.concat(xml), assets)
-    else face.UI.setXml(table.concat(xml)) end
+    if catalogue ~= key then nextFace.UI.setXml(table.concat(xml), assets)
+    else nextFace.UI.setXml(table.concat(xml)) end
     catalogue = key
 end
 

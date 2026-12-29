@@ -78,6 +78,7 @@ const script = [
   'local stormArt = JSON.decode([====[' + JSON.stringify(stormArt) + ']====])',
   'local wellTints = JSON.decode([====[' + JSON.stringify(wellTints) + ']====])',
   'local tanksPad = JSON.decode([====[' + JSON.stringify(tanksPad) + ']====])',
+  `local ringSectors = ${TABLE_SECTOR_COUNT}`,
   `local ringRadius, ringTop = ${stationDistance / 100}, ${(50 + rimHeight) / 100}`,
   `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
   'local setupAxis = 13.95',

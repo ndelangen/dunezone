@@ -584,13 +584,12 @@ function Decks.tick(play, delta)
         or play.auction.count == 0 or play.auction.current ~= bid.lot or not bidding(play) then return end
     local lot = getObjectFromGUID(bid.lot)
     if not lot or (lot.resting == false and not inspected(lot)) then return end
-    local before = math.ceil(bid.seconds*2)
     bid.seconds = bid.seconds - delta
     if bid.seconds <= 0.00001 then
         bid.seconds = 30
         update(play, "timeout", seats[bid.turn])
-    elseif math.ceil(bid.seconds*2) ~= before then
-        BidBoard.time(bid.seconds)
+    else
+        BidNeedle.time(bid.seconds)
     end
 end
 
@@ -1184,21 +1183,22 @@ function Decks.choose(play, color, id)
             return printToColor("Wait for your turn to bid.", color)
         end
         local minimum = (bid.start or bid).amount + 1
-        actor.showInputDialog("Bid at least " .. minimum .. " spice", tostring(bid.amount + 1), function(value, sender)
+        if minimum > Bidder.maximum then return printToColor("The bid has reached the limit.", color) end
+        actor.showInputDialog("Bid at least " .. minimum .. " spice", tostring(math.min(bid.amount + 1, Bidder.maximum)), function(value, sender)
             if sender ~= color or busy or play.queue or not automated(play)
                 or BidBoard.action(id, play.bidder) ~= "amount" then return end
             local amount = tonumber(value)
-            if not amount or amount < minimum or amount % 1 ~= 0 or amount > 999 then
-                return printToColor("Choose a whole number from " .. minimum .. " to 999.", color)
+            if not amount or amount < minimum or amount % 1 ~= 0 or amount > Bidder.maximum then
+                return printToColor("Choose a whole number from " .. minimum .. " to " .. Bidder.maximum .. ".", color)
             end
             update(play, "type", color, amount)
         end)
     elseif action == "pay" then
         update(play, "pay", color)
     elseif action == "raise" or action == "lower" then
-        update(play, "turn", color, action == "raise" and 1 or -1)
+        update(play, "adjust", color, action == "raise" and 1 or -1)
     else
-        local _, winner = update(play, "flip", color)
+        local _, winner = update(play, "finish", color)
         if winner then awardCard(play, winner, color, action == "bonus") end
     end
 end
