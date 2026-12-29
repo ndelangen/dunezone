@@ -37,15 +37,17 @@ function BidCounts.assets(stations)
     return assets, faces, table.concat(urls, "\n")
 end
 
--- Match HandCountsScene. Fit the largest 1.75:1 cells below the two left
--- wells and centre a short final row.
+-- The reserve tray owns this XML. One column to its right, directly below
+-- the live lot, is a card-sized space with no physical tray or snap point.
+local centre = 233
 local function grid(count)
-    local columns, size = 1, 0
+    local columns, diameter = 1, 0
     for n = 1, count do
-        local fit = math.min(336 / n / 1.75, 260 / math.ceil(count / n))
-        if fit > size then columns, size = n, fit end
+        local fit = math.min(184 / n / 1.8, 212 / math.ceil(count / n) * .86)
+        if fit > diameter then columns, diameter = n, fit end
     end
-    return columns, math.min(90, size)
+    local lines = math.ceil(count / columns)
+    return columns, lines, math.floor(diameter), math.min(212 / lines, diameter * 1.4)
 end
 
 function BidCounts.inOrder(play)
@@ -71,42 +73,47 @@ local function tooltip(row, station)
 end
 
 local function render(play, stations, faces)
-    local xml, rows = {}, BidCounts.inOrder(play)
-    local cols, step = grid(#rows)
-    local diameter = math.floor(step * 0.8)
-    local function text(id, value, x, y, width, size, color, action)
+    local rows = BidCounts.inOrder(play)
+    local cols, lines, diameter, pitch = grid(#rows)
+    -- XML skips the table lighting. Match the shaded tray alongside it.
+    local xml = {string.format(
+        '<Image image="bidCounts" position="%d 0 -105" width="224" height="310" color="#E5D9CC" raycastTarget="false"/>', centre)}
+    local function text(id, value, x, y, width, height, size, color, action, kind)
+        if kind and BidType.print(xml, x, y, width, size, color, value, kind, -110) then
+            color = color .. "00"
+        end
         xml[#xml+1] = string.format(
-            '<Text id="%s" position="%.1f %.1f -109" width="%d" height="%d" fontSize="%d" fontStyle="Bold" alignment="MiddleCenter" color="%s" %s>%s</Text>',
-            id, x, y, width, id == "bidHistoryOpen" and 48 or step, size, color, action or 'raycastTarget="false"', value)
+            '<Text id="%s" position="%.2f %.2f -109" width="%d" height="%d" fontSize="%d" fontStyle="Bold" alignment="MiddleCenter" color="%s" %s>%s</Text>',
+            id, x, y, width, height, size, color, action, value)
     end
     for i, row in ipairs(rows) do
         local station = stations[tostring(row.seat)]
         local dim = station.down or station.full
         local line = math.floor((i-1)/cols)
         local cells = math.min(cols, #rows - line*cols)
-        local x = 117 + ((i-1)%cols - (cells-1)/2) * step * 1.75
-        local y = -183 - (line+0.5) * step
-        local gold = dim and "#B5A68C" or "#F8C574"
-        local face = faces[row.seat]
-        local hint = tooltip(row, station)
+        local x = centre + ((i-1)%cols - (cells-1)/2) * diameter * 1.8
+        local y = 27 + ((lines-1)/2 - line) * pitch
+        local crest, number = x-diameter*.31, x+diameter*.54
+        local ink = dim and "#B5A68C" or "#FFF3D5"
+        local face, hint = faces[row.seat], tooltip(row, station)
         if face then
             xml[#xml+1] = string.format(
-                '<Image image="%s" position="%.1f %.1f -109" width="%d" height="%d" color="%s" %s/>',
-                face, x-step*0.385, y, diameter, diameter, dim and "#B0B0B0AA" or "#FFFFFF", hint)
+                '<Image image="%s" position="%.2f %.2f -109" width="%d" height="%d" color="%s" %s/>',
+                face, crest, y, diameter, diameter, dim and "#B0B0B0AA" or "#FFFFFF", hint)
         else
             local initials = row.name:gsub("[^%w]", ""):sub(1,2):upper()
-            text("bidMark"..row.seat, initials, x-step*0.385, y, diameter, step*0.42, gold, hint)
+            text("bidMark"..row.seat, initials, crest, y, diameter, diameter, diameter*.48, ink, hint)
         end
-        local held = tostring(station.held)
-        text("bidHeld"..row.seat, held, x+step*0.44, y, step*0.75, math.min(diameter, step*1.1/#held), gold)
+        text("bidHeld"..row.seat, tostring(station.held), number, y, math.floor(diameter*.59),
+            diameter, diameter*.86, ink, hint, "price")
         if station.full then
             xml[#xml+1] = string.format(
-                '<Panel id="bidFull%d" position="%.1f %.1f -109" width="%d" height="%d" color="#DBA965" raycastTarget="false"/>',
-                row.seat, x+step*0.44, y-step*0.40, step*0.54, math.max(3, step*0.055))
+                '<Panel id="bidFull%d" position="%.2f %.2f -109" width="%d" height="%d" color="#DBA965" raycastTarget="false"/>',
+                row.seat, number, y-diameter*.45, diameter*.54, math.max(2, diameter*.065))
         end
     end
-    text("bidHistoryOpen", "History", 117, -215-math.ceil(#rows/cols)*step, 162, 30, "#F8C574",
-        'raycastTarget="true" onClick="Global/bidHistory"')
+    text("bidHistoryOpen", "History", centre, -113, 184, 52, 29, "#FFD285",
+        'raycastTarget="true" onClick="Global/bidHistory"', "action")
     return table.concat(xml)
 end
 
@@ -116,14 +123,16 @@ function BidCounts.show(anchor, play, stations, hideCounts)
     else crests = {} end
     if not anchor or anchor.isDestroyed() then return assets, faces, key end
     if anchor ~= previous then previous, catalogue, markup = anchor, nil, nil end
-    if not stations or not play.tanks or hideCounts then
+    if not stations or not play.tanks or #play.tanks == 0 or hideCounts then
         if markup ~= "" then anchor.UI.setXml("") end
         markup = ""
         return assets, faces, key
     end
     local xml = render(play, stations, faces)
     if catalogue ~= key then
-        anchor.UI.setXml(xml, assets)
+        local tray = BidType.assets(assets, {bidLetters.price, {bidLetters.action.History}})
+        tray[#tray+1] = {name="bidCounts", url="https://dune.zone/obj/wells/counts.png" .. mediaVersion}
+        anchor.UI.setXml(xml, tray)
     elseif xml ~= markup then
         anchor.UI.setXml(xml)
     end

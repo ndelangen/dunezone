@@ -1,10 +1,10 @@
 local BidType = {}
 local root = "https://dune.zone/obj/bidtype/"
 
-function BidType.assets(crests)
+function BidType.assets(crests, sets)
     local assets = {}
     for _, asset in ipairs(crests) do assets[#assets+1] = asset end
-    for _, set in pairs(bidLetters) do
+    for _, set in pairs(sets or bidLetters) do
         for _, mark in pairs(set) do
             assets[#assets+1] = {name="dzBid" .. mark.image, url=root .. mark.image .. ".png" .. mediaVersion}
         end
@@ -13,7 +13,7 @@ function BidType.assets(crests)
 end
 
 -- The native label handles clicks. Only show it if the font lacks a glyph.
-function BidType.print(xml, x, y, width, size, color, value, kind)
+function BidType.print(xml, x, y, width, size, color, value, kind, depth)
     local set = bidLetters[kind]
     if not set then return false end
     local run, advance = {}, 0
@@ -37,8 +37,8 @@ function BidType.print(xml, x, y, width, size, color, value, kind)
     for _, glyph in ipairs(run) do
         local offset = (glyph.centre - advance/2) * height
         xml[#xml+1] = string.format(
-            '<Image image="dzBid%s" position="%.2f %d -1018" width="%.2f" height="%.2f" color="%s" raycastTarget="false"/>',
-            glyph.mark.image, x+offset, y, glyph.mark.ratio*height, height, color)
+            '<Image image="dzBid%s" position="%.2f %.2f %d" width="%.2f" height="%.2f" color="%s" raycastTarget="false"/>',
+            glyph.mark.image, x+offset, y, depth or -1018, glyph.mark.ratio*height, height, color)
     end
     return true
 end

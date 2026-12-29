@@ -122,37 +122,69 @@ class BidCountsTest(unittest.TestCase):
             with self.subTest(count=count):
                 self.game.layout(count)
                 controls = self.controls()
-                self.assertEqual(len(controls.findall("Image")), count)
+                background = controls.find("Image[@image='bidCounts']")
+                self.assertEqual(background.get("position"), "233 0 -105")
+                self.assertEqual((background.get("width"), background.get("height")), ("224", "310"))
+                self.assertEqual(background.get("raycastTarget"), "false")
+                crests = controls.findall("Image[@tooltip]")
+                self.assertEqual(len(crests), count)
                 self.assertEqual([item.get("id") for item in controls if item.get("onClick")],
                                  ["bidHistoryOpen"])
-                self.assertTrue(all(item.get("tooltip") and item.get("raycastTarget") == "true"
-                                    for item in controls.findall("Image")))
-                self.assertEqual(controls.find("Text[@id='bidHistoryOpen']").get("onClick"), "Global/bidHistory")
+                history = controls.find("Text[@id='bidHistoryOpen']")
+                self.assertEqual(history.get("onClick"), "Global/bidHistory")
+                self.assertEqual(history.get("width"), "184")
                 for seat in range(1, count+1):
-                    self.assertEqual(controls.find(f"Text[@id='bidHeld{seat}']").text, str(seat))
+                    label = controls.find(f"Text[@id='bidHeld{seat}']")
+                    self.assertEqual(label.text, str(seat))
+                    crest = controls.find(f"Image[@image='bidCrest{seat}']")
+                    self.assertTrue(crest.get("tooltip"))
+                    self.assertEqual(crest.get("tooltip"), label.get("tooltip"))
+                    self.assertEqual(crest.get("position").split()[1], label.get("position").split()[1])
                 boxes = []
-                for item in controls:
+                for item in crests + controls.findall("Text"):
+                    self.assertEqual(item.get("raycastTarget"), "true")
                     x, y, _ = map(float, item.get("position").split())
                     w, h = int(item.get("width")), int(item.get("height"))
-                    self.assertLessEqual(abs(x-117) + w/2, 168)
-                    self.assertGreaterEqual(y-h/2, -500)
-                    self.assertLessEqual(y+h/2, -182.9)
+                    self.assertLessEqual(abs(x-233) + w/2, 94)
+                    self.assertGreaterEqual(y-h/2, -140 if item is history else -80)
+                    self.assertLessEqual(y+h/2, -86 if item is history else 135)
                     boxes.append((x, y, w, h))
                 for (x,y,w,h), (a,b,c,d) in combinations(boxes, 2):
                     self.assertTrue(abs(x-a) >= (w+c)/2 - 0.1 or abs(y-b) >= (h+d)/2 - 0.1)
                 if count == 6:
-                    self.assertEqual(len({item.get("position").split()[1] for item in controls.findall("Image")}), 3)
+                    self.assertEqual(len({item.get("position").split()[1] for item in crests}), 3)
+
+    def test_digits_and_history_fit_their_targets_even_at_the_largest_table(self):
+        self.game.layout(self.game.maxSeats)
+        assets = {asset.name for asset in self.game.catalogue.values()}
+        glyphs = []
+        for item in self.controls():
+            if item.tag == "Image":
+                self.assertIn(item.get("image"), assets)
+                if item.get("image").startswith("dzBid"):
+                    self.assertEqual(item.get("raycastTarget"), "false")
+                    glyphs.append(item)
+            elif item.tag == "Text":
+                x, y, _ = map(float, item.get("position").split())
+                self.assertTrue(item.get("color").endswith("00"))
+                self.assertEqual(len(glyphs), 1 if item.text == "History" else len(item.text))
+                for glyph in glyphs:
+                    a, b, _ = map(float, glyph.get("position").split())
+                    self.assertLessEqual(abs(a-x) + float(glyph.get("width"))/2, int(item.get("width"))/2+.02)
+                    self.assertLessEqual(abs(b-y) + float(glyph.get("height"))/2, int(item.get("height"))/2+.02)
+                glyphs.clear()
+        self.assertFalse(glyphs)
 
     def test_assets_reused_after_count_or_storm_change(self):
         self.game.layout(6)
-        self.assertEqual(len(self.game.catalogue), 6)
+        self.assertEqual(len(self.game.catalogue), 6 + 10 + 2)  # crests, digits, History and tray
         self.assertTrue(self.game.catalogue[1].url.endswith("/token.png?v=one&shape=plan"))
-        first = self.controls().find("Image").get("image")
+        first = self.controls().find("Image[@tooltip]").get("image")
         self.game.refreshCounts()
         self.assertEqual(self.game.renders, 1)
         self.lua.execute('stations["1"].held = 4; play.storm = 10; refreshCounts()')
         self.assertEqual(self.game.renders, 2)
-        self.assertNotEqual(first, self.controls().find("Image").get("image"))
+        self.assertNotEqual(first, self.controls().find("Image[@tooltip]").get("image"))
         self.assertEqual(self.game.loads, 1)
         self.assertEqual(self.game.reads, 6)
         self.game.closeCounts()

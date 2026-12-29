@@ -12,7 +12,19 @@ import { generateWells } from './wells';
 test('a card lies in the recess clear of the bed and the next card', async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-wells-'));
   try {
-    await generateWells(root);
+    expect(await generateWells(root)).toBe(4);
+    const { data, info } = await sharp(join(root, 'wells/counts.png'))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info.width / info.height).toBeCloseTo(224 / 310);
+    const alpha = (x: number, y: number) => data[(y * info.width + x) * 4 + 3];
+    expect(alpha(info.width / 2, info.height / 2)).toBe(255);
+    for (const x of [0, info.width - 1]) {
+      for (const y of [0, info.height - 1]) {
+        expect(alpha(x, y)).toBe(0);
+      }
+    }
     const tray = new OBJLoader().parse(readFileSync(join(root, 'wells/tray.obj'), 'utf8'));
     tray.scale.setScalar(0.01);
     const bounds = new Box3().setFromObject(tray);

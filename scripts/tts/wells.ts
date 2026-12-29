@@ -23,26 +23,55 @@ const finishes = [
   [9, 10, 14], // edge
 ];
 
-// Hundredths of an inch. The card covers the inlaid emblem in the centre.
+// Half-width and height in hundredths of an inch, from the bed outwards.
+const profile = [
+  [97, 0.4],
+  [99, 0.4],
+  [101, 5.5],
+  [104, 5.5],
+  [106, 5.5],
+  [109, 2.2],
+  [112, 0],
+] as const;
+
+function outline(x: number) {
+  const z = x + 43;
+  const cut = x - 86;
+  return [
+    [-x, -z + cut],
+    [-x + cut, -z],
+    [x - cut, -z],
+    [x, -z + cut],
+    [x, z - cut],
+    [x - cut, z],
+    [-x + cut, z],
+    [-x, z - cut],
+  ];
+}
+
+// The count display shares the tray's outline but has no physical piece
+// or drop target. The divider sits above the History action.
+function counts() {
+  const bands = profile.map(([x], i) => {
+    const points = outline(x)
+      .map((point) => point.join(','))
+      .join(' ');
+    return `<polygon points="${points}" fill="rgb(${finishes[i]!.join(',')})"/>`;
+  });
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="672" height="930" viewBox="-112 -155 224 310">
+    ${bands.reverse().join('')}
+    <path d="M-83 86H-8 M8 86H83" stroke="${wellTints.inlay}" stroke-width="1.5"/>
+    <path d="M0 82L5 86L0 90L-5 86Z" fill="${wellTints.ink}"/>
+  </svg>`);
+}
+
 function tray() {
   const vertices: string[] = [];
   const uv = finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
   const faces: string[] = [];
   function ring(x: number, y: number) {
-    const z = x + 43;
-    const front = -z;
-    const cut = x - 86;
     const first = vertices.length + 1;
-    for (const [a, b] of [
-      [-x, front + cut],
-      [-x + cut, front],
-      [x - cut, front],
-      [x, front + cut],
-      [x, z - cut],
-      [x - cut, z],
-      [-x + cut, z],
-      [-x, z - cut],
-    ]) {
+    for (const [a, b] of outline(x)) {
       vertices.push(`v ${a} ${y} ${b}`);
     }
     return first;
@@ -50,7 +79,7 @@ function tray() {
   function face(a: number, b: number, c: number, texture: number) {
     faces.push(`f ${a}/${texture} ${b}/${texture} ${c}/${texture}`);
   }
-  let inner = ring(97, 0.4);
+  let inner = ring(...profile[0]);
   for (let i = 1; i < 7; i++) {
     face(inner, inner + i + 1, inner + i, 1);
   }
@@ -62,12 +91,9 @@ function tray() {
     }
     inner = outer;
   }
-  band(ring(99, 0.4), 2);
-  band(ring(101, 5.5), 3);
-  band(ring(104, 5.5), 4);
-  band(ring(106, 5.5), 5);
-  band(ring(109, 2.2), 6);
-  band(ring(112, 0), 7);
+  for (const [i, [x, y]] of profile.slice(1).entries()) {
+    band(ring(x, y), i + 2);
+  }
   return [...vertices, ...uv, ...faces, ''].join('\n');
 }
 
@@ -84,5 +110,6 @@ export async function generateWells(objRoot: string) {
       .png()
       .toFile(join(root, name + '.png'));
   }
-  return 3;
+  await sharp(counts()).png().toFile(join(root, 'counts.png'));
+  return 4;
 }
