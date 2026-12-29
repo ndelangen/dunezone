@@ -552,17 +552,25 @@ Share it only with people you trust.
 
 ## Build and test
 
-The tracked Lua modules and build scripts define the mod. Each build creates
-a starter table from scratch. Use populated saves to test specific positions.
-Rebuild from source to pick up script changes.
-
-Run these commands from the repository root with dependencies installed. Copy the JSON
-file into Tabletop Simulator's Saves folder. The save expects the matching Worker and
-generated media at dune.zone.
+To start a new table, install the dependencies and run this command from the
+repository root. The starter needs the matching Worker and media at dune.zone.
 
 ```sh
+bun run tts:build > "Dune Zone.json"
+```
+
+Copy the JSON file into Tabletop Simulator's Saves folder. Save any game in
+progress under a different name. Loading the starter opens ruleset selection.
+Loading a saved game restores that game's pieces and its copy of the Lua script.
+Rebuilding the starter leaves existing saves unchanged.
+
+The site build generates the models. To test them locally, generate the images
+and vectors first. The battle wheel uses a texture from the image generator.
+
+```sh
+bun run generate:images
+bun run generate:vectors
 bun run generate:objs
-bun tools/tts/build.ts > "Dune Zone.json"
 bun x vp test run workers/publisher/tts*.test.ts scripts/tts/*.test.ts
 ```
 
@@ -590,9 +598,9 @@ An unavailable deck back still leaves the card out of play.
 
 The first reader at a table fetches the published editions for the ruleset. Once the
 table finds books, a saved game keeps those editions and each seat's bookmarks.
-The draft catalogue includes each published faction sheet’s address and revision.
-Dropping a crest opens the PDF directly. Trade and private readers check the PDF’s
-ETag so TTS can refresh older copies.
+The draft catalogue includes the address and revision of each published faction sheet.
+Dropping a crest opens the PDF directly. Trade and private readers check the
+PDF's ETag so TTS can refresh older copies.
 
 Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
 Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click

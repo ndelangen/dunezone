@@ -1275,6 +1275,13 @@ def check_phases(game, load):
 def test_save():
     root = Path(__file__).resolve().parents[2]
     save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+    # A starter must work outside the machine that built it. A populated
+    # save can bring along a previous deal, its seats and private cards.
+    assert not save.get("LuaScriptState")
+    assert save["Hands"]["Enable"] and not save["Hands"]["DisableUnused"]
+    host, = save["ObjectStates"]
+    assert (host["Name"], host["FogColor"], host["GMNotes"]) == ("HandTrigger", "White", "dz:hand")
+    assert "file://" not in save["LuaScript"]
     lua = LuaRuntime()
     game = lua.globals()
     pending = responses()
@@ -1302,7 +1309,8 @@ def test_save():
         assert mesh.split("?")[0] == f"https://dune.zone/obj/{symbol}.obj", name
         assert (root / "media/vector" / f"{symbol}.svg").is_file(), symbol
 
-    load("")
+    load(save.get("LuaScriptState", ""))
+    assert json.loads(game.onSave())["stage"] == "welcome"
     names = offer_trade(game, check_relief)
     check_seat_changes(game, load, pending)
 
