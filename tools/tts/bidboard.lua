@@ -77,28 +77,20 @@ local function paymentPanel(play, choice, assets, faces, key)
     end
     local columns = #rows > 8 and 3 or math.min(2, math.max(1, #rows))
     local pitch = columns == 1 and 288 or columns == 2 and 226 or 204
-    local width, height = columns*pitch+36, math.ceil(#rows/columns)*62+136
+    local width, height = columns*pitch+48, math.ceil(#rows/columns)*62+156
     local function target(payee)
         serial = serial + 1
         local id = "bidPay" .. serial
         targets[id] = {payee=payee}
         return id
     end
-    local xml = {string.format([[
-<Panel id="bidPayment" visibility="%s" rectAlignment="MiddleCenter" color="#0D0A0855"
-    width="100%%" height="100%%" raycastTarget="true">
-    <Panel width="%d" height="%d" color="#B99157">
-        <Panel width="%d" height="%d" color="#211C18">
-            <Panel position="0 %d 0" width="%d" height="1" color="#9B7849"/>
-            <Panel position="0 %d 0" width="204" height="40" color="#211C18">
-                <Text width="204" height="40" fontSize="25" fontStyle="Bold" color="#F6CF8D">Pay %d spice</Text>
-            </Panel>
-]], seats[choice.seat], width, height, width-4, height-4, height/2-34, width-48, height/2-34, choice.price)}
+    local xml = BidPanel.frame("bidPayment", seats[choice.seat], width, height)
+    BidPanel.heading(xml, width, height/2-42, string.format("Pay %d spice", choice.price), 25)
     for i, row in ipairs(rows) do
         local line = math.floor((i-1)/columns)
         local cells = math.min(columns, #rows-line*columns)
         local x = ((i-1)%columns-(cells-1)/2)*pitch
-        local y = height/2-94-line*62
+        local y = height/2-102-line*62
         local crest = faces[row.seat]
         local icon = crest and string.format(
             '<Image image="%s" position="%d 0 0" width="42" height="42" raycastTarget="false"/>',
@@ -121,10 +113,8 @@ local function paymentPanel(play, choice, assets, faces, key)
                 colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="18">Cancel</Button>
             <Button id="%s" onClick="bidChoice" position="72 %d 0" width="132" height="40"
                 colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="18">Bank</Button>
-        </Panel>
-    </Panel>
-</Panel>]], 65-height/2, width-48, target("cancel"), 34-height/2, target(0), 34-height/2)
-    return {choice=choice, actions=targets, xml=table.concat(xml), assets=assets, key=key}
+]], 77-height/2, width-56, target("cancel"), 44-height/2, target(0), 44-height/2)
+    return {choice=choice, actions=targets, xml=BidPanel.finish(xml), assets=assets, key=key}
 end
 
 function BidBoard.show(anchor, play, stations, busy, waiting, count)

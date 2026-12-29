@@ -55,13 +55,11 @@ end
 local function panel(color, view, rows, summary)
     local last = math.min(view.last or #rows, #rows)
     local first = math.max(1, last - pageSize + 1)
-    local xml = {string.format([[
-<Panel id="bidJournal_%s" visibility="%s" rectAlignment="MiddleRight" offsetXY="-18 0"
-    width="444" height="458" color="#B99157" raycastTarget="true">
-    <Panel width="440" height="454" color="#211C18">
+    local xml = BidPanel.frame("bidJournal_" .. color, color, 458, 484, true)
+    xml[#xml+1] = [[
         <Panel position="0 157 0" width="402" height="1" color="#9B7849" />
         <Panel position="0 -166 0" width="402" height="1" color="#9B7849" />
-]], color, color)}
+]]
     local function text(x, y, w, size, value, ink, align)
         xml[#xml+1] = string.format([[
         <Text position="%d %d 0" width="%d" height="32" fontSize="%d" color="%s" alignment="%s"
@@ -98,8 +96,7 @@ local function panel(color, view, rows, summary)
     if last > 0 then
         text(0, -196, 194, 16, first .. " - " .. last .. " of " .. #rows, "#DDC9A9", "MiddleCenter")
     end
-    xml[#xml+1] = "</Panel></Panel>"
-    return table.concat(xml)
+    return BidPanel.finish(xml)
 end
 
 local function draw(redraw)

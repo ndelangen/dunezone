@@ -97,7 +97,8 @@ class BidCountsTest(unittest.TestCase):
                 self.game.showPayees()
                 modal = ElementTree.fromstring(self.game.stormXml)
                 self.assertEqual(modal.get("visibility"), "White")
-                frame = modal.find("./Panel/Panel")
+                self.assertEqual(modal.get("color"), "#00000000")
+                frame = modal.find("./Panel")
                 boxes, seats = [], []
                 for row in frame.findall("Panel"):
                     button = row.find("Button")

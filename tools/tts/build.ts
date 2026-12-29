@@ -147,6 +147,7 @@ const script = [
     'Prompt',
     'BidPeeks',
     'BidHistory',
+    'BidPanel',
     'BidJournal',
     'BidCounts',
     'BidNeedle',

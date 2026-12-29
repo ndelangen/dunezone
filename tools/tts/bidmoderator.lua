@@ -27,39 +27,29 @@ local function panel(color, host, auction, bid, correct)
         if #row > 0 then controls[#controls+1] = row end
     end
 
-    local height = 296 + (#controls > 0 and 46 + #controls * 50 or 0)
+    local height = 308 + (#controls > 0 and 46 + #controls * 50 or 0)
     local top = height/2
     local id = "bidOptions_" .. color
-    local xml = {string.format([[
-<Panel id="%s" visibility="%s" rectAlignment="MiddleCenter" color="#0D0A0866"
-    width="100%%" height="100%%" raycastTarget="true">
-    <Panel width="572" height="%d" color="#B99157">
-        <Panel width="568" height="%d" color="#211C18">
-]], id, color, height, height-4)}
+    local xml = BidPanel.frame(id, color, 572, height)
     local function text(x, y, width, size, value, ink, align)
         xml[#xml+1] = string.format([[
             <Text position="%d %d 0" width="%d" height="36" fontSize="%d" alignment="%s"
                 color="%s" raycastTarget="false">%s</Text>
 ]], x, top-y, width, size, align or "MiddleCenter", ink or "#F6CF8D", value)
     end
-    local function heading(y, value, size)
-        for _, x in ipairs({-190, 190}) do
-            xml[#xml+1] = string.format('<Panel position="%d %d 0" width="136" height="1" color="#9B7849"/>', x, top-y)
-        end
-        text(0, y, 236, size, value)
-    end
     serial = serial + 1
     local actions = {}
     local function button(x, y, width, label, command, selected)
         local key = "bidOption" .. serial .. "_" .. command
         actions[key] = command
-        local colors = selected and "#DCB475|#EAC88C|#C9A063|#DCB475" or "#49392C|#725434|#322720|#332923"
+        local colors = selected and "#E0B97B|#F0CB8A|#C9A063|#DCB475" or "#403529|#765536|#322720|#332923"
+        if command == "dismiss" then colors = "#191716|#403529|#322720|#332923" end
         xml[#xml+1] = string.format([[
             <Button id="%s" onClick="bidChoice" position="%d %d 0" width="%d" height="42"
                 colors="%s" textColor="%s" fontSize="18">%s</Button>
 ]], key, x, top-y, width, colors, selected and "#211C18" or "#FFE9BE", label)
     end
-    heading(36, "Bidding options", 26)
+    BidPanel.heading(xml, 572, top-42, "Bidding options", 26)
     text(-196, 94, 124, 19, "Bid timer", nil, "MiddleLeft")
     text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft")
     if host then
@@ -79,16 +69,15 @@ local function panel(color, host, auction, bid, correct)
         or auction.fewer and "Deal one fewer card than the number of eligible bidders."
         or "Deal one card per eligible bidder."
     text(0, 198, 528, 17, hint, "#D9C6AA")
-    if #controls > 0 then heading(244, "Current lot", 21) end
+    if #controls > 0 then BidPanel.heading(xml, 572, top-244, "Current lot", 21) end
     for i, row in ipairs(controls) do
         local pitch = 528/#row
         for j, action in ipairs(row) do
             button((j-(#row+1)/2)*pitch, 242+i*50, pitch-10, action[1], action[2])
         end
     end
-    button(0, height-42, 154, "Close", "dismiss")
-    xml[#xml+1] = "</Panel></Panel></Panel>"
-    return {id=id, xml=table.concat(xml), actions=actions}
+    button(0, height-46, 154, "Close", "dismiss")
+    return {id=id, xml=BidPanel.finish(xml), actions=actions}
 end
 
 local function viewer(color)

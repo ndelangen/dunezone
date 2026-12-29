@@ -23,6 +23,7 @@ class ModeratorTest(unittest.TestCase):
         self.assertTrue(self.game.bidClick("Options", "White"))
         modal = self.modal("White")
         self.assertEqual(modal.get("rectAlignment"), "MiddleCenter")
+        self.assertEqual(modal.get("color"), "#00000000")
         return {
             button.text: lambda color, key=button.get("id"): self.game.Decks.choose(self.game.play, color, key)
             for button in modal.findall('.//Button[@onClick="bidChoice"]')
