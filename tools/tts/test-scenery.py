@@ -315,7 +315,8 @@ class SceneryTest(unittest.TestCase):
             self.assertGreater(g.find(key).getPosition().y, 0, key)
         by_tag = {piece.getGMNotes(): piece for piece in g.getObjects().values()}
         for seat in (1, 2):
-            for role in ("alliance", "offerLabel", "bribes", "receive"):
+            self.assertNotIn(f"dz:receive:{seat}", by_tag)
+            for role in ("alliance", "offerLabel", "bribes"):
                 tag = f"dz:{role}:{seat}"
                 if not visible and not legacy:
                     self.assertNotIn(tag, by_tag)
@@ -328,18 +329,18 @@ class SceneryTest(unittest.TestCase):
 
         if not visible:
             return
-        crest, label = g.find("dz:faction:1"), g.find("dz:receive:1")
-        self.assertEqual(label.data.Text.Text, "Bribes")
-        self.assertAlmostEqual(label.getRotation().y, 180)
-        self.assertAlmostEqual(g.find("dz:receive:2").getRotation().y, 0)
+        crest, well = g.find("dz:faction:1"), g.find("dz:bribes:1")
+        self.assertIn("/obj/icon/spice.obj", well.data.ChildObjects[2].CustomMesh.MeshURL)
+        self.assertAlmostEqual(well.getRotation().y, 0)
+        self.assertAlmostEqual(g.find("dz:bribes:2").getRotation().y, 180)
         fallback = g.find("dz:alliance:1")
         self.assertEqual(fallback.data.Name, "Custom_Tile")
         self.assertAlmostEqual(fallback.getPosition().x, -5.4)
-        self.assertAlmostEqual(label.getPosition().x, 5.4)
+        self.assertAlmostEqual(well.getPosition().x, 5.4)
         self.assertAlmostEqual(g.find("dz:offerLabel:1").getRotation().y, 180)
         g.turn(crest, 15)
-        self.assertEqual(label.data.Text.Text, "Bribes")
-        self.assertIs(label.interactable, False)
+        self.assertEqual(g.find("dz:bribes:1").getGUID(), well.getGUID())
+        self.assertIs(well.interactable, False)
         g.turn(crest, -15)
 
     def test_stations_wait_for_the_end_of_the_opening_storm_across_reload(self):
@@ -362,6 +363,40 @@ class SceneryTest(unittest.TestCase):
         self.check_stations(True)
         self.reload()
         self.check_stations(True)
+
+    def test_reload_upgrades_the_old_label_and_crest_before_and_after_the_storm(self):
+        g = self.game
+        g.flush()
+        saved = json.loads(g.onSave())
+        saved["later"] = [d for d in saved["later"] if not d.get("GMNotes", "").startswith("dz:bribes:")]
+        label = dict(Name="3DText", GMNotes="dz:receive:1", Text=dict(Text="Bribes"))
+        crest = dict(Name="Custom_Model", GMNotes="dz:bribes:1", CustomMesh=dict(MeshURL="/obj/emblem/atreides.obj"))
+        saved["later"].extend([label, crest])
+        self.reload(json.dumps(saved))
+        self.check_stations(False)
+        queued = json.loads(g.onSave())["later"]
+        spots = [d for d in queued if d.get("GMNotes", "").startswith(("dz:bribes:", "dz:receive:"))]
+        self.assertCountEqual([d["GMNotes"] for d in spots], ["dz:bribes:1", "dz:bribes:2"])
+        for data in spots:
+            self.assertIn("/obj/icon/spice.obj", data["ChildObjects"][1]["CustomMesh"]["MeshURL"])
+
+        self.show_map()
+        g.turn(g.find("dz:setup:coin"), 15)
+        saved = json.loads(g.onSave())
+        saved["opening"]["spinning"] = True
+        self.reload(json.dumps(saved))
+        self.check_stations(True)
+        g.find("dz:bribes:1").destruct()
+        for data in (crest, label):
+            g.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
+        other = g.find("dz:bribes:2").getGUID()
+        self.reload()
+        self.check_stations(True)
+        self.assertEqual(g.find("dz:bribes:2").getGUID(), other)
+        restored = g.find("dz:bribes:1").getGUID()
+        self.reload()
+        self.assertEqual(g.find("dz:bribes:1").getGUID(), restored)
+        self.assertEqual(sum(o.getGMNotes() == "dz:bribes:1" for o in g.getObjects().values()), 1)
 
     def test_reloading_reserves_card_sheets_in_deferred_alliance_stands(self):
         g = self.game

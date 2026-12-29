@@ -276,7 +276,10 @@ class CrestRing(unittest.TestCase):
         game.flush()
         p = token.getPosition()
         self.assertAlmostEqual(math.dist(spot(17), (p.x, p.z)), 0)
-        self.assertEqual(game.find("dz:purse:2").getQuantity(), 4)
+        self.assertEqual(game.find("dz:purse:2").getQuantity(), 3)
+        deliveries = [o for o in game.getObjects().values() if (o.memo or "").startswith("dz:payment:2:")]
+        self.assertEqual(len(deliveries), 1)
+        self.assertTrue(deliveries[0].getName().startswith("Spice from "))
 
     def test_other_player_and_off_ring_drops_return_home(self):
         self.table()

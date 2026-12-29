@@ -112,13 +112,6 @@ local function read(play, from, to)
     Sheets.show("shield:" .. from, row, color, Shield.sheetPose(play, from))
 end
 
-local function payment(play, token, color)
-    local face = token.getRotation().z
-    if Payments.tryRotate(token, color, face, face) then
-        Tabletop.notify("Type an amount on your crest first. Turn it to switch between payment and bribe. Flip to cancel.", color)
-    end
-end
-
 local function eachCrest(play, apply)
     for _, token in ipairs(getObjects()) do
         local seat = tonumber((token.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
@@ -152,9 +145,10 @@ local function bind(play, token, to)
             eachCrest(play, bind)
         end)
     end
-    action("Switch payment or bribe", function(from, color)
-        if from ~= to then return Tabletop.notify("Use your own crest to pay.", color) end
-        if not Motion.busy(token) then payment(play, token, color) end
+    action("How to pay and collect", function(_, color)
+        Tabletop.notify("Drop spice on another player's crest. To pay from your case, type an amount on your crest and drop it on theirs or the bank. " ..
+            "Flip to cancel. During CHOAM Charity, typing a number claims spice instead.\n" ..
+            "Payments wait in front of your shield. Right-click a stack and choose Collect spice, or drop it on your crest or spice case.", color)
     end)
     action("Bidding and movement", function(_, color)
         Tabletop.notify("Before bidding, flip your crest face down to sit out. During Shipment and Movement, flip your crest on the turn track when you finish. Flip again to undo.", color)

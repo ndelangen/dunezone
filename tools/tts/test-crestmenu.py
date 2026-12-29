@@ -250,17 +250,23 @@ class CrestTest(unittest.TestCase):
         self.assertTrue(page.isDestroyed())
         self.assertIn("a" * 32, game.find("dz:sheet:shield:1").data.CustomPDF.PDFUrl)
 
-    def test_payment_mode_respects_player_and_existing_typed_amount(self):
+    def test_payment_help_is_private_and_preserves_a_typed_amount(self):
         game = self.game
         token = game.find("dz:faction:1")
+        self.assertIsNone(token.menu["Switch payment or bribe"])
         game.onObjectNumberTyped(token, "White", 2)
-        self.assertIn("Pay 2", token.xml)
-        self.select("Switch payment or bribe", 1, "Red")
-        self.assertIn("Pay 2", token.xml)
-        self.select("Switch payment or bribe", 1)
-        self.assertIn("Bribe 2", token.xml)
-        self.select("Switch payment or bribe", 1)
-        self.assertIn("Pay 2", token.xml)
+        amount = token.xml
+        self.assertIn("Pay 2", amount)
+        for player in ("White", "Red"):
+            game.resetMessages()
+            self.select("How to pay and collect", 1, player)
+            self.assertEqual(token.xml, amount)
+            self.assertEqual([recipient for _, recipient in self.messages()], [player])
+            message = self.messages()[0][0]
+            self.assertIn("bank", message)
+            self.assertIn("Flip to cancel", message)
+            self.assertIn("in front of your shield", message)
+            self.assertIn("your crest or spice case", message)
 
     def test_storm_order_follows_the_ring_and_the_menu_survives_reload(self):
         game = self.game

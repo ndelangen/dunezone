@@ -399,7 +399,7 @@ local function participants(play)
     for _, row in ipairs(play.tanks or {}) do stations[tostring(row.seat)] = {} end
     for _, o in ipairs(getObjects()) do
         local kind, seat = (o.getGMNotes() or ""):match("^dz:(%a+):(%d+)$")
-        if (kind == "faction" or kind == "receive") and (not play.tanks or stations[seat]) then
+        if kind == "faction" and (not play.tanks or stations[seat]) then
             stations[seat] = stations[seat] or {}
             stations[seat][kind] = o
         end
@@ -417,7 +417,6 @@ local function participants(play)
             active = active + 1
             bidders[tonumber(seat)] = station
         end
-        if station.receive then Payments.caption(station.receive, play, seat) end
     end
     return found and active or #play.roster, bidders, stations
 end

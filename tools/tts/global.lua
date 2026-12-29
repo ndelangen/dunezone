@@ -876,7 +876,6 @@ end
 
 function onObjectPickUp(color, object)
     if state.play then
-        Payments.pick(object)
         local blocked, owner = PlanPieces.pick(state.play, object, color)
         if blocked then return end
         if owner then Decks.liftCard(state.play, object, owner) end
@@ -970,6 +969,7 @@ end
 function onObjectLeaveContainer(container, object)
     OpeningRail.change(state.play, object)
     if state.play then
+        if container.getGMNotes():match("^dz:purse:") then SpiceDelivery.clear(object) end
         SharedCase.take(container, object)
         Returns.pick(state.play, object, object.held_by_color, container)
         Discoveries.leave(container, object)
@@ -1173,6 +1173,7 @@ end
 function onObjectSpawn(object)
     BidNeedle.stack(object)
     if state.play then
+        SpiceDelivery.bind(object)
         SharedCase.land(object)
         Tanks.change(object, state.play)
         Tanks.orient(object, state.play)

@@ -58,16 +58,16 @@ export const guidePages = [
   },
   {
     id: 'payments',
-    title: 'Payments and bribes',
+    title: 'Pay and collect spice',
     icon: '/vector/icon/spice.svg',
     steps: [
       {
-        title: 'Drop a stack',
-        body: "Drop spice on another player's crest. Choose Pay to put it in their case or Bribe to leave it on their public emblem. Cancel leaves the stack in place.",
+        title: 'Send spice',
+        body: "Drop spice on another player's crest. Outside Charity, you can also type an amount on your crest and drop it on theirs or the bank. Flip to cancel.",
       },
       {
-        title: 'Pay from your case',
-        body: 'Outside Charity, type an amount on your ring crest. Drop it on another crest or the bank to pay. Turn first for a bribe or flip to cancel.',
+        title: 'Collect when ready',
+        body: 'Stacks in front of your shield show who paid and when. Right-click a stack and choose Collect spice, or drop it on your crest or spice case.',
       },
       {
         title: 'Whisper to a player',
@@ -158,7 +158,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Join or sit out',
-        body: 'Only Bidding shows hand counts. Full hands sit out. Flip your crest to skip or rejoin. Your bid stands. History lists bids, passes and peeks.',
+        body: 'Find hand counts and History below the current card, beside the reserve slot. Full hands sit out. Flip your crest to skip or rejoin. Your bid stands.',
       },
       {
         title: 'Bid or pass',
@@ -166,7 +166,7 @@ export const guidePages = [
       },
       {
         title: 'Finish the auction',
-        body: 'Click Pay and choose a faction or Bank. In Auto, click Take. If all pass, cards return in order. In Manual, move cards by hand and pick the next opener.',
+        body: 'Click Pay, then a faction or Bank. Factions collect at their shields. In Auto, click Take. If all pass, cards return in order. In Manual, move cards and pick the opener.',
       },
     ],
   },

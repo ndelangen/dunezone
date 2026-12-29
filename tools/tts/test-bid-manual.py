@@ -122,7 +122,7 @@ class ManualBidTest(unittest.TestCase):
             flush()
             assert(bidClick("Close") and not play.auction.standalone)
         """)
-        self.table.balances(6,9)
+        self.table.balances(6, pending={"Spice from Amber\nTurn 1 · Revival · Lot 1": 3})
 
     def test_switching_back_to_auto_preserves_the_unstarted_deal(self):
         self.table.prepare_turns()

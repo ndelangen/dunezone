@@ -106,7 +106,7 @@ class BidPowersTest(unittest.TestCase):
         self.assertEqual(set(self.panels()), {"bidPayment", "bidJournal_White"})
         self.send(target)
         self.assertEqual(set(self.panels()), {"bidJournal_White"})
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_only_the_winner_can_choose_and_pay_once(self):
         self.game.win("White")
@@ -119,11 +119,11 @@ class BidPowersTest(unittest.TestCase):
         self.table.balances()
         self.send(target)
         self.send(target)
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
         self.table.reload()
         self.assertNotIn(">Pay</Text>", self.markup())
         self.click("Take")
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_dial_shows_payment_progress_until_delivery(self):
         self.game.win("White")
@@ -134,7 +134,7 @@ class BidPowersTest(unittest.TestCase):
         self.assertIn(">Paying</Text>", self.markup())
         self.game.flush()
         self.assertIn(">Paid</Text>", self.markup())
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_phase_exit_leaves_the_next_prompt_alone(self):
         self.game.win("White")
@@ -171,14 +171,17 @@ class BidPowersTest(unittest.TestCase):
         self.assertTrue(self.game.find("dz:faction:2").is_face_down)
         self.click("Pay")
         self.click("Pay Blue")
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_overlapping_bank_and_faction_still_pay_only_the_chosen_recipient(self):
         self.game.win("White")
         self.click("Pay")
-        self.execute('find("dz:faction:2").setPosition(find("dz:bank").getPosition())')
+        self.execute("""
+            local p = find("dz:bank").getPosition()
+            find("dz:faction:2").setPosition({p.x, p.y, p.z})
+        """)
         self.click("Pay Blue")
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def clone_case(self, tag):
         return self.execute("""
@@ -201,6 +204,37 @@ class BidPowersTest(unittest.TestCase):
                 copy.destruct()
                 self.table.balances()
 
+    def test_held_or_missing_recipient_case_blocks_payment(self):
+        self.game.win("White")
+        case = self.game.find("dz:purse:2")
+        case.held_by_color = "Red"
+        self.click("Pay")
+        self.click("Pay Blue")
+        self.assertIsNone(self.game.play.auction.payment)
+        self.table.balances()
+        case.held_by_color = None
+        case.setGMNotes("")
+        self.click("Pay")
+        self.click("Pay Blue")
+        self.assertIsNone(self.game.play.auction.payment)
+        case.setGMNotes("dz:purse:2")
+        self.table.balances()
+
+    def test_failed_third_withdrawal_leaves_only_two_spice_and_blocks_a_second_charge(self):
+        self.game.win("White")
+        source = self.game.find("dz:purse:1")
+        take = source.takeObject
+        source.takeObject = lambda request: take(request) if source.getQuantity() > 7 else None
+        self.click("Pay")
+        target = self.button("Pay Blue")
+        self.send(target)
+        self.assertIn(">Check payment</Text>", self.markup())
+        self.assertIsNone(self.game.play.auction.payment.recipient)
+        self.table.balances(7, pending={award.AMBER_BID: 2})
+        source.takeObject = take
+        self.send(target)
+        self.table.balances(7, pending={award.AMBER_BID: 2})
+
     def test_duplicate_bank_blocks_bank_payments_but_not_faction_payments(self):
         self.game.win("White")
         bank = self.game.find("dz:bank")
@@ -212,7 +246,7 @@ class BidPowersTest(unittest.TestCase):
         self.table.balances()
         self.click("Pay")
         self.click("Pay Blue")
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_missing_held_or_duplicate_recipients_do_not_redirect_payment(self):
         self.game.win("White")
@@ -257,7 +291,7 @@ class BidPowersTest(unittest.TestCase):
         self.send(old)
         self.table.balances()
         self.click("Pay Blue")
-        self.table.balances(white=6, red=9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_cancelled_host_options_leave_the_winners_payment_open(self):
         self.game.win("Red")
@@ -274,7 +308,7 @@ class BidPowersTest(unittest.TestCase):
         self.assertIsNone(self.game.play.auction.payment)
         self.table.balances()
         self.send(target, "Red")
-        self.table.balances(white=12, red=3)
+        self.table.balances(red=3, pending={award.BLUE_BID: 3})
 
     def test_host_restart_rejects_a_late_payment_for_the_same_card(self):
         self.game.win("Red")
@@ -314,7 +348,7 @@ class BidPowersTest(unittest.TestCase):
         self.assertIn(">Check payment</Text>", self.markup())
         self.assertNotIn("bidPayment", self.panels())
         self.send(stale)
-        self.table.balances(white=8, red=7)
+        self.table.balances(8, pending={award.AMBER_BID: 1})
 
     def test_private_reminders_are_once_per_lot_and_survive_reload(self):
         self.execute("""

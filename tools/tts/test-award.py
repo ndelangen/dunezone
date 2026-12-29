@@ -10,6 +10,10 @@ from lupa.lua52 import LuaRuntime
 from test import TABLE, bid_option_button, to_python
 
 
+AMBER_BID = "Spice from Amber\nTurn 1 · Bidding · Card 1"
+BLUE_BID = "Spice from Blue\nTurn 1 · Bidding · Card 1"
+
+
 FIXTURE = """
 local role = "dz:supply:treachery"
 calls, hands = {}, {White={}, Red={}}
@@ -220,19 +224,15 @@ class AwardTest(unittest.TestCase):
         self.red = game.find("dz:faction:2")
         self.bank = game.find("dz:bank")
 
-    def balances(self, white=9, red=6, bank=20):
+    def balances(self, white=9, red=6, bank=20, *, pending=None):
         bags = ("dz:purse:1", "dz:purse:2", "dz:bank")
         self.assertEqual(tuple(self.game.find(tag).getQuantity() for tag in bags), (white, red, bank))
+        stacks = [o for o in self.game.getObjects().values() if o.getGMNotes() == "dz:spice"]
+        self.assertCountEqual([(o.getName(), max(1, o.getQuantity())) for o in stacks], (pending or {}).items())
+        self.assertFalse(any(o.getLock() for o in stacks))
 
-    def test_station_labels_keep_hand_sizes_private_while_auto_skips_full_hands(self):
-        self.execute("""
-            spiceCases(9)
-            play.payments = {["dz:faction:2"] = true}
-            for seat = 1, 2 do
-                spawnObjectData({data={Name="3DText", GMNotes="dz:receive:" .. seat,
-                    Text={Text="Bribes   0/4"}, Transform={posX=0,posY=1,posZ=0}}})
-            end
-        """)
+    def test_full_hands_flip_the_crest_without_adding_station_labels(self):
+        self.game.spiceCases(9)
         self.reload()
         game = self.game
         for count in range(3):
@@ -240,8 +240,7 @@ class AwardTest(unittest.TestCase):
                 if count:
                     game.receive(game.card(30), "White")
                     game.flush()
-                self.assertEqual(game.find("dz:receive:1").data.Text.Text, "Bribes")
-                self.assertEqual(game.find("dz:receive:2").data.Text.Text, "Bribes")
+                self.assertFalse(any(o.getGMNotes().startswith("dz:receive:") for o in game.getObjects().values()))
                 self.assertEqual(game.find("dz:faction:1").is_face_down, count == 2)
 
     def test_full_winner_gets_a_private_generic_refusal(self):
@@ -456,7 +455,7 @@ class AwardTest(unittest.TestCase):
             assert(waiting.getQuantity() == 2 and waiting.getPosition().x == -21.36)
             assert(lot.getPosition().x == -19.03 and lot.getPosition().z == 0)
         """)
-        self.balances(6, 9)
+        self.balances(6, pending={"Spice from Amber\nTurn 1 · Bidding · Lot 2": 3})
 
     def test_host_can_cancel_a_pending_offer_and_resume(self):
         self.execute("""
@@ -765,7 +764,7 @@ class AwardTest(unittest.TestCase):
         self.sale()
         game = self.game
         self.assertTrue(game.payBid("Pay Blue", "White"))
-        self.balances(6, 9)
+        self.balances(6, pending={AMBER_BID: 3})
         self.assertTrue(game.bidOption("Manual", "White"))
         self.reload()
         self.assertIsNone(game.play.bidder)
@@ -776,7 +775,7 @@ class AwardTest(unittest.TestCase):
         self.assertEqual(len(game.calls), 0)
         game.finishBid("White")
         self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
-        self.balances(6, 9)
+        self.balances(6, pending={AMBER_BID: 3})
 
     def test_old_receipt_without_a_winner_never_reopens_bidding(self):
         self.execute("""
@@ -800,7 +799,7 @@ class AwardTest(unittest.TestCase):
         self.assertIsNone(game.bidButton("Pay"))
         game.flush()
         self.assertEqual(game.play.auction.payment.recipient, "Red")
-        self.balances(6, 9)
+        self.balances(6, pending={AMBER_BID: 3})
 
     def test_paid_recipient_cannot_be_charged_twice(self):
         self.sale()
@@ -812,12 +811,12 @@ class AwardTest(unittest.TestCase):
         game.Decks.choose(game.play, "White", payee)
         game.flush()
         self.assertEqual(game.play.auction.payment.recipient, "Red")
-        self.balances(6, 9)
+        self.balances(6, pending={AMBER_BID: 3})
         self.reload()
         self.assertIsNone(game.bidButton("Pay"))
         game.finishBid("White")
         self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
-        self.balances(6, 9)
+        self.balances(6, pending={AMBER_BID: 3})
 
     def test_next_lot_has_its_own_price_even_for_the_same_winner(self):
         self.execute("waiting = card(-21.36)")
@@ -828,9 +827,28 @@ class AwardTest(unittest.TestCase):
         game.finishBid("White")
         game.win("White", 5)
         self.assertTrue(game.payBid("Pay Blue", "White"))
-        self.balances(1, 11, 23)
+        self.balances(1, bank=23, pending={"Spice from Amber\nTurn 1 · Bidding · Card 2": 5})
         game.finishBid("White")
         self.assertEqual(game.hands.White[2].getGUID(), game.waiting.getGUID())
+
+    def test_recipient_can_collect_two_bids_in_reverse_order(self):
+        self.execute("waiting = card(-21.36)")
+        self.sale()
+        game = self.game
+        self.assertTrue(game.payBid("Pay Blue", "White"))
+        game.finishBid("White")
+        game.win("White", 5)
+        self.assertTrue(game.payBid("Pay Blue", "White"))
+        second = "Spice from Amber\nTurn 1 · Bidding · Card 2"
+        self.balances(1, pending={AMBER_BID: 3, second: 5})
+        first_pos, second_pos = game.find(AMBER_BID).getPosition(), game.find(second).getPosition()
+        self.assertGreater(first_pos.z, 0)
+        self.assertGreater(second_pos.z, 0)
+        self.assertNotEqual((first_pos.x, first_pos.z), (second_pos.x, second_pos.z))
+        game.dropOn(game.find(second), self.red, "Red")
+        self.balances(1, 11, pending={AMBER_BID: 3})
+        game.dropOn(game.find(AMBER_BID), self.red, "Red")
+        self.balances(1, 14)
 
     def test_reload_during_transfer_keeps_the_receipt(self):
         self.sale()
@@ -904,7 +922,7 @@ class AwardTest(unittest.TestCase):
         game.flush()
         self.balances()
         self.assertTrue(game.payBid("Pay Amber", "Red"))
-        self.balances(12, 3)
+        self.balances(red=3, pending={BLUE_BID: 3})
 
     def test_cancel_keeps_the_sale_available(self):
         self.sale()
@@ -922,6 +940,10 @@ class AwardTest(unittest.TestCase):
         self.balances(2)
         self.assertTrue(game.onObjectNumberTyped(self.red, "Red", 1))
         game.dropOn(self.red, self.white, "Red")
+        self.balances(2, 5, pending={BLUE_BID: 1})
+        self.assertTrue(game.payBid("Bank", "White"))
+        self.balances(2, 5, pending={BLUE_BID: 1})
+        game.dropOn(game.find(BLUE_BID), self.white)
         self.balances(3, 5)
         self.assertTrue(game.payBid("Bank", "White"))
         self.balances(0, 5, 23)
@@ -941,14 +963,14 @@ class AwardTest(unittest.TestCase):
         game.payBid("Bank", "White")
         self.balances()
         game.dropOn(self.white, self.red)
-        self.balances(8, 7)
+        self.balances(8, pending={AMBER_BID: 1})
         self.reload()
         self.assertEqual(game.play.auction.payment.amount, 3)
         self.assertIsNone(game.play.auction.payment.recipient)
         self.assertIsNone(game.bidButton("Pay"))
         game.finishBid("White")
         self.assertEqual(len(game.hands.White), 1)
-        self.balances(8, 7)
+        self.balances(8, pending={AMBER_BID: 1})
 
     def test_unfunded_crest_order_leaves_the_winning_price_available(self):
         self.sale()

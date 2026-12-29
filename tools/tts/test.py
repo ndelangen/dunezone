@@ -809,22 +809,20 @@ def check_pieces(game):
 
 
 def check_payments(game):
-    token, label = game.find("dz:faction:1"), game.find("dz:receive:1")
+    token = game.find("dz:faction:1")
+    assert all(o.getGMNotes() != "dz:receive:1" for o in game.getObjects().values())
     purse = game.find("dz:purse:1").data.ContainedObjects
     coin = game.find("Spice bank").takeObject()
     game.dropOn(coin, token)
     assert coin.isDestroyed() and len(purse) == 4
     game.turn(token, 15, "Red")
-    assert label.data.Text.Text == "Bribes"
     game.turn(token, 15)
-    assert label.data.Text.Text == "Bribes"
     game.flip(token)
-    assert label.data.Text.Text == "Bribes"
     assert token.is_face_down
     game.flip(token)
     assert not token.is_face_down
 
-    return token, label
+    return token
 
 
 def check_transfers(game, load):
@@ -869,38 +867,33 @@ def check_transfers(game, load):
     purse.data.ContainedObjects[1].Number = None
     balances(a, b)
 
-    # A typed payment goes straight to the case.
+    # The recipient chooses when to add either stack to their reserves.
+    def stacks():
+        return [o for o in game.getObjects().values() if o.getGMNotes() == "dz:spice"]
     pay(2)
     balances(a, b)
     game.dropOn(token, other)
-    balances(a - 2, b + 2)
+    balances(a - 2, b)
     game.turn(other, 15, "Red")
-    assert game.find("dz:receive:2").data.Text.Text == "Bribes"
     pay(2)
     game.turn(token, 15)
-    assert "Bribe 2" in token.xml
-    game.dropOn(token, bank)
-    balances(a - 2, b + 2)
-    pay(2)
-    game.turn(token, 15)
+    assert "Pay 2" in token.xml
     game.dropOn(token, other)
+    balances(a - 4, b)
+    first, second = stacks()
+    assert first.memo != second.memo
+    assert first.getQuantity() == second.getQuantity() == 2
+    assert first.getPosition().x != second.getPosition().x
+    game.Player.Red.seated = True
+    game.dropOn(first, other, "Red")
     balances(a - 4, b + 2)
-    loose = [o.getPosition() for o in game.getObjects().values() if o.getGMNotes() == "dz:spice"]
-    assert len(loose) == 2 and loose[0].x == loose[1].x and loose[0].z == loose[1].z
-    assert abs(loose[0].z - (game.find("dz:receive:2").getPosition().z + 1.07)) < 0.01
-    assert abs(loose[0].z - other.getPosition().z) > 1
     pay(1)
     game.dropOn(token, bank)
     balances(a - 5, b + 2, paid=1)
-
-    messages = []
-    game.printToAll = messages.append
-    pay(2)
-    game.dropOn(token, other, "White", 0)
-    assert not messages and purse.getQuantity() == a - 7
     recipient.destruct()
-    game.flush()
-    assert purse.getQuantity() == a - 5 and "0 of 2 spice moved" in messages[-1]
+    pay(2)
+    game.dropOn(token, other)
+    assert purse.getQuantity() == a - 5 and len(stacks()) == 1
 
 
 def plan_battle(game, lua, token):
@@ -1123,21 +1116,15 @@ def check_phases(game, load):
     load(json.dumps(second))
     assert not coins["storm"].getLock()
     spice = check_weather(game, coins, load)
-    label = game.find("dz:receive:1")
-    assert label.data.Text.Text == "Flip for 1 / Bribes"
-    assert math.isclose(label.getPosition().x, 5.4)
     check_charity(game)
     game.turn(coins["choam-charity"], 30)
     assert not coins["bidding"].getLock()
-    assert label.data.Text.Text == "Bribes"
     check_auction(game, load, coins["bidding"])
     payer = game.find("dz:faction:1")
     assert game.onObjectNumberTyped(payer, "White", 1) and "Pay 1" in payer.xml
     game.turn(coins["bidding"], 30)
     assert not payer.xml
     assert "bidder" not in json.loads(game.onSave())
-    assert label.data.Text.Text == "Bribes"
-    assert math.isclose(label.getPosition().x, 5.4)
     check_revival(game)
     game.turn(coins["revival"], 30)
 
@@ -1163,7 +1150,6 @@ def check_phases(game, load):
     dial = json.loads(game.onSave())["wheels"]["White"]
     assert dial["strength"] == 2.5 and dial["spice"] == 2
     game.turn(coins["battle"], 30)
-    assert label.data.Text.Text == "Collect / Bribes"
     purse = game.find("dz:purse:1")
     before = purse.getQuantity()
     game.dropOn(game.find("dz:faction:1"), spice)
@@ -1229,7 +1215,7 @@ def test_save():
     start_play(game, names, pending)
     before = len(game.views)
     check_opening(game)
-    token, label = check_payments(game)
+    token = check_payments(game)
     wheel = plan_battle(game, lua, token)
 
     game.flip(game.find("Storm"))
@@ -1238,19 +1224,16 @@ def test_save():
     assert "queue" not in play
     assert [phase["id"] for phase in play["phases"]] == ["vote", *PHASES]
     count = len(game.getObjects())
-    label.TextTool.setValue("")
     wheel.UI.setXml("")
     load(saved)
     assert len(game.getObjects()) == count
     assert json.loads(game.onSave())["storm"] == 4
     assert game.find("dz:storm").getRotation().y == 80
-    assert label.data.Text.Text == "Bribes"
     assert wheel.xml == ""
     game.onObjectDrop("White", wheel)
     game.flush()
     assert 'visibility="White"' in wheel.xml and "2½" in wheel.xml
     game.turn(token, -15)
-    assert label.data.Text.Text == "Bribes"
     game.flip(wheel, 10)
     game.flip(wheel)  # A second flip cannot reset while the plan is opening.
     assert wheel.data.Nickname.endswith("Strength 2½") and "visibility" not in wheel.xml

@@ -17,6 +17,14 @@ function Tabletop.inHandOrHidden(piece)
     return false
 end
 
+function Tabletop.covers(zone, spot, inset)
+    local p, size = zone.getPosition(), zone.getScale()
+    local angle = math.rad(zone.getRotation().y)
+    local dx, dz = spot.x - p.x, spot.z - p.z
+    return math.abs(dx * math.cos(angle) - dz * math.sin(angle)) + inset < size.x/2
+        and math.abs(dx * math.sin(angle) + dz * math.cos(angle)) + inset < size.z/2
+end
+
 function Tabletop.radius(count)
     return tableSizes[count - 1].radius
 end

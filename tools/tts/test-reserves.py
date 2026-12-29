@@ -208,7 +208,7 @@ class ReserveTest(unittest.TestCase):
                 for _, data in ipairs(plan) do
                     local tag = data.GMNotes or ""
                     if tag:match("^dz:reserve") or tag:match("^dz:troop:") or tag:match("^dz:faction:")
-                        or tag:match("^dz:planet:") then
+                        or tag:match("^dz:planet:") or tag:match("^dz:bribes:") then
                         spawnObjectData({data=data})
                     end
                 end
@@ -216,6 +216,9 @@ class ReserveTest(unittest.TestCase):
             end
             function point(x, depth)
                 return Tabletop.station(state.play.count, state.play.tanks[1].seat, x, depth or 7.91)
+            end
+            function spiceSpot(index)
+                return SpiceSpot.position(state.play, state.play.tanks[1].seat, index)
             end
             function atHome(piece)
                 return Tanks.atHome(state.play, piece, state.play.tanks[1].seat)
@@ -228,6 +231,7 @@ class ReserveTest(unittest.TestCase):
             function oldPlates()
                 local row = state.play.tanks[1]
                 row.centered = nil
+                find("dz:bribes:" .. row.seat).destruct()
                 for i, troop in ipairs(row.troops) do
                     local key = row.seat .. ":" .. i
                     local p = point(-6.1+(i-1)*2.9, 7.6)
@@ -235,6 +239,7 @@ class ReserveTest(unittest.TestCase):
                     find("dz:reserve:"..key).setPosition({p.x, 0.51, p.z})
                     find("dz:troop:"..key).setPosition(troop.home)
                 end
+                SpiceSpot.restore(state.play)
             end
         """
 
@@ -286,6 +291,28 @@ class ReserveTest(unittest.TestCase):
             self.assertEqual(plate.getPosition().x, pile.getPosition().x)
             self.assertNotEqual(pile.data.CustomImage.ImageURL, pile.data.CustomImage.ImageSecondaryURL)
         self.assertEqual(len(first.data.ChildObjects), 2)
+
+    def test_spice_uses_the_troop_well_with_a_spice_relief_on_every_table(self):
+        g = self.g
+        for seats in range(2, 17):
+            with self.subTest(seats=seats):
+                g.plates(seats, seats, 1, 3)
+                troop = g.find(f"dz:reserve:{seats}:1")
+                well = g.find(f"dz:bribes:{seats}")
+                self.assertEqual(well.data.CustomMesh.MeshURL, troop.data.CustomMesh.MeshURL)
+                self.assertEqual(well.getScale().x, troop.getScale().x)
+                self.assertEqual(well.getRotation().y, troop.getRotation().y)
+                self.assertEqual(len(well.data.ChildObjects), 2)
+                trim, symbol = well.data.ChildObjects[1], well.data.ChildObjects[2]
+                self.assertIn("/obj/medal/reserve-inlay.obj", trim.CustomMesh.MeshURL)
+                self.assertIn("/obj/icon/spice.obj", symbol.CustomMesh.MeshURL)
+                self.assertFalse(well.data.Tooltip or well.data.DragSelectable)
+                p = well.getPosition()
+                self.assertAlmostEqual(g.spiceSpot(1).x, p.x)
+                self.assertAlmostEqual(g.spiceSpot(1).z, p.z)
+                for index in range(2, 8):
+                    q = g.spiceSpot(index)
+                    self.assertGreater(math.hypot(q.x - p.x, q.z - p.z), well.getScale().x + 0.4)
 
     def test_authored_star_keeps_its_side_hue_and_height_above_the_figure(self):
         g = self.g
@@ -379,7 +406,7 @@ class ReserveTest(unittest.TestCase):
                 g.plates(seats, seats, 1, 8)
                 pile = g.find(f"dz:troop:{seats}:1")
                 for x in (-3.44, -4.75, -6.06, -7.37):
-                    for tag, depth in (("dz:bribes:1", 6.42), ("dz:pact:offer:1", 9.34)):
+                    for tag, depth in (("dz:alliance:1", 6.42), ("dz:pact:offer:1", 9.34)):
                         p = g.point(x, depth)
                         g.spawnObjectData(self.lua.table_from(dict(data=dict(
                             Name="Custom_Tile", GMNotes=tag, Transform=dict(posX=p.x, posY=0.6, posZ=p.z)
@@ -401,6 +428,10 @@ class ReserveTest(unittest.TestCase):
         g = self.g
         g.plates(8, 3, 2, 5)
         g.oldPlates()
+        well, expected = g.find("dz:bribes:3"), g.point(2.28, 7.6)
+        self.assertAlmostEqual(well.getPosition().x, expected.x)
+        self.assertAlmostEqual(well.getPosition().z, expected.z)
+        self.assertEqual(well.getRotation().y, 270)
         pile = g.find("dz:troop:3:2")
         self.assertTrue(g.onObjectNumberTyped(pile, g.color, 5))
         p = g.point(-4.6, 7.6)

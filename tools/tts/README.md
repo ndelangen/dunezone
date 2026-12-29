@@ -81,7 +81,7 @@ Right-click a ring crest for these actions.
 | **Ping player** | Alerts the player and confirms the ping to you. |
 | **Whisper** | Selects the recipient for one private message. |
 | **Offer alliance** | Places an offer for the other player to accept or decline. |
-| **Switch payment or bribe** | After typing an amount on your crest, switch how you'll send it. |
+| **How to pay and collect** | Shows you how to send spice and collect payments. Only you see the instructions. |
 | **Bidding and movement** | Shows a reminder of the controls. |
 
 **Plain chat stays public.** After choosing **Whisper**, check the recipient.
@@ -116,7 +116,7 @@ their slots. Troops face you on their own planet or reserve well. Everywhere
 else, both face north.
 
 The strip in front of the shield is public. Looking from the board toward the shield,
-you'll see the bribe emblem on the left, reserves in the middle and the alliance
+you'll see the payment area on the left, reserves in the middle and the alliance
 stand on the right.
 
 Drop your ring crest on your shield to open your own sheet or close the one you're
@@ -126,14 +126,22 @@ To take a stack, point at the bank beside the phase track or at your spice case.
 Type an amount or press **0** for ten. Right-click for stacks of 1, 2, 5 or 10.
 Drag for a single coin. Drop a stack back to return it.
 
-Drop spice on another player's ring crest. Only you see the choice. **Pay** puts
-the spice in their case. **Bribe** leaves it on their public emblem. **Cancel**
-leaves the stack where you dropped it. Chat announces completed transfers.
-Drop spice on your own crest to put it in your case.
+### Pay and collect spice
 
-To send spice straight from your case, type the amount on your ring crest.
-Drop the crest on another crest or the bank to pay. Turn it first for a bribe
-or flip it to cancel. During CHOAM Charity, typing a number claims spice instead.
+Drop loose spice on another player's ring crest to pay them. To pay from your
+case, type the amount on your ring crest and drop it on theirs. Flip your crest
+to cancel. Turning it leaves the payment unchanged. During CHOAM Charity,
+typing a number on your crest claims spice instead.
+
+Each payment to a faction lands in a stack in front of its shield. The stack's
+name shows who paid, the turn and the phase. During an auction it also shows
+the card number in Auto or the lot number in Manual. You decide when to
+collect. Right-click a stack and choose **Collect spice**, or drop it on
+your own crest or spice case. If the row fills up, move a stack aside to
+make room.
+
+To pay the bank, drop loose spice there or type an amount on your crest
+and drop the crest on the bank. The bank takes the spice immediately.
 
 ### Offer an alliance
 
@@ -311,7 +319,8 @@ your raise or passes if you haven't raised. The clock keeps running while
 someone holds the card. In **Options**, the host can choose **Unlimited**,
 pause bidding or correct a turn.
 
-Hand counts appear only during Bidding, in storm order beside the Treachery draw pile. A brass
+During Bidding, look below the current card, to the right of the reserve slot,
+for hand counts and **History**. The counts follow storm order. A brass
 underline means a full hand. Treachery cards on the battle wheel count until
 you reveal them. A full hand flips your crest automatically. You can also flip
 your crest to sit out and flip it back to rejoin. Either way, your bid stands.
@@ -322,8 +331,11 @@ host can click a different crest before **Take**. The host can still change
 the opener on the new card until the first bid or pass. Full hands and
 face-down crests are skipped.
 
-If you win, click **Pay**. Choose a faction crest or **Bank** to send the
-winning bid, or **Cancel** to go back. A faction can collect even if it sat out.
+If you win, click **Pay**. Choose a faction crest to leave the winning bid
+in front of that faction's shield. Even a faction that sat out can
+[collect the spice](#pay-and-collect-spice). Choose **Bank** to pay the bank
+directly or **Cancel** to go back.
+
 In **Auto**, click **Take** for the card or **Take + bonus** for the Harkonnen
 extra draw when it applies. If nobody bids in Auto, bidding ends. The unsold card and
 waiting cards return to the top in their original order.

@@ -162,7 +162,9 @@ class BattlePaymentTest(unittest.TestCase):
                 game.dropOn(self.crest, self.wheel)
                 self.assertEqual(self.purse.getQuantity(), 9)
                 self.assertEqual(self.bank.deposits, int(target == "dz:bank"))
-                self.assertEqual(game.find("dz:purse:2").getQuantity(), 3 + (target == "dz:faction:2"))
+                self.assertEqual(game.find("dz:purse:2").getQuantity(), 3)
+                stacks = [o for o in game.getObjects().values() if (o.memo or "").startswith("dz:payment:")]
+                self.assertEqual(len(stacks), int(target == "dz:faction:2"))
                 self.assertNotIn("drop your faction token", self.wheel.data.Description)
                 self.assertIn("by hand", self.wheel.data.Description)
                 self.assertNotEqual(self.crest.getPosition().z, self.wheel.getPosition().z)

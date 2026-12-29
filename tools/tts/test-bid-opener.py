@@ -70,14 +70,14 @@ class BidOpenerTest(unittest.TestCase):
         payment = self.game.payButton("Pay Blue")
         self.assertIsNotNone(payment)
         self.click(payment)
-        self.table.balances(6, 9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
         self.table.reload()
         play = self.game.play
         self.assertEqual(play.auction.nextOpener.seat, 1)
         self.assertEqual((play.auction.payment.winner, play.auction.payment.amount), (1, 3))
         self.assertEqual((play.bidder.high, play.bidder.amount), (1, 3))
         self.game.finishBid("White")
-        self.table.balances(6, 9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
         self.assertEqual(len(self.game.calls), 1)
         self.assert_opener(1)
 

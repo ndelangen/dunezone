@@ -16,6 +16,20 @@ test('players can look up each physical control and every standard Play phase in
   ]);
 });
 
+test('the guide points players to payments and the bidding controls on the table', () => {
+  const steps = (id: 'payments' | 'bidding') =>
+    guidePages
+      .find((page) => page.id === id)!
+      .steps.map((step) => step.body)
+      .join(' ');
+  const payments = steps('payments');
+  expect(payments).toContain('in front of your shield');
+  expect(payments).toContain('your crest or spice case');
+  expect(payments).toContain('Collect spice');
+  expect(payments).not.toMatch(/bribe/i);
+  expect(steps('bidding')).toMatch(/hand counts and History.*reserve slot/i);
+});
+
 test('each chapter fits one square page in the native TTS reader', async () => {
   const book = await PDFDocument.load(await tableGuide());
   expect(book.getPageCount()).toBe(guidePages.length);

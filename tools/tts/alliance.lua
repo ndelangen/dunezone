@@ -66,7 +66,7 @@ local function yaw(play, seat)
 end
 
 -- Leave the middle lane clear for shipments. Larger groups continue on
--- the far side of the planets, just beyond the bribe caption.
+-- the far side of the planets, just beyond the payment label.
 local function besideReserves(index, count)
     if count <= 2 then
         local x = -6.05 + ((count + 1) / 2 - index) * 2.6

@@ -1,4 +1,4 @@
-"""Exercise the centre bidder and the hand counts beside the draw pile."""
+"""Exercise the centre bidder and the hand counts beside the reserve slot."""
 
 from importlib import import_module
 import unittest

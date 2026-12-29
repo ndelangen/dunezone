@@ -68,7 +68,7 @@ function Planets.place(data, printed, seat, place)
         home.groups[#home.groups + 1] = group
     end
     -- Align the discs, leaving room for the rings in wide illustrations.
-    -- Keep clear of the shield behind them and the bribe mark on the right.
+    -- Keep clear of the shield behind them and the payment area on the right.
     local gap = math.min(0.16, 0.4 / #worlds)
     local gaps = gap * (#worlds - 1)
     local length = math.min(3.28, (5.2 - gaps) / span)

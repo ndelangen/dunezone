@@ -119,7 +119,7 @@ class BidClockTest(unittest.TestCase):
         self.table.sale()
         self.assertTrue(self.game.payBid("Pay Blue", "White"))
         self.elapse(65)
-        self.table.balances(6, 9)
+        self.table.balances(6, pending={award.AMBER_BID: 3})
         self.assertEqual(len(self.game.calls), 0)
         self.assertIsNone(self.game.play.bidder.turn)
         self.assertEqual(self.game.play.bidder.high, 1)
