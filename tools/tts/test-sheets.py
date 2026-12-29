@@ -72,6 +72,19 @@ class SheetTest(unittest.TestCase):
         ]
         self.assertCountEqual(actual, expected)
 
+    def test_comparison_spots_move_with_open_and_pending_sheets(self):
+        game = self.game
+        self.reply(self.request(1, 1, "a"))
+        pending = self.request(2, 2, "b")
+        previous = game.find("dz:draft:book:1").getPosition().z
+        game.toggleFactions(game.find("dz:draft:search"), "White", False)
+        game.flush()
+        self.assertLess(game.find("dz:draft:book:1").getPosition().z, previous)
+        self.reply(pending)
+        for i in ("1", "2"):
+            self.assertAlmostEqual(game.find("dz:sheet:draft:" + i).getPosition().z,
+                                   game.find("dz:draft:book:" + i).getPosition().z)
+
     def test_preview_selected_variant_replace_and_close(self):
         self.game.turn(self.game.find("dz:draft:crest:1"), 15)
         before = self.state()
@@ -107,6 +120,8 @@ class SheetTest(unittest.TestCase):
 
     def test_pool_crest_previews_current_variant_without_switching_pages(self):
         game = self.game
+        game.toggleFactions(game.find("dz:draft:search"), "White", False)
+        game.flush()
         game.turn(game.find("dz:draft:crest:1"), 15)
         game.onChat("!find Jade", game.Player.White)
         before = self.state()
@@ -118,6 +133,8 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(self.state(), before)
 
     def test_invalid_id_and_unavailable_sheets_leave_pool_unchanged(self):
+        self.game.toggleFactions(self.game.find("dz:draft:search"), "White", False)
+        self.game.flush()
         self.game.onChat("!find", self.game.Player.White)
         before = self.state()
         self.drop(4, 1)

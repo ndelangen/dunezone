@@ -27,17 +27,22 @@ the Dune phase.
    The landscape coin works the same way while the map loads. If the ruleset lacks a board
    or a usable spice or treachery deck, turn **Missing pieces** to borrow those items
    from another ruleset.
-4. Type a faction or variant in **Find a faction** at the centre of the table. The ring
-   filters the local catalogue as you type. You can also type `!find Atreides` in chat.
-   Searching keeps your picks intact. If a different variant matches, turn the crest once
-   to select it. Keep turning to browse, or use **Set State** to choose by number.
-   Clear the field or type `!find` to see all factions. The deal locks in each variant.
-   Flip the token to add or remove it, or drag it into or out of the ring. A gold rim marks
-   each pick. Every faction gets one chance in the draw. Picks outside the current page
-   appear as small tokens. Drop one on the ring to find its page.
-5. To compare two factions, drop a token of either size on each eye below the ring.
-   To compare variants, drop a token on one eye, turn it to change variants, then drop it
-   on the other eye. Drop the same variant on its eye again to close the sheet.
+4. The top row holds the factions in the draw. Flip a crest below it or drag
+   it up to add that faction. Flip a selected crest or drag it down to remove it.
+   Your picks stay on top while you browse or search.
+
+   The lower area starts with factions linked to the ruleset. Choose **Show all factions**
+   to browse the full catalogue or **Show linked factions** to switch back.
+   **Search all factions** finds factions and variants in either view. Clear the
+   field to restore the previous view. In chat, use `!find Atreides` to search
+   and `!find` to clear.
+
+   Press **Q** or **E** over a crest to change variants. If a different variant
+   matches your search, the first turn selects it. Use **Set State** to choose
+   by number. Each faction gets one chance in the draw.
+5. To compare factions, drop a crest on each eye. To compare variants, drop
+   a crest on one eye, change its variant and drop it on the other eye.
+   Drop the same variant on its eye again to close the sheet.
 6. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
    factions, flip the sun to deal one at random to each seat.
@@ -99,7 +104,7 @@ seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
-During drafting and trades, drop the brass lamp inside the ring for help
+During drafting and trades, drop the brass lamp in the center of the table for help
 with that step. Turn it to see the published rulebooks and flip it to close them.
 
 Once play starts, right-click any faction's Worthless symbol, to the left of

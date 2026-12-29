@@ -1,4 +1,31 @@
 local Lettering = {}
+
+-- TTS indexes UTF-16 units. The Lua 5.2 test runner indexes UTF-8 bytes.
+function Lettering.characters(text)
+    if not string.unicode then return text:gmatch("()([%z\1-\127\194-\244][\128-\191]*)") end
+    local pos = 1
+    return function()
+        if pos > #text then return end
+        local start = pos
+        local unit = string.unicode(text:sub(pos, pos))
+        pos = pos + (unit >= 0xD800 and unit <= 0xDBFF and 2 or 1)
+        return start, text:sub(start, pos-1)
+    end
+end
+
+function Lettering.short(text, limit, ellipsis)
+    local count, last = 0, 1
+    for pos in Lettering.characters(text) do
+        count = count + 1
+        if count == limit then last = pos end
+        if count > limit then
+            if ellipsis then return text:sub(1, last-1) .. "…" end
+            return text:sub(1, pos-1)
+        end
+    end
+    return text
+end
+
 local fontRoot = "https://dune.zone/obj/copperplate/"
 local tracking = 5
 local function measure(text)

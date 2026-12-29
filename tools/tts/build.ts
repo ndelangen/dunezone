@@ -174,6 +174,7 @@ const script = [
     'Opening',
     'Welcome',
     'Families',
+    'DraftLayout',
     'Draft',
     'Rulebooks',
     'Swapping',

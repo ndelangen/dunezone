@@ -375,7 +375,7 @@ function Rulebooks.drop(object, color)
     local reader = identify(object)
     if not reader then return end
     local p = object.getPosition()
-    if mayRead(color) and (p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRing(p))) then
+    if mayRead(color) and (p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRows(p))) then
         guide(reader, chapter(reader))
     end
     home(reader)

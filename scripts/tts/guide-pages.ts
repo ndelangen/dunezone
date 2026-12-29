@@ -6,15 +6,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Pick a ruleset',
-        body: 'Turn a token to see all its rulebooks. Turn it again to close them. Flip the token to play.',
+        body: 'Turn a token to open or close its rulebooks. Flip it to play. Turn or flip Setup to set 2 to 16 seats, choose a map skin, change rulesets or borrow missing pieces.',
       },
       {
-        title: 'Change the defaults',
-        body: 'Turn or flip the Setup gear to set 2 to 16 seats, pick a map skin, change rulesets or borrow missing pieces.',
+        title: 'Find a faction',
+        body: 'Only linked factions appear below at first. Show all factions expands the list. Use Search all factions to find any faction or variant. Clear it to go back. Picks stay on top.',
       },
       {
         title: 'Pick factions and deal',
-        body: 'Search by faction or variant. Turn to change variants. Flip to add or remove a crest. Flip the sun to deal at random.',
+        body: 'Flip a crest or drag it to the top row to add it. Flip it again or drag it down to remove it. Press Q or E to change variants. Turn the sun to add a random faction. Flip it to deal.',
       },
     ],
   },

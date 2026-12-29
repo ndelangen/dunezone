@@ -68,12 +68,7 @@ end
 local function displayName(row)
     local name = row.name:gsub("[%[%]<>]", ""):gsub("[%z\1-\32\127]+", " "):match("^ *(.-) *$")
     if name == "" then return seats[row.seat] end
-    local count = 0
-    for pos in name:gmatch("()[^\128-\191]") do
-        count = count + 1
-        if count == 26 and name:find("[^\128-\191]", pos+1) then return name:sub(1,pos-1) .. "…" end
-    end
-    return name
+    return Lettering.short(name, 26, true)
 end
 
 local function identify(row)

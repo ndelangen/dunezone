@@ -6,7 +6,7 @@ local function frameSetup(stage, gathering)
     Rulebooks.start(stage, state.library)
     if not Player.getPlayers then return end
     local distance, z = 29, 0
-    -- Leave room above the ring for all four rows of the draft.
+    -- Frame the selected row, the four rows of alternatives and both eyes.
     if stage == "draft" then distance, z = 37.2, -1.45 end
     if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
     local function frame()
@@ -1172,6 +1172,12 @@ function searchFactions(object, color, value, editing)
     protect(Draft.search, state, value, editing)
 end
 
+function toggleFactions(object, color)
+    if state.stage == "draft" and Draft.isSearch(object) and Tabletop.participating(color) then
+        protect(Draft.toggleScope, state)
+    end
+end
+
 function onChat(text, sender)
     if CrestMenu.chat(text, sender) then return false end
     if state.play or state.busy or stages[state.stage].held() then return end
@@ -1293,7 +1299,8 @@ function onSave()
         picks[#picks + 1] = {seat = i, id = item.id, ready = item.ready, guest = Swapping.guest(i)}
     end
     return JSON.encode({
-        count = #seats, seats = seats, draft = Draft.save(state), search = state.search, stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,
+        count = #seats, seats = seats, draft = Draft.save(state), search = state.search, allFactions = state.allFactions,
+        stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,
         rule = state.rules and state.rules.ruleset.slug, extra = state.supplement and state.supplement.ruleset.slug
     })
 end

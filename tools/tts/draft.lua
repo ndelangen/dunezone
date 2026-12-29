@@ -8,29 +8,29 @@ local setupItems = {
     skin = true, board = true, skinTitle = true, skinValue = true,
 }
 local brass, pale, jade = "#CEAF72", "#EAE0BD", "#A9BBBD"
-local tau = 2 * math.pi
-local spotX, spotZ = 8.15, -15.68
-local innerSize, outerSize = 3.34, 3.06
+local spotX, spotZ = DraftLayout.eyeX, -15.68
 local function variant(family)
     return family.rows[family.index]
 end
 
 -- Search includes every variant. Browsing never changes a choice in the draw.
-local inner, outer, wings = 12, 20, 20
-local pageSize = inner + outer + wings
-local wingRadius, wingSize = 15.53, 2.64
 -- Limit Lua's locale-sensitive lower() to ASCII so it cannot change UTF-8 lead bytes.
-local codepoint = "[\194-\244][\128-\191]*"
 local accents = {}
 for letter, group in pairs({
     a="ÀÁÂÃÄÅàáâãäå", c="Çç", e="ÈÉÊËèéêë", i="ÌÍÎÏìíîï", n="Ññ",
-    o="ÒÓÔÕÖØòóôõöø", u="ÙÚÛÜùúûü", y="ÝŸýÿ", ae="Ææ", oe="Œœ"
+    o="ÒÓÔÕÖØòóôõöø", u="ÙÚÛÜùúûü", y="ÝŸýÿ", ae="Ææ", oe="Œœ",
+    [""]="̧̀́̂̃̈̊" -- Combining marks in pasted, decomposed names.
 }) do
-    for ch in group:gmatch(codepoint) do accents[ch] = letter end
+    for _, ch in Lettering.characters(group) do accents[ch] = letter end
 end
 local function words(value)
-    local folded = value:gsub("[A-Z]", string.lower):gsub(codepoint, accents)
-    return folded:gsub("[^a-z0-9\128-\255]+", " "):match("^ *(.-) *$")
+    local folded = {}
+    for _, ch in Lettering.characters(value) do
+        if ch:match("^[A-Z]$") then ch = ch:lower()
+        elseif ch:match("^[%z\1-\127]$") and not ch:match("^[a-z0-9]$") then ch = " " end
+        folded[#folded+1] = accents[ch] or ch
+    end
+    return table.concat(folded):gsub(" +", " "):match("^ *(.-) *$")
 end
 
 local function searchIndex(family)
@@ -57,31 +57,27 @@ local function searchMatch(family, term)
 end
 
 local function paginate(s, query, number)
-    s.search = query:gsub("[%z\1-\31\127%[%]<>]", ""):sub(1,64):gsub("[\194-\244][\128-\191]*$", function(t)
-        local b = t:byte()
-        if #t == (b < 224 and 2 or b < 240 and 3 or 4) then return t end
-        return ""
-    end)
+    s.search = Lettering.short(query:gsub("[%z\1-\31\127%[%]<>]", ""), 64)
     local term, visible, linked = words(s.search), {}, 0
     for _, family in ipairs(s.families) do
         family.page, family.slot = nil, nil
-        local match = searchMatch(family, term)
+        local match = (s.allFactions or s.search ~= "" or family.linked) and searchMatch(family, term)
         family.target = match ~= family.index and match or nil
         if match then
             visible[#visible + 1] = family
             if family.linked then linked = linked + 1 end
         end
     end
-    -- Reserve the centre for the ruleset. Two side arcs leave the top
-    -- clear for picks outside this page and the bottom clear for sheets.
     s.pages, s.matches = {}, #visible
     local offset = 0
     repeat
-        local count = math.min(inner, #visible - offset)
-        if offset == 0 and linked > 0 and term == "" then count = math.min(inner, linked) end
-        local page = {inside = count}
+        -- Keep four rows of ten alternatives on the first page when a
+        -- ruleset starts with fewer than twelve linked families.
+        local capacity = DraftLayout.pageSize
+        if offset == 0 and linked > 0 and term == "" then capacity = math.min(capacity, linked + 40) end
+        local page = {}
         s.pages[#s.pages+1] = page
-        for i = 1, math.min(count + outer + wings, #visible - offset) do
+        for i = 1, math.min(capacity, #visible - offset) do
             local family = visible[offset + i]
             page[i], family.page, family.slot = family, #s.pages, i
         end
@@ -92,6 +88,7 @@ end
 
 -- Keep one physical crest per family. A variant change never gives a family extra chances.
 function Draft.prepare(s, saved)
+    s.allFactions = saved ~= nil and saved.allFactions == true
     s.families, s.lookup = Families.catalogue(s.rules.factions, saved)
     for _, family in ipairs(s.families) do family.search = searchIndex(family) end
     paginate(s, saved and saved.search or "", saved and saved.page)
@@ -140,22 +137,17 @@ end
 
 local function short(name, limit)
     name = name:gsub("[%[%]<>]", ""):gsub("[\9-\13 ]+", " ")
-    local count = 0
-    for pos in name:gmatch("()[^\128-\191]") do
-        count = count + 1
-        if count == limit and name:find("[^\128-\191]", pos+1) then return name:sub(1, pos-1) .. "…" end
-    end
-    return name
+    return Lettering.short(name, limit, true)
 end
 
-local function remove(key)
+local function remove(key, delay)
     local item = objects[key]
     objects[key] = nil
     if not item or item.object.isDestroyed() then return end
-    if item.choice then Rack.store(item) else item.object.destruct() end
+    if item.choice then Rack.store(item, delay) else item.object.destruct() end
 end
 
--- Single-face crests travel from the ring to the seat. A stateful crest
+-- Single-face crests travel from the draw to the seat. A stateful crest
 -- stays in the draft. The deal uses only its selected print with no States.
 function Draft.claim(id, data)
     if not active then return end
@@ -334,99 +326,74 @@ function Draft.toggleSetup(s)
     if setupOpen then Draft.skin(s) end
 end
 
-local pitch, front = 2.04, 13.95
-local function tray(rows)
-    objects.poolTitle.object.setPosition({0, 0.55, front + rows * pitch + 0.93})
-end
-
--- Only show small crests for picks outside this page. A family never has
--- two objects that can be picked, even while filtering or turning pages.
-local function showPool(s)
-    local capacity, before, count, index = 64, 0, 0, 0
-    local function onShelf(family)
-        return family.enabled and family.page ~= s.page
-    end
-    for _, family in ipairs(s.families) do
-        if onShelf(family) then
-            count = count + 1
-            if family.page and family.page < s.page then before = before + 1 end
-        end
-    end
-    local first = math.max(0, math.min(count - capacity, before - 24))
-    local n = math.min(count, capacity)
-    local rows = math.ceil(n / 16)
-    local span = n > 0 and math.ceil(n / rows) or 0
-    tray(rows)
-    local caption = n < count and (first+1) .. " to " .. (first+n) .. " of " .. count or "Also in the draw"
-    write("poolTitle", n == 0 and "" or caption)
-    for _, family in ipairs(s.families) do
-        if onShelf(family) then index = index + 1 end
-        local row = variant(family)
-        local key = "pool:" .. family.rows[1].id
-        local item = objects[key]
-        if not onShelf(family) or index <= first or index > first + n then
-            remove(key)
-        else
-            local line = math.floor((index-first-1) / span)
-            local columns = math.min(span, n - line * span)
-            local x = ((index-first-1) % span - (columns-1)/2) * pitch
-            local z = front + 0.25 + (line + 0.5) * pitch
-            if not item or item.choice ~= row.id or item.object.isDestroyed() then
-                local name = "In the draw   /   " .. row.name .. "   /   " .. (row.variantName or "Original")
-                local tile = Medal.crest(row, 1.72, false)
-                tile.Nickname = name
-                tile.HideWhenFaceDown = false
-                tile.Description = "Drop on an eye to read the sheet. Drop on the ring to find this faction. Flip to remove." ..
-                    (#family.rows > 1 and " Turn to change variants." or "")
-                item = put(key, tile, x, 0.67, z, nil, family)
-                item.small = true
-            elseif item.p[1] ~= x or item.p[3] ~= z then
-                item.p = {x, 0.67, z}
-                home(item)
-            end
-        end
-    end
-end
-
-local focusZ = 9.26
-local function arrows(pages, single)
-    local variants = single and #single.rows > 1
-    local hide = pages == 1 and not variants
+local function arrows(plan, single)
     for _, key in ipairs({"prev", "next"}) do
         local item = objects[key]
-        local z = variants and focusZ or 0
-        if item.parked ~= hide or item.p[3] ~= z then
-            local side = key == "prev" and -1 or 1
-            item.p = {side * (variants and 5 or 3.76), 0.63, z}
-            item.parked = hide
-            if hide then
-                Motion.park(item.object)
-            else
+        if not plan.arrowX then
+            if not item.parked then Motion.park(item.object) end
+            item.parked = true
+        else
+            local x = key == "prev" and -plan.arrowX or plan.arrowX
+            if item.parked or item.p[1] ~= x or item.p[3] ~= plan.arrowZ then
+                item.p = {x, 0.63, plan.arrowZ}
+                item.parked = false
                 Motion.unpark(item.object, item.p, {0, item.yaw, 0})
                 item.object.setLock(false)
                 item.object.interactable = true
             end
-        end
-        if not hide then
-            item.object.setName((key == "prev" and "Previous " or "Next ") .. (variants and "variant" or "page"))
+            item.object.setName((key == "prev" and "Previous " or "Next ") .. (single and "variant" or "page"))
         end
     end
 end
 
-local function update(s)
-    local count = #pool(s)
-    showPool(s)
-    local label = #s.pages > 1 and ("   ·   " .. s.page .. " / " .. #s.pages) or ""
-    local found = s.matches == 1 and "1 faction" or s.matches .. " factions"
-    write("page", (s.matches > 0 and found or "No matches") .. label)
-    local single = s.matches == 1 and s.search ~= "" and s.pages[1][1]
-    arrows(#s.pages, single)
+local function alignComparison(z)
+    if spotZ == z then return end
+    spotZ = z
+    local function move(key, offset)
+        local item = objects[key]
+        item.p[3] = z + offset
+        item.object.setPosition(item.p)
+    end
+    move("compare", .35)
+    move("read", -.65)
+    for i = 1, 2 do
+        move("book:" .. i, 0)
+        move("sheet:" .. i, -2.45)
+        Sheets.moveComparison("draft:" .. i, {objects["book:" .. i].p[1]+.08, .97, z})
+    end
+end
+
+local function resultCount(s, plan)
+    if s.search ~= "" then
+        if s.matches == 0 then return "No matches" end
+        if s.matches == 1 then return "1 match" end
+        return s.matches .. " matches"
+    end
+    if s.matches == 0 then return "No linked factions" end
+    if plan.choices == 0 then
+        if #s.pages > 1 then return "Page selected" end
+        return s.allFactions and "All selected" or "Linked factions only"
+    end
+    if plan.choices == 1 then return "1 more faction" end
+    return plan.choices .. " more factions"
+end
+
+local function update(s, plan)
+    local count = plan.count
+    local searching = s.search ~= ""
+    local single = s.matches == 1 and searching and s.pages[1][1]
+    arrows(plan, single)
+    alignComparison(plan.compareZ)
+    local found = resultCount(s, plan)
+    if #s.pages > 1 then found = found .. "   ·   " .. s.page .. " / " .. #s.pages end
+    write("page", found)
+    write("scope", s.allFactions and not searching and "Show linked factions" or "Show all factions")
     local heading = objects.ruleHeading
     local hideHeading = not not single
     if heading and heading.parked ~= hideHeading then
         heading.parked = hideHeading
         if heading.parked then Motion.park(heading.object)
-        else Motion.unpark(heading.object, heading.p, {0, 0, 0}) end
+        else Motion.unpark(heading.object, heading.p, {0,0,0}) end
     end
     write("title", single and short(variant(single).name, 23) or heading and "" or short(s.rules.ruleset.name, 23))
     Draft.skin(s)
@@ -436,39 +403,32 @@ local function update(s)
         (not slots.spice or not slots.treachery) and "Play without missing decks" or "None"
     write("supplyValue", s.supplement and short(s.supplement.ruleset.name, 20) or missing)
     write("countValue", tostring(#seats))
-    write("status", count .. " in the draw   ·   " .. #seats .. " seats")
-    local action = count == #seats and "Flip the sun to shuffle and deal" or
-        count > #seats and "Flip the sun to deal " .. #seats .. " at random" or "Turn the sun to add a faction"
-    write("help", action)
-    local gesture = "Flip in or out   ·   Turn for variants"
+    local status = count .. " in the draw   ·   " .. #seats .. " seats"
+    if count > plan.shown then status = status .. "   ·   " .. plan.shown .. " shown" end
+    write("status", status)
+    write("help", count == #seats and "Flip the sun to deal" or
+        count > #seats and "Flip to deal " .. #seats .. " at random" or "Turn to add a faction")
+    local gesture = "Press Q or E over a crest to switch variants."
+    local info = ""
     if single then
-        write("page", count .. " in the draw   ·   " .. #seats .. " seats")
-        write("status", short(variant(single).variantName or "Original", 19) .. "   ·   " .. single.index .. " / " .. #single.rows)
-        write("help", single.enabled and "In the draw   ·   Flip to remove" or "Flip to add to the draw")
-        gesture = #single.rows > 1 and "Turn the crest to change variants" or "Clear the search to see all factions"
+        local row = variant(single)
+        info = short(row.variantName or "Original", 24) .. "   ·   " .. single.index .. " / " .. #single.rows
+        if single.enabled then info = "Already in the draw\n" .. info end
         if single.target then
             local target = single.rows[single.target]
-            gesture = "Turn for " .. short(target.variantName or "Original", 16) .. "   ·   State " .. single.target
-        end
-    elseif s.search ~= "" then
-        for i, family in ipairs(s.pages[s.page]) do
-            local row = variant(family)
-            local caption = short(row.variantName or "Original", 16)
-            if family.target then
-                gesture = "Turn a crest for its matching variant"
-                caption = "Turn for " .. short(family.rows[family.target].variantName or "Original", 12)
-            end
-            write("caption:" .. i, short(row.name, 16) .. "\n" .. caption)
+            gesture = "Q or E   ·   Turn for " .. short(target.variantName or "Original", 16) .. "   ·   State " .. single.target
         end
     end
     write("gesture", gesture)
+    write("detail", info)
+    objects.detail.object.setPosition({0,0.55,single and single.enabled and DraftLayout.focusZ or -8.45})
 end
 
 -- Keep entrance motion local to this object. A fast page turn invalidates
 -- every stale callback, and picking up a piece gives control to the player.
 local function arrive(item, delay, spin)
     local o, p, yaw = item.object, item.p, item.yaw
-    -- A single search result turns on a wider edge than a ring token.
+    -- A single search result turns on a wider edge than a row of choices.
     local height = math.max(2.65, o.getScale().x * math.rad(76))
     item.arriving = true
     Motion.run(delay, 0.33, function(t)
@@ -488,99 +448,150 @@ local function arrive(item, delay, spin)
     end)
 end
 
-local function slot(page, i)
-    if #page == 1 then return 0, focusZ, 6.24 end
-    local inside = i <= page.inside
-    local n = inside and page.inside or math.min(outer, #page - page.inside)
-    local index = inside and i-1 or i-page.inside-1
-    if index >= n then
-        local extra = #page - page.inside - outer
-        local left = math.ceil(extra / 2)
-        local side = index - outer < left and -1 or 1
-        local row = index - outer - (side == 1 and left or 0)
-        local length = side == -1 and left or extra - left
-        local a = (row - (length - 1) / 2) * 0.20
-        return side * wingRadius * math.cos(a), -side * wingRadius * math.sin(a), wingSize
-    end
-    local angle = index * tau / n + (n == 2 and math.pi/2 or inside and 0 or math.pi/n)
-    local radius = inside and 7.72 or 11.84
-    return math.sin(angle)*radius, math.cos(angle)*radius, inside and innerSize or outerSize
-end
-
-local function display(family, page, highlight, delay, direction)
-    local i, total = family.slot, #page
-    local x, z, diameter = slot(page, i)
+local function display(tile, highlight, delay, direction)
+    local family, key = tile.family, tile.key
     local row = variant(family)
-    local tile = Medal.crest(row, diameter, family.enabled)
-    tile.Description = (family.enabled and "In the draw. Flip to remove." or "Flip or slide into the centre to add.") ..
-        (#family.rows > 1 and "\nTurn or choose a state for another variant. " .. family.index .. " / " .. #family.rows or "") ..
+    local data = Medal.crest(row, tile.diameter, family.enabled)
+    if tile.offPage then data.Nickname = "In the draw   /   " .. data.Nickname end
+    data.Description = (family.enabled and "In the draw. Flip or drag down to remove." or "Flip or drag to the top row to add.") ..
+        (#family.rows > 1 and "\nPress Q or E to change variants. " .. family.index .. " / " .. #family.rows or "") ..
         "\nDrop on an eye to read this variant's sheet." ..
         "\nhttps://dune.zone/factions/" .. row.slug
-    local key = "crest:" .. i
-    local crest = objects[key]
-    if crest and crest.choice == row.id and not crest.object.isDestroyed() and not delay and not crest.arriving then
-        Rack.dress(crest.object, tile)
-        home(crest)
-    else
-        local entering = delay and Time and Time.time
-        crest = put(key, tile, x, 0.65, z, 180, family, entering)
-        if entering then arrive(crest, delay, direction or 1) end
-    end
-    local caption = "caption:" .. i
-    if active and active.search ~= "" and total > 1 and total <= 8 then
-        if objects[caption] then
-            objects[caption].object.setPosition({x, 0.54, z-2.32})
-        else
-            label(caption, "", 25, pale, x, z - 2.32, 0.54)
-        end
-    else
-        remove(caption)
-    end
-    if highlight then crest.object.highlightOn(Pieces.tint(brass), 1.6) end
+    local entering = delay and Time and Time.time
+    local item = put(key, data, tile.x, 0.65, tile.z, 180, family, entering)
+    item.small, item.diameter = tile.offPage, tile.diameter
+    if entering then arrive(item, delay, direction or 1) end
+    if highlight then item.object.highlightOn(Pieces.tint(brass), 1.6) end
+    return item
 end
 
-function Draft.show(s, highlight, direction, instant)
-    local page = s.pages[s.page]
-    -- Release outgoing slots before filling any of them. A filter may move
-    -- a crest to an earlier slot, or bring a selected one back from the shelf.
-    for i = 1, pageSize do
-        local item, family = objects["crest:" .. i], page[i]
-        if item and (item.family ~= family or instant) then remove("crest:" .. i) end
-        if family then remove("pool:" .. family.rows[1].id) else remove("caption:" .. i) end
-    end
-    for i, family in ipairs(page) do
-        if direction or family == highlight or not objects["crest:" .. i] then
-            local delay = direction and (direction > 0 and i-1 or #page-i) * math.min(0.033, 1.12 / #page)
-            display(family, page, family == highlight, delay, direction)
+-- Selection names belong to the row. Search hints follow the matching
+-- crest, including one that was already in the draw.
+local function captions(s, plan)
+    local used = {}
+    local function caption(key, text, x, z, size)
+        used[key] = true
+        if not objects[key] then label(key, text, size, pale, x, z, 0.55)
+        else
+            objects[key].object.setPosition({x,0.55,z})
+            write(key, text)
         end
     end
-    update(s)
+    for _, tile in pairs(plan.byKey) do
+        local family = tile.family
+        local row = variant(family)
+        local hint = s.search ~= "" and s.matches > 1 and s.matches <= 8 and not tile.offPage
+        local y = tile.z - tile.diameter/2 - .56
+        if hint and (tile.name or not family.enabled) then
+            local edition = short(row.variantName or "Original", 16)
+            if family.target then edition = "Turn for " .. short(family.rows[family.target].variantName or "Original", 12) end
+            caption("caption:" .. family.slot, short(row.name,16) .. "\n" .. edition, tile.x, y - .12, 25)
+        elseif tile.name then
+            local limit = math.min(17,math.floor(tile.diameter * 4.65))
+            caption("picked:" .. tile.name, short(row.name, limit), tile.x, y, plan.count > 10 and 25 or 32)
+        end
+    end
+    for key in pairs(objects) do
+        if not used[key] and (key:match("^caption:") or key:match("^picked:")) then remove(key) end
+    end
+end
+
+local function grow(item, i)
+    local o = item.object
+    local radius = o.getScale().x
+    local target = item.p
+    o.setScale({radius*0.55, 1, radius*0.55})
+    Motion.run((i-1)*0.005, 0.19, function(t)
+        if objects[item.key] ~= item or item.p ~= target or o.isDestroyed() then return false end
+        if held(item) then o.setScale({radius, 1, radius}) return false end
+        local r = radius * (0.55 + 0.45*t)
+        o.setScale({r, 1, r})
+    end)
+end
+
+local function moved(item, tile)
+    return item.p[1] ~= tile.x or item.p[3] ~= tile.z or item.diameter ~= tile.diameter
+end
+
+function Draft.show(s, highlight, direction, filtering, changed)
+    local plan = DraftLayout.plan(s)
+    Rack.finishExits()
+    local visible, removed = {}, {}
+    -- Release changed slots first so any crest can be reused by its new row.
+    for key, item in pairs(objects) do
+        if item.family then
+            local tile = plan.byKey[key]
+            visible[item.family] = true
+            if not tile or tile.family ~= item.family or item.object.isDestroyed() or
+                item.choice ~= variant(item.family).id or item.family == changed or
+                (item.arriving and (filtering or moved(item, tile))) or
+                (filtering and Motion.busy(item.object)) then
+                removed[#removed + 1] = item
+            end
+        end
+    end
+    for _, item in ipairs(removed) do
+        local delay = nil
+        local o = item.object
+        if not item.arriving and not o.isDestroyed() and not Motion.busy(o) and
+            not item.family.enabled and item.family.page ~= s.page and DraftLayout.clearOfResults(o, plan) then
+            local index = tonumber(item.key:match("crest:(%d+)")) or 1
+            delay = (direction == -1 and DraftLayout.pageSize-index or index-1) * 0.004
+        end
+        remove(item.key, delay)
+    end
+    for key, tile in pairs(plan.byKey) do
+        local family = tile.family
+        local i = family.slot or 1
+        local item = objects[key]
+        if not item then
+            local delay = nil
+            if direction and not visible[family] then
+                local n = #s.pages[s.page]
+                delay = (direction > 0 and i-1 or n-i) * math.min(0.033, 1.12 / math.max(n,1))
+                if #removed > 0 then delay = delay + Rack.exitDuration end
+            end
+            item = display(tile, family == highlight, delay, direction)
+            if filtering and plan.choices > 1 and not visible[family] then grow(item, i) end
+        elseif moved(item, tile) then
+            item.p, item.diameter = {tile.x, 0.65, tile.z}, tile.diameter
+            local r = tile.diameter/2
+            item.object.setScale({r,1,r})
+            if filtering then Motion.unpark(item.object, item.p, {0,180,0}) else home(item) end
+        elseif family == highlight then
+            item.object.highlightOn(Pieces.tint(brass), 1.6)
+            home(item)
+        end
+    end
+    captions(s, plan)
+    update(s, plan)
 end
 
 local function reveal(s, family)
-    local reset = s.search ~= ""
+    local reset = s.search ~= "" or (not family.linked and not s.allFactions)
     if reset then
+        if not family.linked then s.allFactions = true end
         paginate(s, "")
         objects.search.object.editInput({index=0, value=""})
     end
     local changed = reset or s.page ~= family.page
     s.page = family.page
-    Draft.show(s, family, changed and 1 or nil)
+    Draft.show(s, family, changed and 1 or nil, false, family)
+end
+
+function Draft.toggleScope(s)
+    if active ~= s or s.busy or Draft.held() then return end
+    s.allFactions = s.search ~= "" or not s.allFactions
+    paginate(s, "")
+    objects.search.object.editInput({index=0,value=""})
+    Draft.show(s, nil, nil, true)
 end
 
 function Draft.search(s, value, editing)
     if active ~= s or s.busy or Draft.held() then return end
-    local old = s.pages[s.page]
     if value ~= s.search then
-        local wasSearching = s.search ~= ""
         paginate(s, value)
-        local page = s.pages[s.page]
-        local captionsChanged = #page > 1 and #page <= 8 and wasSearching ~= (s.search ~= "")
-        local changed = captionsChanged or #page ~= #old or page.inside ~= old.inside
-        for i, family in ipairs(page) do
-            if family ~= old[i] then changed = true break end
-        end
-        if changed then Draft.show(s, nil, nil, true) else update(s) end
+        Draft.show(s, nil, nil, true)
     end
     if not editing then objects.search.object.editInput({index=0, value=s.search}) end
 end
@@ -618,10 +629,10 @@ function Draft.clear(draw)
 end
 
 local function comparisonSpots()
-    label("compare", "Compare", 37, brass, 0, -15.4, 0.55)
-    label("read", "Drop a crest on either eye", 27, pale, 0, -16.26, 0.55)
+    label("compare", "Compare", 37, brass, 0, spotZ + .35, 0.55)
+    label("read", "Drop a crest on either eye", 34, pale, 0, spotZ - .65, 0.55)
     for i = 1, 2 do
-        local eye = Medal.control("/vector/icon/eye.svg", 2.62, "#20232B", brass)
+        local eye = Medal.control("/vector/icon/eye.svg", DraftLayout.eyeSize, "#20232B", brass)
         eye.Locked, eye.Tooltip = true, false
         local x = i == 1 and -spotX or spotX
         put("book:" .. i, eye, x, 0.64, spotZ)
@@ -633,26 +644,22 @@ function Draft.create(s)
     Draft.clear()
     active = s
     comparisonSpots()
-    label("poolTitle", "", 33, brass, 0, 17.5, 0.55)
-    local heading = Lettering.caption(s.rules.ruleset.name, 7.8, 0.0088, 0, 4.12)
-    if heading then put("ruleHeading", heading, 0, heading.Transform.posY, 4.12).parked = false end
-    label("title", "", 52, pale, 0, 4.12, 0.55)
-    label("status", "", 38, jade, 0, 3.06, 0.55)
-    label("help", "", 32, brass, 0, 2.16, 0.55)
-    control("start", "Deal factions", 0, 0)
-    control("prev", "Previous factions", -3.76, 0)
-    control("next", "More factions", 3.76, 0)
-    label("page", "", 34, jade, 0, -1.96, 0.55)
+    local heading = Lettering.caption(s.rules.ruleset.name, 9.6, 0.013, 0, 15.15)
+    if heading then put("ruleHeading", heading, 0, heading.Transform.posY, 15.15).parked = false end
+    label("title", "", 52, pale, 0, 15.15, 0.55)
+    label("choose", "Press F on a crest to add or remove it.", 46, pale, 0, 13.68, 0.55)
+    label("gesture", "", 40, pale, 0, 12.52, 0.55)
+    label("status", "", 46, brass, 0, 10.96, 0.55)
+    control("start", "Deal factions", 11.85, 13.48)
+    label("help", "", 38, brass, 11.85, 11.49, 0.55)
+    control("prev", "Previous factions", -16.25, DraftLayout.searchZ)
+    control("next", "More factions", 16.25, DraftLayout.searchZ)
+    label("page", "", 38, jade, -10.1, DraftLayout.searchZ+.19, 0.55)
+    label("scope", "", 41, "#EABA71", 10.1, DraftLayout.searchZ+.19, 0.55)
+    label("detail", "", 35, pale, 0, DraftLayout.focusZ, 0.55)
     local input = put("search", {Name="BlockSquare", Locked=true, Tooltip=false, ColorDiffuse={r=0,g=0,b=0,a=0},
-        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, 0,-0.65,-3.19)
-    input.object.createInput({
-        input_function="searchFactions", function_owner=Global, label="Find a faction", value=s.search,
-        position={0,1.22,0}, rotation={0,180,0}, scale={2.15,2.15,2.15}, alignment=3,
-        width=1510, height=180, font_size=142, validation=1, tab=0,
-        color={0.115,0.13,0.155,1}, font_color={0.88,0.82,0.68,1},
-        tooltip="Enter a faction or variant. Clear the field to see all factions."
-    })
-    label("gesture", "", 28, pale, 0, -4.32, 0.55)
+        Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, 0,-0.65,DraftLayout.searchZ)
+    DraftLayout.field(input.object, s.search)
     control("settings", "Setup", -Draft.lamp.x, Draft.lamp.z)
     label("settingsTitle", "Setup", 30, jade, -Draft.lamp.x, Draft.lamp.z + 1.4, 0.55)
     for i, key in ipairs({"rule", "supply", "count"}) do
@@ -673,7 +680,7 @@ function Draft.create(s)
     for _, family in ipairs(s.families) do
         if family.page ~= s.page and not objects["pool:" .. family.rows[1].id] then
             local row = variant(family)
-            local data = Medal.crest(row, outerSize, false)
+            local data = Medal.crest(row, 2.78, false)
             data.Locked, data.Hands, data.Sticky, data.Snap, data.Grid = true, false, false, false, false
             data.DragSelectable = false
             data.Transform.posX, data.Transform.posY, data.Transform.posZ = table.unpack(Motion.below)
@@ -729,12 +736,11 @@ local function change(s, item, enabled, step)
     family.enabled = enabled
     if step ~= 0 then family.target = nil end
     family.index = (family.index - 1 + step) % #family.rows + 1
-    if family.page == s.page then display(family, s.pages[s.page], true, step ~= 0 and 0 or nil, step < 0 and -1 or 1) end
-    update(s)
+    Draft.show(s, family, nil, false, family)
     local row = variant(family)
     if step ~= 0 and (s.matches ~= 1 or s.search == "" or item.small) then
         local current = family.index .. " of " .. #family.rows
-        write("help", short(row.variantName or "Original",16) .. "   ·   " .. current)
+        write("gesture", short(row.name,18) .. "   ·   " .. short(row.variantName or "Original",16) .. "   ·   " .. current)
     end
 end
 
@@ -762,17 +768,8 @@ function Draft.stateChanged(s, object, previous)
     end
 end
 
--- The tray sits between the arcs. A wider circular hit area would make
--- dropping a small crest back on its own spot change pages.
-function Draft.overRing(p)
-    if p.x^2 + p.z^2 <= 15^2 then return true end
-    local page = active and active.pages[active.page]
-    if not page then return false end
-    for i = page.inside + outer + 1, #page do
-        local x, z, diameter = slot(page, i)
-        if (p.x-x)^2 + (p.z-z)^2 <= (diameter/2 + 0.4)^2 then return true end
-    end
-    return false
+function Draft.overRows(p)
+    return math.abs(p.x) < 16 and p.z >= -12.6 and p.z <= 9.5
 end
 
 function Draft.drop(s, color, object)
@@ -795,12 +792,15 @@ function Draft.drop(s, color, object)
                 write("sheet:" .. side, ready == nil and "Opening…" or ready and name or "")
             end)
         end
-        local r2 = p.x * p.x + p.z * p.z
-        if item.small then
-            if Draft.overRing(p) then return reveal(s, item.family) end
-            return home(item)
+        local start = objects.start.p
+        if (p.x-start[1])^2 + (p.z-start[3])^2 < 2^2 then
+            if item.small then return reveal(s, item.family) end
+            if not item.family.enabled then return change(s,item,true,0) end
+        elseif p.z < DraftLayout.searchZ and item.family.enabled then
+            return change(s, item, false, 0)
+        elseif math.abs(p.z-DraftLayout.drawZ) < 3.2 and math.abs(p.x) <= 17 and not item.family.enabled then
+            return change(s, item, true, 0)
         end
-        if r2 < 5.85^2 or not Draft.overRing(p) then return change(s, item, r2 < 5.85^2, 0) end
     end
     home(item)
 end

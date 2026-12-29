@@ -1,6 +1,6 @@
 -- Only physical crests live here. Draft choices and deal odds come from Families.
-local Rack = {}
-local parked = {}
+local Rack = {exitDuration = 0.18}
+local parked, leaving = {}, {}
 -- TTS numbers states from one. The active face is the main object, so
 -- its own key is the only one omitted from States, including on reload.
 function Rack.spawn(family, data)
@@ -20,17 +20,41 @@ function Rack.spawn(family, data)
 end
 
 function Rack.clear()
-    parked = {}
+    parked, leaving = {}, {}
 end
 
-function Rack.store(item)
+-- The next search can put a result in any slot. Clear the last wave before
+-- giving those slots back to the player.
+function Rack.finishExits()
+    for _, item in pairs(leaving) do
+        if not item.object.isDestroyed() then Motion.park(item.object) end
+    end
+    leaving = {}
+end
+
+function Rack.store(item, delay)
     local object = item.object
-    Motion.park(object)
     object.setGMNotes("dz:draft:parked:" .. item.choice)
     object.setName("")
     object.setDescription("")
     object.setVectorLines({})
     parked[item.family] = object
+    if not delay then return Motion.park(object) end
+
+    Motion.cancel(object)
+    object.setLock(true)
+    object.interactable = false
+    object.highlightOff()
+    leaving[item.family] = item
+    local radius = object.getScale().x
+    Motion.run(delay, Rack.exitDuration, function(t)
+        if leaving[item.family] ~= item or object.isDestroyed() then return false end
+        local r = radius * (1 - 0.94*t)
+        object.setScale({r, 1, r})
+    end, function()
+        leaving[item.family] = nil
+        Motion.park(object)
+    end)
 end
 
 function Rack.dress(object, data)
@@ -47,7 +71,7 @@ end
 
 function Rack.take(family, data)
     local object = parked[family]
-    parked[family] = nil
+    parked[family], leaving[family] = nil, nil
     if not object or object.isDestroyed() then return end
     if #family.rows > 1 and object.getStateId() ~= family.index then
         object = object.setState(family.index)

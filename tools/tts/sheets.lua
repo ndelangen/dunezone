@@ -66,7 +66,7 @@ end
 function Sheets.show(key, row, color, pose, changed)
     if Sheets.reading(key) and open[key].id == row.id then return end
     Sheets.close(key)
-    local slot = {id = row.id}
+    local slot = {id = row.id, pose = pose}
     open[key] = slot
     local name = ((row.name .. "   /   " .. (row.variantName or "Original")):gsub("[%[%]<>%c]", ""))
     lookup(row.id, key, function(url)
@@ -86,6 +86,14 @@ function Sheets.compare(key, row, color, at, changed)
     if open[key] and open[key].id == row.id and Sheets.close(key) then return changed(false) end
     changed(nil)
     Sheets.show(key, row, color, {at = at, yaw = 180, scale = 1}, changed)
+end
+
+-- A filter can move the comparison spots while the PDF request is pending.
+function Sheets.moveComparison(key, at)
+    local slot = open[key]
+    if not slot then return end
+    slot.pose.at = at
+    if slot.page and not slot.page.isDestroyed() then slot.page.setPosition(at) end
 end
 
 function Sheets.clear()

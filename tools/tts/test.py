@@ -300,6 +300,18 @@ function spawnObjectData(p)
     o.setLock = function(value) d.Locked = value end
     o.createInput = function(input) o.input = input end
     o.editInput = function(input) o.input.value = input.value end
+    local buttons = {}
+    o.createButton = function(button)
+        button.index = #buttons
+        buttons[#buttons+1] = button
+        o.button = buttons[1]
+    end
+    o.editButton = function(changes)
+        local button = assert(buttons[changes.index+1])
+        for key, value in pairs(changes) do button[key] = value end
+    end
+    o.getButtons = function() return buttons end
+    o.clearButtons = function() buttons, o.button = {}, nil end
     o.getName = function() return d.Nickname or "" end
     o.setName = function(name) d.Nickname = name end
     o.setDescription = function(text) d.Description = text end
@@ -526,6 +538,8 @@ def offer_trade(game, check_relief):
     game.turn(game.find("Amber / Gold"), 15)
     assert game.find("Amber / Silver")
     # Filter the shared ring without disturbing the current pool.
+    game.toggleFactions(game.find("dz:draft:search"), "White", False)
+    game.flush()
     game.searchFactions(game.find("dz:draft:search"), "White", "Jade", False)
     assert json.loads(game.onSave())["search"] == "Jade"
     blue = game.find("dz:draft:pool:" + "b" * 32)
