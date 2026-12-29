@@ -1216,7 +1216,14 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         Prediction.rotate(object, flip, oldFlip, play, color)
         local previous = play.result
         if Result.rotate(object, flip, oldFlip, play, color) then
-            if previous ~= play.result then Phase.refresh(play) end
+            if previous ~= play.result then
+                Phase.refresh(play)
+                if play.suddenDeath then
+                    local phase = Phase.at(play)
+                    if phase.id == "revival" then Revival.phase(play)
+                    elseif phase.id == "battle" then Battle.start(play) end
+                end
+            end
             return
         end
         if Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end

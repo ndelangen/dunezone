@@ -1281,6 +1281,71 @@ def check_phases(game, load):
     assert "Start turn 3" in pause.menu
 
 
+def check_sudden_death_result(game, load):
+    def saved():
+        return json.loads(game.onSave())
+
+    def tick():
+        for frame in range(60):
+            game.Time = {"delta_time": 1 / 60, "time": frame / 60}
+            game.onUpdate()
+            game.flush(1)
+        game.Time = None
+
+    play = saved()
+    play["phaseStep"] = 10 * len(play["phases"]) - 1
+    play["order"][0]["fremen"] = True
+    load(json.dumps(play))
+    for seat in (1, 2):
+        game.flip(game.find(f"dz:order:{seat}"))
+    game.turn(game.find(f"dz:phase:{len(play['phases'])}"), 30)
+    assert saved()["suddenDeath"]
+
+    rim = [game.find(f"dz:faction:{seat}") for seat in (1, 2)]
+    for step in (30, 31, 32):
+        assert saved()["phaseStep"] == step
+        phase = game.find(f"dz:phase:{step % 3 + 1}")
+        advance = phase.menu["Next phase"]
+        assert "winners' rim crests" in phase.data.Description
+        wreath = game.find("dz:result:coin")
+        assert "crests from the rim" in wreath.data.Description
+        if step == 31:
+            game.flip(rim[0])
+        elif step == 32:
+            for crest in rim:
+                game.flip(crest)
+        turns = saved()["turns"]
+        for crest in rim:
+            position, face = crest.getPosition(), crest.is_face_down
+            game.dropOn(crest, wreath)
+            after = crest.getPosition()
+            assert (after.x, after.z, crest.is_face_down) == (position.x, position.z, face)
+        game.flip(wreath)
+        result = saved()["result"]
+        assert result["seats"] == [1, 2] and result["kind"] == "alliance"
+        assert result["turns"] == turns
+        advance("White")
+        game.flush()
+        load(game.onSave())
+        assert saved()["result"] == result
+        tick()
+        assert saved()["phaseStep"] == step and phase.getLock()
+        game.flip(game.find("dz:result:coin"))
+        resumed = saved()
+        assert "result" not in resumed and resumed["turns"] == turns
+        assert not phase.getLock()
+        if step == 30:
+            assert game.find("dz:revival:coin").interactable
+        if step == 32:
+            assert game.find("dz:beacon").interactable
+            tick()
+        else:
+            game.rotate(phase, 30, False, "White", 30)
+            if saved()["phaseStep"] == step:
+                game.rotate(phase, 30, False, "White", 30)
+        assert saved()["phaseStep"] == step + 1
+
+
 def test_save():
     root = Path(__file__).resolve().parents[2]
     save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
@@ -1363,6 +1428,7 @@ def test_save():
     check_relief("dz:phase:2", "icon/storm_disc")
     check_phases(game, load)
     check_transfers(game, load)
+    check_sudden_death_result(game, load)
     assert len(game.views) == before
 
 

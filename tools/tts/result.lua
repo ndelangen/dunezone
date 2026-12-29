@@ -2,14 +2,14 @@ local Result = {}
 local x, z = -setupAxis, setupAxis
 local gold, aqua = Pieces.tint("#EABA71"), Pieces.tint("#78D1CA")
 local parts, rows, turning = {}, {}, false
-local nominees = {}
+local nominees, rimSeats = {}, {}
 
-local function mentat(play)
+local function available(play)
     if not play.order or #play.order == 0 or not play.phases or #play.phases == 0 then return false end
     local setup = play.opening
     if setup and setup.steps[setup.index] then return false end
     local phase = play.phases[1 + (play.phaseStep or 0) % #play.phases]
-    return phase.id == "mentat-pause" and not phase.before
+    return play.suddenDeath or (phase.id == "mentat-pause" and not phase.before)
 end
 
 local function name(seat)
@@ -58,7 +58,8 @@ local function show(play)
     local s = play.result
     local chosen = s and s.seats or nominees
     local caption = "Victory"
-    local hint = "Drop crests from the turn track here. Flip with no crests to declare no winner."
+    local source = play.suddenDeath and "the rim" or "the turn track"
+    local hint = "Drop crests from " .. source .. " here. Flip with no crests to declare no winner."
     if play.result then
         if s.kind == "alliance" then caption = "Alliance won"
         elseif s.kind == "faction" then caption = "Winner"
@@ -103,12 +104,17 @@ local function show(play)
 end
 
 function Result.phase(play)
-    local active = mentat(play)
+    local active = available(play)
     -- Older saves included the unfinished selection. Only declared results persist.
     play.ending, nominees = nil, {}
-    parts, rows, turning = {}, {}, false
+    parts, rows, rimSeats, turning = {}, {}, {}, false
     for _, object in ipairs(getObjects()) do
-        local key = (object.getGMNotes() or ""):match("^dz:result:(.+)$")
+        local tag = object.getGMNotes() or ""
+        if active and play.suddenDeath then
+            local seat = tonumber(tag:match("^dz:faction:(%d+)$"))
+            if seat then rimSeats[object.getGUID()] = seat end
+        end
+        local key = tag:match("^dz:result:(.+)$")
         if key then
             if active and not parts[key] then parts[key] = object else object.destruct() end
         end
@@ -173,12 +179,13 @@ function Result.drop(object, play, color)
         show(play)
         return true
     end
-    local seat = Order.seat(object)
+    local seat
+    if play.suddenDeath then seat = rimSeats[object.getGUID()] else seat = Order.seat(object) end
     if not seat or not rows[seat] or held(parts.coin) or Tabletop.privateZone(parts.coin) then return end
     local q = parts.coin.getPosition()
     if (p.x - q.x)^2 + (p.z - q.z)^2 > 0.96^2 or (q.x - x)^2 + (q.z - z)^2 > 0.4^2 then return end
     -- The public crest always goes back to its original place with its readiness unchanged.
-    Order.phase(play)
+    if play.suddenDeath then Ring.home(object, play, seat) else Order.phase(play) end
     if play.result or turning or not Tabletop.participating(color) then return true end
     for _, other in ipairs(nominees) do if seat == other then return true end end
     nominees[#nominees + 1] = seat
@@ -207,12 +214,14 @@ function Result.rotate(object, flip, oldFlip, play, color)
     if Tabletop.participating(color) then
         if flip ~= oldFlip then
             if play.result then
-                play.result, play.turns = nil, nil
+                play.turns, play.result = play.result.turns, nil
                 Order.phase(play)
                 printToAll(color .. " resumed play.", aqua)
+            elseif play.battle then
+                Tabletop.notify("Finish the battle before declaring a result.", color)
             else
                 local kind = #nominees == 0 and "none" or #nominees == 1 and "faction" or "alliance"
-                play.result = {seats = nominees, kind = kind, by = color}
+                play.result = {seats = nominees, kind = kind, by = color, turns = play.suddenDeath and play.turns or nil}
                 nominees = {}
                 Order.phase(play)
                 printToAll(sentence(play.result) .. ". " .. color .. " declared the result.", gold)

@@ -203,6 +203,7 @@ function Phase.refresh(play)
         local phase = play.phases[first + i]
         local name = phase.label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
         local help = phase.before and (phase.instructions or "") or hints[phase.id] or ""
+        if play.suddenDeath then help = help .. "\nTo declare victory, drop the winners' rim crests on the wreath and flip it." end
         local active = i == current
         coin.clearContextMenu()
         coin.highlightOff()
