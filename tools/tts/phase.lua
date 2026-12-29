@@ -122,7 +122,8 @@ function Phase.revivalTitle(play, remaining)
     local phase = play.phases[1 + play.phaseStep % #play.phases]
     local label = phase.label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
     local title = play.suddenDeath and "Sudden death" or ("Turn " .. turn)
-    pieces.title.TextTool.setValue(title .. " / " .. label .. " (" .. remaining .. " not ready)")
+    local status = remaining == 0 and "all ready" or (remaining .. " not ready")
+    pieces.title.TextTool.setValue(title .. " / " .. label .. " (" .. status .. ")")
 end
 
 local lastTurn = 10

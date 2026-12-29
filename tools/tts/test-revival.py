@@ -565,9 +565,13 @@ class RevivalTest(unittest.TestCase):
         self.take()
         self.reload()
         self.assertEqual(title(), "Turn 1 / Revival (4 not ready)")
-        for seat in range(2, 6):
+        for seat in range(2, 5):
             g.find(f"dz:order:{seat}").menu["Mark as revived"](g.play.order[seat].name)
             self.assertEqual(title(), f"Turn 1 / Revival ({5 - seat} not ready)")
+        g.find("dz:order:5").menu["Mark as revived"](g.play.order[5].name)
+        self.assertEqual(title(), "Turn 1 / Revival (all ready)")
+        self.reload()
+        self.assertEqual(title(), "Turn 1 / Revival (all ready)")
         for step, name in ((2, "Battle"), (0, "Custom")):
             g.step(step)
             self.assertTrue(title().endswith(name))
@@ -846,6 +850,7 @@ class RevivalTest(unittest.TestCase):
         self.assertEqual(self.quantity(), 3)
         self.clear_tanks(2)
         self.assertEqual(g.pendingSeats(), "")
+        self.assertEqual(g.find("dz:phase:title").data.Text.Text, "Turn 1 / Revival (all ready)")
         self.assert_progress("2 of 2 done")
         g.find("dz:phase:2").menu["Next phase"]("White")
         g.flush()
