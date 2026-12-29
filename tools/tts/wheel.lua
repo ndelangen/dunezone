@@ -1030,7 +1030,16 @@ local function receive(object, wheel, play, color)
     end
     if private(wheel) ~= owner then return end
     if frozen(dial) or not PlanPieces.add(play, owner, wheel, object, piece) then return end
-    if piece == "spice" then BattleSpice.refund(play, owner) end
+    if piece == "spice" then
+        BattleSpice.refund(play, owner)
+        if dial and dial.spice and dial.spice > 0 and play.dials and play.dials[owner] then
+            local funded = BattleSpice.edit(play, owner, play.dials[owner], dial, 0, dial.spice)
+            if funded then
+                play.wheels[owner] = funded
+                paint(wheel, owner, funded, play)
+            end
+        end
+    end
     Plan.change(wheel, color)
     return true
 end

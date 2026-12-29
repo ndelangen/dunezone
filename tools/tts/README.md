@@ -399,7 +399,8 @@ The wheel sets aside spice from your case as you dial. You can spend only what
 your case holds. Lowering the cost returns the difference. Leaving your side or
 cancelling the battle before reveal returns all the spice you set aside.
 To pay by hand, drop loose spice on your private wheel. This returns the
-reserved spice and leaves payment to you.
+reserved spice and limits support to the spice you placed on the wheel.
+Pay those coins by hand.
 
 #### Reveal and call the result
 

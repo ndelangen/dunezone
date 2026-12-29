@@ -200,9 +200,11 @@ class BattleSpiceTest(unittest.TestCase):
         coin.zones = table.wheel.zones
         self.game.dropOn(coin, table.wheel)
         table.balances(loose=1)
+        self.assertEqual(table.state()["wheels"]["White"]["spice"], 1)
         self.type_amount(0, 3)
         self.game.flush()
         table.balances(loose=1)
+        self.assertEqual(table.state()["wheels"]["White"]["spice"], 1)
         self.assertEqual(table.state()["plans"]["White"][0]["guid"], coin.getGUID())
 
 

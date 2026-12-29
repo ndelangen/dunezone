@@ -20,10 +20,16 @@ local function purse(owner)
     end
 end
 
-local function manual(play, owner)
+local function looseSpice(play, owner)
+    local total
     for _, item in ipairs(PlanPieces.list(play, owner)) do
-        if item.kind == "spice" then return true end
+        if item.kind == "spice" then
+            local stack = Motion.find(item.guid)
+            if not stack or held(stack) or stack.getGMNotes() ~= "dz:spice" then return 0 end
+            total = (total or 0) + math.max(1, stack.getQuantity())
+        end
     end
+    return total
 end
 
 local function hide(coin, owner)
@@ -109,7 +115,14 @@ end
 
 function BattleSpice.fund(play, owner, dial)
     local amount = dial and dial.spice or 0
-    if amount > 0 and manual(play, owner) then amount = 0 end
+    local loose = looseSpice(play, owner)
+    if loose then
+        if amount > loose then
+            Tabletop.notify("Add more loose spice to the wheel or dial less spice.", owner)
+            return false
+        end
+        amount = 0
+    end
     if not adjust(owner, amount) then
         Tabletop.notify("You need more spice in your case for that plan.", owner)
         return false
@@ -119,10 +132,10 @@ function BattleSpice.fund(play, owner, dial)
 end
 
 function BattleSpice.edit(play, owner, binding, old, index, number, step, flip)
-    local byHand = manual(play, owner)
-    if index == 0 and number and not byHand then
-        local bag = purse(owner)
-        local limit = #coins(owner) + (bag and #Pieces.looseTiles(bag, "dz:spice") or 0)
+    if index == 0 and number then
+        local loose = looseSpice(play, owner)
+        local bag = not loose and purse(owner)
+        local limit = loose or (#coins(owner) + (bag and #Pieces.looseTiles(bag, "dz:spice") or 0))
         if number > limit then
             number = 0
             for _, amount in ipairs(Dialing.choices(binding.mode, binding.faces, old.counts or {})) do
@@ -176,7 +189,9 @@ function BattleSpice.restore(play, owner, dial, private)
 end
 
 function BattleSpice.valid(play, owner, dial)
-    if not dial.spice or dial.spice == 0 or manual(play, owner) then return true end
+    if not dial.spice or dial.spice == 0 then return true end
+    local loose = looseSpice(play, owner)
+    if loose then return loose >= dial.spice end
     local list = coins(owner)
     if dial.opening and not dial.opening.home and #list == 0 then return true end
     local bank = find("dz:bank")
@@ -192,7 +207,7 @@ end
 function BattleSpice.pay(play, owner, dial, wheel)
     local list = coins(owner)
     if #list == 0 then return false end
-    if not dial.spice or dial.spice == 0 or manual(play, owner) then
+    if not dial.spice or dial.spice == 0 or looseSpice(play, owner) then
         adjust(owner, 0)
         return false
     end
