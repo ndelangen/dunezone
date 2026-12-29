@@ -779,9 +779,12 @@ local function turn(key, step)
     Draft.show(state)
 end
 
-function onPlayerTurn()
+function onPlayerTurn(player, previous)
     BidJournal.changed()
     if state.play then
+        if player and previous and player.color ~= previous.color then
+            state.play.paymentTurn = (state.play.paymentTurn or 0) + 1
+        end
         FirstStorm.changed(state.play, true)
         Prediction.changed(state.play)
     end
@@ -958,6 +961,7 @@ function onObjectCollisionEnter(object)
 end
 
 function onObjectEnterContainer(container, object)
+    SpiceSpot.changed(object)
     BidNeedle.stack(container)
     RevealFan.forget(object)
     OpeningRail.change(state.play, object)
@@ -1057,6 +1061,7 @@ function Phase.request(play, coin, color, delta)
 end
 
 function onObjectDrop(color, object)
+    SpiceSpot.changed(object)
     BidNeedle.stack(object)
     if state.play then
         Decks.releaseCard(state.play, object)
@@ -1182,6 +1187,7 @@ function onObjectSpawn(object)
 end
 
 function onObjectDestroy(object)
+    SpiceSpot.changed(object)
     RevealFan.forget(object)
     Returns.destroy(object)
     OpeningRail.change(state.play, object)

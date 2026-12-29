@@ -442,8 +442,18 @@ Payments.home = home
 
 local faction = PaymentLabel.faction
 
-local function announce(play, sender, receiver, amount)
-    printToAll(faction(play, sender) .. " paid " .. faction(play, receiver) .. " " .. amount .. " spice.")
+local function receipt(play, sender, receiver, amount, confirm)
+    local from, to = faction(play, sender), faction(play, receiver)
+    local target = seats[receiver] or "the bank"
+    return function(delivered, unsettled)
+        if unsettled or delivered ~= amount then
+            printToAll("Check the transfer from " .. from .. " to " .. to .. ". "
+                .. delivered .. " of " .. amount .. " spice moved.")
+        else
+            printToAll(from .. " paid " .. to .. " " .. amount .. " spice.")
+        end
+        if confirm then confirm(delivered, not unsettled and target or nil) end
+    end
 end
 
 local function resting(object)
@@ -460,8 +470,7 @@ local function give(coins, crest, play, to, color)
     local plan = SpiceDelivery.plan(play, from, to, color, coins)
     if not plan then return end
     local amount = math.max(1, coins.getQuantity())
-    SpiceDelivery.move(coins, plan)
-    announce(play, from, to, amount)
+    SpiceDelivery.move(coins, plan, receipt(play, from, to, amount))
 end
 
 -- Bid payments use the chosen recipient. A typed payment uses the drop position.
@@ -482,16 +491,7 @@ local function transfer(p, order, play, seat, color, confirm)
     if not to then return Tabletop.notify("Cancelled. No spice moved.", color) end
     local source = find("dz:purse:" .. seat, true)
     if not resting(source) then return Tabletop.notify("Check your spice case.", color) end
-    local function receipt(delivered, unsettled)
-        local targetName = seats[receiver] or "the bank"
-        if unsettled or delivered ~= order.amount then
-            printToAll("Check the transfer from " .. faction(play, seat) .. " to " .. faction(play, receiver) .. ". "
-                .. delivered .. " of " .. order.amount .. " spice moved.")
-        else
-            announce(play, seat, receiver, delivered)
-        end
-        if confirm then confirm(delivered, not unsettled and targetName or nil) end
-    end
+    local done = receipt(play, seat, receiver, order.amount, confirm)
     if receiver then
         if not resting(find("dz:purse:" .. receiver, true)) or Tabletop.privateZone(to) then
             return Tabletop.notify("Check the recipient's crest and spice case.", color)
@@ -500,10 +500,10 @@ local function transfer(p, order, play, seat, color, confirm)
         if not indices then return end
         local plan = SpiceDelivery.plan(play, seat, receiver, color)
         if not plan then return end
-        SpiceDelivery.draw(source, indices, order.amount, plan, receipt)
+        SpiceDelivery.draw(source, indices, order.amount, plan, done)
     else
         local q = to.getPosition()
-        if not withdraw(source, order.amount, color, {x=q.x, y=q.y+0.75, z=q.z}, to, receipt) then return end
+        if not withdraw(source, order.amount, color, {x=q.x, y=q.y+0.75, z=q.z}, to, done) then return end
     end
     -- A split payment replaces the wheel's offer for the full cost.
     return seats[seat]

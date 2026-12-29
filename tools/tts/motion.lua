@@ -19,6 +19,13 @@ function Motion.busy(object)
     return moves[key(object)] ~= nil or moves[object] ~= nil
 end
 
+-- A payment may be topped up while its pile is sliding to another plate.
+-- Apply the latest interaction state when that motion releases the stack.
+function Motion.interactive(object, enabled)
+    local move = moves[key(object)] or moves[object]
+    if move then move.interactive = enabled else object.interactable = enabled end
+end
+
 function Motion.cancel(object)
     local id = key(object)
     moves[id], moves[object] = nil, nil

@@ -133,12 +133,15 @@ case, type the amount on your ring crest and drop it on theirs. Flip your crest
 to cancel. Turning it leaves the payment unchanged. During CHOAM Charity,
 typing a number on your crest claims spice instead.
 
-Each payment to a faction lands in a stack in front of its shield. The stack's
-name shows who paid, the turn and the phase. During an auction it also shows
-the card number in Auto or the lot number in Manual. You decide when to
-collect. Right-click a stack and choose **Collect spice**, or drop it on
-your own crest or spice case. If the row fills up, move a stack aside to
-make room.
+You can pay one spice at a time. Coins from the same player land together
+in front of your shield until the active player, turn, phase or auction lot
+changes. Hover over a pile to see who paid and when. During bidding you'll
+also see the card number in Auto or the lot number in Manual.
+
+Collect when you're ready. Right-click a coin or pile and choose **Collect
+spice**, or drop it on your own crest or spice case. The other piles slide
+in to fill the gap. One empty plate stays after you collect the last coin.
+If the row fills up, move a pile aside to make room.
 
 To pay the bank, drop loose spice there or type an amount on your crest
 and drop the crest on the bank. The bank takes the spice immediately.

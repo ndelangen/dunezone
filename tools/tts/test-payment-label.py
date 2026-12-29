@@ -34,6 +34,22 @@ class PaymentLabelTest(unittest.TestCase):
         self.history.sync(self.play, self.play.bidder)
         self.assertEqual(self.label.name(self.play, 1), expected)
 
+    def test_one_pile_per_sender_card_and_bidder_turn(self):
+        self.open("first")
+        key = self.label.group(self.play, 1)
+        self.assertEqual(key, self.label.group(self.play, 1))
+        self.assertNotEqual(key, self.label.group(self.play, 2))
+        self.play.bidder.turn = 2
+        self.assertNotEqual(key, self.label.group(self.play, 1))
+        self.play.bidder.turn = 1
+        self.history.sync(self.play, self.play.bidder, self.table(kind="pass", seat=2))
+        self.assertNotEqual(key, self.label.group(self.play, 1))
+        self.open("second")
+        self.assertNotEqual(key, self.label.group(self.play, 1))
+        manual = self.label.group(self.play, 1)
+        self.open("manual:14", manualStep=0)
+        self.assertNotEqual(manual, self.label.group(self.play, 1))
+
     def test_no_card_number_during_preview_or_between_lots(self):
         self.open("secret")
         expected = "Spice from Emperor\nTurn 1 · Bidding"

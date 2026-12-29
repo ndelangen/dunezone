@@ -62,7 +62,17 @@ class PaymentTest(unittest.TestCase):
         for coin in self.case.getData().ContainedObjects.values():
             self.assertEqual(coin.Nickname, "Spice")
 
-    def test_concurrent_draws_and_a_drop_keep_their_own_piles(self):
+    def plates(self):
+        return [o for o in self.game.getObjects().values() if o.getGMNotes().startswith("dz:spicePlate:2:")]
+
+    def next_player(self):
+        turns = self.game.Turns
+        previous = "Red" if turns.turn_color == "Red" else "White"
+        current = "White" if previous == "Red" else "Red"
+        turns.enable, turns.turn_color = True, current
+        self.game.onPlayerTurn(self.game.Player[current], self.game.Player[previous])
+
+    def test_concurrent_draws_and_a_drop_share_one_pile_but_keep_their_receipts(self):
         for amount in (2, 4):
             self.game.onObjectNumberTyped(self.amber, "White", amount)
             self.game.dropOn(self.amber, self.blue, "White", 0)
@@ -70,24 +80,81 @@ class PaymentTest(unittest.TestCase):
             self.game.onObjectLeaveContainer(self.table.purse, tile)
         self.assertEqual(len(self.stacks()), 6)
         self.assertFalse(any(o.interactable for o in self.stacks()))
-        third = self.spice(3)
-        self.game.dropOn(third, self.blue)
-        stacks = self.stacks()
-        self.assertEqual(sorted(o.getQuantity() for o in stacks), [2, 3, 4])
-        self.assertEqual(len({o.memo for o in stacks}), 3)
-        self.assertTrue(all(o.interactable is not False for o in stacks))
+        self.game.dropOn(self.spice(3), self.blue)
+        [pile] = self.stacks()
+        self.assertEqual(pile.getQuantity(), 9)
+        self.assertTrue(pile.interactable)
+        self.assertEqual(self.plates(), [])
+        self.assertEqual(self.public, [f"Amber paid Blue {n} spice." for n in (2, 4, 3)])
         self.assertEqual(self.table.purse.getQuantity(), 4)
         self.assertEqual(self.case.getQuantity(), 3)
-        first = next(o for o in stacks if o.getQuantity() == 2)
-        original = first.getPosition()
-        self.game.dropOn(first, self.blue, "Red")
+        self.game.dropOn(pile, self.blue, "Red")
+        self.assertEqual(self.case.getQuantity(), 12)
+
+    def test_single_coins_merge_across_reload_and_collection_closes_the_payment(self):
+        for _ in range(3):
+            self.game.dropOn(self.spice(), self.blue)
+        [stack] = self.stacks()
+        memo = stack.memo
+        self.assertEqual(stack.getQuantity(), 3)
+        stack.removeTag(memo)
+        self.table.load(self.table.state())
+        self.assertTrue(stack.hasTag(memo))
+        self.game.dropOn(self.spice(), self.blue)
+        [stack] = self.stacks()
+        self.assertEqual(stack.getQuantity(), 4)
+        self.assertEqual(stack.memo, memo)
+        stack.menu["Collect spice"]("Red")
+        self.game.flush()
+        self.assertEqual(self.case.getQuantity(), 7)
+        self.assertFalse(any(coin.Tags and len(coin.Tags) for coin in self.case.getData().ContainedObjects.values()))
+        self.game.dropOn(self.spice(), self.blue)
+        [single] = self.stacks()
+        self.assertNotEqual(single.memo, memo)
+        self.assertLessEqual(single.getQuantity(), 1)
+        self.assertFalse(self.plates())
+
+    def test_different_turn_singletons_resist_stacking_then_fill_the_first_gap(self):
+        state = self.table.state()
+        for data in state.pop("later", []):
+            self.game.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
+        self.table.load(state)
+        first, second = self.spice(), self.spice()
+        self.game.dropOn(first, self.blue)
+        self.next_player()
+        self.game.dropOn(second, self.blue)
+        self.assertEqual(first.getName(), second.getName())
+        self.assertNotEqual(first.memo, second.memo)
+        self.assertIsNone(first.putObject(second))
+        [plate] = self.plates()
+        self.assertFalse(plate.interactable)
+        self.assertTrue(plate.getLock())
+        self.assertAlmostEqual(plate.getPosition().x, second.getPosition().x)
+        self.assertAlmostEqual(plate.getPosition().z, second.getPosition().z)
+        self.table.load(self.table.state())
+        self.assertEqual(len(self.plates()), 1)
+        first.menu["Collect spice"]("Red")
+        self.game.flush()
+        self.assertTrue(plate.isDestroyed())
+        well = self.game.find("dz:bribes:2")
+        self.assertAlmostEqual(second.getPosition().x, well.getPosition().x)
+        self.assertAlmostEqual(second.getPosition().z, well.getPosition().z)
+        second.menu["Collect spice"]("Red")
+        self.game.flush()
+        self.assertFalse(self.plates())
+        self.assertFalse(well.isDestroyed())
         self.assertEqual(self.case.getQuantity(), 5)
-        fourth = self.spice()
-        self.game.dropOn(fourth, self.blue)
-        self.assertNotEqual(first.memo, fourth.memo)
-        self.assertAlmostEqual(fourth.getPosition().x, original.x)
-        self.assertAlmostEqual(fourth.getPosition().z, original.z)
-        self.assertEqual(len(self.public), 4)
+
+    def test_displaced_payment_is_pickable_even_if_landing_cannot_be_confirmed(self):
+        coin = self.spice()
+        self.game.dropOn(coin, self.blue, "White", 0)
+        coin.setPosition(self.lua.table(7, 1, 7))
+        self.game.flush()
+        self.assertTrue(coin.interactable)
+        self.assertIn("Check the transfer", self.public[-1])
+        coin.menu["Collect spice"]("Red")
+        self.game.flush()
+        self.assertEqual(self.case.getQuantity(), 4)
 
     def test_failed_merge_leaves_every_coin_collectible_and_warns_players(self):
         self.game.onObjectNumberTyped(self.amber, "White", 2)
@@ -107,8 +174,14 @@ class PaymentTest(unittest.TestCase):
     def test_collecting_or_removing_a_stack_frees_only_its_spot(self):
         coins = [self.spice() for _ in range(7)]
         for coin in coins:
+            self.next_player()
             self.game.dropOn(coin, self.blue)
         self.assertEqual(len(self.stacks()), 7)
+        self.assertEqual(len(self.plates()), 6)
+        self.game.dropOn(self.spice(), self.blue)
+        self.assertEqual(len(self.stacks()), 7)
+        self.assertEqual(sum(max(1, o.getQuantity()) for o in self.stacks()), 8)
+        self.next_player()
         self.game.onObjectNumberTyped(self.amber, "White", 3)
         self.game.dropOn(self.amber, self.blue)
         self.assertEqual(self.table.purse.getQuantity(), 10)
@@ -126,7 +199,11 @@ class PaymentTest(unittest.TestCase):
     def test_direct_case_drop_clears_the_receipt(self):
         coin = self.spice()
         self.game.dropOn(coin, self.blue)
+        tag = coin.memo
+        coin.addTag("personal")
         self.assertTrue(self.game.tryObjectEnterContainer(self.case, coin))
+        self.assertFalse(coin.hasTag(tag))
+        self.assertTrue(coin.hasTag("personal"))
         self.assertEqual(coin.getName(), "Spice")
         self.assertFalse(coin.memo)
         self.assertIsNone(coin.menu["Collect spice"])

@@ -1,16 +1,14 @@
 -- Each payment lives on the table. The stack itself carries its receipt
 -- through saves, manual moves and changes of phase.
 local SpiceDelivery = {}
-local prefix = "dz:payment:"
 local pending = {}
-
-local function recipient(piece)
-    return tonumber((piece.memo or ""):match("^dz:payment:(%d+):"))
-end
+local recipient = SpiceSpot.recipient
 
 function SpiceDelivery.clear(coin)
     -- A purse's leave event can arrive after draw has stamped an outgoing tile.
     if not recipient(coin) or pending[coin.memo] then return end
+    SpiceSpot.changed(coin)
+    coin.removeTag(coin.memo)
     coin.memo = ""
     coin.setName("Spice")
     coin.setDescription("")
@@ -41,8 +39,11 @@ end
 function SpiceDelivery.bind(piece)
     local seat = recipient(piece)
     if not seat or piece.getGMNotes() ~= "dz:spice" then return end
-    piece.interactable = not pending[piece.memo]
-    if not piece.interactable then return end
+    -- Older saves have a receipt but no native stacking tag.
+    if not piece.hasTag(piece.memo) then piece.addTag(piece.memo) end
+    SpiceSpot.changed(piece)
+    Motion.interactive(piece, not pending[piece.memo])
+    if pending[piece.memo] then return end
     piece.clearContextMenu()
     piece.addContextMenuItem("Collect spice", function(color)
         if seats[seat] ~= color then return Tabletop.notify("Only the recipient can collect this payment.", color) end
@@ -50,91 +51,112 @@ function SpiceDelivery.bind(piece)
     end)
 end
 
--- Reserve the landing spot during a flight. Once settled, use the actual
--- positions so players can rearrange piles or free up space by hand.
-local function clear(spot, slot, pieces, well, moving)
-    for _, piece in ipairs(pieces) do
-        if piece ~= moving and piece.getGMNotes() ~= well then
-            local p = piece.getPosition()
-            if (Tabletop.isHandOrHidden(piece) and Tabletop.covers(piece, spot, -0.4))
-                or (recipient(piece) and piece.memo:sub(1, #slot) == slot and (Motion.busy(piece) or pending[piece.memo]))
-                or (p.x-spot.x)^2 + (p.z-spot.z)^2 < 0.94^2 then return false end
-        end
-    end
-    return true
-end
-
+-- Prefer an open payment over a free plate, including while its first
+-- coin is still in flight. Moving a pile off the strip frees its plate.
 function SpiceDelivery.plan(play, from, to, color, moving)
-    local pieces, index = getObjects(), 1
-    while true do
-        local spot = SpiceSpot.position(play, to, index)
-        if not spot then
-            Tabletop.notify("Clear a space in front of " .. PaymentLabel.faction(play, to) .. "'s shield first.", color)
-            return
+    local group = PaymentLabel.group(play, from)
+    local spot, memo
+    for _, candidate in ipairs(SpiceSpot.row(play, to, getObjects(), moving)) do
+        local pile = candidate.pile
+        if not candidate.blocked then
+            if not pile then
+                spot = spot or candidate
+            elseif pile.memo:match("^dz:payment:%d+:%d+:%d+:(.+)$") == group
+                and (pending[pile.memo] or free(pile) or Motion.busy(pile)) then
+                spot, memo = candidate, pile.memo
+                break
+            end
         end
-        local slot = prefix .. to .. ":" .. index .. ":"
-        if clear(spot, slot, pieces, "dz:bribes:" .. to, moving) then
-            play.paymentSerial = (play.paymentSerial or 0) + 1
-            return {x=spot.x, z=spot.z, memo=slot .. play.paymentSerial, name=PaymentLabel.name(play, from),
-                rotation={0, (180 - (to - 1) * 360 / play.count) % 360, 0}}
-        end
-        index = index + 1
     end
+    if not spot then
+        Tabletop.notify("Clear a space in front of " .. PaymentLabel.faction(play, to) .. "'s shield first.", color)
+        return
+    end
+    if not memo then
+        play.paymentSerial = (play.paymentSerial or 0) + 1
+        memo = table.concat({"dz:payment", to, spot.index, play.paymentSerial, group}, ":")
+    end
+    spot.memo, spot.name = memo, PaymentLabel.name(play, from)
+    spot.rotation = {0, (180 - (to - 1) * 360 / play.count) % 360, 0}
+    return spot
 end
 
 local function stamp(coin, plan)
+    -- TTS stacks tiles with matching tags even when their memos differ.
+    if recipient(coin) then
+        SpiceSpot.changed(coin)
+        coin.removeTag(coin.memo)
+    end
     coin.memo = plan.memo
+    coin.addTag(plan.memo)
     coin.setName(plan.name)
     coin.setDescription("Drop on your crest or spice case to collect.")
+    coin.interactable = false
+    SpiceSpot.changed(coin)
 end
 
-function SpiceDelivery.move(coins, plan)
-    stamp(coins, plan)
-    SpiceDelivery.bind(coins)
-    Motion.home(coins, {plan.x, 0.68, plan.z}, plan.rotation)
-end
-
--- Native tile stacks change GUID as they form. Stamp every tile as it
--- leaves the case, then check the resulting pile before acknowledging it.
-function SpiceDelivery.draw(source, indices, amount, plan, confirm)
-    pending[plan.memo] = true
-    local taken = 0
-    for i = amount, 1, -1 do
-        local coin = source.takeObject({
-            index=indices[i], smooth=false, rotation=plan.rotation,
-            position={plan.x, 0.65 + 0.13*i, plan.z}
-        })
-        if not coin then break end
-        stamp(coin, plan)
-        coin.interactable = false
-        taken = taken + 1
+-- Native tile stacks change GUID as they form. Check the whole pile once
+-- for overlapping drops, crediting each new payment only its own increase.
+local function watch(plan, amount, confirm)
+    local batch = pending[plan.memo]
+    if batch then
+        batch.expected = batch.expected + amount
+        batch.receipts[#batch.receipts+1] = {amount=amount, confirm=confirm}
+        return
     end
+    batch = {expected=plan.count + amount, receipts={{amount=amount, confirm=confirm}}}
+    pending[plan.memo] = batch
+    if plan.pile then Motion.interactive(plan.pile, false) end
     local attempts = 0
     local function verify()
-        local count, piles = 0, {}
+        local count, piles, survivors = 0, {}, {}
         for _, piece in ipairs(getObjects()) do
             if piece.memo == plan.memo and piece.getGMNotes() == "dz:spice" then
-                piles[#piles+1] = piece
+                survivors[#survivors+1] = piece
                 local p = piece.getPosition()
-                if (p.x-plan.x)^2 + (p.z-plan.z)^2 < 0.4^2 and free(piece) then
-                    count = count + math.max(1, piece.getQuantity())
+                if Motion.busy(piece) or (p.x-plan.x)^2 + (p.z-plan.z)^2 < 0.45^2 then
+                    piles[#piles+1] = piece
+                    if free(piece) then count = count + math.max(1, piece.getQuantity()) end
                 end
             end
         end
         attempts = attempts + 1
-        if attempts < 120 and (#piles > 1 or count ~= taken) then
-            -- Physics usually stacks these before the first check. Merge
-            -- the stragglers a pair at a time and reacquire their handles.
-            if #piles > 1 and count == taken and free(piles[1]) and free(piles[2]) then
-                piles[1].putObject(piles[2])
-            end
+        local unsettled = #piles ~= 1 or count ~= batch.expected
+        if attempts < 120 and unsettled then
+            if #piles > 1 and count == batch.expected then piles[1].putObject(piles[2]) end
             return Wait.frames(verify, 3)
         end
         pending[plan.memo] = nil
-        for _, piece in ipairs(piles) do SpiceDelivery.bind(piece) end
-        confirm(math.min(count, taken), #piles ~= 1 or count ~= taken)
+        -- Even a tile knocked off the plate must be pickable after timeout.
+        for _, piece in ipairs(survivors) do SpiceDelivery.bind(piece) end
+        local missing = math.max(0, batch.expected - count)
+        for _, receipt in ipairs(batch.receipts) do
+            local lost = math.min(missing, receipt.amount)
+            receipt.confirm(receipt.amount - lost, unsettled)
+            missing = missing - lost
+        end
     end
     Wait.frames(verify, 4)
+end
+
+function SpiceDelivery.move(coins, plan, confirm)
+    watch(plan, math.max(1, coins.getQuantity()), confirm)
+    stamp(coins, plan)
+    SpiceSpot.move(coins, plan, 0.68 + 0.13*plan.count, plan.rotation)
+end
+
+function SpiceDelivery.draw(source, indices, amount, plan, confirm)
+    local taken = 0
+    for i = amount, 1, -1 do
+        local coin = source.takeObject({
+            index=indices[i], smooth=false, rotation=plan.rotation,
+            position={plan.x, 0.65 + 0.13*(plan.count+i), plan.z}
+        })
+        if not coin then break end
+        stamp(coin, plan)
+        taken = taken + 1
+    end
+    watch(plan, taken, confirm)
 end
 
 return SpiceDelivery

@@ -265,6 +265,18 @@ function spawnObjectData(p)
     end
     o.getGMNotes = function() return d.GMNotes or "" end
     o.setGMNotes = function(value) d.GMNotes = value end
+    o.getTags = function() return d.Tags or {} end
+    o.hasTag = function(tag)
+        for _, name in ipairs(o.getTags()) do if name == tag then return true end end
+        return false
+    end
+    o.addTag = function(tag)
+        d.Tags = d.Tags or {}
+        if not o.hasTag(tag) then table.insert(d.Tags, tag) end
+    end
+    o.removeTag = function(tag)
+        for i, name in ipairs(o.getTags()) do if name == tag then table.remove(d.Tags, i) return end end
+    end
     o.getPosition = function() return {x=t.posX, y=t.posY, z=t.posZ} end
     o.getRotation = function() return {y=t.rotY or 0, z=t.rotZ or 0} end
     o.positionToWorld = function(v)
@@ -338,6 +350,7 @@ function spawnObjectData(p)
             assert(d.Number > 1)
             local data = {}
             for k, v in pairs(d) do data[k] = v end
+            if d.Tags then data.Tags = {table.unpack(d.Tags)} end
             data.Name, data.Number, data.Transform = "Custom_Tile", nil, {}
             for k, v in pairs(t) do data.Transform[k] = v end
             d.Number = d.Number - 1
@@ -384,6 +397,8 @@ function spawnObjectData(p)
         end
         if d.Name == "Custom_Tile" or d.Name == "Custom_Tile_Stack" then
             assert(d.GMNotes == piece.getGMNotes() and not piece.isDestroyed())
+            if #o.getTags() ~= #piece.getTags() then return nil end
+            for _, tag in ipairs(o.getTags()) do if not piece.hasTag(tag) then return nil end end
             d.Number = math.max(1, o.getQuantity()) + math.max(1, piece.getQuantity())
             o.type, d.Name = "Tile", "Custom_Tile_Stack"
             world[piece.getGUID()] = nil
@@ -867,7 +882,7 @@ def check_transfers(game, load):
     purse.data.ContainedObjects[1].Number = None
     balances(a, b)
 
-    # The recipient chooses when to add either stack to their reserves.
+    # Turning a crest doesn't start a new payment. Collect both sends at once.
     def stacks():
         return [o for o in game.getObjects().values() if o.getGMNotes() == "dz:spice"]
     pay(2)
@@ -880,20 +895,18 @@ def check_transfers(game, load):
     assert "Pay 2" in token.xml
     game.dropOn(token, other)
     balances(a - 4, b)
-    first, second = stacks()
-    assert first.memo != second.memo
-    assert first.getQuantity() == second.getQuantity() == 2
-    assert first.getPosition().x != second.getPosition().x
+    [first] = stacks()
+    assert first.getQuantity() == 4
     game.Player.Red.seated = True
     game.dropOn(first, other, "Red")
-    balances(a - 4, b + 2)
+    balances(a - 4, b + 4)
     pay(1)
     game.dropOn(token, bank)
-    balances(a - 5, b + 2, paid=1)
+    balances(a - 5, b + 4, paid=1)
     recipient.destruct()
     pay(2)
     game.dropOn(token, other)
-    assert purse.getQuantity() == a - 5 and len(stacks()) == 1
+    assert purse.getQuantity() == a - 5 and not stacks()
 
 
 def plan_battle(game, lua, token):

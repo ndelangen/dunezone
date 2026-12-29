@@ -62,4 +62,28 @@ function PaymentLabel.name(play, seat)
     return stamp and sender .. "\n" .. stamp or sender
 end
 
+-- Seat numbers distinguish factions with identical names. Use public bid
+-- history so a later turn on the same card can't reopen an earlier pile.
+function PaymentLabel.group(play, seat)
+    local step = play.phaseStep or 0
+    local phase = play.phases and #play.phases > 0 and play.phases[step % #play.phases + 1]
+    local actor = Turns and Turns.enable and Turns.turn_color or ""
+    local number, attempt, event = 0, 0, play.paymentTurn or 0
+    if phase and lot(play, phase) then
+        local history = play.auction.history or {}
+        number, attempt = play.auction.number, #history
+        event = history[attempt] and #(history[attempt].events or {}) or 0
+        actor = play.bidder.turn or play.bidder.high
+    elseif play.turns and play.turns.movement then
+        local done = {}
+        event = #play.turns.done
+        for _, id in ipairs(play.turns.done) do done[id] = true end
+        for _, id in ipairs(play.turns.sequence) do
+            if not done[id] then actor = play.order[id].seat break end
+        end
+    end
+    return table.concat({seat, step, play.opening and play.opening.index or 0, play.battleSerial or 0,
+        number, attempt, event, actor}, ":")
+end
+
 return PaymentLabel
