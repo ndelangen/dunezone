@@ -6,6 +6,7 @@ local title = "More decks and tokens"
 local openingScale = (14.83 - 0.25) / (2 * tanksPad.decksRadius - tanksPad.inner)
 local openingZ = -tanksPad.decksRadius * openingScale
 local packingMark = "dz:packing:"
+local loadingBook = packingMark .. "book"
 local function isCase(data)
     return data.Name == "Custom_Model_Bag" and data.GMNotes == "dz:case"
         and (data.Memo == "dz:shared" or data.Nickname == title)
@@ -226,7 +227,10 @@ function SharedCase.restore(queue)
     end
     for _, piece in ipairs(getObjects()) do
         if piece.type == "Card" or piece.type == "Deck" then release(piece) end
-        if piece.type == "Card" and piece.getGMNotes() == cover then piece.destruct()
+        -- A save loses the callback that puts a late PDF into the case.
+        -- The library reissues only copies that never made it inside.
+        if piece.getGMNotes() == loadingBook then piece.destruct()
+        elseif piece.type == "Card" and piece.getGMNotes() == cover then piece.destruct()
         elseif piece.type == "Deck" and not (piece.memo or ""):match("^dz:joining%-") then
             uncover(piece)
         elseif SharedCase.shared(piece) then
@@ -386,9 +390,55 @@ function SharedCase.case(contents)
     t.posX, t.posY, t.posZ = 0, 0.5 + Vats.revivalHeight, openingZ
     t.scaleX, t.scaleZ = openingScale, openingScale
     data.Nickname, data.GMNotes, data.Memo = title, "dz:case", "dz:shared"
-    data.Description = "Right-click and choose Search to take a deck. Drop it here to put it back."
+    data.Description = "Right-click and choose Search to take a deck, token or rulebook. Drop it here to put it back."
     prepare(data)
     return data
+end
+
+-- Pack the queued case before its model loads. A slow catalogue or an
+-- older save can leave us with a live case whose contents must stay intact.
+function SharedCase.books(queue, copies, centered, packed)
+    local queued
+    for _, data in ipairs(queue or {}) do
+        if isCase(data) then queued = data break end
+    end
+    local case = not queued and SharedCase.find()
+    if not case then
+        if queued then
+            for _, data in ipairs(copies) do table.insert(queued.ContainedObjects, data) end
+        elseif queue and #queue > 0 then
+            queue[#queue+1] = SharedCase.case(copies)
+        else
+            if not spawnObjectData({data = SharedCase.case(copies)}) then return end
+            SharedCase.dock(centered)
+        end
+        for _, data in ipairs(copies) do packed[data.CustomPDF.PDFUrl] = true end
+        return
+    end
+
+    -- Load one PDF at a time off the table. The case refuses deposits
+    -- during its move to the Tanks, so wait for it to settle.
+    local function insert(index)
+        local data = copies[index]
+        if not data or case.isDestroyed() then return end
+        local tag, t = data.GMNotes, data.Transform
+        data.GMNotes, data.Locked = loadingBook, true
+        t.posX, t.posY, t.posZ = table.unpack(Motion.below)
+        local function put(piece)
+            if piece.isDestroyed() then return end
+            if case.isDestroyed() then return piece.destruct() end
+            if case.spawning or case.loading_custom or SharedCase.moving(case) then
+                return Wait.frames(function() put(piece) end, 3)
+            end
+            piece.setGMNotes(tag)
+            piece.setLock(false)
+            if case.putObject(piece) then packed[data.CustomPDF.PDFUrl] = true
+            else piece.destruct() end
+            insert(index+1)
+        end
+        spawnObjectData({data = data, callback_function = put})
+    end
+    insert(1)
 end
 
 return SharedCase

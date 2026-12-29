@@ -18,7 +18,11 @@ local function editions(rule, key, get, done)
     if type(slug) ~= "string" or not slug:match("^[a-z0-9%-]+$") then return done(nil) end
     local request = pending[slug]
     if request then
-        request[key] = done
+        -- A draft can inherit the welcome screen's in-flight lookup.
+        request[key] = function(books)
+            if books and #books > 0 then rule.books = books end
+            done(books)
+        end
         return
     end
     request = {[key] = done}
@@ -28,15 +32,54 @@ local function editions(rule, key, get, done)
         pending[slug] = nil
         local books
         if result and type(result.books) == "table" then
+            local seen = {}
             books = {}
             for _, row in ipairs(result.books) do
-                if url(row) then books[#books+1] = row end
+                local link = url(row)
+                if link and not seen[link] then
+                    seen[link] = true
+                    books[#books+1] = row
+                end
             end
             -- The publisher may still be printing the first edition. Only
             -- the Worker's short cache should retain an empty catalogue.
             if #books > 0 then rule.books = books end
         end
         for _, fn in pairs(request) do fn(books) end
+    end)
+end
+
+local function description(rule, item)
+    local name = item.name:gsub("[%[%]<>%c]", ""):gsub("%s+", " ")
+    local hint = "Point here and type a page number."
+    if rule.slug and type(item.slug) == "string" and item.slug:match("^[a-z0-9%-]+$") then
+        hint = hint .. "\nhttps://dune.zone/rulesets/" .. rule.slug .. "/rulebooks/" .. item.slug
+    end
+    return name .. "   /   Edition " .. item.edition, hint, name
+end
+
+local function packBooks(game, rule, get)
+    if not rule.slug then return end
+    editions(rule, "case", get, function(books)
+        if shelf ~= rule or not books or #books == 0 then return end
+        -- A copy may have left the case for another bag. Remember deliveries
+        -- on the saved table independently of each reader's bookmarks.
+        rule.packedBooks = rule.packedBooks or {}
+        local copies, seen = {}, {}
+        for _, item in ipairs(books) do
+            local link = url(item)
+            if link and not rule.packedBooks[link] and not seen[link] then
+                seen[link] = true
+                local title, hint = description(rule, item)
+                local pose = {at = {0, 1.15, 0}, yaw = 180, scale = 1}
+                local data = Sheets.pageData("dz:book", title, link, pose)
+                data.Description, data.Locked, data.DragSelectable = hint, false, true
+                copies[#copies+1] = data
+            end
+        end
+        if #copies > 0 then
+            SharedCase.books(game.queue, copies, Decks.stage(game) ~= "all", rule.packedBooks)
+        end
     end)
 end
 
@@ -62,13 +105,14 @@ local function layout(reader, count)
     local seat, welcome = reader.seat, reader.stage == "welcome"
     local width, depth = 6.7, 7.3
     if seat then width, depth = Tabletop.privateWidth(#seats) - .6, 9.2
+    elseif reader.stage == "draft" then width, depth = 9.25, 20
     elseif welcome then width, depth = 28.5, 8.6 end
     local best, columns = 0, 1
     for n = 1, count do
         local scale = math.min(width / (4.52 * n), depth / (5.18 * math.ceil(count/n)))
         if scale > best then best, columns = scale, n end
     end
-    local scale = math.min(best, seat and 0.88 or welcome and 1.53 or 0.93)
+    local scale = math.min(best, seat and 0.88 or welcome and 1.53 or reader.stage == "draft" and 2 or 0.93)
     return {columns = columns, scale = scale, rows = math.ceil(count/columns), count = count}
 end
 
@@ -92,7 +136,7 @@ local function pose(reader, index, grid)
         return {at = {at.x, 0.74, at.z}, yaw = yaw, scale = scale * unit}
     end
     local x, z = 14.37, -13.6
-    if reader.stage == "draft" then x = 17.8 end
+    if reader.stage == "draft" then x, z = DraftLayout.sideX, DraftLayout.sideZ end
     if reader.stage == "welcome" then x, z = 0, Welcome.bannerZ() + 0.34 end
     return {at = {x + across, 0.74, z + up}, yaw = 180, scale = scale}
 end
@@ -116,20 +160,15 @@ end
 local function showBook(reader, job)
     local rule, index = job.rule, job.index
     local item, book = rule.books[index], pose(reader, index, job.grid)
-    local name = item.name:gsub("[%[%]<>%c]", ""):gsub("%s+", " ")
-    local title = name .. "   /   Edition " .. item.edition
     local link = url(item)
     if not link then return end
+    local title, hint, name = description(rule, item)
     local key = suffix(reader, index)
     local existing = reader.volumes[index]
     local page = existing and existing.page or Sheets.page("dz:reader:" .. key, title, link, book, reader.marks[link])
     if not page then return end
     if existing then page.setGMNotes("dz:reader:" .. key) end
     place(reader, index, page, book)
-    local hint = "Point here and type a page number."
-    if rule.slug and type(item.slug) == "string" and item.slug:match("^[a-z0-9%-]+$") then
-        hint = hint .. "\nhttps://dune.zone/rulesets/" .. rule.slug .. "/rulebooks/" .. item.slug
-    end
     page.setDescription(hint)
     local angle = math.rad(180 - book.yaw)
     local x = book.at[1] + math.sin(angle)*2.26*book.scale
@@ -250,21 +289,16 @@ function Rulebooks.tradeLamp()
     return {x = 18.5 * math.sin(angle), z = -18.5 * math.cos(angle)}
 end
 
-local function token(reader, existing)
+local function token(reader)
     if not shelf then return end
-    local p = reader.stage == "swap" and Rulebooks.tradeLamp() or Draft.lamp
+    local p = Rulebooks.tradeLamp()
     local y = 0.63
     reader.position = {p.x, y, p.z}
-    if existing then
-        reader.token = existing
-        home(reader)
-    else
-        local data = Medal.control("/vector/generic/lamp-of-knowledge.svg", 1.75, "#20232B", "#D5C49C")
-        data.GMNotes, data.DragSelectable = "dz:rulebook:public", false
-        local t = data.Transform
-        t.posX, t.posY, t.posZ, t.rotY = p.x, y, p.z, 0
-        reader.token = spawnObjectData({data = data})
-    end
+    local data = Medal.control("/vector/generic/lamp-of-knowledge.svg", 1.75, "#20232B", "#D5C49C")
+    data.GMNotes, data.DragSelectable = "dz:rulebook:public", false
+    local t = data.Transform
+    t.posX, t.posY, t.posZ, t.rotY = p.x, y, p.z, 0
+    reader.token = spawnObjectData({data = data})
     local hint = "Drop in the ring for help."
     reader.token.setName("Rules token")
     if shelf.slug then
@@ -275,20 +309,17 @@ local function token(reader, existing)
     reader.token.setDescription(hint)
 end
 
-function Rulebooks.start(stage, rule, game)
+function Rulebooks.start(stage, rule, game, get)
     local play = stage == "play"
     -- Older games have only a title. Keep the table guide available without guessing a URL.
     if play and not rule then rule = {name = game.title or "Table guide"} end
-    local shared = stage ~= "welcome" and not play and shelf == rule
+    local loading = rule and pending[rule.slug]
     readers, pending, queue, shelf = {}, {}, {}, rule
-    local pages, lamp = {}, nil
+    if loading then pending[rule.slug] = loading end
+    local pages = {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
-        local key = tag:match("^dz:rulebook:(%w+)$")
-        local mesh = shared and key == "public" and piece.getData().CustomMesh
-        if not lamp and mesh and (mesh.MeshURL or ""):find("/obj/medal/face.obj", 1, true) then
-            lamp = piece
-        elseif key or tag:match("^dz:binding:") or tag:match("^dz:booknav:") then
+        if tag:match("^dz:rulebook:%w+$") or tag:match("^dz:binding:") or tag:match("^dz:booknav:") then
             -- Older saves had a separate lamp at each seat.
             piece.destruct()
         elseif tag:match("^dz:reader:") then
@@ -311,7 +342,13 @@ function Rulebooks.start(stage, rule, game)
             reader.marks = marks
         end
         readers[key] = reader
-        if not play and stage ~= "welcome" then token(reader, lamp) end
+        if stage == "swap" then token(reader) end
+        if stage == "draft" then
+            editions(rule, key, get, function(books)
+                if readers[key] ~= reader or not books or #books == 0 then return end
+                openBooks(reader, rule)
+            end)
+        end
         local saved = pages[i]
         if saved then
             local guidePage = saved[guideUrl]
@@ -335,6 +372,7 @@ function Rulebooks.start(stage, rule, game)
             for _, extra in pairs(saved) do extra.destruct() end
         end
     end
+    if play then packBooks(game, rule, get) end
 end
 
 local function identify(object)
@@ -375,7 +413,7 @@ function Rulebooks.drop(object, color)
     local reader = identify(object)
     if not reader then return end
     local p = object.getPosition()
-    if mayRead(color) and (p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRows(p))) then
+    if mayRead(color) and p.x^2 + p.z^2 <= 15^2 then
         guide(reader, chapter(reader))
     end
     home(reader)
