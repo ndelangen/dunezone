@@ -109,7 +109,8 @@ function BidBoard.show(anchor, play, stations, busy)
     elseif not lot.opener then result = "No eligible bidders" end
     text(-103, bottom+27, 218, math.min(21, math.floor(384/#result)), paper, result, "MiddleLeft")
     if not busy and lot and lot.turn then
-        if bid.start then text(36, bottom+27, 51, 24, gold, "−1", nil, "lower") end
+        -- TTS's object font drops the Unicode minus sign.
+        if bid.start then text(36, bottom+27, 51, 24, gold, "-1", nil, "lower") end
         text(92, bottom+27, 52, 24, gold, "+1", nil, "raise")
         text(167, bottom+27, 95, 22, gold, bid.start and "Confirm" or "Pass", nil, "finish")
     elseif not busy and lot and lot.high then

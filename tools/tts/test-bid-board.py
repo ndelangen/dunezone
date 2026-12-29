@@ -42,7 +42,7 @@ class BidBoardTest(unittest.TestCase):
         self.game.bidChoice(self.game.Player.White, "-1", stale)
         self.assertEqual(self.game.play.bidder.turn, 1)
         self.click("+1")
-        self.click("−1")
+        self.click("-1")
         self.click("Confirm")
         self.assertEqual(self.game.play.bidder.turn, 2)
         self.assertEqual(self.game.play.bidder.offers["1"], 1)
