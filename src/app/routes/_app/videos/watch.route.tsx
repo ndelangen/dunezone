@@ -444,7 +444,7 @@ function About({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits
                 {
                   key: 'recorded',
                   icon: <CalendarDays size={16} />,
-                  value: formatStableDate(video.recorded),
+                  value: `Recorded ${formatStableDate(video.recorded)}`,
                   label: `Recorded on ${formatStableDate(video.recorded)}`,
                 },
               ]}
