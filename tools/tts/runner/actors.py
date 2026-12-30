@@ -14,16 +14,25 @@ def colors_for(count):
     return [COLORS[i] if i < len(COLORS) else f"Seat{i + 1}" for i in range(count)]
 
 
-def validate_names(seats):
-    names = set()
-    for color, name in seats:
-        literal(color)
-        literal(name)
-        if not all((color.strip(), name.strip())):
-            raise ValueError("Player names and colors cannot be blank.")
-        if names.intersection((color, name)):
-            raise ValueError("Give each player a distinct color and name.")
-        names.update((color, name))
+def check_seat(players, color, current=None):
+    literal(color)
+    if not color.strip():
+        raise ValueError("Player colors cannot be blank.")
+    if color != "Grey" and any(p.color == color and p.id != current for p in players):
+        raise ValueError(f"The {color} seat is occupied.")
+
+
+def participant(table, players, player_id, name, color):
+    literal(player_id)
+    literal(name)
+    if not player_id.strip() or not name.strip():
+        raise ValueError("Player names and IDs cannot be blank.")
+    if any(p.id == player_id for p in players):
+        raise ValueError(f"Player {player_id!r} is already connected.")
+    if any(p.name == name for p in players):
+        raise ValueError(f"Player name {name!r} is already in use.")
+    check_seat(players, color)
+    return Actor(table, color, name, player_id, not players)
 
 
 def arrange(table, colors, named):
@@ -32,8 +41,10 @@ def arrange(table, colors, named):
     seats = [(color, color) for color in colors] + list(named.items())
     if not seats:
         raise ValueError("Pass a count, colors, or named seats.")
-    validate_names(seats)
-    return tuple(Actor(table, color, name) for color, name in seats)
+    players = []
+    for i, (color, name) in enumerate(seats, 1):
+        players.append(participant(table, players, f"player-{i}", name, color))
+    return tuple(players)
 
 
 def destination(target):
@@ -49,6 +60,11 @@ class Actor:
     table: object
     color: str
     name: str
+    id: str
+    host: bool
+
+    def row(self):
+        return {"color": self.color, "name": self.name, "id": self.id, "host": self.host}
 
     def _act(self, gesture, guid=None, value=None):
         return self.table.perform(self, gesture, guid, value)
@@ -71,10 +87,12 @@ class Actor:
     def pick_up(self, piece):
         return self._act("pick_up", piece.guid)
 
-    def drop(self, target):
-        self._act("drop", value=destination(target))
+    def drop(self, target=None):
+        self._act("drop", value=destination(target) if target is not None else None)
 
     def drag(self, piece, target):
+        if self.table.engine == "tts":
+            raise RuntimeError("The desktop adapter only supports dropping a piece in place.")
         guid, value = piece.guid, destination(target)
         if self._act("pick_up", guid):
             self._act("drop", guid, value)

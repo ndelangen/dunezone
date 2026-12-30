@@ -25,31 +25,77 @@ interface Options {
 }
 type Send = (operation: string, ...args: unknown[]) => unknown;
 type Target = Piece | Position;
-type Identity = { color: string; name: string };
+type Identity = { id: string; name: string };
+export interface Participant extends Readonly<Identity> {
+  join(game: Table, color?: string): Player;
+}
+type Seat = Identity & { color: string };
 
 function target(value: Target) {
   return value instanceof Piece ? value.selector : value;
 }
 
 export class Player {
-  readonly color: string;
+  readonly id: string;
   readonly name: string;
   readonly #send: Send;
-  constructor(send: Send, { color, name }: Identity) {
+  #status: 'connected' | 'disconnected' | 'left' = 'connected';
+  constructor(send: Send, { id, name }: Identity) {
     this.#send = send;
-    this.color = color;
+    this.id = id;
     this.name = name;
   }
 
+  // The mod can change this player's seat from inside a callback.
+  get color() {
+    this.#requireConnection();
+    return this.#send('color', this.id) as string;
+  }
+  get status() {
+    return this.#status;
+  }
+  get connected() {
+    return this.#status === 'connected';
+  }
+  get seated() {
+    return this.connected && this.color !== 'Grey';
+  }
+  #requireConnection() {
+    if (!this.connected) throw new Error(`${this.name} is no longer connected to this game`);
+  }
+  takeSeat(color: string) {
+    this.#requireConnection();
+    this.#send('change_color', this.id, color);
+  }
+  standUp() {
+    this.takeSeat('Grey');
+  }
+  /** Keep these controls for reconnect(). Use leave() to end this session. */
+  disconnect() {
+    this.#requireConnection();
+    this.#send('disconnect', this.id);
+    this.#status = 'disconnected';
+  }
+  reconnect(color = 'Grey') {
+    if (this.#status !== 'disconnected') throw new Error('Only a disconnected player can reconnect');
+    this.#send('join', this.id, this.name, color);
+    this.#status = 'connected';
+  }
+  leave() {
+    this.disconnect();
+    this.#status = 'left';
+  }
+
   #act(action: string, ...args: unknown[]) {
-    return this.#send('player', this.color, action, ...args);
+    this.#requireConnection();
+    return this.#send('player', this.id, action, ...args);
   }
 
   pickUp(piece: Piece): boolean {
     return this.#act('pick_up', piece.selector) === true;
   }
-  drop(to: Target) {
-    this.#act('drop', target(to));
+  drop(to?: Target) {
+    this.#act('drop', to && target(to));
   }
   drag(piece: Piece, to: Target) {
     this.#act('drag', piece.selector, target(to));
@@ -119,7 +165,7 @@ export class Piece {
     this.#expect('expect_face_down', value, frames);
   }
   expectHeldBy(player: Player | null, frames = 0) {
-    this.#expect('expect_held_by', player?.color ?? null, frames);
+    this.#expect('expect_held_by', player?.id ?? null, frames);
   }
   expectPosition(position: Position, frames = 0, tolerance = 0.001) {
     this.#expect('expect_position', position, frames, tolerance);
@@ -130,7 +176,8 @@ export class Table {
   readonly #send: Send;
   readonly engine: 'sim' | 'tts';
   readonly save: string | undefined;
-  #players: readonly Player[] = [];
+  readonly #sessions = new Map<string, Player>();
+  #nextId = 1;
 
   constructor(send: Send, engine: 'sim' | 'tts', save?: string) {
     this.#send = send;
@@ -138,28 +185,76 @@ export class Table {
     this.save = save;
   }
 
-  seat(count: number): readonly Player[];
-  seat<const T extends readonly [string, ...string[]]>(...colors: T): { readonly [K in keyof T]: Player };
-  seat<const T extends Record<string, string>>(names: T): { readonly [K in keyof T]: Player };
-  seat(...args: [number] | [Record<string, string>] | [string, ...string[]]) {
-    const named = typeof args[0] === 'object';
-    const rows = this.#send('seat', named ? [] : args, named ? args[0] : {}) as Identity[];
-    this.#players = rows.map((row) => new Player(this.#send, row));
-    return named ? Object.fromEntries(this.#players.map((p) => [p.color, p])) : this.#players;
-  }
-
-  get players() {
-    return this.#players;
-  }
-
-  player(nameOrColor: string): Player {
-    const player = this.#players.find((p) => p.name === nameOrColor || p.color === nameOrColor);
-    if (!player) throw new Error(`No player seated as ${nameOrColor}`);
+  #bind(identity: Identity) {
+    const player = new Player(this.#send, identity);
+    this.#sessions.set(identity.id, player);
     return player;
   }
 
+  readonly createPlayer = (options: { name?: string } = {}): Participant => {
+    const number = this.#nextId++;
+    const id = `client-${number}`;
+    const name = options.name ?? `Player ${number}`;
+    return {
+      id,
+      name,
+      join: (game, color = 'Grey') => {
+        if (game !== this) throw new Error('Create players in the same scenario as their game');
+        const previous = this.#sessions.get(id);
+        if (previous?.status === 'disconnected') {
+          previous.reconnect(color);
+          return previous;
+        }
+        this.#send('join', id, name, color);
+        return this.#bind({ id, name });
+      },
+    };
+  };
+
+  readonly createGame = ({ host, color = 'White' }: { host: Participant; color?: string }) => {
+    if (this.#sessions.size) throw new Error('Each scenario runs one game');
+    host.join(this, color);
+    return this;
+  };
+
+  get host(): Player {
+    const host = this.#sessions.values().next().value;
+    if (!host) throw new Error('Create a game or seat players first');
+    return host;
+  }
+
+  seat(count: number): readonly Player[];
+  seat<const T extends readonly [string, ...string[]]>(...colors: T): { readonly [K in keyof T]: Player };
+  seat<const T extends Record<string, string>>(names: T): { readonly [K in keyof T]: Player };
+  seat(
+    ...args: [number] | [Record<string, string>] | [string, ...string[]]
+  ): readonly Player[] | Record<string, Player> {
+    const named = typeof args[0] === 'object';
+    const rows = this.#send('seat', named ? [] : args, named ? args[0] : {}) as Seat[];
+    if (named) return Object.fromEntries(rows.map((row) => [row.color, this.#bind(row)]));
+    return rows.map((row) => this.#bind(row));
+  }
+
+  #session(row: Seat) {
+    const player = this.#sessions.get(row.id);
+    if (!player) throw new Error(`Player ${row.id} came from a different game. Join this game before saving.`);
+    return player;
+  }
+  get players(): readonly Player[] {
+    return (this.#send('players') as Seat[]).map((row) => this.#session(row));
+  }
+
+  player(nameOrColor: string): Player {
+    const connected = this.#send('players') as Seat[];
+    const matches = connected.filter((p) => p.color === nameOrColor);
+    if (matches.length > 1) throw new Error('Select a spectator by name');
+    const row = matches[0] ?? connected.find((p) => p.name === nameOrColor);
+    if (!row) throw new Error(`No player seated as ${nameOrColor}`);
+    return this.#session(row);
+  }
+
   get localPlayer(): Player {
-    return this.#players[0] ?? new Player(this.#send, this.#send('local_player') as Identity);
+    return this.#sessions.size ? this.host : new Player(this.#send, this.#send('local_player') as Seat);
   }
 
   piece(selector: Selector) {

@@ -14,7 +14,7 @@ from .session import check_keys
 def command(script, *args):
     node = shutil.which("node")
     if not node:
-        raise RuntimeError("The scenario runner needs Node 24. Install the version in .nvmrc.")
+        raise RuntimeError("TTS simulator needs Node 24. Install the version in .nvmrc.")
     return [node, str(Path(__file__).with_name(script)), *args]
 
 
@@ -26,21 +26,15 @@ def collect(paths):
     return json.loads(child.stdout)
 
 
-def identity(player):
-    return {"name": player.name, "color": player.color}
-
-
-def player_at(table, color):
-    if table.players:
-        return table.player(color)
-    player = table.local_player
-    if color != player.color:
-        raise ValueError(f"No player seated as {color!r}.")
+def player_at(table, player_id):
+    player = table.player(player_id, allow_local=True)
+    if player.color == "Grey":
+        raise ValueError(f"{player.name} is a spectator. Take a seat before acting.")
     return player
 
 
-def player_action(table, color, action, *args):
-    player = player_at(table, color)
+def player_action(table, player_id, action, *args):
+    player = player_at(table, player_id)
     if action == "hand":
         return [piece.guid for piece in player.hand()]
     if action not in {"pick_up", "drop", "drag", "flip", "rotate", "click", "click_ui", "number",
@@ -83,11 +77,21 @@ def expect(table, expression, expected, options):
     return table.expect(expression, expected, options.get("frames", 0), label=options.get("label"))
 
 
-def dispatch(table, action, *args):
+def roster_action(table, action, *args):
     if action == "seat":
-        return [identity(p) for p in table.seat(*args[0], **args[1])]
+        return [p.row() for p in table.seat(*args[0], **args[1])]
+    if action == "players":
+        return [p.row() for p in table.players]
+    if action == "color":
+        return table.player(args[0], allow_local=True).color
     if action == "local_player":
-        return identity(table.local_player)
+        return table.local_player.row()
+    return getattr(table, action)(*args)
+
+
+def dispatch(table, action, *args):
+    if action in {"seat", "players", "color", "local_player", "join", "change_color", "disconnect"}:
+        return roster_action(table, action, *args)
     if action == "player":
         return player_action(table, *args)
     if action == "piece":

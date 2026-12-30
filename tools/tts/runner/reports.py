@@ -56,7 +56,7 @@ def scenario_row(case, name):
 
 
 def write_markdown(target, data, summary):
-    md = [f"## TTS scenarios ({data['engine']})", "", summary, "",
+    md = [f"## TTS simulator ({data['engine']})", "", summary, "",
           "| Scenario | Result | Time | Active players | Checks |", "| --- | --- | ---: | ---: | ---: |"]
     failures, details = [], []
     for case in data["cases"]:

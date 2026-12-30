@@ -41,6 +41,7 @@ class PlayersTest(unittest.TestCase):
         self.assertEqual(self.sim.run("return Player.Red.host, Player.White.seated"), [True, False])
         self.assertCountEqual(self.sim.run("return Player.getAvailableColors()"), ["Red", "Cobalt"])
         self.assertEqual(self.sim.snapshot()[0]["name"], "Sam")
+        self.sim.close()
         self.sim.roster[1]["id"] = "abc"
         with self.assertRaisesRegex(LuaError, "Duplicate player ID"):
             self.sim.load({})
@@ -61,6 +62,19 @@ class PlayersTest(unittest.TestCase):
             getObjectFromGUID("abc001").destruct()
             assert(Player.Red.setHandTransform(pose) == false)
         """)
+
+    def test_removed_hand_stays_absent_after_reload(self):
+        self.sim.load({"ObjectStates": [
+            {"GUID": "aaaaaa", "Name": "HandTrigger", "FogColor": "Red"},
+            deck(),
+        ]})
+        self.sim.run("getObjectFromGUID('aaaaaa').destruct()")
+        self.assertEqual(self.sim.run("return Player.Red.getHandCount()"), 0)
+        self.sim.load(self.sim.capture())
+        self.assertEqual(self.sim.run("return Player.Red.getHandCount()"), 0)
+        self.assertEqual(self.sim.run("return Player.getAvailableColors()"), ["Cobalt"])
+        self.assertFalse(self.sim.run("return getObjectFromGUID('dec001').deal(1, 'Red')"))
+        self.assertTrue(self.sim.run("return getObjectFromGUID('dec001').deal(1, 'Cobalt')"))
 
     def test_roster_has_no_fixed_seat_limit(self):
         self.sim.roster = [{"color": f"Seat{i}"} for i in range(25)]
@@ -84,7 +98,10 @@ class PlayersTest(unittest.TestCase):
         self.sim.load(self.sim.capture())
         self.assertEqual(self.sim.run("return atLoad"), ["abc000", "abc002"])
         self.assertEqual(self.sim.run("return hand('Cobalt')"), ["abc001", "abc003"])
-        self.sim.run("local c = getObjectFromGUID('abc000') assert(c.deal(1, 'Cobalt')) c.destruct()")
+        self.sim.run("assert(getObjectFromGUID('abc000').deal(1, 'Cobalt'))")
+        self.assertEqual(self.sim.run("return hand('Red')"), ["abc002"])
+        self.assertEqual(self.sim.run("return hand('Cobalt')"), ["abc001", "abc003", "abc000"])
+        self.sim.run("getObjectFromGUID('abc000').destruct()")
         self.assertEqual(self.sim.run("return hand('Red')"), ["abc002"])
         self.assertEqual(self.sim.run("return hand('Cobalt')"), ["abc001", "abc003"])
 

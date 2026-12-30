@@ -20,9 +20,15 @@ local function checkPhysicalTarget(player, piece)
     assert(not holder or holder == player.color, id .. " is already held by " .. tostring(holder))
 end
 
+local function sameSeat(player, color)
+    return player.color == color and Player[color] == player and (not players.active or player.seated)
+end
+
 local function attempt(player, action, piece)
+    local color = player.color
     checkPhysicalTarget(player, piece)
-    return emit("onPlayerAction", player, action, {piece}) ~= false and not piece.isDestroyed()
+    return emit("onPlayerAction", player, action, {piece}) ~= false
+        and sameSeat(player, color) and not piece.isDestroyed()
 end
 
 local function rotate(player, piece, action, delta)
@@ -31,8 +37,10 @@ local function rotate(player, piece, action, delta)
     local yaw = (r.y + delta) % 360
     local face = (action == Player.Action.FlipOver and 180 - r.z or r.z) % 360
     local args = {yaw, face, player.color, r.y % 360, r.z % 360}
-    if emit("tryObjectRotate", piece, table.unpack(args)) == false then return end
-    if notify(piece, "tryRotate", table.unpack(args)) == false or piece.isDestroyed() then return end
+    if tryObjectRotate and tryObjectRotate(piece, table.unpack(args)) == false then return end
+    if not sameSeat(player, args[3]) then return end
+    if notify(piece, "tryRotate", table.unpack(args)) == false
+        or piece.isDestroyed() or not sameSeat(player, args[3]) then return end
     piece.setRotation({r.x, yaw, face})
     emit("onObjectRotate", piece, table.unpack(args))
     notify(piece, "onRotate", table.unpack(args))
@@ -50,11 +58,16 @@ local function pickUp(player, piece)
     assert(not holding(player), color .. " is already holding a piece")
     if not attempt(player, Player.Action.PickUp, piece) then return false end
     piece.held_by_color = color
+    local function held()
+        return sameSeat(player, color) and not piece.isDestroyed() and piece.held_by_color == color
+    end
     emit("onObjectPickUp", color, piece)
+    if not held() then return false end
     notify(piece, "onPickUp", color)
     -- Pickup handlers can inspect the hand the piece came from.
+    if not held() then return false end
     players.remove(piece)
-    return not piece.isDestroyed() and piece.held_by_color == color
+    return held()
 end
 
 function actions.drop(piece, target)
@@ -169,13 +182,20 @@ local gestures = {
     number = function(player, piece, number)
         assert(type(number) == "number" and number % 1 == 0, "Expected an integer")
         checkPhysicalTarget(player, piece)
-        emit("onObjectNumberTyped", piece, player.color, number, false)
-        notify(piece, "onNumberTyped", player.color, number, false)
+        local color = player.color
+        local unhandled = emit("onObjectNumberTyped", piece, color, number, false)
+        local consumed = notify(piece, "onNumberTyped", color, number, false)
+        if not unhandled or consumed == true or piece.isDestroyed() or not sameSeat(player, color) then return end
+        if piece.type == "Deck" and number > 0 then
+            assert(players.active, "Seat players before loading to draw from a deck")
+            piece.deal(math.min(number, piece.getQuantity()), color)
+        end
     end
 }
 
 function actions.perform(color, gesture, guid, value)
     local player = assert(Player[color], "No player with color " .. color)
+    assert(not players.active or player.seated, "No player seated at " .. color)
     if gesture == "ui" then return clickUI(player, Global, value) end
     if gesture == "drop" then return drop(player, guid, value) end
     local perform = assert(gestures[gesture], "Unknown gesture " .. gesture)

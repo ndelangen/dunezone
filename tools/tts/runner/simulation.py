@@ -43,7 +43,8 @@ class Simulation:
         self.lua = None
         self._world = None
         self.setup = None
-        self.roster = []
+        # Initial roster only. After load, connections() reads the live seats from Lua.
+        self.roster = None
         self.coverage = False
         self._previous_hits = {}
 
@@ -73,11 +74,37 @@ class Simulation:
         self._world = runtime_chunk(lua, "simulation.lua")(
             people, actions, xml, xml_string, source_name if self.coverage else None
         )
-        if self.roster:
+        if "__simRoster" in save:
+            self.roster = save["__simRoster"] or []
+        if self.roster is not None:
             self._world.seat(lua.table_from(self.roster, recursive=True))
         if self.setup:
             self.setup(lua)
         self._world.load(lua.table_from(save, recursive=True))
+
+    def connections(self):
+        """Once loaded, Lua can change a player's seat in any callback."""
+        if self._world is None:
+            return self.roster or []
+        return to_python(self._world.roster()) or []
+
+    def join(self, row):
+        if self._world is None:
+            self.roster = [*self.connections(), row]
+            return
+        self._world.join(self.lua.table_from(row))
+
+    def change_color(self, player_id, color):
+        if self._world is None:
+            self.roster = [dict(p, color=color) if p["id"] == player_id else p for p in self.connections()]
+            return
+        self._world.changeColor(player_id, color)
+
+    def disconnect(self, player_id):
+        if self._world is None:
+            self.roster = [p for p in self.connections() if p["id"] != player_id]
+            return
+        self._world.disconnect(player_id)
 
     def run(self, code: str):
         result = self.lua.execute(code, name="@scenario.lua", mode="t")
@@ -120,6 +147,8 @@ class Simulation:
         # Lua represents an empty array and an empty dictionary identically.
         if not save["ObjectStates"]:
             save["ObjectStates"] = []
+        if "__simRoster" in save and not save["__simRoster"]:
+            save["__simRoster"] = []
         return save
 
     def coverage_hits(self):
@@ -129,6 +158,8 @@ class Simulation:
         return merge_hits((self._previous_hits, current))
 
     def close(self):
+        if self._world is not None and self.roster is not None:
+            self.roster = self.connections()
         if self._world is not None and self._world.hits is not None:
             self._previous_hits = self.coverage_hits()
         self._world = self.lua = None

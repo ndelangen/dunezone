@@ -523,7 +523,7 @@ jobs:
           python test.py
           python -m unittest -f test-*.py
       # Collect scenario evidence even if an earlier simulation catches the same regression.
-      - name: Test the TTS scenario runner
+      - name: Test TTS simulator
         if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
         working-directory: tools/tts
         run: python -m unittest discover -s runner -p 'test_*.py'

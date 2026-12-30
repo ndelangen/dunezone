@@ -40,6 +40,39 @@ class SuiteTest(unittest.TestCase):
         self.assertIn("passed", p.stdout)
         return json.loads((self.output / "report.json").read_text())
 
+    def test_reused_name_and_seat_do_not_merge_players_in_the_report(self):
+        self.scenario("guests", """
+import { equal, throws } from 'node:assert/strict';
+export const test_guests = scenario(({ createPlayer, createGame }) => {
+  const game = createGame({ host: createPlayer() });
+  game.load();
+  const block = game.piece({ guid: '123abc' });
+  const guest = createPlayer({ name: 'Sam' });
+  const first = guest.join(game, 'Red');
+  first.flip(block);
+  first.leave();
+  const other = createPlayer({ name: 'Sam' }).join(game, 'Red');
+  other.flip(block);
+  other.leave();
+  const back = guest.join(game, 'Red');
+  throws(() => first.flip(block), /no longer connected/);
+  game.run("Player.Red.changeColor('Blue')");
+  equal(back.color, 'Blue');
+  game.reload();
+  equal(game.player('Blue'), back);
+  back.flip(block);
+  block.expectFaceDown(true);
+});
+""")
+        run = self.cli(0)["cases"][0]["runs"]["sim"]
+        log = (self.output / run["path"] / "trace.jsonl").read_text().splitlines()
+        actions = [row for row in map(json.loads, log) if row["event"] == "action"]
+        first, other, back = actions
+        self.assertNotEqual(first["id"], other["id"])
+        self.assertEqual(first["id"], back["id"])
+        self.assertEqual([row["color"] for row in actions], ["Red", "Red", "Blue"])
+        self.assertEqual(run["actions"], {first["id"]: 2, other["id"]: 1})
+
     def test_multiple_cases_continue_after_lua_error_and_expectation_mismatch(self):
         self.scenario("first", """
 export const test_wrong = scenario((table) => {

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from xml.etree import ElementTree
 
-from .actors import Actor, arrange
+from .actors import Actor, arrange, check_seat, participant
 from .locator import locate
 
 
@@ -121,41 +121,77 @@ class Table:
         self.loaded = False
         self.checks = []
         self.images = []
-        self.players = ()
         self.action_counts = {}
+
+    @property
+    def players(self):
+        if self.engine != "sim":
+            return ()
+        return tuple(Actor(self, **row) for row in self.backend.connections())
+
+    def _require_simulation(self):
+        if self.engine != "sim":
+            raise RuntimeError("Only simulations can manage players. Use table.localPlayer on the desktop.")
 
     def seat(self, *colors, **named):
         """Create all simulated players before loading so onLoad sees the roster."""
+        self._require_simulation()
         if self.loaded or self.players:
             raise RuntimeError("Seat everyone together before loading a save.")
-        if self.engine != "sim":
-            raise RuntimeError("Only simulations can create players. Use table.local_player on the desktop.")
-        self.players = arrange(self, colors, named)
-        roster = [{"color": p.color, "name": p.name, "id": f"player-{i}"} for i, p in enumerate(self.players, 1)]
-        self.backend.roster = roster
-        self.emit("seat", players=roster)
-        return self.players
+        players = arrange(self, colors, named)
+        self.backend.roster = [player.row() for player in players]
+        self.emit("seat", players=self.backend.roster)
+        return players
 
-    def player(self, name):
-        for player in self.players:
-            if name in (player.name, player.color):
+    def player(self, player_id, *, allow_local=False):
+        players = self.players
+        if allow_local and not players:
+            players = (self.local_player,)
+        for player in players:
+            if player.id == player_id:
                 return player
-        raise ValueError(f"No player seated as {name!r}.")
+        raise ValueError(f"Player {player_id!r} is not connected.")
+
+    def join(self, player_id, name, color):
+        self._require_simulation()
+        players = self.players
+        if self.loaded and not players:
+            raise RuntimeError("Create the game with a host before calling table.load().")
+        player = participant(self, players, player_id, name, color)
+        self.emit("join", **player.row())
+        self.backend.join(player.row())
+
+    def change_color(self, player_id, color):
+        self._require_simulation()
+        player = self.player(player_id)
+        check_seat(self.players, color, player_id)
+        self.emit("change_color", id=player_id, name=player.name, previous=player.color, color=color)
+        self.backend.change_color(player_id, color)
+
+    def disconnect(self, player_id):
+        self._require_simulation()
+        player = self.player(player_id)
+        if player.host:
+            raise RuntimeError("Host migration is unsupported. The host must stay connected.")
+        self.emit("disconnect", **player.row())
+        self.backend.disconnect(player_id)
 
     @property
     def local_player(self):
-        if self.players:
-            return self.players[0]
+        for player in self.players:
+            if player.host:
+                return player
         color = self._active().local_color()
-        return Actor(self, color, color)
+        return Actor(self, color, color, color, True)
 
     def piece(self, **selectors):
         return locate(self, selectors)
 
     def perform(self, player, gesture, guid, value):
         backend = self._active()
-        self.action_counts[player.name] = 1 + self.action_counts.get(player.name, 0)
-        self.emit("action", player=player.name, color=player.color, gesture=gesture, guid=guid, value=value)
+        self.action_counts[player.id] = 1 + self.action_counts.get(player.id, 0)
+        self.emit("action", id=player.id, player=player.name, color=player.color,
+                  gesture=gesture, guid=guid, value=value)
         return backend.perform(player.color, gesture, guid, value)
 
     def ui_ids(self):

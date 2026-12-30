@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from runner.live import Live, _value
+from runner.actors import Actor
+from runner.live import Live, _test_save, _value
 
 
 def _reply(data):
@@ -22,6 +23,17 @@ class LiveTest(unittest.TestCase):
         self.table = "original"
         self.loads = []
         self.live._invoke = Mock(side_effect=self.host)
+
+    def test_only_the_disposable_copy_of_an_object_only_save_gets_a_global_script(self):
+        source = {"ObjectStates": [{"LuaScript": "function onDrop() end"}]}
+        with _test_save(self.live.saves, source) as file:
+            copy = json.loads(file.read_text())
+            self.assertTrue(copy.pop("LuaScript").startswith("--"))
+            self.assertEqual(copy, source)
+        self.assertNotIn("LuaScript", source)
+        scripted = {**source, "LuaScript": "function onLoad() end"}
+        with _test_save(self.live.saves, scripted) as file:
+            self.assertEqual(json.loads(file.read_text()), scripted)
 
     def host(self, args, stdin=None):
         if args[:1] == ["poll"]:
@@ -346,3 +358,78 @@ class LiveTest(unittest.TestCase):
         row = {"luaType": "table", "entries": [{"key": 2, "value": False}, {"key": 1, "value": "a"}]}
         result = [{"luaType": "table", "entries": [{"key": "row", "value": row}]}, None]
         self.assertEqual(_value(result), [{"row": ["a", False]}, None])
+
+    def player_session(self, *holds):
+        self.live.load({"SaveName": "counter"})
+        self.addCleanup(self.live.close)
+        states = iter(holds)
+        commands = []
+
+        def replay(args, stdin=None):
+            if args[2:3] != ["player"]:
+                return self.host(args, stdin)
+            self.assertEqual(args[:2], ["--expect-table", self.table])
+            if args[3] == "state":
+                return _reply(dict(color="White", held=next(states)))
+            commands.append(args[3:])
+            return _reply({})
+
+        self.live._invoke.side_effect = replay
+        return commands
+
+    def test_unsupported_drag_fails_before_pickup(self):
+        table = Mock(engine="tts")
+        player = Actor(table, "White", "Sam", "s", True)
+        with self.assertRaisesRegex(RuntimeError, "in place"):
+            player.drag(Mock(guid="abc123"), [1, 2, 3])
+        table.perform.assert_not_called()
+
+    def test_gestures_never_retry_on_a_possibly_different_seat(self):
+        self.live._table = self.table
+        self.live._invoke.side_effect = [
+            _reply(dict(color="White", held=[])),
+            {"state": "failed", "error": {"code": "not_ready"}},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "not_ready"):
+            self.live.perform("White", "pick_up", "abc123", None)
+        self.assertEqual(self.live._invoke.call_count, 2)
+
+    def test_release_in_place_only_drops_the_piece_grabbed_by_the_scenario(self):
+        commands = self.player_session([], ["abc123"], [{"guid": "abc123"}], [])
+        self.assertTrue(self.live.perform("White", "pick_up", "abc123", None))
+        self.assertTrue(self.live.perform("White", "drop", None, None))
+        with self.assertRaisesRegex(RuntimeError, "no piece"):
+            self.live.perform("White", "drop", None, None)
+        self.assertEqual(commands, [["grab", "abc123", "--only"], ["drop", "abc123"]])
+
+    def test_no_grab_for_another_seat_or_an_occupied_hand(self):
+        commands = self.player_session([], ["abc123"])
+        with self.assertRaisesRegex(RuntimeError, "cannot act as Blue"):
+            self.live.perform("Blue", "pick_up", "abc123", None)
+        with self.assertRaisesRegex(RuntimeError, "already holding"):
+            self.live.perform("White", "pick_up", "abc123", None)
+        with self.assertRaisesRegex(RuntimeError, "no piece"):
+            self.live.perform("White", "drop", None, None)
+        self.assertEqual(commands, [])
+
+    def test_grab_without_a_held_object_does_not_authorize_drop(self):
+        commands = self.player_session([], [])
+        self.assertFalse(self.live.perform("White", "pick_up", "abc123", None))
+        with self.assertRaisesRegex(RuntimeError, "no piece"):
+            self.live.perform("White", "drop", None, None)
+        self.assertEqual(commands, [["grab", "abc123", "--only"]])
+
+    def test_replaced_piece_never_gets_dropped(self):
+        commands = self.player_session([], ["abc123"], ["aaa222"])
+        self.live.perform("White", "pick_up", "abc123", None)
+        with self.assertRaisesRegex(RuntimeError, "no longer holding"):
+            self.live.perform("White", "drop", None, None)
+        self.assertEqual(commands, [["grab", "abc123", "--only"]])
+
+    def test_new_table_forgets_the_grab_even_if_the_guid_matches(self):
+        commands = self.player_session([], ["abc123"])
+        self.live.perform("White", "pick_up", "abc123", None)
+        self.live.load({"SaveName": "second"})
+        with self.assertRaisesRegex(RuntimeError, "no piece"):
+            self.live.perform("White", "drop", None, None)
+        self.assertEqual(commands, [["grab", "abc123", "--only"]])

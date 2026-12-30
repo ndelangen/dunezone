@@ -58,6 +58,10 @@ def _rejected_not_ready(response):
 
 @contextmanager
 def _test_save(folder, save):
+    # TTS leaves the Global console without getObjects or Time if the save
+    # has no Global script. Initialize its API in the temporary copy only.
+    if not save.get("LuaScript"):
+        save = {**save, "LuaScript": "-- TTS simulator"}
     with tempfile.NamedTemporaryFile(dir=folder, suffix=".json", delete=False) as file:
         path = Path(file.name)
     try:
@@ -78,6 +82,7 @@ class Live:
         self.backup = None
         self._instance = None
         self._table = None
+        self._picked = None
         self._loaded = False
         self._loading = None
         self._ticket = None
@@ -100,7 +105,9 @@ class Live:
         if not pin or not self._table:
             return self._invoke(list(args), stdin)
         command = ["--expect-table", self._table, *args]
-        if args[0] == "wait":
+        # A readiness wait can change the local seat or the piece it holds.
+        # Never resubmit a player gesture with stale preconditions.
+        if args[0] == "wait" or (args[0] == "player" and args[1] != "state"):
             return self._invoke(command, stdin)
         return self._submit_when_ready(lambda: self._invoke(command, stdin))
 
@@ -191,6 +198,7 @@ class Live:
         else:
             self._loaded = True
         self._table = new_id
+        self._picked = None
         self._loading = None
         self._ticket = None
 
@@ -306,14 +314,56 @@ class Live:
         return self._command("player", "state")["color"]
 
     def perform(self, color, gesture, guid, value):
-        if gesture != "flip":
-            raise RuntimeError(f"The desktop adapter cannot replay {gesture!r}.")
-        self.flip(guid, color)
+        if gesture == "flip":
+            return self.flip(guid, color)
+        if gesture == "pick_up":
+            return self._pick_up(guid, color)
+        if gesture == "drop" and value is None:
+            return self._drop(color, guid)
+        raise RuntimeError(f"The desktop adapter cannot replay {gesture!r}.")
 
-    def flip(self, guid, color=None):
-        seat = self.local_color()
+    def _player_state(self, color):
+        state = self._command("player", "state")
+        seat = state["color"]
         if color is not None and color != seat:
             raise RuntimeError(f"The live client controls {seat}. It cannot act as {color}.")
+        return state
+
+    def _held(self, color):
+        held = self._player_state(color)["held"]
+        return [obj["guid"] if isinstance(obj, dict) else obj for obj in held]
+
+    def _pick_up(self, guid, color):
+        if color is None:
+            color = self.local_color()
+        if self._held(color):
+            raise RuntimeError(f"{color} is already holding a piece.")
+        self._picked = None
+        self._command("player", "grab", guid, "--only")
+        self._check()
+        held = self._held(color)
+        if not held:
+            return False
+        if held != [guid]:
+            raise RuntimeError(f"Expected {color} to hold {guid}, found {held}.")
+        self._picked = (color, guid)
+        return True
+
+    def _drop(self, color, guid):
+        if not self._picked:
+            raise RuntimeError("The scenario has no piece to drop.")
+        seat, picked = self._picked
+        self._picked = None
+        if seat != color or guid not in (None, picked) or self._held(color) != [picked]:
+            raise RuntimeError(f"The live player is no longer holding only {picked} as {seat}.")
+        self._command("player", "drop", picked)
+        self._check()
+        if picked in self._held(color):
+            raise RuntimeError(f"{color} is still holding {picked} after drop.")
+        return True
+
+    def flip(self, guid, color=None):
+        self._player_state(color)
         self._command("player", "flip", guid, "--only")
         self._check()
 

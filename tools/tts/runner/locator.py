@@ -70,6 +70,11 @@ class Piece:
         self._expect("piece.is_face_down", value, frames)
 
     def expect_held_by(self, player, frames=0):
+        if player and not self.table.players:
+            # Compare ownership using each engine's own local color. The two
+            # colors may differ, so record the boolean result for comparison.
+            query = self._query(f"return count == 1 and piece.held_by_color == {literal(player.color)}")
+            return self.table.expect(query, True, frames, label=f"{self.label} held by local player")
         self._expect("piece.held_by_color", player.color if player else None, frames)
 
     def expect_position(self, xyz, frames=0, *, tolerance=0.001):

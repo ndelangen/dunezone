@@ -106,11 +106,13 @@ end
 
 local function emit(event, ...)
     local count, allowed = #scripts, true
-    if _G[event] and _G[event](...) == false then allowed = false end
+    -- Number handlers consume a key with true. Action handlers veto with false.
+    local cancel = event == "onObjectNumberTyped"
+    if _G[event] and _G[event](...) == cancel then allowed = false end
     for i=1,count do
         local env = scripts[i]
         if not env.self.isDestroyed() and env[event] then
-            if env[event](...) == false then allowed = false end
+            if env[event](...) == cancel then allowed = false end
         end
     end
     return allowed
@@ -453,6 +455,14 @@ function spawnObject(params)
 end
 
 function world.seat(roster) players.install(roster, emit) end
+world.roster = players.roster
+world.changeColor = players.changeColor
+world.disconnect = players.disconnect
+
+function world.join(row)
+    assert(players.active, "Configure players before loading the save.")
+    players.join(row)
+end
 
 function world.load(data)
     uiValues(UI, data.XmlUI)
@@ -512,6 +522,7 @@ end
 
 function world.capture()
     if onSave then save.LuaScriptState = onSave() or "" end
+    save.__simRoster = players.roster()
     save.__simHands = players.capture()
     save.ObjectStates = {}
     for _, object in ipairs(orderedObjects()) do

@@ -1,4 +1,4 @@
-"""Run trusted TTS save scenarios on Linux or compare them with a running TTS host."""
+"""TTS simulator runs TypeScript scenarios on saved mods and compares them with a local Tabletop Simulator host."""
 
 import argparse
 import math

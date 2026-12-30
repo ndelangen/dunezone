@@ -107,6 +107,60 @@ class ActionsTest(unittest.TestCase):
             self.assertEqual(self.sim.run("return " + field), ["aaa111", *event])
             self.assertEqual(self.sim.run(f"return getObjectFromGUID('aaa111').getVar('{field}')"), event)
 
+    def test_only_global_and_the_target_can_veto_rotation(self):
+        self.load("""
+            function tryObjectRotate(_, spin) return spin ~= 20 end
+        """, """
+            function tryObjectRotate() error("Global only") end
+            function tryRotate(spin) return spin ~= 30 end
+        """)
+        for delta in [10, 10, 20]:
+            self.sim.perform("Blue", "rotate", "aaa111", delta)
+        self.assertEqual(self.sim.run("return getObjectFromGUID('aaa111').getRotation().y"), 10)
+
+    def test_dropping_during_pickup_keeps_the_card_inside_its_hand(self):
+        self.sim.load({
+            "LuaScript": "function onObjectPickUp(_, card) card.drop() end",
+            "ObjectStates": [
+                {"GUID": "aaa111", "Name": "Card"},
+                {"GUID": "ccc333", "Name": "HandTrigger", "FogColor": "White",
+                 "Transform": {"scaleX": 6, "scaleY": 4, "scaleZ": 6}},
+            ],
+        })
+        self.assertFalse(self.sim.perform("White", "pick_up", "aaa111"))
+        self.sim.run("""
+            assert(#Player.White.getHoldingObjects() == 0)
+            assert(Player.White.getHandObjects()[1].getGUID() == "aaa111")
+        """)
+
+    def test_pickup_callback_can_deal_the_card_to_another_hand(self):
+        self.load("""
+            function onLoad() getObjectFromGUID("aaa111").deal(1, "White") end
+            function onObjectPickUp(_, card) card.deal(1, "Blue") end
+        """)
+        self.assertFalse(self.sim.perform("White", "pick_up", "aaa111"))
+        self.sim.run("""
+            assert(#Player.White.getHoldingObjects() == 0 and #Player.White.getHandObjects() == 0)
+            assert(Player.Blue.getHandObjects()[1].getGUID() == "aaa111")
+        """)
+
+    def test_number_draws_only_when_no_handler_consumes_the_key(self):
+        self.sim.load({
+            "LuaScript": "function onObjectNumberTyped(_, _, n) return n == 1 end",
+            "ObjectStates": [{
+                "Name": "Deck", "GUID": "dec001",
+                "LuaScript": "function onNumberTyped(_, n) return n == 3 end",
+                "DeckIDs": [100, 101, 102, 103],
+                "ContainedObjects": [
+                    {"GUID": f"abc00{i}", "Name": "CardCustom", "CardID": 100 + i} for i in range(4)
+                ],
+            }],
+        })
+        for number, expected in [(1, 0), (3, 0), (2, 2)]:
+            self.sim.perform("Blue", "number", "dec001", number)
+            self.assertEqual(self.sim.run("return #Player.Blue.getHandObjects()"), expected)
+        self.assertEqual(self.sim.run("return #Player.White.getHandObjects()"), 0)
+
     def test_classic_buttons_invoke_the_declared_owner(self):
         self.load("""
             function globalButton(piece, color, alt) last = {piece.getGUID(), color, alt} end

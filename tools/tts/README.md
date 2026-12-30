@@ -596,7 +596,7 @@ do
 done
 ```
 
-The [scenario runner](SCENARIOS.md) loads the compiled save on Linux, checks
+[TTS simulator](SCENARIOS.md) loads the compiled save on Linux, checks
 multi-step games and writes a report with traces. Run the portable scenarios
 against the desktop client to compare what each engine observed.
 
