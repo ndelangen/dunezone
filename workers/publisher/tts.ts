@@ -49,7 +49,7 @@ function assetRoute(path: string): Read | null {
   return null;
 }
 
-// A successful lookup may return null for a missing piece. The value key must still be present.
+/* A missing piece still needs an explicit null value in a successful response. */
 const publicQueryResult = z.object({
   status: z.literal('success'),
   value: z.unknown().nonoptional(),
