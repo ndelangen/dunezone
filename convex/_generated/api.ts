@@ -155,6 +155,7 @@ import type * as lib_slugAllocation from "../lib/slugAllocation.js";
 import type * as lib_slugCounters from "../lib/slugCounters.js";
 import type * as lib_spiceCardBoard from "../lib/spiceCardBoard.js";
 import type * as lib_standings from "../lib/standings.js";
+import type * as lib_starterVideos from "../lib/starterVideos.js";
 import type * as lib_statistics from "../lib/statistics.js";
 import type * as lib_steamSignIn from "../lib/steamSignIn.js";
 import type * as lib_syntheticPasswords from "../lib/syntheticPasswords.js";
@@ -372,6 +373,7 @@ const fullApi: ApiFromModules<{
   "lib/slugCounters": typeof lib_slugCounters;
   "lib/spiceCardBoard": typeof lib_spiceCardBoard;
   "lib/standings": typeof lib_standings;
+  "lib/starterVideos": typeof lib_starterVideos;
   "lib/statistics": typeof lib_statistics;
   "lib/steamSignIn": typeof lib_steamSignIn;
   "lib/syntheticPasswords": typeof lib_syntheticPasswords;
