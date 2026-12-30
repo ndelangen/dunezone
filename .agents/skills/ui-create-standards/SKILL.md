@@ -1,6 +1,6 @@
 ---
 name: ui-create-standards
-description: Design and implement application UI in Dune Zone's kit-first taxonomy, where six kit categories under src/app/ui, widgets, pickers, the shell and isolated game renderers are all composed from Mantine under the app theme. Use when adding or refactoring UI, deciding where a component lives, choosing layout, spacing, breakpoints or variants, or checking a change against the repository's UI rules.
+description: Design and implement application UI in Dune Zone's kit-first taxonomy, where six kit categories under src/app/ui, widgets, pickers, the shell and isolated game renderers are all composed from Mantine under the app theme. Use when adding, refactoring or prototyping UI, deciding where a component lives, choosing layout, spacing, breakpoints or variants, or checking a change against the repository's UI rules.
 ---
 
 # Kit-first UI standards
@@ -13,8 +13,13 @@ description: Design and implement application UI in Dune Zone's kit-first taxono
    aesthetic in [`design.md`](../../../design.md).
 2. Place the concern before writing it: page composition, kit vocabulary, widget, Picker, shell,
    print glue, or renderer. The tables below decide.
-3. Build with Mantine under `appContentTheme` and the kit. Extract only at a real concern boundary.
-4. Run the guards listed at the end before opening or updating the PR.
+3. Take the inventory before writing JSX, as described [below](#take-the-inventory).
+4. Build with Mantine under `appContentTheme` and the kit. Extract only at a real concern boundary.
+5. Run the first group of [guards](#guards-to-run) before anyone sees the result, and all of them
+   before opening or updating the PR.
+
+These steps hold for a prototype or a design variant too. A prototype skips tests and data, not the
+kit.
 
 ## Where it lives
 
@@ -49,10 +54,39 @@ The tells, from `AGENTS.md`: main content arriving as `ReactNode` is a Layout or
 string prop becoming a heading is a Block; a component that receives, produces and changes is two
 components; a wrapper that only renames or lightly forwards a Mantine component is not a component.
 
+## Take the inventory
+
+List what the kit has, then name the component that draws each thing on the page. Storybook prints
+the list from the stories, without a running server:
+
+```bash
+bunx storybook tools docs list               # every storied component, with its id and purpose
+bunx storybook tools docs show --id <id>     # its props and examples
+```
+
+The kit's ids start with `controls-`, `content-`, `lists-`, `blocks-`, `surfaces-` and `layout-`.
+Read the whole list once instead of searching for the components you already have in mind. Write a
+new element only for what is left over, and say which those are when you show the work.
+
+These are the parts that get drawn by hand most often:
+
+| You are about to write | Use |
+|---|---|
+| a `<button>` or `UnstyledButton` | `LabeledAction` (worded), `IconAction` (glyph only), `CallToAction` (the page's one primary) |
+| a row the reader picks | `SelectableRow` |
+| a tag, pill or chip | `ChipList`; a state is a `StatusBadge` tone |
+| `label=` or `description=` on an input | `ControlBlock`, whose description sits behind its (?) |
+| explanatory text beside a control | `HelpMark`, or the `ControlBlock` description |
+| dimmed "nothing here" text | `EmptyNote` in a section, `EmptyResults` for a search or a list page |
+| a search box or loose filter selects | `SearchRefine` in the page's `Toolbar` |
+| a back link | `Breadcrumb` in `PageTitle`, or `BackToolbar` on a page without a header band |
+| a message box | `Notice`; a failed attempt is a `FormError` |
+
 ## Building it
 
-- **Mantine directly, under the theme.** Reach for `Button`, `ActionIcon`, `TextInput`, `Select`
-  and the rest at the call site. A kit component exists where the kit owns a concern: `Surface` for
+- **Mantine directly, under the theme.** Reach for `TextInput`, `Select`, `Slider` and the rest at
+  the call site. Lint bans the ones the kit replaces above the kit, such as `Button` and
+  `ActionIcon`, and names the replacement. A kit component exists where the kit owns a concern: `Surface` for
   a pane (never `Paper`), `IconAction` for an icon-only action, `CallToAction` for the one primary,
   `ControlBlock` for label, hint and error furniture. No rename-only wrappers.
 - **Only Surfaces paint, and Surfaces never nest.** Only Blocks, and a Surface naming itself, render
@@ -107,9 +141,24 @@ real route against production-derived data; see *Page stories* in
 
 ## Guards to run
 
+### Before anyone sees it
+
+Run these before showing UI to a person, in Storybook or anywhere else:
+
+```bash
+bunx vp lint --deny-warnings <the files you wrote>
+bun run check:css-orphans && bun run check:css-vars && bun run check:breakpoints && bun run check:hover-motion
+```
+
+A finding on new UI is never "prototype polish": fix it first. Passing is not proof either. Several
+kit rules skip `*.stories.tsx` and `*.stories.fixture.tsx`, so keep the UI in a component file that
+the story renders, and no rule catches a hand-made pill or, outside Play, a raw `<button>`. Compare
+the result with the table in [Take the inventory](#take-the-inventory).
+
+### Before the PR
+
 ```bash
 bun run lint && bun run format:check
-bun run check:css-orphans && bun run check:css-vars && bun run check:breakpoints && bun run check:hover-motion
 bun run check:app-layout && bun run check:prose
 bun run typecheck && bun run test && bun run storybook:test
 bun run publisher:release:verify   # before any PR that changes application code
@@ -117,6 +166,8 @@ bun run publisher:release:verify   # before any PR that changes application code
 
 ## Final checklist
 
+- [ ] The inventory was taken: every control, tag, caption and empty line is a kit component, and
+      each new part was named when the work was shown.
 - [ ] The concern was placed on the ladder before it was built: route, kit category, widget,
       Picker, shell, print glue, or renderer.
 - [ ] Mantine is composed directly under the theme; no rename-only wrapper, no `Paper` for a pane.

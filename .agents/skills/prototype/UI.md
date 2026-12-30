@@ -1,6 +1,8 @@
 # UI Prototype
 
-Generate **several radically different UI variations** on a single route, switchable from a floating bottom bar. The user flips between variants in the browser, picks one (or steals bits from each), then throws the rest away.
+Generate **several radically different UI variations**. The user flips between variants in the browser, picks one (or steals bits from each), then throws the rest away.
+
+In this repository the variants are Storybook stories, one per variant, and the sidebar is the switcher. [`release-workflow`](../release-workflow/SKILL.md#1-align-on-the-product-first) says how many to build and how to show them, and wins over the counts below. Use the route, `?variant=` and floating bar described below only when the question cannot be judged in a story.
 
 If the question is about logic/state rather than what something looks like, this is the wrong branch. Use [LOGIC.md](LOGIC.md).
 
@@ -31,6 +33,16 @@ Before committing to sub-shape B, sanity-check: is there really no existing page
 
 In both sub-shapes the floating bottom bar is identical.
 
+## The kit still applies
+
+A prototype skips tests and real data, not the design system. Read [`ui-create-standards`](../ui-create-standards/SKILL.md) before the first line of JSX, and follow its inventory step and its lookup table. The variants differ in structure, not in invented controls.
+
+- **Every control, tag, field caption, empty line and filter comes from the kit**, or from Mantine under the theme where the kit has none. Never draw your own.
+- **A part the kit lacks is named, not slipped in.** Say which part is new, and why nothing in the kit fits, when you show the prototype.
+- **Write each variant in its own component file**, and let the story only render it. Several kit lint rules skip `*.stories.tsx` and `*.stories.fixture.tsx`, so a variant written inside a story passes lint with hand-made controls in it.
+- **Run the [guards for showing UI](../ui-create-standards/SKILL.md#before-anyone-sees-it) before anyone sees it**, and fix what they report.
+- **Close with the parts ledger** that [UI design decisions](../../../docs/technical/ui-design-decisions.md) asks for: one line per accepted part, naming the kit component it is.
+
 ## Process
 
 ### 1. State the question and pick N
@@ -48,7 +60,7 @@ This works whether the user is here to push back or not.
 Draft each variant. Hold each one to:
 
 - The page's purpose and the data it has access to.
-- The project's component library / styling system (TailwindCSS, shadcn, MUI, plain CSS, whatever).
+- The kit under `src/app/ui`, and Mantine under the app theme.
 - A clear exported component name, e.g. `VariantA`, `VariantB`, `VariantC`.
 
 Variants must be **structurally different**: different layout, different information hierarchy, different primary affordance, not just different colours. Three slightly-tweaked card grids isn't a UI prototype, it's wallpaper. If two drafts come out too similar, redo one with explicit "do not use a card grid" guidance.
@@ -106,6 +118,7 @@ The full set of variants is the primary source, so it lands on the throwaway bra
 
 ## Anti-patterns
 
+- **Hand-made controls "because it is a prototype".** The person judging it reads them as the design.
 - **Variants that differ only in colour or copy.** That's a tweak, not a prototype. Real variants disagree about structure.
 - **Sharing too much code between variants.** A shared `<Header>` is fine; a shared `<Layout>` defeats the point. Each variant should be free to throw out the layout.
 - **Wiring variants to real mutations.** Read-only prototypes are fine. If a variant needs to mutate, point it at a stub: the question is "what should this look like", not "does the backend work".
