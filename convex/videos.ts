@@ -609,7 +609,6 @@ export const anyFlagged = internalQuery({
       .first()) !== null,
 });
 
-/** The gate before the backend asks YouTube about a link: a signed-in, unbanned account within its lookup budget. */
 /** Says whether a later try of the flag email may be scheduled: one at a time, however many flags asked. */
 export const admitAlertRetry = internalMutation({
   args: {},
@@ -617,6 +616,7 @@ export const admitAlertRetry = internalMutation({
   handler: async (ctx) => (await limiter.limit(ctx, 'videoAlertRetry')).ok,
 });
 
+/** The gate before the backend asks YouTube about a link: a signed-in, unbanned account within its lookup budget. */
 export const admitLookup = internalMutation({
   args: {},
   returns: v.boolean(),

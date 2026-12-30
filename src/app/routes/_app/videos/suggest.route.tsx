@@ -76,7 +76,8 @@ function useLookup(link: VideoLink | null, signedIn: boolean): Lookup {
       current = false;
     };
   }, [youtubeId, signedIn]);
-  if (youtubeId !== null) {
+  /* A signed-out visitor gets the fields to type in, since nothing is looked up for them. */
+  if (youtubeId !== null && signedIn) {
     return answered(answer, youtubeId);
   }
   return { state: link === null ? 'idle' : 'manual' };
