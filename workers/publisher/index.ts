@@ -185,7 +185,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
   if (url.pathname.startsWith('/api/tts/')) {
     const cache = { storage: caches.default, release: applicationReleaseIdentity(env) };
     if (url.pathname.startsWith('/api/tts/v1/shield')) {
-      return await handleTtsShield(request, env, cache, publicAssetRequest, ctx);
+      return await handleTtsShield(request, env, cache, { readToken: publicAssetRequest, ctx });
     }
     if (url.pathname.startsWith('/api/tts/v1/skins/')) {
       return await handleTtsSkin(request, env, cache, publicAssetRequest);

@@ -4,6 +4,7 @@ import { PNG } from 'pdf-lib/es/utils/png';
 
 import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicationTargets';
 import { pngDimensions } from './image-inspection';
+import { sameDimensions } from './tts-media';
 
 /* PNG types 0 and 6 encode 8-bit grey and RGBA respectively. Each row starts with its filter byte. */
 export function encodePngRows(rows: Uint8Array, width: number, height: number, type: 0 | 6) {
@@ -40,12 +41,20 @@ export function planImageSize(disc: boolean) {
   return size;
 }
 
+function cornerAlpha(alpha: number, dx: number, dy: number, radius: number) {
+  if (dy <= 0 || dx <= 0) {
+    return alpha;
+  }
+  const coverage = radius + 0.5 - Math.hypot(dx, dy);
+  return Math.round(alpha * Math.min(1, Math.max(0, coverage)));
+}
+
 /* Only the corners fade. Keeping the original ink under the transparent pixels prevents dark
  * fringes when TTS filters the image as a player zooms out. */
 export function roundedPlanCard(bytes: Uint8Array, disc = false) {
   const expected = planImageSize(disc);
-  const { widthPx: width, heightPx: height } = pngDimensions(bytes);
-  if (width !== expected.widthPx || height !== expected.heightPx) {
+  const { widthPx: width, heightPx: height } = expected;
+  if (!sameDimensions(pngDimensions(bytes), expected)) {
     throw new Error('Unexpected battle piece dimensions.');
   }
   const { rgbChannel, alphaChannel } = PNG.load(bytes);
@@ -61,13 +70,9 @@ export function roundedPlanCard(bytes: Uint8Array, disc = false) {
       rows[target++] = rgbChannel[source++]!;
       rows[target++] = rgbChannel[source++]!;
       rows[target++] = rgbChannel[source++]!;
-      let alpha = alphaChannel?.[y * width + x] ?? 255;
-      if (dy > 0 && (x < radius || x >= width - radius)) {
-        const dx = radius - Math.min(x, width - 1 - x) - 0.5;
-        const coverage = radius + 0.5 - Math.sqrt(dx * dx + dy * dy);
-        alpha = Math.round(alpha * Math.min(1, Math.max(0, coverage)));
-      }
-      rows[target++] = alpha;
+      const alpha = alphaChannel?.[y * width + x] ?? 255;
+      const dx = radius - Math.min(x, width - 1 - x) - 0.5;
+      rows[target++] = cornerAlpha(alpha, dx, dy, radius);
     }
   }
   return encodePngRows(rows, width, height, 6);

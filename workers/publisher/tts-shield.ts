@@ -6,10 +6,11 @@ import { readBoundedJson, runWithDeadline } from './http';
 import { pngDimensions } from './image-inspection';
 import { mediaFetcher } from './media-legacy';
 import type { LegacyMediaEnv } from './media-legacy';
-import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
+import { canStore, PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { PUBLISHER_CACHE_TOKEN_METADATA_KEY } from './r2';
 import { handleTtsRequest } from './tts';
+import { cancelBody, readTarget, refusal, sameDimensions, serveRead, TTS_HEADERS } from './tts-media';
 
 /*
  * The cut and hinge coordinates refer to the 1600 × 801 shield print. Fold each wing around
@@ -90,7 +91,16 @@ type ShieldEnv = LegacyMediaEnv &
   };
 type ReadToken = (request: Request) => Promise<Response | null>;
 type ShieldContext = Pick<ExecutionContext, 'waitUntil'>;
-const headers = { 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' };
+type ShieldSources = { readToken: ReadToken; ctx: ShieldContext };
+type ShieldServices = ShieldSources & { env: ShieldEnv; cache: PublicCache };
+type ShieldArt = { id: string; revision: string; url: URL };
+type Artwork = {
+  base: ReadableStream<Uint8Array>;
+  portrait: ReadableStream<Uint8Array>;
+  crest: ReadableStream<Uint8Array>;
+  name: string;
+};
+
 const revisionPattern = /^[0-9a-f]{64}$/;
 const MAX_SHIELD_BYTES = 8 * 1024 * 1024;
 
@@ -100,102 +110,125 @@ const shieldData = z.object({
   data: z.object({ name: z.string(), hero: z.object({ image: LEADERS }).optional() }),
 });
 
-function failure(status: number) {
-  return new Response(null, { status, headers: { ...headers, 'Cache-Control': 'no-store' } });
-}
-
 function shieldPng(png: Uint8Array) {
   const size = pngDimensions(png);
-  if (png.byteLength > MAX_SHIELD_BYTES || size.widthPx !== 1600 || size.heightPx !== 801) {
-    return failure(503);
+  if (png.byteLength > MAX_SHIELD_BYTES || !sameDimensions(size, { widthPx: 1600, heightPx: 801 })) {
+    return refusal(503);
   }
-  return new Response(png, { headers: { ...headers, 'Content-Type': 'image/png' } });
+  return new Response(png, { headers: { ...TTS_HEADERS, 'Content-Type': 'image/png' } });
 }
 
+const artworkTypes = ['image/png', 'image/jpeg', 'image/webp'];
 function publicImage(response: Response | null): response is Response & { body: ReadableStream<Uint8Array> } {
-  return (
-    !!response?.body &&
-    response.status === 200 &&
-    /^image\/(png|jpeg|webp)$/.test(response.headers.get('Content-Type') ?? '') &&
-    !response.headers.has('Set-Cookie') &&
-    !response.headers.has('Vary') &&
-    !/\b(private|no-store|no-cache)\b/i.test(response.headers.get('Cache-Control') ?? '')
-  );
+  return !!response?.body && canStore(response) && artworkTypes.includes(response.headers.get('Content-Type') ?? '');
 }
 
-/* The holes in the print crop the portraits. Fetch the leader from the media catalogue
- * and the crest from this faction's publication, as the sheet renderer does. */
-async function texture(
-  url: URL,
-  id: string,
-  revision: string,
-  env: ShieldEnv,
-  cache: PublicCache,
-  readToken: ReadToken,
-  ctx: ShieldContext,
-  signal: AbortSignal
-) {
-  /* A saved game may load on another edge after the name, portrait or crest has changed. */
-  const key = `tts/v1/shields/${id}/${revision}.png`;
-  const saved = await env.ASSET_BUCKET.get(key);
-  if (saved) {
-    if (saved.size > MAX_SHIELD_BYTES || saved.httpMetadata?.contentType !== 'image/png') {
-      await saved.body.cancel();
-      return failure(503);
-    }
-    return shieldPng(await new Response(saved.body).bytes());
+function currentCrest(
+  response: Response | null,
+  etag: string
+): response is Response & { body: ReadableStream<Uint8Array> } {
+  return publicImage(response) && response.headers.get('ETag') === etag;
+}
+
+async function savedTexture(saved: R2ObjectBody) {
+  if (saved.size > MAX_SHIELD_BYTES || saved.httpMetadata?.contentType !== 'image/png') {
+    await saved.body.cancel();
+    return refusal(503);
   }
+  return shieldPng(await new Response(saved.body).bytes());
+}
+
+type ShieldRequest = (path: string) => Request;
+
+// The publisher overwrites the crest in place. Check its publication before reading the JPEG.
+async function crestTag(bucket: ShieldEnv['ASSET_BUCKET'], id: string, token: string) {
+  const source = await bucket.head(publishedR2Key('faction-token', id));
+  const publication = source?.customMetadata?.[PUBLISHER_CACHE_TOKEN_METADATA_KEY];
+  if (!publication || token !== publishedHref('faction-token', id, publication)) {
+    return null;
+  }
+  return source.httpEtag;
+}
+
+async function shieldArtwork(services: ShieldServices, art: ShieldArt, signal: AbortSignal) {
+  const { env, cache } = services;
+  const { url, id, revision } = art;
   const request = (path: string) => new Request(new URL(path, url.origin), { signal });
   const faction = await handleTtsRequest(request('/api/tts/v1/factions/' + id + '.json'), env, cache);
   if (!faction.ok) {
-    return failure(faction.status);
+    return refusal(faction.status);
   }
   const { shieldRevision, token, data } = shieldData.parse(await readBoundedJson(faction, 4_000_000, signal));
   if (shieldRevision !== revision || !token || !data.hero) {
-    return failure(404);
+    return refusal(404);
   }
-  /* The publisher overwrites the token in place. Check its publication and make sure
-   * the public response still has the same ETag if a publish races this request. */
-  const source = await env.ASSET_BUCKET.head(publishedR2Key('faction-token', id));
-  const publication = source?.customMetadata?.[PUBLISHER_CACHE_TOKEN_METADATA_KEY];
-  if (!source || !publication || token !== publishedHref('faction-token', id, publication)) {
-    return failure(503);
+  const etag = await crestTag(env.ASSET_BUCKET, id, token);
+  if (!etag) {
+    return refusal(503);
   }
-  // A crest may change while we read it. Keep the two artwork cache writes
-  // alive even when this request refuses the mismatched crest and returns early.
+  return await fetchArtwork(services, request, { name: data.name, portrait: data.hero.image, token, etag });
+}
+
+async function fetchArtwork(
+  { env, cache, readToken, ctx }: ShieldServices,
+  request: ShieldRequest,
+  art: { name: string; portrait: string; token: string; etag: string }
+): Promise<Artwork | Response> {
+  // Keep the artwork cache writes alive if a concurrent publication changed the crest.
   const media = mediaFetcher(env, { ctx, cache: cache.storage });
   const [base, portrait, crest] = await Promise.all([
     media.fetch(request('/image/shield/shield-base.png')),
-    media.fetch(request(data.hero.image)),
-    readToken(request(token)),
+    media.fetch(request(art.portrait)),
+    readToken(request(art.token)),
   ]);
-  if (
-    !publicImage(base) ||
-    !publicImage(portrait) ||
-    !publicImage(crest) ||
-    crest.headers.get('ETag') !== source.httpEtag
-  ) {
-    await Promise.all([base.body?.cancel(), portrait.body?.cancel(), crest?.body?.cancel()]);
-    return failure(503);
+  if (publicImage(base) && publicImage(portrait) && currentCrest(crest, art.etag)) {
+    return { base: base.body, portrait: portrait.body, crest: crest.body, name: art.name };
   }
-  const [canvas, frame] = base.body.tee();
-  const [left, right] = crest.body.tee();
+  await Promise.all([base, portrait, crest].map(cancelBody));
+  return refusal(503);
+}
+
+function shieldLabel(images: ShieldEnv['IMAGES'], title: string) {
+  const name = title.toUpperCase().replace(/\s+/g, ' ').slice(0, 100);
+  return images
+    .text(name, {
+      font: { url: 'https://dune.zone/font/desdemona-black-regular.woff' },
+      color: '#EFD887',
+      size: Math.min(64, Math.floor(845 / name.length)),
+    })
+    .transform({ width: 527, height: 74, fit: 'scale-down' });
+}
+
+async function printShield(images: ShieldEnv['IMAGES'], art: Artwork) {
+  const [canvas, frame] = art.base.tee();
+  const [left, right] = art.crest.tee();
   const square = (stream: ReadableStream<Uint8Array>, size: number) =>
-    env.IMAGES.input(stream).transform({ width: size, height: size, fit: 'cover' });
-  const name = data.name.toUpperCase().replace(/\s+/g, ' ').slice(0, 100);
-  const label = env.IMAGES.text(name, {
-    font: { url: 'https://dune.zone/font/desdemona-black-regular.woff' },
-    color: '#EFD887',
-    size: Math.min(64, Math.floor(845 / name.length)),
-  }).transform({ width: 527, height: 74, fit: 'scale-down' });
-  const image = await env.IMAGES.input(canvas)
+    images.input(stream).transform({ width: size, height: size, fit: 'cover' });
+  const label = shieldLabel(images, art.name);
+  const image = await images
+    .input(canvas)
     .draw(square(left, 238), { left: 174, top: 339 })
     .draw(square(right, 238), { left: 1187, top: 339 })
-    .draw(square(portrait.body, 292), { left: 652, top: 202 })
+    .draw(square(art.portrait, 292), { left: 652, top: 202 })
     .draw(frame, { left: 0, top: 0 })
     .draw(label, { top: 600 })
     .output({ format: 'image/png' });
-  const png = await new Response(image.image()).bytes();
+  return await new Response(image.image()).bytes();
+}
+
+async function texture(services: ShieldServices, art: ShieldArt, signal: AbortSignal) {
+  const { env } = services;
+  // A saved game may load on another edge after the name, portrait or crest has changed.
+  const key = `tts/v1/shields/${art.id}/${art.revision}.png`;
+  const saved = await env.ASSET_BUCKET.get(key);
+  if (saved) {
+    return await savedTexture(saved);
+  }
+  const artwork = await shieldArtwork(services, art, signal);
+  if (artwork instanceof Response) {
+    return artwork;
+  }
+  const png = await printShield(env.IMAGES, artwork);
   const response = shieldPng(png);
   if (response.ok) {
     await env.ASSET_BUCKET.put(key, png, {
@@ -206,55 +239,60 @@ async function texture(
   return response;
 }
 
+const models = new Map([
+  ['/api/tts/v1/shield-foot.obj', shieldFootObj],
+  ['/api/tts/v1/shield.obj', shieldObj],
+]);
+
+function shieldRoute(url: URL) {
+  const model = models.get(url.pathname);
+  if (model) {
+    url.search = '';
+    return model;
+  }
+  const match = /^\/api\/tts\/v1\/shields\/([a-z0-9]{32})\.png$/.exec(url.pathname);
+  if (!match) {
+    return null;
+  }
+  const id = match[1]!;
+  const revisions = url.searchParams.getAll('v');
+  const revision = revisions[0]!;
+  if (revisions.length !== 1 || !revisionPattern.test(revision)) {
+    return refusal(400);
+  }
+  url.search = '?v=' + revision;
+  return { id, revision, url };
+}
+
+async function loadShield(route: ShieldArt | (() => string), services: ShieldServices) {
+  if (typeof route === 'function') {
+    return new Response(route(), { headers: { ...TTS_HEADERS, 'Content-Type': 'model/obj' } });
+  }
+  try {
+    return await runWithDeadline(Date.now() + 15_000, (signal) => texture(services, route, signal));
+  } catch {
+    console.error(JSON.stringify({ event: 'tts_shield_failed' }));
+    return refusal(503);
+  }
+}
+
 export async function handleTtsShield(
   request: Request,
   env: ShieldEnv,
   cache: PublicCache,
-  readToken: ReadToken,
-  ctx: ShieldContext
+  sources: ShieldSources
 ): Promise<Response> {
   const url = new URL(request.url);
-  const foot = url.pathname === '/api/tts/v1/shield-foot.obj';
-  const model = foot || url.pathname === '/api/tts/v1/shield.obj';
-  const id = /^\/api\/tts\/v1\/shields\/([a-z0-9]{32})\.png$/.exec(url.pathname)?.[1];
-  if (!model && !id) {
-    return failure(404);
+  const route = readTarget(request, shieldRoute(url));
+  if (route instanceof Response) {
+    return route;
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    const response = failure(405);
-    response.headers.set('Allow', 'GET, HEAD');
-    return response;
-  }
-  const revisions = url.searchParams.getAll('v');
-  const revision = revisions[0] ?? '';
-  if (id && (revisions.length !== 1 || !revisionPattern.test(revision))) {
-    return failure(400);
-  }
-  url.search = model ? '' : '?v=' + revision;
   const response = await publicCachedResponse(
     cache,
     url,
     'tts',
-    async () => {
-      if (!id) {
-        return new Response(foot ? shieldFootObj() : shieldObj(), {
-          headers: { ...headers, 'Content-Type': 'model/obj' },
-        });
-      }
-      try {
-        return await runWithDeadline(Date.now() + 15_000, (signal) =>
-          texture(url, id, revision, env, cache, readToken, ctx, signal)
-        );
-      } catch {
-        console.error(JSON.stringify({ event: 'tts_shield_failed' }));
-        return failure(503);
-      }
-    },
+    () => loadShield(route, { env, cache, ...sources }),
     () => PUBLIC_CACHE_SECONDS.png
   );
-  if (request.method === 'HEAD') {
-    await response.body?.cancel();
-    return new Response(null, response);
-  }
-  return response;
+  return serveRead(request, response);
 }

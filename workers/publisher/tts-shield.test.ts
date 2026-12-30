@@ -74,8 +74,7 @@ async function setup(bucket = memoryR2Bucket()) {
       new Request(root + file, { method, headers: { Cookie: 'private', Authorization: 'private' } }),
       env,
       cache,
-      original,
-      { waitUntil: (write) => writes.push(write) }
+      { readToken: original, ctx: { waitUntil: (write) => writes.push(write) } }
     );
   return {
     read,
