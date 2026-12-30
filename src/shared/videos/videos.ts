@@ -203,7 +203,6 @@ const LANGUAGE_WORDS: Readonly<Record<Exclude<VideoLanguage, 'English' | 'Anothe
   Spanish: [
     'los',
     'las',
-    'una',
     'juego',
     'reglas',
     'como',
@@ -219,7 +218,6 @@ const LANGUAGE_WORDS: Readonly<Record<Exclude<VideoLanguage, 'English' | 'Anothe
   ],
   Italian: [
     'gli',
-    'una',
     'gioco',
     'regole',
     'come',

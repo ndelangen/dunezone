@@ -231,3 +231,11 @@ test("a posted YouTube video's picture is copied to our storage, stepping down f
     vi.useRealTimers();
   }
 });
+
+test('an id that already belongs to a video from the other source is refused, not mistaken for it', async () => {
+  const { poster } = await people();
+  await poster.mutation(api.videos.post, { ...details, link: 'https://youtu.be/12345678901' });
+  await expect(
+    poster.mutation(api.videos.post, { ...details, link: 'https://www.twitch.tv/videos/12345678901' })
+  ).rejects.toThrow(/already uses this address/);
+});

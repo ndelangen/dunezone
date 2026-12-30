@@ -219,6 +219,18 @@ function checkedPost(args: unknown): { title: string; channel: string; summary: 
   return parsed.success ? parsed.data : refuse(parsed.error.issues[0]?.message ?? 'Check the details.');
 }
 
+/*
+ * The video already posted from this link, if any.
+ * A video's address here is its source id alone, so an id may belong to one source only.
+ */
+async function postedAlready(ctx: MutationCtx, link: { source: string; sourceId: string }) {
+  const existing = await videoBySourceId(ctx, link.sourceId);
+  if (existing && existing.source !== link.source) {
+    refuse('Another video already uses this address. Tell an admin.');
+  }
+  return existing;
+}
+
 /* The optional details of a post, left out of the row when the poster gave none. */
 function optionalDetails(args: { recordedOn: string | null; minutes: number | null }, summary: string) {
   return {
@@ -250,7 +262,7 @@ export const post = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
     const link = parseVideoLink(args.link) ?? refuse('That is not a YouTube video or a Twitch recording.');
-    const existing = await videoBySourceId(ctx, link.sourceId);
+    const existing = await postedAlready(ctx, link);
     if (existing) {
       return { sourceId: existing.source_id, existed: true };
     }
