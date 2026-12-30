@@ -256,11 +256,12 @@ class FirstStormTest(unittest.TestCase):
         self.choose("White", 20)
         self.assertEqual(to_python(game.distances), [22])
 
-    def assert_buttons_ignored(self, actor, owner, drafts):
+    def assert_buttons_ignored(self, actor, owner, expected_drafts):
         for button in self.buttons(owner).values():
             self.click(actor, button)
             self.assert_visible_to("White", "Red")
-            self.assertEqual((self.draft("White"), self.draft("Red")), drafts)
+            actual_drafts = self.draft("White"), self.draft("Red")
+            self.assertEqual(actual_drafts, expected_drafts)
 
     def test_each_player_can_only_use_their_own_panel(self):
         game = self.game

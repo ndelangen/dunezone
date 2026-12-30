@@ -294,7 +294,7 @@ class RulebookCatalogue:
         game.printToColor = lambda text, *_: messages.append(text)
         game.turn(game.find(WELCOME), 15)
         self.pages()
-        self.assertIn("https://dune.zone/rulesets/kiss", messages[-1])
+        self.assertIn("https://dune.zone/rulesets/kiss", next(reversed(messages), ""))
         self.draft()
         self.no_lamps()
         self.pages()
@@ -306,7 +306,7 @@ class RulebookCatalogue:
         messages.clear()
         self.books()
         self.pages(white=2)
-        self.assertIn("https://dune.zone/rulesets/kiss", messages[-1])
+        self.assertIn("https://dune.zone/rulesets/kiss", next(reversed(messages), ""))
         self.books()
         self.pages()
 

@@ -331,7 +331,7 @@ class DraftTokens:
         game.find(HOUSE_71_DAWN).setState(2)
         game.flush()
         start_draft(game)
-        for stage in range(2):
+        for _ in range(2):
             snapshot = self.state()
             self.assertEqual(snapshot["stage"], "swap")
             self.assertEqual({pick["id"] for pick in snapshot["picks"]}, {self.rows[60]["id"], "a" * 32})

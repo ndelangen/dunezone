@@ -23,9 +23,11 @@ class RulebookReaders:
             owner = seats[int(key.split(":")[0]) - 1]
             x, z = self.check_book_position(page, hands[owner], key)
             rows.setdefault((owner, round(z, 5)), []).append(x)
-        self.assertEqual({owner for owner, _ in rows}, set(seats))
-        for row in rows.values():
+        owners = set()
+        for (owner, _), row in rows.items():
+            owners.add(owner)
             self.assertAlmostEqual(min(row) + max(row), 0)
+        self.assertEqual(owners, set(seats))
 
     def check_book_position(self, page, hand, key):
         origin = hand.getPosition()
@@ -120,18 +122,22 @@ class RulebookReaders:
         game = self.game
         self.books(frames=2)
         self.pages(white=books[:8])
-        last = game.find("dz:reader:1:8")
+        reader = "dz:reader:1:8"
+        last = game.find(reader)
         last.data.CustomPDF.PDFPage = 5
         last.hidden = None
         saved = game.onSave()
         game.discardCallbacks()
         self.lua.execute(self.save["LuaScript"])
         game.onLoad(saved)
-        self.assertNotIn("White", last.hidden.values())
-        self.assertIn("Red", last.hidden.values())
+        restored = game.find(reader)
+        self.assertEqual(restored.getGUID(), last.getGUID())
+        self.assertIsNotNone(restored.hidden)
+        self.assertNotIn("White", restored.hidden.values())
+        self.assertIn("Red", restored.hidden.values())
         game.flush()
         self.pages(white=books)
-        self.assertEqual(game.find("dz:reader:1:8").getGUID(), last.getGUID())
+        self.assertEqual(game.find(reader).getGUID(), last.getGUID())
         self.assertEqual(last.data.CustomPDF.PDFPage, 5)
         self.assertEqual(self.requests.count(INDEX), 1)
 
