@@ -319,6 +319,7 @@ export const flag = mutation({
       flagged_by: userId,
       reason: args.reason,
       created_at: Date.now(),
+      round: video.flag_round ?? 0,
     });
     await ctx.db.patch(video._id, { open_flags: video.open_flags + 1 });
     if (video.open_flags === 0) {
@@ -480,21 +481,22 @@ export const reviewQueue = adminQuery({
 });
 
 /*
- * Every flag on a video that was there at the admin's answer: a flag left behind would keep its author from ever flagging the video again.
+ * Every flag on a video up to a round: a flag left behind would keep its author from ever flagging the video again.
  * One mutation clears a batch, and a video with more hands the rest to the next run, so no number of flags can make the answer fail.
+ * A flag made after the admin's answer belongs to a later round, so the next run leaves it alone.
  */
-async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>, before = Date.now()) {
+async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>, round: number) {
   let cleared = 0;
   for await (const row of ctx.db
     .query('video_flags')
     .withIndex('by_video_flagged_by', (q) => q.eq('video_id', videoId))) {
-    if (row.created_at > before) {
+    if ((row.round ?? 0) > round) {
       continue;
     }
     await ctx.db.delete(row._id);
     cleared += 1;
     if (cleared >= FLAG_BATCH) {
-      await ctx.scheduler.runAfter(0, internal.videos.clearOlderFlags, { videoId, before });
+      await ctx.scheduler.runAfter(0, internal.videos.clearOlderFlags, { videoId, round });
       return;
     }
   }
@@ -502,10 +504,10 @@ async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>, before = Date
 
 /** Carries on clearing a video's answered flags where the last batch stopped. */
 export const clearOlderFlags = internalMutation({
-  args: { videoId: v.id('videos'), before: v.number() },
+  args: { videoId: v.id('videos'), round: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await clearFlags(ctx, args.videoId, args.before);
+    await clearFlags(ctx, args.videoId, args.round);
     return null;
   },
 });
@@ -518,8 +520,13 @@ export const keep = mutation({
     await requireAdminUserId(ctx);
     const video = await ctx.db.get('videos', args.videoId);
     if (video) {
-      await clearFlags(ctx, video._id);
-      await ctx.db.patch(video._id, { reviewed_at: video.reviewed_at ?? Date.now(), open_flags: 0 });
+      const round = video.flag_round ?? 0;
+      await clearFlags(ctx, video._id, round);
+      await ctx.db.patch(video._id, {
+        reviewed_at: video.reviewed_at ?? Date.now(),
+        open_flags: 0,
+        flag_round: round + 1,
+      });
     }
     return null;
   },
@@ -535,7 +542,8 @@ export const remove = mutation({
     if (!video) {
       return null;
     }
-    await clearFlags(ctx, video._id);
+    /* The video goes, so no later round can come. */
+    await clearFlags(ctx, video._id, Number.MAX_SAFE_INTEGER);
     const suggestions = await ctx.db
       .query('video_suggestions')
       .withIndex('by_video_created', (q) => q.eq('video_id', video._id))

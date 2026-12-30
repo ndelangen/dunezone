@@ -940,6 +940,8 @@ export default defineSchema({
     reviewed_at: v.optional(v.number()),
     /** How many viewers' flags an admin has not answered yet; above zero the page says so. */
     open_flags: v.number(),
+    /** How many times an admin has answered this video's flags; a flag carries the round it was made in. */
+    flag_round: v.optional(v.number()),
   })
     .index('by_source_id', ['source_id'])
     .index('by_category_created', ['category', 'created_at'])
@@ -953,6 +955,8 @@ export default defineSchema({
     flagged_by: v.id('users'),
     reason: v.string(),
     created_at: v.number(),
+    /** The video's round of flags this one belongs to: an admin's answer clears that round and leaves later ones alone. */
+    round: v.optional(v.number()),
   })
     .index('by_video_flagged_by', ['video_id', 'flagged_by'])
     .index('by_flagged_by', ['flagged_by']),
