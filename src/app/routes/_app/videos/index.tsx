@@ -1,15 +1,19 @@
 import { Anchor, Checkbox, Group, Select, Stack, Text, ThemeIcon } from '@mantine/core';
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { EmptyResults } from '@ui/block/EmptyResults';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
-import { CallToAction } from '@ui/control/CallToAction';
-import { LabeledAction } from '@ui/control/LabeledAction';
-import { Eyebrow } from '@ui/content/Eyebrow';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { Eyebrow } from '@ui/content/Eyebrow';
+import { CallToAction } from '@ui/control/CallToAction';
+import { ControlBlock } from '@ui/control/ControlBlock';
+import { LabeledAction } from '@ui/control/LabeledAction';
+import { SearchRefine } from '@ui/control/SearchRefine';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { fadingItemClass, ScrollLane } from '@ui/list/ScrollLane';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
+import { Toolbar } from '@ui/surface/Toolbar';
 import { ArrowRight, Video as VideoIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -87,7 +91,11 @@ function SuggestAVideo() {
 }
 
 const seeAll = (category: (typeof CATEGORIES)[number]) => (
-  <Anchor renderRoot={(props) => <Link {...props} to="/videos" search={{ category: category.id }} />} fw={700} size="sm">
+  <Anchor
+    renderRoot={(props) => <Link {...props} to="/videos" search={{ category: category.id }} />}
+    fw={700}
+    size="sm"
+  >
     All {videosIn(category.id).length} {category.label.toLowerCase()} <ArrowRight size={14} aria-hidden />
   </Anchor>
 );
@@ -164,11 +172,17 @@ const ORDERS = ['Newest on Dune Zone', 'Most recently recorded', 'Oldest recordi
  * A plain grid with the few ways to narrow it that matter across languages and sources, and the order by when a video was added or recorded.
  */
 function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[number] }>) {
+  const [query, setQuery] = useState('');
   const [language, setLanguage] = useState(LANGUAGES[0]);
   const [order, setOrder] = useState(ORDERS[0]);
   const [sources, setSources] = useState<VideoSource[]>(['youtube', 'twitch']);
   const shown = [...videosIn(category.id)]
-    .filter((video) => sources.includes(video.source) && (language === LANGUAGES[0] || video.language === language))
+    .filter(
+      (video) =>
+        sources.includes(video.source) &&
+        (language === LANGUAGES[0] || video.language === language) &&
+        `${video.title} ${video.channel}`.toLowerCase().includes(query.trim().toLowerCase())
+    )
     .sort((first, second) => {
       if (order === ORDERS[0]) {
         return second.added.localeCompare(first.added);
@@ -177,6 +191,15 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
         ? second.recorded.localeCompare(first.recorded)
         : first.recorded.localeCompare(second.recorded);
     });
+  const orderSelect = (
+    <Select
+      aria-label="Order"
+      data={ORDERS}
+      value={order}
+      onChange={(value) => setOrder(value ?? ORDERS[0])}
+      allowDeselect={false}
+    />
+  );
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
@@ -186,32 +209,73 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
           lede={category.about}
         />
       </PageLayout.Header>
+      <PageLayout.Toolbar>
+        <Toolbar>
+          <Toolbar.Center>
+            <SearchRefine
+              label="Video filters"
+              search={{
+                value: query,
+                onChange: setQuery,
+                type: 'search',
+                label: 'Search videos',
+                placeholder: 'Search by title or channel…',
+              }}
+              refine={{
+                label: 'Refine videos',
+                active: (language === LANGUAGES[0] ? 0 : 1) + (sources.length === 2 ? 0 : 1),
+                content: (
+                  <>
+                    <ControlBlock title="Order" input={orderSelect} />
+                    <ControlBlock
+                      title="Language"
+                      input={(field) => (
+                        <Select
+                          {...field}
+                          data={LANGUAGES}
+                          value={language}
+                          onChange={(value) => setLanguage(value ?? LANGUAGES[0])}
+                          allowDeselect={false}
+                        />
+                      )}
+                    />
+                    <ControlBlock
+                      title="Source"
+                      input={
+                        <Checkbox.Group
+                          aria-label="Source"
+                          value={sources}
+                          onChange={(value) => setSources(value as VideoSource[])}
+                        >
+                          <Group gap="md">
+                            <Checkbox value="youtube" label="YouTube" color="selected" />
+                            <Checkbox value="twitch" label="Twitch" color="selected" />
+                          </Group>
+                        </Checkbox.Group>
+                      }
+                    />
+                  </>
+                ),
+              }}
+            >
+              {orderSelect}
+              <Select
+                aria-label="Language"
+                data={LANGUAGES}
+                value={language}
+                onChange={(value) => setLanguage(value ?? LANGUAGES[0])}
+                allowDeselect={false}
+              />
+            </SearchRefine>
+          </Toolbar.Center>
+        </Toolbar>
+      </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="lg">
-          <Group gap="lg" align="center">
-            <Select
-              aria-label="Language"
-              data={LANGUAGES}
-              value={language}
-              onChange={(value) => setLanguage(value ?? LANGUAGES[0])}
-              allowDeselect={false}
-            />
-            <Select
-              aria-label="Order"
-              data={ORDERS}
-              value={order}
-              onChange={(value) => setOrder(value ?? ORDERS[0])}
-              allowDeselect={false}
-            />
-            <Checkbox.Group aria-label="Source" value={sources} onChange={(value) => setSources(value as VideoSource[])}>
-              <Group gap="md">
-                <Checkbox value="youtube" label="YouTube" color="selected" />
-                <Checkbox value="twitch" label="Twitch" color="selected" />
-              </Group>
-            </Checkbox.Group>
-          </Group>
           {shown.length === 0 ? (
-            <Text c="dimmed">No video matches. Try another language or source.</Text>
+            <Surface padding="xl">
+              <EmptyResults title="No video matches">Try fewer words, another language or another source.</EmptyResults>
+            </Surface>
           ) : (
             <TileGrid size="wide" aria-label={category.label}>
               {shown.map((video) => (

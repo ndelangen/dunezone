@@ -4,9 +4,21 @@ import { Link } from '@tanstack/react-router';
 import { formatStableDate } from '@ui/content/dates';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import type { StatusBadgeTone } from '@ui/content/StatusBadge';
+import { IconAction } from '@ui/control/IconAction';
 import { Surface } from '@ui/surface';
 import clsx from 'clsx';
-import { Clock, Flag, GraduationCap, Hourglass, Languages, Megaphone, Microscope, Play, Radio, Swords } from 'lucide-react';
+import {
+  Clock,
+  Flag,
+  GraduationCap,
+  Hourglass,
+  Languages,
+  Megaphone,
+  Microscope,
+  Play,
+  Radio,
+  Swords,
+} from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -90,7 +102,7 @@ export function VideoFrame({
   bare = false,
 }: Readonly<{ video: Video; large?: boolean; bare?: boolean }>) {
   /* A large frame asks for the sharpest picture first; YouTube has none for some videos, so it steps down before giving up. */
-  const sizes = large ? ['maxresdefault', 'hqdefault'] : ['mqdefault'];
+  const sizes = large ? ['maxresdefault', 'sddefault', 'hqdefault'] : ['mqdefault'];
   const [step, setStep] = useState(0);
   const setFailed = (_failed: true) => setStep((current) => current + 1);
   const picture =
@@ -100,7 +112,14 @@ export function VideoFrame({
   return (
     <div className={styles.frame}>
       {picture ? (
-        <img src={picture} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img
+          src={picture}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(true)}
+          /* YouTube answers a missing size with a 120px placeholder rather than an error. */
+          onLoad={(event) => (event.currentTarget.naturalWidth <= 120 ? setFailed(true) : undefined)}
+        />
       ) : (
         <div className={styles.noPicture} aria-hidden>
           <Play size={large ? 44 : 26} />
@@ -248,7 +267,11 @@ export function VideoRow({
     </>
   );
   return plain ? (
-    <article className={clsx(styles.row, styles.plainRow)} aria-labelledby={titleId} data-current={current || undefined}>
+    <article
+      className={clsx(styles.row, styles.plainRow)}
+      aria-labelledby={titleId}
+      data-current={current || undefined}
+    >
       {content}
     </article>
   ) : (
@@ -278,16 +301,16 @@ export function VideoPlayer({ video }: Readonly<{ video: Video }>) {
       ) : (
         <>
           <VideoFrame video={video} large bare />
-          <button
-            type="button"
-            className={styles.playButton}
-            aria-label={`Play ${video.title}`}
-            onClick={() => setPlaying(video.slug)}
-          >
-            <span className={styles.playDisc}>
-              <Play size={30} aria-hidden />
-            </span>
-          </button>
+          <div className={styles.playButton}>
+            <IconAction
+              label={`Play ${video.title}`}
+              tooltip="Play"
+              icon={<Play size={28} />}
+              size="xl"
+              emphasis="strong"
+              onClick={() => setPlaying(video.slug)}
+            />
+          </div>
         </>
       )}
     </div>

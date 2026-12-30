@@ -170,45 +170,15 @@
   border: 0;
 }
 
+/* The play action sits in the middle of the picture; the action itself is the kit's. */
 .playButton {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 0;
-  cursor: pointer;
-  background: none;
-  border: 0;
+  pointer-events: none;
 }
 
-.playDisc {
-  display: grid;
-  place-items: center;
-  width: 4.5rem;
-  color: var(--color-ink);
-  background: var(--color-brand);
-  border-radius: 50%;
-  aspect-ratio: 1;
-  box-shadow: 0 4px 24px rgb(from var(--color-shadow) r g b / 45%);
-}
-
-.playButton:hover .playDisc {
-  box-shadow: 0 4px 32px rgb(from var(--color-shadow) r g b / 75%);
-}
-
-.playButton:focus-visible {
-  outline: none;
-}
-
-.playButton:focus-visible .playDisc {
-  outline: 3px solid var(--color-focus-ring);
-  outline-offset: 3px;
-}
-
-/* On a phone a row's picture shrinks so its words keep room. */
-@container page-frame (width < 30rem) {
-  .row {
-    grid-template-columns: 6.5rem minmax(0, 1fr);
-    gap: var(--space-sm);
-  }
+.playButton > * {
+  pointer-events: auto;
 }

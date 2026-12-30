@@ -23,12 +23,3 @@
     grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) auto;
   }
 }
-
-.suggested {
-  padding: 0.125rem var(--space-sm);
-  color: var(--color-brand);
-  font-size: var(--mantine-font-size-sm);
-  font-weight: 600;
-  border: 2px dashed var(--color-brand);
-  border-radius: var(--radius-pill);
-}

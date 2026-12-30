@@ -5,11 +5,15 @@ import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { formatStableDate } from '@ui/content/dates';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
-import { HelpMark } from '@ui/content/HelpMark';
+import { StatusBadge } from '@ui/content/StatusBadge';
+import { ControlBlock } from '@ui/control/ControlBlock';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { SelectableRow } from '@ui/control/SelectableRow';
 import { PageLayout } from '@ui/layout/PageLayout';
+import { ChipList } from '@ui/list/ChipList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Card } from '@ui/surface/Card';
@@ -43,7 +47,14 @@ export const Route = createFileRoute('/_app/videos/watch')({
   component: WatchPage,
 });
 
-const FACTIONS: readonly BaseFaction[] = ['Atreides', 'Harkonnen', 'Emperor', 'Spacing Guild', 'Fremen', 'Bene Gesserit'];
+const FACTIONS: readonly BaseFaction[] = [
+  'Atreides',
+  'Harkonnen',
+  'Emperor',
+  'Spacing Guild',
+  'Fremen',
+  'Bene Gesserit',
+];
 const RULESETS = ['GF9', 'Dreamrules', 'KISS'];
 const LANGUAGES = ['English', 'German', 'French', 'Spanish', 'Italian', 'Polish', 'Dutch', 'Another language'];
 const FLAG_REASONS = [
@@ -98,7 +109,7 @@ function Theatre({ video, details, signedIn }: Readonly<{ video: Video; details:
   const others = newestFirst(videosIn(video.category)).filter((other) => other.slug !== video.slug);
   return (
     <PageLayout>
-      <PageLayout.Header size="compact">
+      <PageLayout.Header size="collapsed">
         <PageTitle title={video.title} breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>} />
       </PageLayout.Header>
       <PageLayout.Content width="viewport">
@@ -147,25 +158,39 @@ function ReviewNotice({ video, flagged }: Readonly<{ video: Video; flagged: bool
   ) : null;
 }
 
-/* One tag: a word, or a faction with its token. A suggested one wears a dashed edge and an hourglass that says an admin will review it. */
-function TagChip({ tag, figure }: Readonly<{ tag: Tag; figure?: ReactNode }>) {
-  const chip = (
-    <span className={styles.tag} data-pending={tag.pending || undefined}>
-      {figure}
-      {tag.name}
-      {tag.pending ? <Hourglass size={12} aria-label="Awaiting review" /> : null}
-    </span>
-  );
-  return tag.pending ? (
-    <Tooltip label={PENDING} multiline withArrow>
-      {chip}
-    </Tooltip>
-  ) : (
-    chip
+const factionFigure = (name: string) => <FactionTokens factions={[name as BaseFaction]} />;
+
+/**
+ * One line of tags, all from the kit: the settled ones as a chip list, and each suggested one as a pending badge that says on hover that an admin will review it.
+ * `figures` draws a faction's token beside its name.
+ */
+function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[]; figures?: boolean; empty: string }>) {
+  const settled = tags.filter((tag) => !tag.pending);
+  const pending = tags.filter((tag) => tag.pending);
+  if (tags.length === 0) {
+    return <EmptyNote>{empty}</EmptyNote>;
+  }
+  return (
+    <Group gap="sm">
+      <ChipList
+        items={settled.map((tag) => ({
+          key: tag.name,
+          label: tag.name,
+          ...(figures ? { figure: factionFigure(tag.name) } : {}),
+        }))}
+      />
+      {pending.map((tag) => (
+        <Tooltip key={tag.name} label={PENDING} multiline withArrow>
+          <span>
+            <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+              {`${tag.name}, suggested`}
+            </StatusBadge>
+          </span>
+        </Tooltip>
+      ))}
+    </Group>
   );
 }
-
-const factionFigure = (name: string) => <FactionTokens factions={[name as BaseFaction]} />;
 
 /* The form behind every "suggest" button: one choice and a send. It closes itself once sent. */
 function SuggestPopover({
@@ -190,16 +215,18 @@ function SuggestPopover({
       <Popover.Target>{trigger(() => setOpened((open) => !open))}</Popover.Target>
       <Popover.Dropdown>
         <Stack gap="sm" className={styles.popover}>
-          <Text fw={700} size="sm">
-            {title}
-          </Text>
-          <Select
-            aria-label={title}
-            placeholder={placeholder}
-            data={[...options]}
-            value={value}
-            onChange={setValue}
-            comboboxProps={{ withinPortal: false }}
+          <ControlBlock
+            title={title}
+            input={(field) => (
+              <Select
+                {...field}
+                placeholder={placeholder}
+                data={[...options]}
+                value={value}
+                onChange={setValue}
+                comboboxProps={{ withinPortal: false }}
+              />
+            )}
           />
           <Group justify="flex-end">
             <LabeledAction
@@ -269,16 +296,18 @@ function FlagAction({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: bool
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap="sm" className={styles.popover}>
-          <Radio.Group aria-label="Why flag this video?" value={reason} onChange={setReason}>
-            <Stack gap="xs">
-              <Text fw={700} size="sm">
-                What is wrong with it?
-              </Text>
-              {FLAG_REASONS.map((entry) => (
-                <Radio key={entry} value={entry} label={entry} color="selected" />
-              ))}
-            </Stack>
-          </Radio.Group>
+          <ControlBlock
+            title="What is wrong with it?"
+            input={
+              <Radio.Group aria-label="What is wrong with it?" value={reason} onChange={setReason}>
+                <Stack gap="xs">
+                  {FLAG_REASONS.map((entry) => (
+                    <Radio key={entry} value={entry} label={entry} color="selected" />
+                  ))}
+                </Stack>
+              </Radio.Group>
+            }
+          />
           <Group justify="flex-end">
             <LabeledAction
               emphasis="strong"
@@ -303,7 +332,9 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
     <LabeledAction
       icon={<ExternalLink size={16} />}
       href={
-        video.source === 'youtube' ? `https://www.youtube.com/watch?v=${video.sourceId ?? ''}` : 'https://www.twitch.tv/'
+        video.source === 'youtube'
+          ? `https://www.youtube.com/watch?v=${video.sourceId ?? ''}`
+          : 'https://www.twitch.tv/'
       }
       target="_blank"
       rel="noopener noreferrer"
@@ -313,66 +344,60 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
   );
 }
 
-/* The three lines a viewer can add to: the language, the Rulesets and the factions. */
+/* The three lines a viewer can add to: the language, the Rulesets and the factions, each a kit field block with its way to suggest beside its name. */
 function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
   return (
-    <dl className={styles.related}>
-      <dt>
-        <Eyebrow>Language</Eyebrow>
-        <HelpMark text={'Detected from the video.\nCorrect it if it is wrong.'} />
-      </dt>
-      <dd>
-        <TagChip tag={edits.language} />
-        <SuggestIcon
-          label="Correct the language"
-          icon={<Pencil size={14} />}
-          signedIn={signedIn}
-          title="What language is spoken?"
-          options={LANGUAGES}
-          placeholder="Pick a language"
-          send="Correct"
-          onSend={edits.correctLanguage}
-        />
-      </dd>
-      <dt>
-        <Eyebrow>Rulesets</Eyebrow>
-        <HelpMark text={'The rules the video teaches,\nor the table plays by.'} />
-      </dt>
-      <dd>
-        {edits.rulesets.length === 0 ? <Text c="dimmed">None yet</Text> : null}
-        {edits.rulesets.map((tag) => (
-          <TagChip key={tag.name} tag={tag} />
-        ))}
-        <SuggestIcon
-          label="Suggest a related Ruleset"
-          icon={<Plus size={14} />}
-          signedIn={signedIn}
-          title="Which Ruleset is related?"
-          options={RULESETS}
-          placeholder="Pick a Ruleset"
-          onSend={edits.addRuleset}
-        />
-      </dd>
-      <dt>
-        <Eyebrow>Factions</Eyebrow>
-        <HelpMark text={'The factions the video is about,\nor the ones at its table.'} />
-      </dt>
-      <dd>
-        {edits.factions.length === 0 ? <Text c="dimmed">None yet</Text> : null}
-        {edits.factions.map((tag) => (
-          <TagChip key={tag.name} tag={tag} figure={factionFigure(tag.name)} />
-        ))}
-        <SuggestIcon
-          label="Suggest a related faction"
-          icon={<Plus size={14} />}
-          signedIn={signedIn}
-          title="Which faction is related?"
-          options={FACTIONS}
-          placeholder="Pick a faction"
-          onSend={edits.addFaction}
-        />
-      </dd>
-    </dl>
+    <Stack gap="md" className={styles.related}>
+      <ControlBlock
+        title="Language"
+        description={'Detected from the video.\nCorrect it if it is wrong.'}
+        tool={
+          <SuggestIcon
+            label="Correct the language"
+            icon={<Pencil size={14} />}
+            signedIn={signedIn}
+            title="What language is spoken?"
+            options={LANGUAGES}
+            placeholder="Pick a language"
+            send="Correct"
+            onSend={edits.correctLanguage}
+          />
+        }
+        input={<Tags tags={[edits.language]} empty="Not known yet." />}
+      />
+      <ControlBlock
+        title="Rulesets"
+        description={'The rules the video teaches,\nor the table plays by.'}
+        tool={
+          <SuggestIcon
+            label="Suggest a related Ruleset"
+            icon={<Plus size={14} />}
+            signedIn={signedIn}
+            title="Which Ruleset is related?"
+            options={RULESETS}
+            placeholder="Pick a Ruleset"
+            onSend={edits.addRuleset}
+          />
+        }
+        input={<Tags tags={edits.rulesets} empty="No Ruleset tagged yet." />}
+      />
+      <ControlBlock
+        title="Factions"
+        description={'The factions the video is about,\nor the ones at its table.'}
+        tool={
+          <SuggestIcon
+            label="Suggest a related faction"
+            icon={<Plus size={14} />}
+            signedIn={signedIn}
+            title="Which faction is related?"
+            options={FACTIONS}
+            placeholder="Pick a faction"
+            onSend={edits.addFaction}
+          />
+        }
+        input={<Tags tags={edits.factions} figures empty="No faction tagged yet." />}
+      />
+    </Stack>
   );
 }
 
@@ -382,10 +407,10 @@ function Chapters({ video }: Readonly<{ video: Video }>) {
     <ol className={styles.chapters}>
       {(video.chapters ?? []).map((chapter) => (
         <li key={chapter.at}>
-          <button type="button" className={styles.chapter}>
+          <SelectableRow onSelect={() => undefined}>
             <span className={styles.chapterAt}>{chapter.at}</span>
-            <span>{chapter.label}</span>
-          </button>
+            {chapter.label}
+          </SelectableRow>
         </li>
       ))}
     </ol>

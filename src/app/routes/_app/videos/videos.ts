@@ -70,7 +70,14 @@ export const CATEGORIES: readonly Readonly<{ id: VideoCategory; label: string; o
   },
 ];
 
-const ALL_SIX: readonly BaseFaction[] = ['Atreides', 'Harkonnen', 'Emperor', 'Spacing Guild', 'Fremen', 'Bene Gesserit'];
+const ALL_SIX: readonly BaseFaction[] = [
+  'Atreides',
+  'Harkonnen',
+  'Emperor',
+  'Spacing Guild',
+  'Fremen',
+  'Bene Gesserit',
+];
 
 const channelNames: Record<string, string> = channels;
 
@@ -323,9 +330,11 @@ export const videosIn = (category: VideoCategory): readonly Video[] =>
 export const newestFirst = (videos: readonly Video[]): readonly Video[] =>
   [...videos].sort((first, second) => second.added.localeCompare(first.added));
 
-export const videoBySlug = (slug: string | undefined): Video => VIDEOS.find((video) => video.slug === slug) ?? VIDEOS[0];
+export const videoBySlug = (slug: string | undefined): Video =>
+  VIDEOS.find((video) => video.slug === slug) ?? VIDEOS[0];
 
-export const categoryOf = (video: Video) => CATEGORIES.find((category) => category.id === video.category) ?? CATEGORIES[0];
+export const categoryOf = (video: Video) =>
+  CATEGORIES.find((category) => category.id === video.category) ?? CATEGORIES[0];
 
 /** "3 h 32 min" for a long video, "34 min" for a short one. */
 export function lengthOf(minutes: number): string {

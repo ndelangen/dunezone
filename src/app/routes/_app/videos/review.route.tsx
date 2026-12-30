@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
@@ -64,14 +65,34 @@ const change = (label: string, value: string) => (
     <Text size="sm" c="dimmed">
       {label}
     </Text>
-    <span className={styles.suggested}>{value}</span>
+    <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+      {value}
+    </StatusBadge>
   </>
 );
 
 const SUGGESTIONS: readonly Entry[] = [
-  { id: 'tag-1', video: videoBySlug('hiofWvad3vQ'), note: change('Related faction', 'Emperor'), by: 'Irulan', when: '3 hours ago' },
-  { id: 'tag-2', video: videoBySlug('hiofWvad3vQ'), note: change('Related Ruleset', 'GF9'), by: 'Irulan', when: '3 hours ago' },
-  { id: 'tag-3', video: videoBySlug('Js_WINTqtjo'), note: change('Language', 'English, was German'), by: 'Gurney', when: 'yesterday' },
+  {
+    id: 'tag-1',
+    video: videoBySlug('hiofWvad3vQ'),
+    note: change('Related faction', 'Emperor'),
+    by: 'Irulan',
+    when: '3 hours ago',
+  },
+  {
+    id: 'tag-2',
+    video: videoBySlug('hiofWvad3vQ'),
+    note: change('Related Ruleset', 'GF9'),
+    by: 'Irulan',
+    when: '3 hours ago',
+  },
+  {
+    id: 'tag-3',
+    video: videoBySlug('Js_WINTqtjo'),
+    note: change('Language', 'English, was German'),
+    by: 'Gurney',
+    when: 'yesterday',
+  },
 ];
 
 function ReviewPage() {
@@ -88,7 +109,9 @@ function ReviewPage() {
         <Stack gap="xl" className={styles.column}>
           <Queue
             title="Flagged"
-            help={'A viewer flagged these, and you were alerted.\nThe video stays up, marked as flagged, until you decide.'}
+            help={
+              'A viewer flagged these, and you were alerted.\nThe video stays up, marked as flagged, until you decide.'
+            }
             entries={FLAGS}
             keep="Keep it"
             drop="Remove video"
@@ -141,7 +164,7 @@ function Queue({
   return (
     <Section title={`${title} (${open.length})`} help={help}>
       {open.length === 0 ? (
-        <Text c="dimmed">{done}</Text>
+        <EmptyNote>{done}</EmptyNote>
       ) : (
         <Stack gap="md">
           {open.map((entry) => (
