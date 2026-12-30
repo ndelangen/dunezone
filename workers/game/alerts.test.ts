@@ -184,6 +184,17 @@ describe('flagged video alert', () => {
       headers: secret === null ? {} : { 'cf-webhook-auth': secret },
     });
 
+  test('answers 502 when the video email did not go out, so the backend knocks again', async () => {
+    const { env, markers } = relay({
+      VIDEO_ALERT_SECRET_SHA256: SECRET_SHA256,
+      ALERT_EMAIL: { send: vi.fn(async () => Promise.reject(new TypeError('unverified'))) } as unknown as SendEmail,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const response = await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now: laterWindow() });
+    expect(response?.status).toBe(502);
+    warn.mockRestore();
+  });
+
   test('does not exist until both the inbox and the secret hash are configured', async () => {
     for (const overrides of [{}, { ALERT_EMAIL_TO: undefined, VIDEO_ALERT_SECRET_SHA256: SECRET_SHA256 }]) {
       const { env, send, markers } = relay(overrides);

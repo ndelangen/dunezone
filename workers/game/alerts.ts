@@ -76,17 +76,19 @@ async function sendAlert(
   binding: SendEmail,
   to: string,
   message: { subject: string; text: string } = { subject: '[dune.zone] Worker issue reported', text: ALERT_EMAIL_TEXT }
-): Promise<void> {
+): Promise<boolean> {
   try {
     await binding.send({
       from: { name: 'dune.zone alerts', email: ALERT_SENDER },
       to,
       ...message,
     });
+    return true;
   } catch (error) {
     console.warn(
       JSON.stringify({ event: 'alert-email-failed', error: error instanceof Error ? error.name : 'unknown' })
     );
+    return false;
   }
 }
 
@@ -162,9 +164,10 @@ export async function handleVideoAlert(
     /* Said apart from "sent", so the backend knows to knock again after the interval. */
     return answer(429, { 'Retry-After': String(ALERT_INTERVAL_SECONDS) });
   }
-  await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO, {
+  const sent = await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO, {
     subject: '[dune.zone] A video was flagged',
     text: VIDEO_ALERT_EMAIL_TEXT,
   });
-  return answer(202);
+  /* An email that did not go out is said so, and the backend knocks again later. */
+  return answer(sent ? 202 : 502);
 }

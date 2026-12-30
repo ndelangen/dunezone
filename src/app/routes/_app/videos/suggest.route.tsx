@@ -7,6 +7,7 @@ import {
   VIDEO_TITLE_MAX,
   guessVideoLanguage,
   parseVideoLink,
+  videoPostSchema,
 } from '@shared/videos/videos';
 import type { VideoCategory, VideoLink } from '@shared/videos/videos';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -110,16 +111,15 @@ const EMPTY_DRAFT: Draft = {
 
 type DraftFields = { draft: Draft; set: (change: Partial<Draft>) => void };
 
-/* Why the post button is off, or nothing when the video can be posted. */
-function blockedReason(signedIn: boolean, linked: boolean, lookup: Lookup, named: Found): string | undefined {
+/* Why the post button is off, or nothing when the video can be posted: the page's own reasons, then the shared rules the backend also checks. */
+function blockedReason(signedIn: boolean, linked: boolean, lookup: Lookup, args: ReturnType<typeof postArgs>) {
   const reasons: Array<[boolean, string]> = [
     [!signedIn, 'Sign in to post a video'],
     [!linked, 'Paste a YouTube or Twitch link first'],
     [lookup.state === 'looking', 'Looking the video up'],
-    [named.title === '', 'Give the video its title and channel'],
-    [named.channel === '', 'Give the video its title and channel'],
   ];
-  return reasons.find(([blocked]) => blocked)?.[1];
+  const own = reasons.find(([blocked]) => blocked)?.[1];
+  return own ?? videoPostSchema.safeParse(args).error?.issues[0]?.message;
 }
 
 /* The draft as the server takes it. */
@@ -346,9 +346,11 @@ function SuggestPage() {
   const named = lookup.state === 'found' ? lookup.found : { title: draft.title.trim(), channel: draft.channel.trim() };
   const language = draft.language ?? guessVideoLanguage(`${named.title} ${named.channel}`);
 
+  const args = postArgs(draft, named, language);
+
   const send = () => {
     setRefusal(null);
-    post.mutate(postArgs(draft, named, language), {
+    post.mutate(args, {
       onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
       onError: (error) => setRefusal(videoRefusal(error)),
     });
@@ -377,7 +379,7 @@ function SuggestPage() {
               <LabeledAction
                 emphasis="strong"
                 icon={<Send size={16} />}
-                disabledReason={blockedReason(signedIn, parsed !== null, lookup, named)}
+                disabledReason={blockedReason(signedIn, parsed !== null, lookup, args)}
                 busy={post.isPending}
                 onClick={send}
               >

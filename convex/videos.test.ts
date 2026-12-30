@@ -71,7 +71,7 @@ test('posting needs an account and a real link, and the same video is not posted
     sourceId: 'teFtMnO17_s',
     existed: true,
   });
-  expect(await t.query(api.videos.category, { category: 'teaching' })).toHaveLength(1);
+  expect((await t.query(api.videos.category, { category: 'teaching' })).videos).toHaveLength(1);
 });
 
 test("an admin's own post counts as reviewed", async () => {

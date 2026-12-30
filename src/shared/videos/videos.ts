@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /*
  * What the videos section means by its words, shared by the backend and the pages.
  * A video is a link to YouTube or Twitch that someone posted: the site stores what it is about, never the video itself.
@@ -118,8 +120,40 @@ export function videoSourceUrl({ source, sourceId }: VideoLink): string {
 
 /** A calendar day as `YYYY-MM-DD`, the form a recording date is stored in. */
 export function isVideoDay(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  /* A day the calendar lacks, such as 31 February, parses into the next month: only a day that reads back the same is real. */
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
+
+const videoName = z
+  .string()
+  .trim()
+  .min(1, 'A video needs a title and a channel.')
+  .max(VIDEO_TITLE_MAX, 'A video needs a title and a channel.');
+
+/** What a posted video's details must be, checked by the form and again by the backend; the messages are for the poster. */
+export const videoPostSchema = z.object({
+  title: videoName,
+  channel: videoName,
+  summary: z.string().trim().max(VIDEO_NOTE_MAX, `Keep the summary under ${VIDEO_NOTE_MAX} characters.`),
+  language: z.string().refine((value) => member(VIDEO_LANGUAGES, value), 'Pick a language from the list.'),
+  recordedOn: z.string().refine(isVideoDay, 'The recording date is not a date.').nullable(),
+  minutes: z
+    .number()
+    .refine(
+      (value) => Number.isInteger(value) && value > 0 && value < 24 * 60,
+      'The length is not a number of minutes.'
+    )
+    .nullable(),
+});
+
+/** A suggested detail: a kind, and a value from that kind's list. */
+export const videoSuggestionSchema = z
+  .object({ kind: z.enum(VIDEO_SUGGESTION_KINDS), value: z.string() })
+  .refine(({ kind, value }) => isVideoSuggestionValue(kind, value), 'Pick a value from the list.');
 
 /*
  * Everyday words that give a language away in a short title.

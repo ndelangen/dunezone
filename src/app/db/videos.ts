@@ -1,11 +1,10 @@
-import type { VideoCategory, VideoSuggestionKind } from '@shared/videos/videos';
-import type { FunctionReturnType } from 'convex/server';
+import type { VideoCategory } from '@shared/videos/videos';
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 
 import { db } from '@db/core';
 import { toLiveQueryResult, useLiveMutation, useLiveQuery } from '@app/db/core/live';
 
 import { api } from '../../../convex/_generated/api';
-import type { Id } from '../../../convex/_generated/dataModel';
 
 /** A video as every page draws it: where it plays, what it is about, and whether an admin has looked. */
 export type Video = NonNullable<FunctionReturnType<typeof api.videos.watch>>['video'];
@@ -37,42 +36,17 @@ export function useVideoReviewQueue() {
   return toLiveQueryResult(useLiveQuery(api.videos.reviewQueue, {}));
 }
 
-export type PostVideoInput = {
-  link: string;
-  title: string;
-  channel: string;
-  category: VideoCategory;
-  language: string;
-  recordedOn: string | null;
-  minutes: number | null;
-  rulesets: string[];
-  factions: string[];
-  summary: string;
-};
-
-export function usePostVideo() {
-  return useLiveMutation<PostVideoInput, { sourceId: string; existed: boolean }>(api.videos.post);
+/* A mutation hook typed from the function it calls, so the server owns both shapes. */
+function useVideoMutation<Mutation extends FunctionReference<'mutation'>>(mutation: Mutation) {
+  return useLiveMutation<FunctionArgs<Mutation>, FunctionReturnType<Mutation>>(mutation);
 }
 
-export function useFlagVideo() {
-  return useLiveMutation<{ videoId: Id<'videos'>; reason: string }, null>(api.videos.flag);
-}
-
-export function useSuggestVideoDetail() {
-  return useLiveMutation<{ videoId: Id<'videos'>; kind: VideoSuggestionKind; value: string }, null>(api.videos.suggest);
-}
-
-export function useKeepVideo() {
-  return useLiveMutation<{ videoId: Id<'videos'> }, null>(api.videos.keep);
-}
-
-export function useRemoveVideo() {
-  return useLiveMutation<{ videoId: Id<'videos'> }, null>(api.videos.remove);
-}
-
-export function useAnswerVideoSuggestion() {
-  return useLiveMutation<{ suggestionId: Id<'video_suggestions'>; accept: boolean }, null>(api.videos.answerSuggestion);
-}
+export const usePostVideo = () => useVideoMutation(api.videos.post);
+export const useFlagVideo = () => useVideoMutation(api.videos.flag);
+export const useSuggestVideoDetail = () => useVideoMutation(api.videos.suggest);
+export const useKeepVideo = () => useVideoMutation(api.videos.keep);
+export const useRemoveVideo = () => useVideoMutation(api.videos.remove);
+export const useAnswerVideoSuggestion = () => useVideoMutation(api.videos.answerSuggestion);
 
 /** The sentence a refused video action gave, or a plain fallback: the backend refuses in words meant for the person. */
 export function videoRefusal(error: unknown): string {

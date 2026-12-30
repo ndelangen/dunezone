@@ -5,14 +5,11 @@ import {
   VIDEO_CATEGORIES,
   VIDEO_FACTIONS,
   VIDEO_FLAG_REASONS,
-  VIDEO_LANGUAGES,
-  VIDEO_NOTE_MAX,
   VIDEO_RULESETS,
   VIDEO_SUGGESTION_KINDS,
-  VIDEO_TITLE_MAX,
-  isVideoDay,
-  isVideoSuggestionValue,
   parseVideoLink,
+  videoPostSchema,
+  videoSuggestionSchema,
 } from '../src/shared/videos/videos';
 import type { VideoCategory } from '../src/shared/videos/videos';
 import { components, internal } from './_generated/api';
@@ -26,7 +23,8 @@ import type { MutationCtx, QueryCtx } from './types';
 
 /* How many videos one shelf shows before its "All" link, and how many a category page lists. */
 const SHELF_SIZE = 8;
-const CATEGORY_PAGE_SIZE = 200;
+/* A category page holds this many; past it the page says it shows only the newest. */
+const CATEGORY_PAGE_SIZE = 500;
 const MORE_SIZE = 4;
 /* How many suggestions may wait on one video, and how many rows one admin action or queue reads at a time. */
 const OPEN_SUGGESTIONS_PER_VIDEO = 20;
@@ -109,25 +107,45 @@ export const shelves = publicQuery({
   args: {},
   returns: v.object({
     featured: v.union(videoCardValidator, v.null()),
-    shelves: v.array(v.object({ category: categoryValidator, total: v.number(), videos: v.array(videoCardValidator) })),
+    shelves: v.array(
+      v.object({
+        category: categoryValidator,
+        total: v.number(),
+        more: v.boolean(),
+        videos: v.array(videoCardValidator),
+      })
+    ),
   }),
   handler: async (ctx) => {
     const featured = await ctx.db.query('videos').withIndex('by_created').order('desc').first();
     const lists = await Promise.all(
       VIDEO_CATEGORIES.map(async (category) => {
-        const rows = await newestIn(ctx, category, CATEGORY_PAGE_SIZE);
-        return { category, total: rows.length, videos: rows.slice(0, SHELF_SIZE).map(card) };
+        const rows = await newestIn(ctx, category, CATEGORY_PAGE_SIZE + 1);
+        const more = rows.length > CATEGORY_PAGE_SIZE;
+        return {
+          category,
+          total: Math.min(rows.length, CATEGORY_PAGE_SIZE),
+          more,
+          videos: rows.slice(0, SHELF_SIZE).map(card),
+        };
       })
     );
     return { featured: featured ? card(featured) : null, shelves: lists };
   },
 });
 
-/** One category whole, newest first; the page narrows and orders it itself. */
+/**
+ * One category, newest first;
+ * the page narrows and orders it itself.
+ * `more` says older videos exist past the page's size, so the page can say it is not showing them all.
+ */
 export const category = publicQuery({
   args: { category: categoryValidator },
-  returns: v.array(videoCardValidator),
-  handler: async (ctx, args) => (await newestIn(ctx, args.category, CATEGORY_PAGE_SIZE)).map(card),
+  returns: v.object({ videos: v.array(videoCardValidator), more: v.boolean() }),
+  handler: async (ctx, args) => {
+    const rows = await newestIn(ctx, args.category, CATEGORY_PAGE_SIZE + 1);
+    return { videos: rows.slice(0, CATEGORY_PAGE_SIZE).map(card), more: rows.length > CATEGORY_PAGE_SIZE };
+  },
 });
 
 const posterValidator = v.union(v.object({ slug: v.string(), username: v.union(v.string(), v.null()) }), v.null());
@@ -195,43 +213,10 @@ const oneOf = (allowed: readonly string[], values: readonly string[]) => [
   ...new Set(values.filter((value) => allowed.includes(value))),
 ];
 
-/* A title or channel name: something, and not a wall of text. */
-function isName(text: string): boolean {
-  return text.length > 0 && text.length <= VIDEO_TITLE_MAX;
-}
-
-/* A video's length in whole minutes, under a day. */
-function isLength(minutes: number): boolean {
-  return Number.isInteger(minutes) && minutes > 0 && minutes < 24 * 60;
-}
-
-type PostDetails = {
-  title: string;
-  channel: string;
-  summary: string;
-  language: string;
-  recordedOn: string | null;
-  minutes: number | null;
-};
-
-/* The first thing wrong with a post's details, in words for the poster. */
-function postProblem(details: PostDetails): string | null {
-  const problems: Array<[boolean, string]> = [
-    [!isName(details.title), 'A video needs a title and a channel.'],
-    [!isName(details.channel), 'A video needs a title and a channel.'],
-    [details.summary.length > VIDEO_NOTE_MAX, `Keep the summary under ${VIDEO_NOTE_MAX} characters.`],
-    [!(VIDEO_LANGUAGES as readonly string[]).includes(details.language), 'Pick a language from the list.'],
-    [details.recordedOn !== null && !isVideoDay(details.recordedOn), 'The recording date is not a date.'],
-    [details.minutes !== null && !isLength(details.minutes), 'The length is not a number of minutes.'],
-  ];
-  return problems.find(([wrong]) => wrong)?.[1] ?? null;
-}
-
-/* A post's typed text, trimmed, or a refusal naming what is wrong with it. */
-function checkedPost(args: PostDetails): { title: string; channel: string; summary: string } {
-  const text = { title: args.title.trim(), channel: args.channel.trim(), summary: args.summary.trim() };
-  const problem = postProblem({ ...args, ...text });
-  return problem === null ? text : refuse(problem);
+/* A post's typed text, trimmed, or a refusal naming what is wrong with its details. */
+function checkedPost(args: unknown): { title: string; channel: string; summary: string } {
+  const parsed = videoPostSchema.safeParse(args);
+  return parsed.success ? parsed.data : refuse(parsed.error.issues[0]?.message ?? 'Check the details.');
 }
 
 /* The optional details of a post, left out of the row when the poster gave none. */
@@ -356,7 +341,7 @@ export const suggest = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
-    if (!isVideoSuggestionValue(args.kind, args.value)) {
+    if (!videoSuggestionSchema.safeParse(args).success) {
       refuse('Pick a value from the list.');
     }
     const video = (await ctx.db.get('videos', args.videoId)) ?? refuse('This video is no longer here.');

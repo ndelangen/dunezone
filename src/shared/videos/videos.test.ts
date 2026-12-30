@@ -47,6 +47,8 @@ test('a suggestion only takes a value of its kind', () => {
 test('a recording date is a real calendar day', () => {
   expect(isVideoDay('2024-02-29')).toBe(true);
   expect(isVideoDay('2024-13-01')).toBe(false);
+  expect(isVideoDay('2023-02-29')).toBe(false);
+  expect(isVideoDay('2024-02-31')).toBe(false);
   expect(isVideoDay('yesterday')).toBe(false);
 });
 

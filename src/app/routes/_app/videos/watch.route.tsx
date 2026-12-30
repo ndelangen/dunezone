@@ -1,4 +1,4 @@
-import { Divider, Group, Popover, Radio, Select, Stack, Text, Tooltip } from '@mantine/core';
+import { Divider, Group, Popover, Radio, Stack, Text, Tooltip } from '@mantine/core';
 import {
   VIDEO_FACTIONS,
   VIDEO_FLAG_REASONS,
@@ -243,14 +243,12 @@ function SuggestPopover({
   trigger,
   title,
   options,
-  placeholder,
   send = 'Suggest',
   onSend,
 }: Readonly<{
   trigger: (toggle: () => void) => ReactNode;
   title: string;
   options: readonly string[];
-  placeholder: string;
   send?: string;
   onSend: (value: string) => void;
 }>) {
@@ -263,16 +261,15 @@ function SuggestPopover({
         <Stack gap="sm" className={styles.popover}>
           <ControlBlock
             title={title}
-            input={(field) => (
-              <Select
-                {...field}
-                placeholder={placeholder}
-                data={[...options]}
-                value={value}
-                onChange={setValue}
-                comboboxProps={{ withinPortal: false }}
-              />
-            )}
+            input={
+              <Radio.Group aria-label={title} value={value} onChange={setValue}>
+                <Stack gap="xs">
+                  {options.map((option) => (
+                    <Radio key={option} value={option} label={option} color="selected" />
+                  ))}
+                </Stack>
+              </Radio.Group>
+            }
           />
           <Group justify="flex-end">
             <LabeledAction
@@ -308,7 +305,6 @@ function SuggestIcon({
   signedIn: boolean;
   title: string;
   options: readonly string[];
-  placeholder: string;
   send?: string;
   onSend: (value: string) => void;
 }>) {
@@ -405,7 +401,6 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
               signedIn={signedIn}
               title="What language is spoken?"
               options={VIDEO_LANGUAGES}
-              placeholder="Pick a language"
               send="Correct"
               onSend={edits.correctLanguage}
             />
@@ -424,7 +419,6 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
               signedIn={signedIn}
               title="Which Ruleset is related?"
               options={VIDEO_RULESETS}
-              placeholder="Pick a Ruleset"
               onSend={edits.addRuleset}
             />
           </Group>
@@ -442,7 +436,6 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
               signedIn={signedIn}
               title="Which faction is related?"
               options={VIDEO_FACTIONS}
-              placeholder="Pick a faction"
               onSend={edits.addFaction}
             />
           </Group>

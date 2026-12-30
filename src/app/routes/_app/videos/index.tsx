@@ -3,6 +3,7 @@ import { VIDEO_LANGUAGES } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
+import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
@@ -110,13 +111,15 @@ function SuggestAVideo() {
   );
 }
 
-const seeAll = (category: (typeof CATEGORIES)[number], total: number) => (
+const seeAll = (category: (typeof CATEGORIES)[number], total: number, more = false) => (
   <Anchor
     renderRoot={(props) => <Link {...props} to="/videos" search={{ category: category.id }} />}
     fw={700}
     size="sm"
   >
-    {total === 1 ? `The 1 ${category.one.toLowerCase()}` : `All ${total} ${category.label.toLowerCase()}`}{' '}
+    {total === 1
+      ? `The 1 ${category.one.toLowerCase()}`
+      : `All ${total}${more ? '+' : ''} ${category.label.toLowerCase()}`}{' '}
     <ArrowRight size={14} aria-hidden />
   </Anchor>
 );
@@ -176,7 +179,7 @@ function Shelves() {
             title={category.label}
             help={category.about}
             icon={<CategoryIcon category={category.id} size={20} />}
-            action={videos.length === 0 ? undefined : seeAll(category, shelf?.total ?? videos.length)}
+            action={videos.length === 0 ? undefined : seeAll(category, shelf?.total ?? videos.length, shelf?.more)}
           >
             {videos.length === 0 ? (
               <EmptyNote>{`No ${category.label.toLowerCase()} posted yet.`}</EmptyNote>
@@ -317,24 +320,31 @@ function NoVideos({ label, posted }: Readonly<{ label: string; posted: number }>
   );
 }
 
+type CategoryList = Readonly<{ videos: Video[]; more: boolean }>;
+
 function CategoryVideos({
   label,
-  videos,
+  list,
   refine,
-}: Readonly<{ label: string; videos: Video[] | undefined; refine: Refine }>) {
-  if (videos === undefined) {
+}: Readonly<{ label: string; list: CategoryList | undefined; refine: Refine }>) {
+  if (list === undefined) {
     return <Pending>{`Loading ${label.toLowerCase()}`}</Pending>;
   }
-  const shown = refined(videos, refine);
+  const shown = refined(list.videos, refine);
   if (shown.length === 0) {
-    return <NoVideos label={label} posted={videos.length} />;
+    return <NoVideos label={label} posted={list.videos.length} />;
   }
   return (
-    <TileGrid size="wide" aria-label={label}>
-      {shown.map((video) => (
-        <VideoTile key={video.id} video={video} tokens />
-      ))}
-    </TileGrid>
+    <>
+      <TileGrid size="wide" aria-label={label}>
+        {shown.map((video) => (
+          <VideoTile key={video.id} video={video} tokens />
+        ))}
+      </TileGrid>
+      {list.more ? (
+        <Notice>{`These are the newest ${list.videos.length} ${label.toLowerCase()}. Older ones are not listed or searched here yet.`}</Notice>
+      ) : null}
+    </>
   );
 }
 
@@ -350,7 +360,7 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
     sources: ['youtube', 'twitch'],
   });
   const set = (change: Partial<Refine>) => setRefine((current) => ({ ...current, ...change }));
-  const { data: videos } = useVideoCategory(category.id);
+  const { data: list } = useVideoCategory(category.id);
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
@@ -365,7 +375,7 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="lg">
-          <CategoryVideos label={category.label} videos={videos} refine={refine} />
+          <CategoryVideos label={category.label} list={list} refine={refine} />
           <SuggestAVideo />
         </Stack>
       </PageLayout.Content>
