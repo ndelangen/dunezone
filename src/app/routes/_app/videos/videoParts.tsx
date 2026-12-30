@@ -89,10 +89,13 @@ export function VideoFrame({
   large = false,
   bare = false,
 }: Readonly<{ video: Video; large?: boolean; bare?: boolean }>) {
-  const [failed, setFailed] = useState(false);
+  /* A large frame asks for the sharpest picture first; YouTube has none for some videos, so it steps down before giving up. */
+  const sizes = large ? ['maxresdefault', 'hqdefault'] : ['mqdefault'];
+  const [step, setStep] = useState(0);
+  const setFailed = (_failed: true) => setStep((current) => current + 1);
   const picture =
-    video.source === 'youtube' && video.sourceId && !failed
-      ? `https://i.ytimg.com/vi/${video.sourceId}/${large ? 'hqdefault' : 'mqdefault'}.jpg`
+    video.source === 'youtube' && video.sourceId && step < sizes.length
+      ? `https://i.ytimg.com/vi/${video.sourceId}/${sizes[step]}.jpg`
       : null;
   return (
     <div className={styles.frame}>

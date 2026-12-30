@@ -87,7 +87,7 @@ function SuggestPage() {
             <div className={styles.pair}>
               <Select
                 label="Language spoken"
-                description={language === PASTED.language ? 'Detected from the video. Change it if it is wrong.' : 'Changed by you.'}
+                description={language === PASTED.language ? 'Detected from the video.' : 'Changed by you.'}
                 data={LANGUAGES}
                 value={language}
                 onChange={(value) => setLanguage(value ?? PASTED.language)}
@@ -95,7 +95,7 @@ function SuggestPage() {
               />
               <TextInput
                 label="Recorded on"
-                description="Taken from the video. Change it if it was recorded earlier."
+                description="Taken from the video."
                 defaultValue={formatStableDate(PASTED.recorded)}
               />
             </div>

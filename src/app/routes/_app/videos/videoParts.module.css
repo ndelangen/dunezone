@@ -28,9 +28,15 @@
 .frameMarks {
   position: absolute;
   inset-block-end: var(--space-xs);
-  inset-inline-end: var(--space-xs);
+  inset-inline: var(--space-xs);
   display: flex;
-  gap: var(--space-xs);
+  flex-wrap: wrap-reverse;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+
+.frameMarks > * {
+  flex: none;
 }
 
 /* The picture runs to the pane's edges, so the pane clips it to its own corners. */
