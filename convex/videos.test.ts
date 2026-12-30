@@ -273,6 +273,7 @@ test('an admin keeping a video clears more flags than one batch holds', async ()
           flagged_by: video.posted_by,
           reason: 'Offensive',
           created_at: Date.now(),
+          round: 0,
         });
       }
       await ctx.db.patch(videoId, { open_flags: 1001 });

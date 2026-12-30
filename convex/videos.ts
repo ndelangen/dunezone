@@ -206,7 +206,7 @@ export const viewerFlagged = viewerQuery({
       .query('video_flags')
       .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id).eq('flagged_by', userId))
       .first();
-    return flag !== null && (flag.round ?? 0) >= (video.flag_round ?? 0);
+    return flag !== null && flag.round >= (video.flag_round ?? 0);
   },
 });
 
@@ -315,7 +315,7 @@ export const flag = mutation({
       .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id).eq('flagged_by', userId))
       .first();
     const round = video.flag_round ?? 0;
-    if (mine && (mine.round ?? 0) >= round) {
+    if (mine && mine.round >= round) {
       return null;
     }
     if (!(await limiter.limit(ctx, 'videoFlag', { key: userId })).ok) {

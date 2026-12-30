@@ -956,7 +956,7 @@ export default defineSchema({
     reason: v.string(),
     created_at: v.number(),
     /** The video's round of flags this one belongs to: an admin's answer clears that round and leaves later ones alone. */
-    round: v.optional(v.number()),
+    round: v.number(),
   })
     .index('by_video_flagged_by', ['video_id', 'flagged_by'])
     .index('by_video_reason_round', ['video_id', 'reason', 'round'])

@@ -359,7 +359,7 @@ async function moveVideos(ctx: MutationCtx, operation: Doc<'account_merge_operat
 async function foldVideoFlag(ctx: MutationCtx, row: Doc<'video_flags'>, twin: Doc<'video_flags'>, target: Id<'users'>) {
   const video = await ctx.db.get('videos', row.video_id);
   const round = video?.flag_round ?? 0;
-  const live = (flag: Doc<'video_flags'>) => (flag.round ?? 0) >= round;
+  const live = (flag: Doc<'video_flags'>) => flag.round >= round;
   if (!live(row)) {
     await ctx.db.delete(row._id);
     return;
