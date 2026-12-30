@@ -1,12 +1,11 @@
 /*
  * Candara for the app's own text: the same files as C_Candara, with the line box re-centred on the capitals.
- * Candara's own metrics (ascent 1484, descent 564, capitals 1308 of 2048) put a capital's middle 0.095em above the middle of
- * its line, so every label sat about 1.5px above the icon or control it was centred on (Norbert, 2026-12-30).
- * Ascent minus descent now equals the cap height (0.64em), which centres a capital on its line; the line gap shrinks so a normal line keeps its height.
- * Why 89 and 25, not the 82 and 18 that keep the sum at 1em: browsers snap both to device pixels, macOS by rounding and Linux and Android by rounding the ascent down,
- * and of the pairs measured on both (10px to 32px, 1x and 2x) this one stays within half a pixel everywhere, where 82 and 18 left 12px labels a pixel high on Linux.
- * It lives here, beside the theme that names it, and not in styles/fonts.css: the print capture page loads that file and its bytes are part of the
- * publisher's renderer identity. Game faces and printed sheets stay on C_Candara, whose metrics they were set against. Safari ignores these descriptors and renders as before.
+ * Candara's own metrics put a capital's middle 0.095em above the middle of its line, so a label sat about 1.5px above the icon beside it.
+ * Ascent minus descent equals the cap height (0.64em), and the line gap shrinks so a normal line keeps its height.
+ * 89 and 25 rather than the 82 and 18 that keep the sum at 1em: browsers snap both to device pixels, macOS by rounding and Linux and Android by rounding the ascent down, and only this pair stays within half a pixel on all of them.
+ * The face lives beside the theme and not in styles/fonts.css, because the print capture page loads that file and its bytes are part of the publisher's renderer identity.
+ * Game faces and printed sheets stay on C_Candara, whose metrics they were set against.
+ * Safari ignores these descriptors and renders as before.
  */
 @font-face {
   font-family: "C_Candara_UI";
@@ -99,7 +98,10 @@ input:checked:not(:disabled, [data-disabled]) + .selectedSwitch {
   display: none;
 }
 
-/* Text outside a Mantine component inherits the app's re-centred Candara too; styles/fonts.css keeps the print capture page on the original. */
+/*
+ * Text outside a Mantine component inherits the app's re-centred Candara too.
+ * `html body` and not `body`: it has to outrank the `body` rule in styles/fonts.css whichever stylesheet loads last.
+ */
 :global(html body) {
   font-family: "C_Candara_UI", "C_Candara", Candara, sans-serif;
 }

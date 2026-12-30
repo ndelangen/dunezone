@@ -639,7 +639,10 @@ function CreateVariantForm({
 
 type SwitcherRow = NonNullable<FactionDetailInitialPage['variants']>[number] | FactionVariantSwitcherRow;
 
-/** The height of a variant's first line: the ruleset covers set it, and the caret and a name without covers take the same, so all three share one centre. */
+/*
+ * The height of a variant's first line, set by the ruleset covers.
+ * The caret and a name without covers take the same, so all three share one centre.
+ */
 const VARIANT_ROW = 22;
 
 /**
