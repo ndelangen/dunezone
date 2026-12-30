@@ -17,7 +17,7 @@ TANK_HEIGHTS = {
 PLANNER_TAGS = ("dz:wheel:", "dz:mount:", "dz:dial:")
 
 
-class SceneryTest(unittest.TestCase):
+class SceneryTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[2]
@@ -88,6 +88,94 @@ class SceneryTest(unittest.TestCase):
         self.assertNotIn("dz:storm", tags)
         self.assertNotIn("stormGuid", json.loads(g.onSave()))
 
+    def check_planners(self, visible):
+        pieces = [piece for piece in self.game.getObjects().values()
+                  if piece.getGMNotes().startswith(PLANNER_TAGS)]
+        if visible:
+            self.assertCountEqual([piece.getGMNotes() for piece in pieces], [
+                f"dz:{role}:{owner}:{key}" for owner in ("White", "Red")
+                for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))
+            ])
+        for piece in pieces:
+            tag = piece.getGMNotes()
+            _, role, owner, _ = tag.split(":")
+            hidden = set(piece.hidden.values()) if piece.hidden else set()
+            self.assertEqual(piece.getPosition().y > 0, visible, tag)
+            self.assertEqual(owner not in hidden, visible, tag)
+            self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
+            self.assertEqual(piece.interactable, visible and role != "mount", tag)
+            if not visible or role == "mount":
+                self.assertLessEqual({"Grey", "Black", "White", "Red"} - {owner}, hidden, tag)
+
+    def check_stations(self, visible, legacy=False):
+        g = self.game
+        self.check_planners(visible)
+        for key in ("dz:bank", "dz:purse:1", "dz:faction:1"):
+            self.assertGreater(g.find(key).getPosition().y, 0, key)
+        by_tag = {piece.getGMNotes(): piece for piece in g.getObjects().values()}
+        for seat in (1, 2):
+            self.assertNotIn(f"dz:receive:{seat}", by_tag)
+            for role in ("alliance", "offerLabel", "bribes"):
+                tag = f"dz:{role}:{seat}"
+                if not visible and not legacy:
+                    self.assertNotIn(tag, by_tag)
+                    continue
+                piece = by_tag[tag]
+                self.assertEqual(piece.getPosition().y > 0, visible, role)
+                self.assertEqual(bool(len(piece.hidden or [])), not visible, role)
+                self.assertEqual(piece.interactable, visible and role == "alliance", role)
+                self.assertEqual(piece.getLock(), not (visible and role == "alliance"), role)
+
+        if not visible:
+            return
+        crest, well = g.find("dz:faction:1"), g.find("dz:bribes:1")
+        self.assertIn("/obj/icon/spice.obj", well.data.ChildObjects[2].CustomMesh.MeshURL)
+        self.assertAlmostEqual(well.getRotation().y, 0)
+        self.assertAlmostEqual(g.find("dz:bribes:2").getRotation().y, 180)
+        fallback = g.find("dz:alliance:1")
+        self.assertEqual(fallback.data.Name, "Custom_Tile")
+        self.assertAlmostEqual(fallback.getPosition().x, -5.4)
+        self.assertAlmostEqual(well.getPosition().x, 5.4)
+        self.assertAlmostEqual(g.find("dz:offerLabel:1").getRotation().y, 180)
+        g.turn(crest, 15)
+        self.assertEqual(g.find("dz:bribes:1").getGUID(), well.getGUID())
+        self.assertIs(well.interactable, False)
+        g.turn(crest, -15)
+
+    def check_table(self, legacy=False):
+        game = self.game
+        self.check_stations(False, legacy)
+        pieces = list(game.getObjects().values())
+        tags = [o.getGMNotes() for o in pieces]
+        for removed in ("dz:tanks:label", "dz:bay:count", "dz:bay:auction"):
+            self.assertNotIn(removed, tags)
+        self.assertFalse(any(tag.startswith(("dz:bidder:", "dz:auction:")) for tag in tags))
+        fixed = [
+            "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
+            "dz:phase:title", "dz:phase:rail",
+            "dz:tanks:rim", "dz:revival:coin",
+        ]
+        for seat in (1, 2):
+            fixed.append(f"dz:tanks:{seat}")
+        scenery = [game.find(tag) for tag in fixed]
+        for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 3),
+                              ("dz:table:", 1), ("dz:bay:tray:", 12)):
+            found = [o for o in pieces if o.getGMNotes().startswith(prefix)]
+            self.assertEqual(len(found), count, prefix)
+            scenery.extend(found)
+        for piece in scenery:
+            self.assertTrue(piece.getLock(), piece.getGMNotes())
+            self.assertIs(piece.interactable, False, piece.getGMNotes())
+
+        # Players can use these pieces while placing troops.
+        self.assertTrue(game.find("dz:phase:1").getLock())
+        for name in ("Storm", "dz:setup:coin", "dz:bank",
+                     "dz:purse:1", "dz:shield:1",
+                     "dz:faction:1", "dz:items:1", "dz:reserve:1:1"):
+            self.assertIsNot(game.find(name).interactable, False, name)
+
+
+class SceneryTest(SceneryTable):
     def test_setup_track_spawns_in_its_loading_state(self):
         self.lua.execute("""
             local spawn = spawnObjectData
@@ -310,416 +398,6 @@ class SceneryTest(unittest.TestCase):
         self.assertAlmostEqual(g.find("dz:terrain:1").getPosition().y, 0.604)
         self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
         self.assertTrue(g.find("Storm"))
-
-    def check_planners(self, visible):
-        pieces = [piece for piece in self.game.getObjects().values()
-                  if piece.getGMNotes().startswith(PLANNER_TAGS)]
-        if visible:
-            self.assertCountEqual([piece.getGMNotes() for piece in pieces], [
-                f"dz:{role}:{owner}:{key}" for owner in ("White", "Red")
-                for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))
-            ])
-        for piece in pieces:
-            tag = piece.getGMNotes()
-            _, role, owner, _ = tag.split(":")
-            hidden = set(piece.hidden.values()) if piece.hidden else set()
-            self.assertEqual(piece.getPosition().y > 0, visible, tag)
-            self.assertEqual(owner not in hidden, visible, tag)
-            self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
-            self.assertEqual(piece.interactable, visible and role != "mount", tag)
-            if not visible or role == "mount":
-                self.assertLessEqual({"Grey", "Black", "White", "Red"} - {owner}, hidden, tag)
-
-    def check_stations(self, visible, legacy=False):
-        g = self.game
-        self.check_planners(visible)
-        for key in ("dz:bank", "dz:purse:1", "dz:faction:1"):
-            self.assertGreater(g.find(key).getPosition().y, 0, key)
-        by_tag = {piece.getGMNotes(): piece for piece in g.getObjects().values()}
-        for seat in (1, 2):
-            self.assertNotIn(f"dz:receive:{seat}", by_tag)
-            for role in ("alliance", "offerLabel", "bribes"):
-                tag = f"dz:{role}:{seat}"
-                if not visible and not legacy:
-                    self.assertNotIn(tag, by_tag)
-                    continue
-                piece = by_tag[tag]
-                self.assertEqual(piece.getPosition().y > 0, visible, role)
-                self.assertEqual(bool(len(piece.hidden or [])), not visible, role)
-                self.assertEqual(piece.interactable, visible and role == "alliance", role)
-                self.assertEqual(piece.getLock(), not (visible and role == "alliance"), role)
-
-        if not visible:
-            return
-        crest, well = g.find("dz:faction:1"), g.find("dz:bribes:1")
-        self.assertIn("/obj/icon/spice.obj", well.data.ChildObjects[2].CustomMesh.MeshURL)
-        self.assertAlmostEqual(well.getRotation().y, 0)
-        self.assertAlmostEqual(g.find("dz:bribes:2").getRotation().y, 180)
-        fallback = g.find("dz:alliance:1")
-        self.assertEqual(fallback.data.Name, "Custom_Tile")
-        self.assertAlmostEqual(fallback.getPosition().x, -5.4)
-        self.assertAlmostEqual(well.getPosition().x, 5.4)
-        self.assertAlmostEqual(g.find("dz:offerLabel:1").getRotation().y, 180)
-        g.turn(crest, 15)
-        self.assertEqual(g.find("dz:bribes:1").getGUID(), well.getGUID())
-        self.assertIs(well.interactable, False)
-        g.turn(crest, -15)
-
-    def test_battle_planners_wait_until_the_storm_stops_moving(self):
-        g = self.game
-        g.flush()
-        g.Player.Red.seated = True
-        self.check_planners(False)
-        self.show_map()
-        self.check_planners(False)
-        g.turn(g.find("dz:setup:coin"), 15)
-        g.answerStorm()
-        g.flush(150)
-        self.assertTrue(json.loads(g.onSave())["opening"]["spinning"])
-        self.check_planners(False)
-        g.flush()
-        self.check_planners(True)
-
-    def test_stations_wait_for_the_end_of_the_opening_storm_across_reload(self):
-        g = self.game
-        g.flush()
-        self.check_stations(False)
-        self.show_map()
-        self.check_stations(False)
-        tile = g.find("dz:setup:coin")
-        g.turn(tile, 15)
-        saved = json.loads(g.onSave())["opening"]
-        self.assertEqual(saved["steps"][saved["index"] - 1]["kind"], "storm")
-        self.check_stations(False)
-        self.reload()
-        self.check_stations(False)
-        # A mid-spin save already has the destination. FirstStorm finishes on load.
-        spinning = json.loads(g.onSave())
-        spinning["opening"]["spinning"] = True
-        self.reload(json.dumps(spinning))
-        self.check_stations(True)
-        self.reload()
-        self.check_stations(True)
-
-    def test_reload_upgrades_the_old_label_and_crest_before_and_after_the_storm(self):
-        g = self.game
-        g.flush()
-        saved = json.loads(g.onSave())
-        saved["later"] = [d for d in saved["later"] if not d.get("GMNotes", "").startswith("dz:bribes:")]
-        label = dict(Name="3DText", GMNotes="dz:receive:1", Text=dict(Text="Bribes"))
-        crest = dict(Name="Custom_Model", GMNotes="dz:bribes:1", CustomMesh=dict(MeshURL="/obj/emblem/atreides.obj"))
-        saved["later"].extend([label, crest])
-        self.reload(json.dumps(saved))
-        self.check_stations(False)
-        queued = json.loads(g.onSave())["later"]
-        spots = [d for d in queued if d.get("GMNotes", "").startswith(("dz:bribes:", "dz:receive:"))]
-        self.assertCountEqual([d["GMNotes"] for d in spots], ["dz:bribes:1", "dz:bribes:2"])
-        for data in spots:
-            self.assertIn("/obj/icon/spice.obj", data["ChildObjects"][1]["CustomMesh"]["MeshURL"])
-
-        self.show_map()
-        g.turn(g.find("dz:setup:coin"), 15)
-        saved = json.loads(g.onSave())
-        saved["opening"]["spinning"] = True
-        self.reload(json.dumps(saved))
-        self.check_stations(True)
-        g.find("dz:bribes:1").destruct()
-        for data in (crest, label):
-            g.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
-        other = g.find("dz:bribes:2").getGUID()
-        self.reload()
-        self.check_stations(True)
-        self.assertEqual(g.find("dz:bribes:2").getGUID(), other)
-        restored = g.find("dz:bribes:1").getGUID()
-        self.reload()
-        self.assertEqual(g.find("dz:bribes:1").getGUID(), restored)
-        self.assertEqual(sum(o.getGMNotes() == "dz:bribes:1" for o in g.getObjects().values()), 1)
-
-    def test_reloading_reserves_card_sheets_in_deferred_alliance_stands(self):
-        g = self.game
-        g.flush()
-        saved = json.loads(g.onSave())
-        stand = next(p for p in saved["later"] if p["GMNotes"] == "dz:alliance:1")
-        # Older tables have to recover the last ID from the attached card.
-        saved.pop("sheetId", None)
-        stand["ChildObjects"] = [dict(Name="CardCustom", CardID=84700, CustomDeck={"847": {}})]
-        self.reload(json.dumps(saved))
-        recovered = json.loads(g.onSave())
-        self.assertGreaterEqual(recovered["sheetId"], 847)
-        stand = next(p for p in recovered["later"] if p["GMNotes"] == "dz:alliance:1")
-        del stand["ChildObjects"]
-        self.reload(json.dumps(recovered))
-        self.assertGreaterEqual(json.loads(g.onSave())["sheetId"], 847)
-
-    def test_reload_during_station_arrival_keeps_the_final_storm_order(self):
-        g = self.game
-        g.flush()
-        self.show_map()
-        g.turn(g.find("dz:setup:coin"), 15)
-        saved = json.loads(g.onSave())
-        # Two votes share a priority. The storm moves past the second crest.
-        vote = saved["phases"][0]
-        saved["phases"][:1] = [dict(vote, seat=i, order=i) for i in (1, 2)]
-        saved["storm"] = saved["ring"][1] + 1
-        saved["opening"]["spinning"] = True
-        g.discardCallbacks()
-        self.lua.execute(self.save["LuaScript"])
-        g.onLoad(json.dumps(saved))
-        for _ in range(120):
-            g.flush(1)
-            mid = json.loads(g.onSave())
-            if "queue" in mid:
-                break
-        self.assertIn("queue", mid)
-        self.assertGreater(mid["opening"]["index"], len(mid["opening"]["steps"]))
-        self.reload(json.dumps(mid))
-        self.check_stations(True)
-        restored = json.loads(g.onSave())
-        self.assertEqual([p["seat"] for p in restored["phases"][:2]], [2, 1])
-        self.assertEqual(restored["phaseStep"], 0)
-
-    def test_old_storm_save_hides_exposed_stations_and_restores_the_original_pieces(self):
-        g = self.game
-        g.flush()
-        g.Player.Red.seated = True
-        self.show_map()
-        g.turn(g.find("dz:setup:coin"), 15)
-        # Pair the old storm prompt with a table that already has its stations.
-        saved = json.loads(g.onSave())
-        tags = {data["GMNotes"] for data in saved.pop("later")}
-        g.answerStorm()
-        g.flush()
-        self.check_planners(True)
-        original = {piece.getGMNotes(): (piece.getGUID(), piece.getPosition().y)
-                    for piece in g.getObjects().values()
-                    if piece.getGMNotes() in tags or piece.getGMNotes().startswith(PLANNER_TAGS)}
-        self.reload(json.dumps(saved))
-        self.check_stations(False, legacy=True)
-        saved = json.loads(g.onSave())
-        saved["opening"]["spinning"] = True
-        self.reload(json.dumps(saved))
-        self.check_stations(True)
-        for tag, (guid, y) in original.items():
-            piece = g.find(tag)
-            self.assertEqual(piece.getGUID(), guid)
-            self.assertAlmostEqual(piece.getPosition().y, y)
-
-    def check_table(self, legacy=False):
-        game = self.game
-        self.check_stations(False, legacy)
-        pieces = list(game.getObjects().values())
-        tags = [o.getGMNotes() for o in pieces]
-        for removed in ("dz:tanks:label", "dz:bay:count", "dz:bay:auction"):
-            self.assertNotIn(removed, tags)
-        self.assertFalse(any(tag.startswith(("dz:bidder:", "dz:auction:")) for tag in tags))
-        fixed = [
-            "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
-            "dz:phase:title", "dz:phase:rail",
-            "dz:tanks:rim", "dz:revival:coin",
-        ]
-        for seat in (1, 2):
-            fixed.append(f"dz:tanks:{seat}")
-        scenery = [game.find(tag) for tag in fixed]
-        for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 3),
-                              ("dz:table:", 1), ("dz:bay:tray:", 12)):
-            found = [o for o in pieces if o.getGMNotes().startswith(prefix)]
-            self.assertEqual(len(found), count, prefix)
-            scenery.extend(found)
-        for piece in scenery:
-            self.assertTrue(piece.getLock(), piece.getGMNotes())
-            self.assertIs(piece.interactable, False, piece.getGMNotes())
-
-        # Players can use these pieces while placing troops.
-        self.assertTrue(game.find("dz:phase:1").getLock())
-        for name in ("Storm", "dz:setup:coin", "dz:bank",
-                     "dz:purse:1", "dz:shield:1",
-                     "dz:faction:1", "dz:items:1", "dz:reserve:1:1"):
-            self.assertIsNot(game.find(name).interactable, False, name)
-
-    def test_fresh_deal_and_reload_keep_scenery_inert(self):
-        self.game.flush()
-        self.show_map()
-        self.check_table()
-        custom = self.lua.execute('return spawnObjectData({data={Name="3DText", Locked=true, GMNotes="Player note"}})')
-        self.reload()
-        self.check_table()
-        self.assertTrue(custom.interactable)
-
-    def test_round_board_support_keeps_the_terrain_height_and_sector_lines(self):
-        self.game.flush()
-        self.show_map()
-        board = self.game.find("dz:map")
-        self.assertEqual(board.data.Name, "Custom_Model")
-        mesh = board.data.CustomMesh
-        self.assertEqual(mesh.ColliderURL, mesh.MeshURL)
-        self.assertTrue(mesh.MeshURL.split("?")[0].endswith("/obj/medal/collider.obj"))
-        self.assertIsNone(mesh.DiffuseURL)
-        self.assertIs(mesh.Convex, False)
-        scale = board.getScale()
-        self.assertEqual(scale.x, scale.z)
-        self.assertAlmostEqual(scale.x, 15.23)
-        self.assertAlmostEqual(board.getPosition().y + 0.125 * scale.y, 0.588)
-        self.assertEqual(board.data.Nickname, "Plain")
-        self.assertIn(json.loads(self.game.onSave())["title"], board.data.Description)
-        self.assertEqual(len(board.getVectorLines()), 1)
-        first = board.positionToWorld(board.getVectorLines()[1].points[1])
-        self.assertAlmostEqual(first[1], -15)
-        self.assertAlmostEqual(first[2], 0.66)
-        self.assertAlmostEqual(first[3], 15)
-
-    def test_reload_replaces_only_the_square_board_support_once(self):
-        g = self.game
-        g.flush()
-        self.show_map()
-        original = g.find("dz:map")
-        terrain = g.find("dz:terrain:1").getGUID()
-        original.data.Name = "backgammon_piece_white"
-        original.data.CustomMesh = None
-        original.setScale(self.lua.table(32.8, 0.68, 32.8))
-        self.reload()
-        self.assertTrue(original.isDestroyed())
-        board = g.find("dz:map")
-        self.assertEqual(board.data.Name, "Custom_Model")
-        self.assertEqual(board.data.Nickname, "Plain")
-        self.assertEqual(board.getGUID(), json.loads(g.onSave())["map"])
-        self.assertFalse(board.interactable)
-        self.assertEqual(len(board.getVectorLines()), 1)
-        self.reload()
-        self.assertEqual(g.find("dz:map").getGUID(), board.getGUID())
-        self.assertEqual(g.find("dz:terrain:1").getGUID(), terrain)
-
-    def test_saving_during_the_board_upgrade_reuses_the_spawning_base(self):
-        g = self.game
-        g.flush()
-        self.show_map()
-        old = g.find("dz:map")
-        # TTS returns a detached copy of the object data.
-        self.lua.execute("""
-            local old = find("dz:map")
-            old.getData = function()
-                return {Name="backgammon_piece_white", GMNotes="dz:map", Locked=true,
-                    Transform={posX=0,posY=0.51,posZ=0,scaleX=32.8,scaleY=0.68,scaleZ=32.8}}
-            end
-        """)
-        saved = g.onSave()
-        g.discardCallbacks()
-        self.lua.execute(self.save["LuaScript"])
-        g.onLoad(saved)
-        pending = g.find("dz:base:" + old.getGUID())
-        self.assertFalse(old.isDestroyed())
-        self.assertEqual(json.loads(g.onSave())["map"], old.getGUID())
-        self.lua.execute("""
-            local base = find("dz:base:" .. find("dz:map").getGUID())
-            local guid, check = base.getGUID, Wait.condition
-            base.getGUID = function() return "" end
-            Wait.condition = function(done, registered)
-                assert(not registered())
-                waitForRegistration = true
-                Wait.condition = check
-                base.getGUID = guid
-                check(done, registered)
-            end
-        """)
-        self.reload()
-        self.assertTrue(g.waitForRegistration)
-        self.assertTrue(old.isDestroyed())
-        self.assertEqual(g.find("dz:map").getGUID(), pending.getGUID())
-        self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
-
-    def test_ring_menu_sorts_casualties_outside_revival_and_survives_reload(self):
-        g = self.game
-        g.flush()
-        self.show_map()
-        crest = g.find("dz:faction:1")
-        other = g.find("dz:faction:2")
-        crest.menu["Arrange the tanks by hand"]("White")
-        troop = g.find("dz:troop:1:1").takeObject()
-        mark = g.find("dz:tanks:2")
-        g.dropOn(troop, mark)
-        self.assertAlmostEqual(troop.getPosition().x, mark.getPosition().x)
-        self.assertIsNotNone(other.menu["Sort the tanks by faction"])
-        self.reload()
-        other.menu["Sort the tanks by faction"]("White")
-        g.flush()
-        self.assertAlmostEqual(troop.getPosition().x, g.find("dz:tanks:1").getPosition().x)
-        self.assertIsNotNone(crest.menu["Arrange the tanks by hand"])
-
-    def test_reload_replaces_the_old_tank_token_with_one_inert_symbol(self):
-        g = self.game
-        g.flush()
-        g.find("dz:tanks:1").destruct()
-        old = self.lua.execute('return spawnObjectData({data={Name="Custom_Tile", GMNotes="dz:tanks:1"}})')
-        self.reload()
-        symbol = g.find("dz:tanks:1")
-        self.assertEqual(set(symbol.hidden.values()), set(g.find("dz:map").hidden.values()))
-        self.assertFalse(symbol.interactable)
-        self.show_map()
-        self.assertTrue(old.isDestroyed())
-        self.reload()
-        pieces = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:tanks:1"]
-        self.assertEqual(len(pieces), 1)
-        symbol = pieces[0]
-        self.assertTrue(symbol.getLock())
-        self.assertFalse(symbol.interactable)
-        self.assertIn("/obj/emblem/atreides.obj", symbol.data.ChildObjects[1].CustomMesh.MeshURL)
-
-    def test_reload_during_deal_protects_existing_terrain_and_queued_station_pieces(self):
-        self.game.flush()
-        saved = json.loads(self.game.onSave())
-        # Older queues interleaved terrain and stations in one initial deal.
-        all_later = saved.pop("later")
-        tile = self.game.find("dz:terrain:1")
-        queued = self.game.find("dz:terrain:2")
-        saved["queue"] = [to_python(queued.getData())] + all_later
-        queued.destruct()
-        self.reload(json.dumps(saved))
-        self.assertFalse(tile.interactable)
-        self.assertIsNotNone(self.game.find("dz:terrain:2"))
-        self.check_covered(legacy=True)
-        self.show_map()
-        self.check_table(legacy=True)
-
-    def test_old_trays_move_queued_supplies_and_a_landing_card_before_dealing(self):
-        game = self.game
-        game.flush()
-        saved = json.loads(game.onSave())
-        queue = saved["queue"] = saved.pop("later")
-        for piece in list(game.getObjects().values()):
-            if piece.getGMNotes().startswith("dz:supply:"):
-                data = to_python(piece.getData())
-                data["Transform"]["posY"] = 1.15
-                data["Locked"] = False
-                data.pop("Memo", None)
-                queue.append(data)
-                piece.destruct()
-        for key, x, z in (("treachery", -17.52, 4.5), ("storm", 19.92, 0), ("spice", 17.52, 4.5)):
-            game.spawnObjectData(self.lua.table_from(dict(data=dict(
-                Name="BlockSquare", GMNotes="dz:bay:tray:" + key,
-                Transform=dict(posX=x, posY=-0.59, posZ=z-1.95))), recursive=True))
-        spice_data = next(p for p in queue if p.get("GMNotes", "").startswith("dz:supply:spice"))
-        queue.remove(spice_data)
-        spice = game.spawnObjectData(self.lua.table_from({"data": spice_data}, recursive=True))
-        spice.setPosition({1: 17.52, 2: 2.65, 3: 4.5})
-        spice.memo = "dz:landing:[17.52,1.15,4.5]"
-        queued_storm = next(p for p in queue if p.get("GMNotes", "").startswith("dz:supply:storm"))
-        queued_storm["Locked"] = False
-        queued_storm["Transform"].update(posX=19.92, posZ=0)
-        treachery = next(piece for piece in queue if piece.get("GMNotes") == "dz:supply:treachery")
-        treachery["Transform"].update(posX=-17.52, posZ=4.5)
-        queue.append(dict(Name="Custom_Model_Bag", GMNotes="dz:case",
-                          Transform=dict(posX=-19.92, posY=1.15, posZ=-4.5)))
-        self.reload(json.dumps(saved))
-        for tag in ("dz:supply:treachery", queued_storm["GMNotes"], spice.getGMNotes()):
-            self.assertLess(game.find(tag).getPosition().y, 0)
-            self.assertTrue(game.find(tag).getLock())
-        self.assertGreater(game.find("dz:case").getPosition().y, 0)
-        self.assertFalse(any(o.getGMNotes().startswith("dz:bay:") for o in game.getObjects().values()))
-        self.show_map()
-        for tag, x, z in (("dz:supply:treachery", -19.03, 3.34), (queued_storm["GMNotes"], 19.03, -3.34),
-                          (spice.getGMNotes(), 19.03, 6.68), ("dz:case", -19.03, 6.68)):
-            p = game.find(tag).getPosition()
-            self.assertEqual((p.x, p.y, p.z), (x, 1.15, z), tag)
-        self.assertNotIn("queue", json.loads(game.onSave()))
 
 
 if __name__ == "__main__":

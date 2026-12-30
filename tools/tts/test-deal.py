@@ -322,6 +322,26 @@ class DealTest(unittest.TestCase):
         game.flip(target)
         self.assertEqual(len(self.paths()), 12)
 
+    def trade_tokens(self, game):
+        tokens = []
+        for piece in game.getObjects().values():
+            tag = piece.getGMNotes()
+            if tag.startswith(("dz:swap:offer:", "dz:swap:target:", "dz:swap:crest:")):
+                p = piece.getPosition()
+                tokens.append((p.x, p.z, piece.getScale().x, tag))
+        return tokens
+
+    def assert_path_clear(self, line, tokens):
+        a, b = line.points[1], line.points[2]
+        dx, dz = b[1] - a[1], b[3] - a[3]
+        length = math.hypot(dx, dz)
+        self.assertGreater(length, 4)
+        for x, z, radius, tag in tokens:
+            t = ((x - a[1]) * dx + (z - a[3]) * dz) / length**2
+            t = max(0, min(1, t))
+            gap = math.hypot(x - a[1] - t*dx, z - a[3] - t*dz) - radius
+            self.assertGreater(gap, line.thickness / 2, tag)
+
     def test_paths_clear_all_crests_and_offers_for_every_table_size(self):
         for count in range(2, 17):
             with self.subTest(count=count):
@@ -332,23 +352,10 @@ class DealTest(unittest.TestCase):
                     game.dropOn(self.piece(f"crest:{seat}"), target)
                 paths = self.paths()
                 self.assertEqual(len(paths), 3 * count)
-                tokens = []
-                for piece in game.getObjects().values():
-                    tag = piece.getGMNotes()
-                    if tag.startswith(("dz:swap:offer:", "dz:swap:target:", "dz:swap:crest:")):
-                        p = piece.getPosition()
-                        tokens.append((p.x, p.z, piece.getScale().x, tag))
+                tokens = self.trade_tokens(game)
                 self.assertEqual(len(tokens), 3 * count - 1)
                 for line in paths:
-                    a, b = line.points[1], line.points[2]
-                    dx, dz = b[1] - a[1], b[3] - a[3]
-                    length = math.hypot(dx, dz)
-                    self.assertGreater(length, 4)
-                    for x, z, radius, tag in tokens:
-                        t = ((x - a[1]) * dx + (z - a[3]) * dz) / length**2
-                        t = max(0, min(1, t))
-                        gap = math.hypot(x - a[1] - t*dx, z - a[3] - t*dz) - radius
-                        self.assertGreater(gap, line.thickness / 2, tag)
+                    self.assert_path_clear(line, tokens)
 
     def test_redraft_requires_two_clicks_and_removes_the_trade_paths(self):
         game = self.deal()

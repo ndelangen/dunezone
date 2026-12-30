@@ -62,17 +62,20 @@ class SeatingTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def table(self, preferences, occupied=None, delay=0):
-        lua = self.lua = LuaRuntime()
-        game = self.game = lua.globals()
-        fixtures = responses()
-        rows = fixtures["rulesets/r"]["factions"]
+    def set_preferences(self, rows, preferences):
         rows[2:] = []
         for i, choice in enumerate(preferences):
             if i >= len(rows):
                 key = chr(ord("a") + i)
                 rows.append(dict(rows[0], id=key*32, name=key, slug=key, familyId=key))
             rows[i].update(choice if isinstance(choice, dict) else dict(preferredColors=[choice]))
+
+    def table(self, preferences, occupied=None, delay=0):
+        lua = self.lua = LuaRuntime()
+        game = self.game = lua.globals()
+        fixtures = responses()
+        rows = fixtures["rulesets/r"]["factions"]
+        self.set_preferences(rows, preferences)
         game.fetch = lambda key: json.dumps(fixtures[key])
         game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         game.encode = lambda value: json.dumps(to_python(value))
@@ -98,6 +101,17 @@ class SeatingTest(unittest.TestCase):
         game = self.draft(preferences, occupied, delay)
         pick_factions(game, len(self.positions))
         start_draft(game, duration=None if finish else 0)
+        return game
+
+    def deal_reversed(self, colors, occupied):
+        # Draw from the end so a player must switch even if the random
+        # deal would have matched each faction to its preferred color.
+        game = self.draft(colors, occupied)
+        pick_factions(game, len(colors))
+        random = game.math.random
+        game.math.random = lambda count: count
+        start_draft(game, duration=0)
+        game.math.random = random
         return game
 
     def load(self, saved=None):
@@ -514,13 +528,14 @@ class SeatingTest(unittest.TestCase):
         self.assertEqual(len(game.attempts), count+3)
 
     def test_full_table_never_uses_spectator_or_game_master_as_a_spare(self):
-        game = self.deal(COLORS)
+        game = self.deal_reversed(COLORS, occupied=16)
+        game.flush()
         self.assertEqual(self.check_players(), COLORS)
         self.assertEqual(len(game.attempts), 0)
         self.assertIn("16", game.messages[len(game.messages)])
 
     def test_vacant_chair_can_break_cycles_at_sixteen_seats(self):
-        self.deal(COLORS, occupied=15)
+        self.deal_reversed(COLORS, occupied=15).flush()
         self.assertEqual(self.by_faction(), dict(zip("abcdefghijklmnop", COLORS)))
 
     def test_existing_hand_contents_block_a_color_change(self):
@@ -533,7 +548,7 @@ class SeatingTest(unittest.TestCase):
     def test_cards_added_during_a_move_stay_at_their_chair(self):
         for late in (False, True):
             with self.subTest(late=late):
-                game = self.deal(["White", "Red"], occupied=1, finish=False)
+                game = self.deal_reversed(["White", "Red"], occupied=1)
                 game.refuse[1] = "pending"
                 game.flush(None if late else 10)
                 self.assertEqual(game.attempts[1][2], "Red")

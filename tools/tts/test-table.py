@@ -207,48 +207,58 @@ class TableSupport(unittest.TestCase):
             self.assertAlmostEqual(zone.getRotation().y, (360 - (i - 1) * 360 / len(colors)) % 360)
         return {color: o.getGUID() for color, o in zones.items()}
 
+    def check_screen_width(self, count):
+        model, = self.pieces("Custom_Model")
+        width = self.table.privateWidth(count)
+        self.assertGreater(width, 17)
+        if count <= 7:
+            self.assertAlmostEqual(width, 20.3)
+        for side, line in zip((-1, 1), model.getVectorLines().values()):
+            self.assertAlmostEqual(line.points[1][1], side * (width / 2 - .58) * self.table.scale(count))
+        return width
+
+    def check_hand_overlap(self, count, hand, zone, width):
+        self.assertEqual(hand.getRotation().y, zone.getRotation().y)
+        size, span = hand.getScale(), zone.getScale()
+        center, pos = zone.getPosition(), hand.getPosition()
+        dx, dz = pos.x - center.x, pos.z - center.z
+        angle = math.radians(zone.getRotation().y)
+        side = dx * math.cos(angle) - dz * math.sin(angle)
+        depth = dx * math.sin(angle) + dz * math.cos(angle)
+        self.assertLess(abs(side) + size.x / 2, span.x / 2)
+        self.assertLess(abs(pos.y - center.y) + size.y / 2, span.y / 2)
+        scale = self.table.scale(count)
+        self.assertAlmostEqual(side, 0)
+        self.assertAlmostEqual(span.x, width * scale)
+        self.assertAlmostEqual(size.x, max(15, width - 2.9) * scale)
+        self.assertLess(pos.y - size.y / 2, .513)
+        self.assertLess(pos.y + size.y / 2, 1.8)
+        # The centred spread overlaps this player's hidden zone at its rear rail.
+        self.assertGreater((span.z + size.z) / 2 - abs(depth), .5 * scale)
+        self.assertGreater(span.z, 11.4 * scale)
+        if count <= 8:
+            self.assertAlmostEqual(span.z, 12.6 * scale)
+        self.assertAlmostEqual(math.hypot(center.x, center.z) - span.z / 2,
+                               self.table.publicRadius(count))
+
+    def check_neighboring_hands(self, color, hands, zones):
+        for other, neighbor in zones.items():
+            if other != color:
+                self.check_separate(zones[color], neighbor)
+                self.check_separate(hands[color], neighbor)
+                self.check_separate(hands[color], hands[other])
+
     def test_each_hand_overlaps_only_its_own_screen(self):
         for count in range(2, 17):
             with self.subTest(count=count):
                 colors = self.game.setTable(count, False)
                 self.table.privacy(colors)
                 hands, zones = self.zones(), self.zones("FogOfWarTrigger")
-                model, = self.pieces("Custom_Model")
-                width = self.table.privateWidth(count)
-                self.assertGreater(width, 17)
-                if count <= 7:
-                    self.assertAlmostEqual(width, 20.3)
-                for side, line in zip((-1, 1), model.getVectorLines().values()):
-                    self.assertAlmostEqual(line.points[1][1], side * (width / 2 - .58) * self.table.scale(count))
+                width = self.check_screen_width(count)
                 for color, zone in zones.items():
                     hand = hands[color]
-                    self.assertEqual(hand.getRotation().y, zone.getRotation().y)
-                    size, span = hand.getScale(), zone.getScale()
-                    center, pos = zone.getPosition(), hand.getPosition()
-                    dx, dz = pos.x - center.x, pos.z - center.z
-                    angle = math.radians(zone.getRotation().y)
-                    side = dx * math.cos(angle) - dz * math.sin(angle)
-                    depth = dx * math.sin(angle) + dz * math.cos(angle)
-                    self.assertLess(abs(side) + size.x / 2, span.x / 2)
-                    self.assertLess(abs(pos.y - center.y) + size.y / 2, span.y / 2)
-                    scale = self.table.scale(count)
-                    self.assertAlmostEqual(side, 0)
-                    self.assertAlmostEqual(span.x, width * scale)
-                    self.assertAlmostEqual(size.x, max(15, width - 2.9) * scale)
-                    self.assertLess(pos.y - size.y / 2, .513)
-                    self.assertLess(pos.y + size.y / 2, 1.8)
-                    # The centred spread overlaps this player's hidden zone at its rear rail.
-                    self.assertGreater((span.z + size.z) / 2 - abs(depth), .5 * scale)
-                    self.assertGreater(span.z, 11.4 * scale)
-                    if count <= 8:
-                        self.assertAlmostEqual(span.z, 12.6 * scale)
-                    self.assertAlmostEqual(math.hypot(center.x, center.z) - span.z / 2,
-                                           self.table.publicRadius(count))
-                    for other, neighbor in zones.items():
-                        if other != color:
-                            self.check_separate(zone, neighbor)
-                            self.check_separate(hand, neighbor)
-                            self.check_separate(hand, hands[other])
+                    self.check_hand_overlap(count, hand, zone, width)
+                    self.check_neighboring_hands(color, hands, zones)
 
     def card(self):
         return self.game.spawnObjectData(self.lua.table_from(
