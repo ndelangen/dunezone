@@ -25,7 +25,7 @@ the Dune phase.
    those that need a map or decks. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
-   such as https://dune.zone/rulesets/kiss in chat.
+   such as <https://dune.zone/rulesets/kiss> in chat.
 2. The table starts with six seats. Turn **Seats** at the top left or
    type a number from 2 to 16. Reducing the count removes empty seats first.
    Players keep their colors and hands.
@@ -51,7 +51,7 @@ the Dune phase.
 6. Click **Add random** to add one faction. In the linked view, it picks from
    the ruleset first. On either arrow, press **Q** to go back,
    **E** to go forward or **F** to follow the arrow. You can also paste a faction link
-   such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
+   such as <https://dune.zone/factions/iduali-dreamrules> in chat. Once the pool has enough
    factions, click **Start** to deal one at random to each seat.
 7. Turn a large faction crest to read its sheet. Drop it on another crest to offer
    a swap. Drop the small offer on the receiving faction's crest to see both
