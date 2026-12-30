@@ -55,7 +55,8 @@ describe('publisher Static Assets assembly', () => {
     assemblePublisherAssets(app, publisher, headers, ttsStarter, 'https://test.eu-west-1.convex.cloud');
     omitStaticRasters(publisher);
     const starter = readFileSync(download, 'utf8');
-    const built = execFileSync('bun', ['tools/tts/build.ts'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+    const build = path.resolve(import.meta.dirname, '../tools/tts/build.ts');
+    const built = execFileSync('bun', [build], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
     expect(createHash('sha256').update(starter).digest('hex')).toBe(createHash('sha256').update(built).digest('hex'));
     expect(starter).not.toContain('file://');
     const save = JSON.parse(starter);
@@ -82,7 +83,7 @@ describe('publisher Static Assets assembly', () => {
     }
 
     expect(() => assemblePublisherAssets(app, publisher, headers, ttsStarter)).toThrow('symbolic link');
-    expect(readFileSync(save, 'utf8') === 'private game').toBe(true);
+    expect(readFileSync(save, 'utf8')).toBe('private game');
   });
 
   test('hashes normalized inline scripts and limits connections to the configured backend', () => {

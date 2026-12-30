@@ -107,6 +107,31 @@ export function verifyPublishedRulebookReader(fetcher: typeof fetch = fetch, pau
 const TTS_DOWNLOAD = '/downloads/dune-zone.json';
 const MAX_TTS_BYTES = 8 * 1024 * 1024;
 
+async function readTtsResponse(response: Response, path: string, limit: number) {
+  try {
+    invariant(response.status === 200, `${path} returned HTTP ${response.status}`);
+    invariant(response.body, `${path} returned no body`);
+    if (path === TTS_DOWNLOAD) {
+      invariant(
+        response.headers.get('Content-Disposition') === 'attachment; filename="Dune Zone.json"',
+        'The TTS download must save as Dune Zone.json'
+      );
+    }
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    for await (const chunk of response.body) {
+      length += chunk.byteLength;
+      invariant(length <= limit, `${path} exceeded ${limit} bytes`);
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  } finally {
+    if (!response.bodyUsed) {
+      await response.body?.cancel();
+    }
+  }
+}
+
 export async function verifyTtsStarter(
   expectedStarter: Uint8Array,
   fetcher: typeof fetch = fetch
@@ -117,28 +142,7 @@ export async function verifyTtsStarter(
     fetcher(APPLICATION_ORIGIN + path, { method, redirect: 'error', signal });
   const read = async (path: string, limit: number, fetched?: Response) => {
     const response = fetched ?? (await request(path));
-    try {
-      invariant(response.status === 200, `${path} returned HTTP ${response.status}`);
-      invariant(response.body, `${path} returned no body`);
-      if (path === TTS_DOWNLOAD) {
-        invariant(
-          response.headers.get('Content-Disposition') === 'attachment; filename="Dune Zone.json"',
-          'The TTS download must save as Dune Zone.json'
-        );
-      }
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      for await (const chunk of response.body) {
-        length += chunk.byteLength;
-        invariant(length <= limit, `${path} exceeded ${limit} bytes`);
-        chunks.push(chunk);
-      }
-      return Buffer.concat(chunks);
-    } finally {
-      if (!response.bodyUsed) {
-        await response.body?.cancel();
-      }
-    }
+    return readTtsResponse(response, path, limit);
   };
   const json = async (path: string) => object(JSON.parse((await read(path, MAX_TTS_BYTES)).toString('utf8')), path);
   const downloaded = await read(TTS_DOWNLOAD, MAX_TTS_BYTES);

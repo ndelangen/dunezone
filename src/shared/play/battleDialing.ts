@@ -26,41 +26,60 @@ type Allocation = { spice: number; gain: number } & (
   | { previous: Allocation; index: number; quantity: number }
 );
 
+type SupportChoices = {
+  limit: number;
+  highest: number;
+  amounts: number[];
+  bySpice: Partial<Record<number, Allocation>>;
+};
+
+function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: number, quantity: number) {
+  const { amounts, bySpice, limit } = choices;
+  const cost = quantity * face.supportCost;
+  const gain = quantity * (face.supportedStrength - face.strength);
+  // Snapshot the previous choices so even free troops count only once per batch.
+  const previous = amounts.map((spent) => bySpice[spent]!);
+  for (const from of previous) {
+    const spice = from.spice + cost;
+    const current = bySpice[spice];
+    const improves = !current || from.gain + gain > current.gain;
+    if (spice <= limit && improves) {
+      if (!current) {
+        if (amounts.length >= 100_000) {
+          return false;
+        }
+        amounts.push(spice);
+        choices.highest = Math.max(choices.highest, spice);
+      }
+      bySpice[spice] = { spice, gain: from.gain + gain, previous: from, index, quantity };
+    }
+  }
+  return true;
+}
+
 /** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */
 export function supportAllocations(groups: readonly SupportGroup[], limit: number) {
-  /* Only visit reachable amounts. A homebrew face may cost far more than one spice. */
-  const amounts = [0];
-  const bySpice: Partial<Record<number, Allocation>> = {
-    0: { spice: 0, gain: 0, previous: undefined },
+  // Only visit reachable amounts. A homebrew face may cost far more than one spice.
+  const choices: SupportChoices = {
+    limit,
+    highest: 0,
+    amounts: [0],
+    bySpice: { 0: { spice: 0, gain: 0, previous: undefined } },
   };
-  let highest = 0;
   for (let index = 0; index < groups.length; index++) {
     const face = groups[index];
     let remaining = face.count;
-    for (let batch = 1; remaining > 0; batch *= 2) {
+    let batch = 1;
+    while (remaining > 0) {
       const quantity = Math.min(batch, remaining);
-      remaining -= quantity;
-      const cost = quantity * face.supportCost;
-      const gain = quantity * (face.supportedStrength - face.strength);
-      /* Snapshot the previous choices so even free troops count only once per batch. */
-      const previous = amounts.map((spent) => bySpice[spent]!);
-      for (const from of previous) {
-        const spice = from.spice + cost;
-        const current = bySpice[spice];
-        if (spice <= limit && (!current || from.gain + gain > current.gain)) {
-          if (!current) {
-            if (amounts.length >= 100_000) {
-              return undefined;
-            }
-            amounts.push(spice);
-            highest = Math.max(highest, spice);
-          }
-          bySpice[spice] = { spice, gain: from.gain + gain, previous: from, index, quantity };
-        }
+      if (!addSupportBatch(choices, face, index, quantity)) {
+        return undefined;
       }
+      remaining -= quantity;
+      batch *= 2;
     }
   }
-  return { bySpice, highest };
+  return { bySpice: choices.bySpice, highest: choices.highest };
 }
 
 /** Only the chosen spend needs a count for every printed face. Each link adds one batch. */

@@ -9,14 +9,13 @@ import { canonicalVectorArtwork } from '../vectorRules';
 /** A Discovery card depicts the emblem on the back of a pile, using a separate marker asset. */
 export const markerFace = z.object({ image: z.string().transform(canonicalVectorArtwork).pipe(ALL) });
 
-const markerData = z.object({
-  front: markerFace.optional().catch(undefined),
-  physicalSize: PhysicalSize.optional().catch(undefined),
-});
+const markerFront = z.object({ front: markerFace });
+const markerSize = z.object({ physicalSize: PhysicalSize });
 
 export function markerDetails(data: unknown) {
-  const parsed = markerData.safeParse(data);
-  const { front, physicalSize } = parsed.data ?? {};
+  // An older print may have a valid size even when its artwork has changed.
+  const front = markerFront.safeParse(data).data?.front;
+  const physicalSize = markerSize.safeParse(data).data?.physicalSize;
   return {
     ...(front && { symbol: front.image }),
     ...(physicalSize && { physicalSize }),
