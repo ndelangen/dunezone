@@ -3,11 +3,16 @@
 import json
 from xml.etree import ElementTree
 
+from smoke_table import FIRST_FACTION, FIRST_PURSE, SECOND_FACTION
+
+
+AUCTION_FACE = "dz:auction:face"
+
 
 def check_payments(game):
-    token = game.find("dz:faction:1")
+    token = game.find(FIRST_FACTION)
     assert all(o.getGMNotes() != "dz:receive:1" for o in game.getObjects().values())
-    purse = game.find("dz:purse:1").data.ContainedObjects
+    purse = game.find(FIRST_PURSE).data.ContainedObjects
     coin = game.find("Spice bank").takeObject()
     game.dropOn(coin, token)
     assert coin.isDestroyed()
@@ -50,9 +55,9 @@ def _cancel_payments(game, token, pay, load):
 
 
 def check_transfers(game, load):
-    token, other = game.find("dz:faction:1"), game.find("dz:faction:2")
+    token, other = game.find(FIRST_FACTION), game.find(SECOND_FACTION)
     _withdraw_alliance_offer(game, token, other)
-    purse, recipient = game.find("dz:purse:1"), game.find("dz:purse:2")
+    purse, recipient = game.find(FIRST_PURSE), game.find("dz:purse:2")
     bank = game.find("dz:bank")
     a, b, deposits = purse.getQuantity(), recipient.getQuantity(), bank.deposits
 
@@ -106,8 +111,8 @@ def check_transfers(game, load):
 
 
 def check_charity(game):
-    token = game.find("dz:faction:1")
-    bank, purse = game.find("dz:bank"), game.find("dz:purse:1")
+    token = game.find(FIRST_FACTION)
+    bank, purse = game.find("dz:bank"), game.find(FIRST_PURSE)
     before = purse.getQuantity()
     assert not game.onObjectNumberTyped(token, "Red", 2)
     assert game.onObjectNumberTyped(token, "White", 0)
@@ -153,7 +158,7 @@ def _bid(game):
 
 
 def _click(game, label, color="White", frames=None):
-    face = game.find("dz:auction:face")
+    face = game.find(AUCTION_FACE)
     root = ElementTree.fromstring(f"<root>{face.xml}</root>")
     controls = [node for node in root.iter() if node.get("onClick") == "Global/bidChoice"]
     matches = [node for node in controls if node.text == label or node.get("tooltip") == label]
@@ -172,14 +177,14 @@ def _choose_auto(game):
 
 def _set_lot_count(game, crest, lot):
     game.flip(crest)
-    assert ">1</Text>" in game.find("dz:auction:face").xml
+    assert ">1</Text>" in game.find(AUCTION_FACE).xml
     game.flip(crest)
-    assert ">2</Text>" in game.find("dz:auction:face").xml
+    assert ">2</Text>" in game.find(AUCTION_FACE).xml
     game.Player.Red.seated = True
-    game.flip(game.find("dz:faction:2"))
-    assert game.find("dz:faction:2").is_face_down
-    game.flip(game.find("dz:faction:2"))
-    assert not game.find("dz:faction:2").is_face_down
+    game.flip(game.find(SECOND_FACTION))
+    assert game.find(SECOND_FACTION).is_face_down
+    game.flip(game.find(SECOND_FACTION))
+    assert not game.find(SECOND_FACTION).is_face_down
     game.Player.Red.seated = False
     _click(game, "+", "Red")
     _click(game, "Lay out cards", "Red")
@@ -206,7 +211,7 @@ def _prepare_lot(game, phase, lot, load):
     # The draft can seat either faction at White. The dial should face seat one.
     opener = next(row["name"] for row in prepared["order"] if row["seat"] == 1)
     _click(game, f"Start bid at {opener}")
-    assert game.find("dz:auction:face").getRotation().y == 0
+    assert game.find(AUCTION_FACE).getRotation().y == 0
     _click(game, "Start bidding")
     assert "prepared" not in json.loads(game.onSave())["auction"]
     assert _bid(game)["turn"] == 1
@@ -222,7 +227,7 @@ def _check_winning_bid(game):
 
 def check_auction(game, load, phase):
     lot = game.find("dz:supply:treachery")
-    crest = game.find("dz:faction:1")
+    crest = game.find(FIRST_FACTION)
     _set_lot_count(game, crest, lot)
     _prepare_lot(game, phase, lot, load)
     _click(game, "+", "Red")
@@ -238,7 +243,7 @@ def check_auction(game, load, phase):
     _click(game, "Confirm")
     assert _bid(game)["turn"] == 2
     assert _bid(game)["amount"] == 3
-    assert game.find("dz:auction:face").getRotation().y == 180
+    assert game.find(AUCTION_FACE).getRotation().y == 180
     # White can pass for Red even while inspecting the lot.
     lot.held_by_color = "White"
     _click(game, "Pass")

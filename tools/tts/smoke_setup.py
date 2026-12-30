@@ -4,7 +4,22 @@ import json
 from xml.etree import ElementTree
 
 from smoke_payments import check_auction_setup
-from smoke_table import choose_prediction, click_control, pick_factions, responses, start_draft, start_trade, to_python
+from smoke_table import (
+    FIRST_FACTION,
+    SECOND_ORDER,
+    choose_prediction,
+    click_control,
+    pick_factions,
+    responses,
+    start_draft,
+    start_trade,
+    to_python,
+)
+
+
+AMBER_GOLD = "Amber / Gold"
+DRAFT_PREFIX = "dz:draft:"
+WEATHER_DECKS = ("dz:supply:storm", "dz:supply:spice")
 
 
 def _choose_ruleset(game, check_relief):
@@ -31,13 +46,13 @@ def _choose_ruleset(game, check_relief):
     assert draft["rule"] == "kiss"
     assert [row["enabled"] for row in draft["draft"]] == [False, False, False]
     for key in ("prev", "next"):
-        check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
+        check_relief(DRAFT_PREFIX + key, "generic/arrowhead-triangle")
     tags = {o.getGMNotes() for o in game.getObjects().values()}
     assert "dz:draft:settings" not in tags
     assert "dz:draft:supply" not in tags
     assert "dz:draft:supplyValue" not in tags
     for key, symbol in (("rule", "tools"), ("count", "hand")):
-        check_relief("dz:draft:" + key, "icon/" + symbol)
+        check_relief(DRAFT_PREFIX + key, "icon/" + symbol)
     return draft
 
 
@@ -84,7 +99,7 @@ def _try_map_skins(game, draft, check_relief):
 def _filter_draft(game):
     small = "dz:draft:pool:" + "a" * 32
     pick_factions(game)
-    game.turn(game.find("Amber / Gold"), 15)
+    game.turn(game.find(AMBER_GOLD), 15)
     assert game.find("Amber / Silver")
     # Filter the shared rows without disturbing the current pool.
     click_control(game, "dz:draft:scope")
@@ -98,13 +113,13 @@ def _filter_draft(game):
     assert game.find(small).data.Nickname.endswith("Gold")
     game.dropOn(game.find(small), game.find("dz:draft:start"))
     assert json.loads(game.onSave())["page"] == 1
-    assert game.find("Amber / Gold").highlighted
+    assert game.find(AMBER_GOLD).highlighted
     assert blue.getGUID() == game.find("Blue / Gold").getGUID()
-    game.flip(game.find("Amber / Gold"))
+    game.flip(game.find(AMBER_GOLD))
     assert [row["enabled"] for row in json.loads(game.onSave())["draft"]] == [False, True, False]
     assert game.find("Blue / Gold")
-    game.flip(game.find("Amber / Gold"))
-    assert game.find("Amber / Gold")
+    game.flip(game.find(AMBER_GOLD))
+    assert game.find(AMBER_GOLD)
 
 
 def offer_trade(game, check_relief):
@@ -116,10 +131,10 @@ def offer_trade(game, check_relief):
     assert len(game.Hands.getHands()) == 16
     game.flip(game.find("dz:draft:count"))
     assert len(game.Hands.getHands()) == 2
-    game.flip(game.find("Amber / Gold"))
+    game.flip(game.find(AMBER_GOLD))
     start_draft(game)
     assert json.loads(game.onSave())["stage"] == "draft"
-    game.flip(game.find("Amber / Gold"))
+    game.flip(game.find(AMBER_GOLD))
     start_draft(game)
     swap = json.loads(game.onSave())
     assert swap["stage"] == "swap"
@@ -127,7 +142,7 @@ def offer_trade(game, check_relief):
     assert game.views[3] > game.views[2]
     assert {pick["id"] for pick in swap["picks"]} == {"a" * 32, "b" * 32}
 
-    crest1, crest2 = game.find("dz:swap:crest:1"), game.find("dz:swap:crest:2")
+    crest1, crest2 = _crest(game, 1), _crest(game, 2)
     names = (crest1.data.Nickname, crest2.data.Nickname)
     game.dropOn(crest1, crest2)
     return names
@@ -279,12 +294,12 @@ def check_seat_changes(game, load, pending):
 
 def start_play(game, names, pending):
     game.flip(game.find("dz:swap:offer:1:2"))
-    assert game.find("dz:swap:crest:1").data.Nickname == names[1]
-    assert game.find("dz:swap:crest:2").data.Nickname == names[0]
-    game.flip(game.find("dz:swap:crest:1"))
+    assert _crest(game, 1).data.Nickname == names[1]
+    assert _crest(game, 2).data.Nickname == names[0]
+    game.flip(_crest(game, 1))
     start_trade(game)
     assert "boards/plain" in pending
-    game.flip(game.find("dz:swap:crest:2"))
+    game.flip(_crest(game, 2))
     assert not pending
     assert sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()) == 1
 
@@ -300,17 +315,18 @@ def check_prediction(game):
         game.flush()
     assert ElementTree.fromstring(game.stormXml).get("visibility") == owner
     choose_prediction(game, owner, "pick2", *(["plus"] * 5), "confirm")
+    expected_turn = "turn 6"
     seal = game.find("dz:prediction:1:seal")
     assert seal.is_face_down
     assert not seal.xml
     seal.zones[1] = game.find("dz:private")
     game.rotate(seal, 0, True, other)
-    assert "turn 6" not in seal.data.Nickname
+    assert expected_turn not in seal.data.Nickname
     game.rotate(seal, 0, True, owner)
-    assert "turn 6" not in seal.data.Nickname
+    assert expected_turn not in seal.data.Nickname
     seal.zones[1] = None
     game.rotate(seal, 0, True, owner)
-    assert seal.data.Nickname.endswith("turn 6")
+    assert seal.data.Nickname.endswith(expected_turn)
     assert 'image="mark2"' in seal.xml
     assert 'image="digit6"' in seal.xml
     assert "visibility" not in seal.xml
@@ -319,7 +335,7 @@ def check_prediction(game):
 
 def _check_hidden_pieces(game):
     waiting = [o for o in game.getObjects().values() if o.getGMNotes().startswith(
-        ("dz:troop:", "dz:terrain:", "dz:supply:storm", "dz:supply:spice", "dz:letters:"))]
+        ("dz:troop:", "dz:terrain:", *WEATHER_DECKS, "dz:letters:"))]
     assert waiting
     for piece in waiting:
         assert piece.getPosition().y < 0
@@ -334,8 +350,8 @@ def _check_hidden_pieces(game):
 def _check_placement(game, setup):
     check_pieces(game)
     weather = {o.getGMNotes().split("|")[0]: o for o in game.getObjects().values()
-               if o.getGMNotes().startswith(("dz:supply:storm", "dz:supply:spice"))}
-    assert set(weather) == {"dz:supply:storm", "dz:supply:spice"}
+               if o.getGMNotes().startswith(WEATHER_DECKS)}
+    assert set(weather) == set(WEATHER_DECKS)
     assert all(not o.getLock() and not len(o.hidden) for o in weather.values())
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
@@ -354,13 +370,13 @@ def _ready_for_storm(game, setup, heading):
     assert not len(game.find("dz:order:1").getVectorLines())
     game.flip(game.find("dz:order:1"))
     assert "1 of 2 ready" in heading.Text
-    game.flip(game.find("dz:order:2"))
+    game.flip(game.find(SECOND_ORDER))
     assert "2 of 2 ready" in heading.Text
     assert "Flip to continue" in setup.data.Description
-    game.flip(game.find("dz:order:2"))
+    game.flip(game.find(SECOND_ORDER))
     assert "1 of 2 ready" in heading.Text
     assert "Turn your crest" in setup.data.Description
-    game.flip(game.find("dz:order:2"))
+    game.flip(game.find(SECOND_ORDER))
 
 
 def check_opening(game):
@@ -398,7 +414,7 @@ def check_opening(game):
     assert setup.isDestroyed()
     assert game.find("dz:alliance:1").data.ColorDiffuse.r == 0x77 / 255
     assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
-    assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find("dz:faction:1").data.CustomImage.ImageURL
+    assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find(FIRST_FACTION).data.CustomImage.ImageURL
 
 
 def _check_reserves(game):
@@ -411,7 +427,7 @@ def _check_reserves(game):
     assert plate.data.Name == "Custom_Model"
     assert plate.getLock()
     assert (troop.getPosition().x, troop.getPosition().z) == (plate.getPosition().x, plate.getPosition().z)
-    for tag in ("dz:troop:1:1", "dz:faction:1"):
+    for tag in ("dz:troop:1:1", FIRST_FACTION):
         assert game.find(tag).data.ColorDiffuse.r == 0x77 / 255
 
 
@@ -445,7 +461,7 @@ def _check_cases(game):
 
 def check_pieces(game):
     objects = list(game.getObjects().values())
-    assert all(not o.getGMNotes().startswith(("dz:phase:pointer", "dz:welcome", "dz:draft:", "dz:swap:")) for o in objects)
+    assert all(not o.getGMNotes().startswith(("dz:phase:pointer", "dz:welcome", DRAFT_PREFIX, "dz:swap:")) for o in objects)
     assert all(o.data.Name != "Bag" for o in objects)
     cases = [o.data for o in objects if o.data.Name == "Custom_Model_Bag"]
     assert sorted((case.Nickname, len(case.ContainedObjects)) for case in cases) == sorted([

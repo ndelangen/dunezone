@@ -4,7 +4,7 @@ import json
 import math
 
 from smoke_payments import check_auction, check_charity
-from smoke_table import PHASES, to_python
+from smoke_table import FIRST_FACTION, FIRST_PURSE, PHASES, SECOND_FACTION, SECOND_ORDER, to_python
 
 
 def _check_storm(game, control):
@@ -84,7 +84,7 @@ def _check_vote(game, coins, load):
     game.rotate(vote, 30, False, "Red")
     assert not vote.getLock()
     game.flip(game.find("dz:order:1"))
-    game.flip(game.find("dz:order:2"))
+    game.flip(game.find(SECOND_ORDER))
     game.turn(vote, 30)
     assert vote.getLock()
     assert coins["storm"].getLock()
@@ -98,7 +98,7 @@ def _check_vote(game, coins, load):
 
 def _check_movement(game, coins):
     # Red goes first after the storm crosses sector zero.
-    ring, red = game.find("dz:faction:1"), game.find("dz:faction:2")
+    ring, red = game.find(FIRST_FACTION), game.find(SECOND_FACTION)
     assert game.find("dz:movement:rim").getRotation().y == red.getRotation().y
     assert not ring.is_face_down
     game.flip(red)
@@ -129,7 +129,7 @@ def _check_turn_boundary(game, coins):
     assert vote.data.Nickname.startswith("Turn 3")
     assert "Back to turn 2" in vote.menu
     game.flip(game.find("dz:order:1"))
-    game.flip(game.find("dz:order:2"))
+    game.flip(game.find(SECOND_ORDER))
     game.turn(vote, -30)
     assert not pause.getLock()
     assert pause.data.Nickname.startswith("Turn 2")
@@ -144,7 +144,7 @@ def check_phases(game, load):
     game.turn(coins["choam-charity"], 30)
     assert not coins["bidding"].getLock()
     check_auction(game, load, coins["bidding"])
-    payer = game.find("dz:faction:1")
+    payer = game.find(FIRST_FACTION)
     assert game.onObjectNumberTyped(payer, "White", 1)
     assert "Pay 1" in payer.xml
     game.turn(coins["bidding"], 30)
@@ -159,9 +159,9 @@ def check_phases(game, load):
     assert math.isclose(dial["strength"], 2.5, abs_tol=1e-12)
     assert dial["spice"] == 2
     game.turn(coins["battle"], 30)
-    purse = game.find("dz:purse:1")
+    purse = game.find(FIRST_PURSE)
     before = purse.getQuantity()
-    game.dropOn(game.find("dz:faction:1"), spice)
+    game.dropOn(game.find(FIRST_FACTION), spice)
     assert spice.isDestroyed()
     assert purse.getQuantity() == before + 1
     game.turn(coins["spice-collection"], 30)

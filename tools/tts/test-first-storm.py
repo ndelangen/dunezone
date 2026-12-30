@@ -258,22 +258,30 @@ class FirstStormTest(unittest.TestCase):
         self.choose("White", 20)
         self.assertEqual(to_python(game.distances), [22])
 
+    def assert_buttons_ignored(self, actor, owner, drafts):
+        for button in self.buttons(owner).values():
+            self.click(actor, button)
+            self.assert_visible_to("White", "Red")
+            self.assertEqual((self.draft("White"), self.draft("Red")), drafts)
+
     def test_each_player_can_only_use_their_own_panel(self):
         game = self.game
         game.start()
         self.adjust("White", 3)
         self.adjust("Red", 14)
         for actor, owner in (("White", "Red"), ("Red", "White")):
-            for button in self.buttons(owner).values():
-                self.click(actor, button)
-                self.assert_visible_to("White", "Red")
-                self.assertEqual((self.draft("White"), self.draft("Red")), (3, 14))
+            self.assert_buttons_ignored(actor, owner, (3, 14))
         self.click("White", self.buttons("White")["confirm"])
         self.assert_visible_to("Red")
         self.click("White", self.buttons("Red")["confirm"])
         self.assertEqual(len(game.distances), 0)
         self.click("Red", self.buttons("Red")["confirm"])
         self.assertEqual(to_python(game.distances), [17])
+
+    def assert_private_draft(self, owner, number):
+        for pad in self.panels():
+            if any(str(number) in (text.text or "") for text in pad.iter("Text")):
+                self.assertEqual(pad.get("visibility"), owner)
 
     def test_only_selected_players_can_choose_and_answers_stay_private(self):
         game = self.game
@@ -282,16 +290,11 @@ class FirstStormTest(unittest.TestCase):
         game.reopen("Grey")
         game.reopen("Orange")
         for color in ("Grey", "Orange", "Blue"):
-            for button in self.buttons("White").values():
-                self.click(color, button)
-            self.assert_visible_to("White", "Red")
-            self.assertEqual((self.draft("White"), self.draft("Red")), (10, 10))
+            self.assert_buttons_ignored(color, "White", (10, 10))
         self.adjust("White", 13)
         self.assertEqual(to_python(game.play), save)
         self.assert_visible_to("White", "Red")
-        for pad in self.panels():
-            if any("13" in (text.text or "") for text in pad.iter("Text")):
-                self.assertEqual(pad.get("visibility"), "White")
+        self.assert_private_draft("White", 13)
         self.click("White", self.buttons("White")["confirm"])
         self.assertEqual(to_python(game.play), save)
         self.assert_visible_to("Red")

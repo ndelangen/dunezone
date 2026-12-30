@@ -6,6 +6,11 @@ from xml.etree import ElementTree
 from lupa.lua52 import lua_type
 
 
+FIRST_FACTION = "dz:faction:1"
+SECOND_FACTION = "dz:faction:2"
+FIRST_PURSE = "dz:purse:1"
+SECOND_ORDER = "dz:order:2"
+
 PHASES = {
     "storm": "icon/storrm_standalone",
     "spice-blow": "icon/spice-blow_standalone",
