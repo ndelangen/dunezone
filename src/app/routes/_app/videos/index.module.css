@@ -1,0 +1,53 @@
+/* Styles for the videos page as shelves. */
+
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  align-items: center;
+}
+
+.suggestWords {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+/* The newest video: picture and words side by side, stacked where there is no room for both. */
+.featured {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.featuredWords {
+  padding: var(--space-lg);
+}
+
+@container page-frame (width >= 48rem) {
+  .featured {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+  }
+}
+
+/* A shelf's tiles hold one width, so the next tile shows its edge and says the line scrolls. */
+.shelf {
+  container: video-shelf / inline-size;
+  width: 100%;
+}
+
+.shelf li {
+  display: flex;
+  flex: 0 0 17rem;
+  scroll-snap-align: start;
+}
+
+@container video-shelf (width < 30rem) {
+  .shelf li {
+    flex-basis: 14rem;
+  }
+}
+
+.shelfCell {
+  list-style: none;
+}

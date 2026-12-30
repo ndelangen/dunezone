@@ -25,7 +25,7 @@ export function applicationContentSecurityPolicy(
     "font-src 'self' data:",
     "media-src 'self' blob:",
     "worker-src 'self'",
-    "frame-src 'self' https://www.youtube-nocookie.com",
+    "frame-src 'self' https://www.youtube-nocookie.com https://player.twitch.tv",
     "frame-ancestors 'self'",
     "base-uri 'self'",
     "object-src 'none'",

@@ -16,11 +16,14 @@ export const ALERT_WEBHOOK_SECRET_SHA256 = 'fdb75194b49bb085c7fc358e0ff230d08c5d
 
 const ALERT_SENDER = 'alerting@dune.zone';
 export const ALERT_MARKER = 'https://alerts.invalid/last-sent';
-let lastSentAt = Number.NEGATIVE_INFINITY;
+/* When each kind of alert last went out from this isolate, by its marker. */
+const lastSentAt = new Map<string, number>();
 
 export type AlertEnv = {
   ALERT_EMAIL: SendEmail;
   ALERT_EMAIL_TO?: string;
+  /** SHA-256 of the secret the backend sends with a flagged-video alert; unset, that route does not exist. */
+  VIDEO_ALERT_SECRET_SHA256?: string;
 };
 
 /** The marker cache: only `match` and `put` are used, so tests can pass a plain object. */
@@ -42,20 +45,20 @@ const answer = (status: number, headers: Record<string, string> = {}) =>
  * the cache then carries the claim to other isolates in the location.
  * A cache that throws leaves the isolate guard in force.
  */
-async function alreadySent(markers: AlertMarkers, now: number): Promise<boolean> {
-  if (now - lastSentAt < ALERT_INTERVAL_SECONDS * 1000) {
+async function alreadySent(markers: AlertMarkers, now: number, marker = ALERT_MARKER): Promise<boolean> {
+  const previous = lastSentAt.get(marker) ?? Number.NEGATIVE_INFINITY;
+  if (now - previous < ALERT_INTERVAL_SECONDS * 1000) {
     return true;
   }
-  const previous = lastSentAt;
-  lastSentAt = now;
+  lastSentAt.set(marker, now);
   try {
-    if (await markers.match(ALERT_MARKER)) {
+    if (await markers.match(marker)) {
       /* Another isolate sent; its marker holds the interval, so this isolate gives its claim back rather than extend it. */
-      lastSentAt = previous;
+      lastSentAt.set(marker, previous);
       return true;
     }
     await markers.put(
-      ALERT_MARKER,
+      marker,
       new Response(null, { headers: { 'Cache-Control': `max-age=${ALERT_INTERVAL_SECONDS}` } })
     );
   } catch {
@@ -66,21 +69,26 @@ async function alreadySent(markers: AlertMarkers, now: number): Promise<boolean>
 
 /**
  * Sends the fixed email.
- * A failure is logged as a warning and still answered 202: an error or a 5xx would itself become a
- * Workers issue and post here again, and the interval already bounds that to one attempt per ten minutes.
+ * A failure is logged as a warning and reported to the caller, never thrown.
+ * The Issues route still answers 202 whatever the outcome: an error or a 5xx would itself become a Workers issue and post here again, and the interval already bounds that to one attempt per ten minutes.
  */
-async function sendAlert(binding: SendEmail, to: string): Promise<void> {
+async function sendAlert(
+  binding: SendEmail,
+  to: string,
+  message: { subject: string; text: string } = { subject: '[dune.zone] Worker issue reported', text: ALERT_EMAIL_TEXT }
+): Promise<boolean> {
   try {
     await binding.send({
       from: { name: 'dune.zone alerts', email: ALERT_SENDER },
       to,
-      subject: '[dune.zone] Worker issue reported',
-      text: ALERT_EMAIL_TEXT,
+      ...message,
     });
+    return true;
   } catch (error) {
     console.warn(
       JSON.stringify({ event: 'alert-email-failed', error: error instanceof Error ? error.name : 'unknown' })
     );
+    return false;
   }
 }
 
@@ -120,4 +128,46 @@ export async function handleAlertWebhook(
     await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO);
   }
   return answer(202);
+}
+
+export const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
+const VIDEO_ALERT_MARKER = 'https://alerts.invalid/video-flag-last-sent';
+export const VIDEO_ALERT_EMAIL_TEXT = [
+  'A viewer flagged a video on dune.zone.',
+  'Review it: https://dune.zone/videos/review',
+  `The review page lists every flagged video, including any flagged since this email.`,
+].join('\n\n');
+
+/**
+ * Emails the admin inbox that a video was flagged, or returns null for every other request.
+ * The backend posts here with its secret when a video gets its first open flag;
+ * the email names no video and no person.
+ * The route exists only where both the inbox and the secret's hash are configured, and shares the ten-minute interval above with its own marker.
+ */
+export async function handleVideoAlert(
+  request: Request,
+  pathname: string,
+  env: AlertEnv,
+  context: { markers: AlertMarkers; now?: number }
+): Promise<Response | null> {
+  if (pathname !== VIDEO_ALERT_PATH || !env.ALERT_EMAIL_TO || !env.VIDEO_ALERT_SECRET_SHA256) {
+    return null;
+  }
+  if (request.method !== 'POST') {
+    return answer(405, { Allow: 'POST' });
+  }
+  await request.body?.cancel();
+  if (!(await carriesSecret(request, env.VIDEO_ALERT_SECRET_SHA256))) {
+    return answer(401);
+  }
+  if (await alreadySent(context.markers, context.now ?? Date.now(), VIDEO_ALERT_MARKER)) {
+    /* Said apart from "sent", so the backend knows to knock again after the interval. */
+    return answer(429, { 'Retry-After': String(ALERT_INTERVAL_SECONDS) });
+  }
+  const sent = await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO, {
+    subject: '[dune.zone] A video was flagged',
+    text: VIDEO_ALERT_EMAIL_TEXT,
+  });
+  /* An email that did not go out is answered as "try later", so the backend knocks again; never a 5xx, which would itself become a Workers issue. */
+  return sent ? answer(202) : answer(429, { 'Retry-After': String(ALERT_INTERVAL_SECONDS) });
 }

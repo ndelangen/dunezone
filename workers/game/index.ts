@@ -47,7 +47,7 @@ import { packRoomUpdate } from '../../src/shared/play/roomWire';
 import { SPECTATOR_SEAT } from '../../src/shared/play/schema';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { GUEST_PASS, GUEST_USER_ID } from '../../src/shared/play/seatPass';
-import { handleAlertWebhook } from './alerts';
+import { handleAlertWebhook, handleVideoAlert } from './alerts';
 import type { AlertEnv } from './alerts';
 import { BoardDelivery } from './boardDelivery';
 import { bugReportExport } from './bugReportExport';
@@ -2034,6 +2034,10 @@ export default {
     if (alert) {
       return alert;
     }
+    const videoAlert = await handleVideoAlert(request, url.pathname, env, { markers });
+    if (videoAlert) {
+      return videoAlert;
+    }
     const monitoring = await handleMonitoringTunnel(request, url.pathname);
     if (monitoring) {
       return monitoring;
@@ -2048,4 +2052,4 @@ export default {
     }
     return gameRoomResponse(request, env);
   },
-} satisfies ExportedHandler<GameEnv & Pick<AlertEnv, 'ALERT_EMAIL_TO'>>;
+} satisfies ExportedHandler<GameEnv & Pick<AlertEnv, 'ALERT_EMAIL_TO' | 'VIDEO_ALERT_SECRET_SHA256'>>;

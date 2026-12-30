@@ -1,0 +1,54 @@
+/* Styles for the extra-wide watch page. */
+
+/*
+ * The screen: a dark band from one edge of the window to the other, with the player in its middle as wide as the window's height allows.
+ * The player never grows taller than most of the window, so its controls and the first details stay in view.
+ */
+.screen {
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  background: var(--color-ink);
+  border-radius: var(--radius-md);
+}
+
+.screenPlayer {
+  width: min(100%, calc(82dvh * 16 / 9));
+}
+
+/* Under the screen the page reads at its usual width. */
+.column {
+  width: min(100%, 75rem);
+  margin-inline: auto;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xl);
+  align-items: start;
+}
+
+@container page-frame (width >= 62rem) {
+  .split {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+/* The three lines a viewer can add to: stacked on a narrow pane, side by side once there is room for three. */
+.related {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md) var(--space-lg);
+  width: 100%;
+}
+
+@container page-frame (width >= 48rem) {
+  .related {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.popover {
+  width: min(18rem, 80vw);
+}
