@@ -1,3 +1,4 @@
+import { RECENTLY_CREATED_HINT } from '@app/widgets/page-message/NotFoundState';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 
 import { ApplicationChrome } from './ApplicationChrome';
@@ -16,7 +17,7 @@ export function AppNotFound() {
       {/* One message, dealt as a treachery card under a collapsed band (Norbert, 2026-11-08). */}
       <PageMessage
         title="Page not found"
-        lede="The address may be mistyped, or whatever lived here has since been removed."
+        lede={`The address may be mistyped, or whatever lived here has since been removed. ${RECENTLY_CREATED_HINT}`}
         back={<PageMessage.Home />}
         card={{ name: 'Page not found', code: 'Error 404' }}
       />

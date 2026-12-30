@@ -24,7 +24,9 @@ export const NotFound = meta.story({
     ).resolves.toBeInTheDocument();
     const band = within(page.getByRole('banner'));
     await expect(
-      band.getByText('The address may be mistyped, or whatever lived here has since been removed.')
+      band.getByText(
+        'The address may be mistyped, or whatever lived here has since been removed. If it was created in the last minute, wait a moment and refresh.'
+      )
     ).toBeInTheDocument();
     /* One message: the card says it all, with no pane repeating it. */
     await expect(page.queryByRole('heading', { name: 'This page does not exist' })).toBeNull();

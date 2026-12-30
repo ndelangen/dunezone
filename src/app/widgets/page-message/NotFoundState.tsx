@@ -9,9 +9,15 @@ export interface NotFoundStateProps {
   renamed?: boolean;
 }
 
+/**
+ * The site keeps a missing page for a minute, so something created at that address a moment ago can still answer "not found" (Norbert, 2026-12-30).
+ * The last sentence tells the reader to wait and refresh rather than give up.
+ */
+export const RECENTLY_CREATED_HINT = 'If it was created in the last minute, wait a moment and refresh.';
+
 /** The one sentence for a thing that is not there, which `RouteNotFound` says in the band. */
 export function notFoundSentence(noun: string, renamed = false): string {
-  return `This ${noun} does not exist or was deleted.${renamed ? ' Its address may have changed after a rename.' : ''}`;
+  return `This ${noun} does not exist or was deleted.${renamed ? ' Its address may have changed after a rename.' : ''} ${RECENTLY_CREATED_HINT}`;
 }
 
 /** The one wording for a thing that is not there, for a page that draws its own frame (the asset editors). */

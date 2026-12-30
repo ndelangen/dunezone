@@ -105,7 +105,6 @@ describe('public HTML edge cache', () => {
   });
 
   test.each<ResponseInit>([
-    { status: 404 },
     { status: 500 },
     { headers: { 'Set-Cookie': 'unexpected=secret' } },
     { headers: { 'Cache-Control': 'private' } },

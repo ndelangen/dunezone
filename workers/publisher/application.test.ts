@@ -188,7 +188,21 @@ describe('prerendered tool pages', () => {
     expect(response?.headers.get('Location')).toBe(location);
   });
 
-  test.each([`${page}/`, `${page}?seats=6`])(
+  test('a query on the page gets the browser shell, which reads the settings itself', async () => {
+    const render = vi.fn();
+    const shellAssets = {
+      fetch: vi.fn(async (request: Request) =>
+        new URL(request.url).pathname === '/index.html' ? new Response('app shell') : new Response(shell)
+      ),
+    } as unknown as Fetcher;
+    const response = await withBuiltTool(() =>
+      handleApplicationRequest(new Request(`https://dune.zone${page}?seats=6`), { ...env, ASSETS: shellAssets }, render)
+    );
+    expect(render).not.toHaveBeenCalled();
+    expect(await response?.text()).toBe('app shell');
+  });
+
+  test.each([`${page}/`])(
     'another spelling of the page (%s) goes to the server render, which canonicalizes it',
     async (address) => {
       const render = vi.fn(async () => new Response('rendered'));
@@ -260,15 +274,168 @@ describe('prerendered homepage', () => {
     expect(html).toContain('Home');
   });
 
-  test('with a query goes to the server render', async () => {
+  test('with tracking parameters redirects to the plain homepage', async () => {
     const render = vi.fn(async () => new Response('rendered'));
     const response = await handleApplicationRequest(
       new Request('https://dune.zone/?utm_source=x'),
       { ...env, ASSETS: assets },
       render
     );
+    expect(render).not.toHaveBeenCalled();
+    expect(response?.status).toBe(301);
+    expect(response?.headers.get('Location')).toBe('https://dune.zone/');
+  });
+});
+
+describe('query strings', () => {
+  const shellAssets = () => {
+    const fetch = vi.fn(async (request: Request) =>
+      new URL(request.url).pathname === '/index.html' ? new Response('shell') : new Response(null, { status: 404 })
+    );
+    return { fetch, assets: { fetch } as unknown as Fetcher };
+  };
+
+  test.each([
+    '/factions?page=2',
+    '/factions/?page=48',
+    '/rulesets?page=3',
+    '/profiles?page=2',
+    '/assets/token-disc?page=2',
+    '/rulesets/dreamrules/faq?page=2',
+    '/profiles/central?askedPage=2&answeredPage=3',
+    '/rulesets/dreamrules/rulebooks/dream-rulebook?edition=2',
+    '/rulesets/dreamrules/rulebooks/dream-rulebook?loc=p3-quote&edition=1',
+  ])('%s is rendered on the server, since the render reads its parameters', async (address) => {
+    const { assets } = shellAssets();
+    const render = vi.fn(async () => new Response('rendered'));
+    const response = await handleApplicationRequest(
+      new Request(`https://dune.zone${address}`),
+      { ...env, ASSETS: assets },
+      render
+    );
     expect(render).toHaveBeenCalledOnce();
     expect(await response?.text()).toBe('rendered');
+  });
+
+  test.each([
+    '/?anything=1',
+    '/factions?q=atreides',
+    '/factions?owner=central&sort=newest',
+    '/factions?page=02',
+    '/factions?page=0',
+    '/factions?page=2&page=3',
+    '/factions?page=2&junk=1',
+    '/factions/atreides?copies=once',
+    '/assets/card-treachery/lasgun?copies=once',
+    '/rulesets/dreamrules?notice=deleted',
+    '/rulesets/dreamrules/faq?q=storm',
+    '/faq?q=storm',
+    '/profiles/central?page=2',
+    '/tutorial/welcome?step=3',
+    '/glossary?x=1',
+    `/rulesets/dreamrules/rulebooks/dream-rulebook?loc=${'a'.repeat(513)}`,
+  ])('%s gets the browser shell, with no server render', async (address) => {
+    const { assets, fetch } = shellAssets();
+    const render = vi.fn();
+    const response = await handleApplicationRequest(
+      new Request(`https://dune.zone${address}`),
+      { ...env, ASSETS: assets },
+      render
+    );
+    expect(render).not.toHaveBeenCalled();
+    expect(await response?.text()).toBe('shell');
+    expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe('/index.html');
+  });
+
+  test.each([
+    ['/factions/atreides?utm_source=discord&fbclid=abc', 'https://dune.zone/factions/atreides'],
+    ['/factions?page=2&utm_medium=mail', 'https://dune.zone/factions?page=2'],
+    ['/factions?q=storm&gclid=1', 'https://dune.zone/factions?q=storm'],
+  ])('%s drops its tracking parameters with a redirect', async (address, location) => {
+    const render = vi.fn();
+    const response = await handleApplicationRequest(new Request(`https://dune.zone${address}`), env, render);
+    expect(render).not.toHaveBeenCalled();
+    expect(response?.status).toBe(301);
+    expect(response?.headers.get('Location')).toBe(location);
+  });
+});
+
+describe('the workers.dev address', () => {
+  test.each(['/factions', '/factions/atreides?x=1', '/factions/create', '/'])(
+    'sends %s to the site instead of rendering it',
+    async (address) => {
+      const render = vi.fn();
+      const response = await handleApplicationRequest(
+        new Request(`https://faction-sheet-asset-publisher.example.workers.dev${address}`),
+        env,
+        render
+      );
+      expect(render).not.toHaveBeenCalled();
+      expect(response?.status).toBe(301);
+      expect(response?.headers.get('Location')).toBe(`https://dune.zone${address}`);
+    }
+  );
+
+  test('leaves the capture pages and other paths to their owners', async () => {
+    const render = vi.fn();
+    expect(
+      await handleApplicationRequest(
+        new Request('https://faction-sheet-asset-publisher.example.workers.dev/__asset-publisher/health'),
+        env,
+        render
+      )
+    ).toBeNull();
+  });
+});
+
+describe('missing pages', () => {
+  function memoryCache() {
+    const stored = new Map<string, Response>();
+    return {
+      stored,
+      cache: {
+        release: 'release-a',
+        storage: {
+          match: vi.fn(async (key: Request) => stored.get(key.url)?.clone()),
+          put: vi.fn(async (key: Request, response: Response) => {
+            stored.set(key.url, response);
+          }),
+          delete: vi.fn(async () => true),
+        },
+      },
+    };
+  }
+
+  test('a 404 is kept for a minute, so a refresh does not render again', async () => {
+    const { cache, stored } = memoryCache();
+    const render = vi.fn(async () => new Response('missing', { status: 404 }));
+    const first = await handleApplicationRequest(new Request('https://dune.zone/factions/missing'), env, render, cache);
+    expect(first?.status).toBe(404);
+    expect([...stored.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=60');
+    const second = await handleApplicationRequest(
+      new Request('https://dune.zone/factions/missing'),
+      env,
+      render,
+      cache
+    );
+    expect(second?.status).toBe(404);
+    expect(await second?.text()).toBe('missing');
+    expect(render).toHaveBeenCalledOnce();
+  });
+
+  test('a found page keeps its five minutes and a failure is not kept', async () => {
+    const { cache, stored } = memoryCache();
+    await handleApplicationRequest(
+      new Request('https://dune.zone/factions/found'),
+      env,
+      async () => new Response('found'),
+      cache
+    );
+    expect([...stored.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=300');
+    const failing = vi.fn(async () => new Response('broken', { status: 500 }));
+    await handleApplicationRequest(new Request('https://dune.zone/factions/broken'), env, failing, cache);
+    await handleApplicationRequest(new Request('https://dune.zone/factions/broken'), env, failing, cache);
+    expect(failing).toHaveBeenCalledTimes(2);
   });
 });
 

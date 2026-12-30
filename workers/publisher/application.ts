@@ -109,6 +109,60 @@ async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<R
   });
 }
 
+/** A tracking parameter that sites and newsletters append to a shared link; no page reads one. */
+function isTrackingParameter(key: string): boolean {
+  return /^(?:utm_.+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|igshid|mc_cid|mc_eid|ref|ref_src|si)$/i.test(key);
+}
+
+/** A page number as a page's own links spell it: no sign, no leading zero, no fraction. */
+const PAGE_NUMBER = /^[1-9][0-9]{0,5}$/;
+
+/**
+ * Which query parameters a public page's server render reads, and the values it accepts.
+ * Every other parameter (a search, a filter, an order, a notice) only changes what the browser draws, and its variants are never search results, since those pages say noindex and name the plain page as canonical.
+ * Each new spelling would otherwise miss the HTML cache and cost a server render, so the Worker hands those addresses the browser shell instead.
+ */
+function serverRenderedQuery(path: string): Record<string, (value: string) => boolean> {
+  const [root = '', , section] = path.split('/').slice(1);
+  const length = path.split('/').length - 1;
+  const page = (value: string) => PAGE_NUMBER.test(value);
+  if (length === 1 && ['factions', 'rulesets', 'profiles'].includes(root)) {
+    return { page };
+  }
+  if (length === 2 && root === 'assets') {
+    return { page };
+  }
+  if (root === 'rulesets' && length === 3 && section === 'faq') {
+    return { page };
+  }
+  if (root === 'profiles' && length === 2) {
+    return { askedPage: page, answeredPage: page };
+  }
+  if (root === 'rulesets' && length === 4 && section === 'rulebooks') {
+    /* A shared quotation keeps its locator, so the link still previews; the locator does not change the HTML. */
+    return { edition: (value) => /^[1-9][0-9]{0,15}$/.test(value), loc: (value) => value.length <= 512 };
+  }
+  return {};
+}
+
+/** Whether every parameter is one the page's server render reads, once, with a value it accepts. */
+function rendersOnServer(path: string, query: URLSearchParams): boolean {
+  const accepted = serverRenderedQuery(path);
+  const keys = [...query.keys()];
+  return (
+    new Set(keys).size === keys.length &&
+    keys.every((key) => Object.hasOwn(accepted, key) && accepted[key]!(query.get(key)!))
+  );
+}
+
+function normalizedPath(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname).replace(/\/$/, '').toLowerCase();
+  } catch {
+    return pathname;
+  }
+}
+
 function decodedPathname(pathname: string): string {
   try {
     return decodeURIComponent(pathname);
@@ -147,11 +201,32 @@ export async function handleApplicationRequest(
     return play;
   }
   const page = applicationPage(url.pathname);
+  /*
+   * The publisher's workers.dev address keeps the capture pages and health check, but its pages belong to the site.
+   * Cloudflare's zone rules, such as the rate limit on pages, never see that address, so it sends visitors to the site instead of rendering.
+   */
+  if (page && url.hostname.endsWith('.workers.dev')) {
+    return Response.redirect(new URL(url.pathname + url.search, PUBLIC_SITE_ORIGIN).href, 301);
+  }
   if (page === 'browser' && env.ASSETS) {
     return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
   }
   if (page !== 'public') {
     return null;
+  }
+  if (url.search) {
+    const tracking = [...url.searchParams.keys()].filter(isTrackingParameter);
+    if (tracking.length > 0) {
+      /* The same page without its tracking, which the cache already holds and which previews the same. */
+      const clean = new URL(url);
+      for (const key of tracking) {
+        clean.searchParams.delete(key);
+      }
+      return Response.redirect(clean.href, 301);
+    }
+    if (!rendersOnServer(normalizedPath(url.pathname), url.searchParams) && env.ASSETS) {
+      return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+    }
   }
   const response = await publicCachedResponse(
     cache,
@@ -175,7 +250,9 @@ export async function handleApplicationRequest(
       publicResult.headers.set(CACHED_NONCE_HEADER, nonce);
       return publicResult;
     },
-    () => PUBLIC_CACHE_SECONDS.html
+    (result) => (result.status === 404 ? PUBLIC_CACHE_SECONDS.missingHtml : PUBLIC_CACHE_SECONDS.html),
+    /* A missing page is kept briefly, so refreshing one address does not ask the database each time; its message says to wait a minute. */
+    { missing: true }
   );
   const headers = new Headers(response.headers);
   headers.delete('Set-Cookie');
