@@ -346,6 +346,7 @@ describe('query strings', () => {
     expect(render).not.toHaveBeenCalled();
     expect(await response?.text()).toBe('shell');
     expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe('/index.html');
+    expect(response?.headers.get('X-Robots-Tag')).toBe('noindex');
   });
 
   test('HEAD on a search gets the shell from Static Assets, with no server render', async () => {

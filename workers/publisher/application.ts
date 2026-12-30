@@ -241,7 +241,11 @@ export async function handleApplicationRequest(
       return Response.redirect(clean.href, 301);
     }
     if (!rendersOnServer(normalizedPath(url.pathname), url.searchParams) && env.ASSETS) {
-      return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+      /* The header outlasts hydration, which may swap the shell's noindex for the route's own head. */
+      const shell = await env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+      const response = new Response(shell.body, shell);
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
     }
   }
   const response = await publicCachedResponse(

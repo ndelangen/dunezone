@@ -106,7 +106,7 @@ in [Verify hosted previews, live data and operating costs](https://github.com/nd
 
 ## Query strings
 
-Each new spelling of an address misses this cache and costs a server render, so the Worker decides
+Each new spelling of an address would miss this cache and cost a server render, so the Worker decides
 what a query may do before rendering (`serverRenderedQuery` in `workers/publisher/application.ts`):
 
 - A page renders on the server only when every parameter is one its render reads, once, with a value
@@ -117,7 +117,8 @@ what a query may do before rendering (`serverRenderedQuery` in `workers/publishe
 - Tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) redirect with 301 to the same address
   without them, so a shared link previews from the cached page.
 - Any other query (a search, filter, order, notice or tool setting) gets the browser shell with 200.
-  None of those variants is a search result, and the shell says `noindex`. Link previews of such an
+  None of those variants is a search result, and the shell says `noindex`, in its head and in an
+  `X-Robots-Tag` header that outlasts hydration. Link previews of such an
   address show no page details, and redirects the routes make for them (a former address, the old
   glossary link) happen in the browser instead of as HTTP redirects.
 - The publisher's `workers.dev` address answers every application page with a 301 to `dune.zone`,
