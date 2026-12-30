@@ -7,7 +7,7 @@ from string import ascii_lowercase
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, finish_setup, responses, to_python
 
 
@@ -97,7 +97,7 @@ class LeaderTest(unittest.TestCase):
             self.assertEqual(tile.getGMNotes(), f"dz:leader:{seat}")
             self.assertFalse(well.data.CustomMesh.DiffuseURL)
             self.assertFalse(well.data.Tooltip)
-            self.assertIn("/copperplate/collider.obj", well.data.CustomMesh.ColliderURL)
+            self.assertEqual(well.data.CustomMesh.ColliderURL, static_url("/obj/copperplate/collider.obj"))
             self.assertAlmostEqual(tile.getScale().x, 0.45 * pitch * scale)
             self.assertLess(tile.getScale().x, well.getScale().x)
             self.assertLess(well.getScale().x * 2, pitch * scale)

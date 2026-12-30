@@ -8,11 +8,12 @@ import { BOARD_RIM_SURFACE_Y } from '@shared/play/tableGeometry';
 import { PLAYER_RING_RADIUS, tableSeatAngles } from '@shared/play/tableSettings';
 import { playUiColors } from '@shared/uiPalette';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Color, CubicBezierCurve3, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { Color, CubicBezierCurve3, SRGBColorSpace, Vector3 } from 'three';
 import type { Group, Texture } from 'three';
 
 import { useMotionAllowed } from '@app/styles/motion';
 
+import { loadFaceTexture } from '../../widgets/tabletop/cardFaceTexture';
 import { loadPublishedFace } from '../../widgets/tabletop/publishedFaceRetry';
 
 const UP = new Vector3(0, 1, 0);
@@ -58,7 +59,7 @@ function TokenFace({ url, vacant }: Readonly<{ url: string; vacant: boolean }>) 
   useEffect(
     () =>
       loadPublishedFace<Texture>({
-        load: (onLoad, onError) => new TextureLoader().load(url, onLoad, undefined, onError),
+        load: (onLoad, onError) => loadFaceTexture(url, onLoad, onError),
         onLoad: (image) => {
           image.colorSpace = SRGBColorSpace;
           image.anisotropy = 8;

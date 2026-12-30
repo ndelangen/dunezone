@@ -153,7 +153,7 @@ function SpiceSpot.restore(play)
         if not seat then return false end
         if present[seat] then return true end
         local mesh = data.CustomMesh
-        if label or not mesh or not (mesh.MeshURL or ""):find("/obj/medal/reserve.obj", 1, true) then
+        if label or not mesh or not Files.matches(mesh.MeshURL, "/obj/medal/reserve.obj") then
             present[seat] = false
             return true
         end

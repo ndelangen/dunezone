@@ -29,7 +29,7 @@ end
 -- Each column is one fixture. Its sockets sit directly under the actual
 -- troop and spice tiles so the printed faces stay usable at every seat.
 local function mount(owner, column, rows, width)
-    local root = "https://dune.zone/obj/wheel/mount-" .. rows
+    local root = "/obj/wheel/mount-" .. rows
     local function layer(suffix, ink)
         return {
             Name = "Custom_Model", Locked = true, Hands = false, Tooltip = false,
@@ -37,8 +37,8 @@ local function mount(owner, column, rows, width)
             ColorDiffuse = Pieces.tint(ink),
             Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
             CustomMesh = {
-                MeshURL = root .. suffix .. ".obj" .. mediaVersion,
-                ColliderURL = root .. "-collider.obj" .. mediaVersion, Convex = true,
+                MeshURL = Pieces.model(root .. suffix .. ".obj"),
+                ColliderURL = Pieces.model(root .. "-collider.obj"), Convex = true,
                 TypeIndex = 0, MaterialIndex = 3, CastShadows = false,
                 CustomShader = {SpecularIntensity = 0.13, SpecularSharpness = 3, FresnelStrength = 0}
             }

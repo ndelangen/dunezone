@@ -5,6 +5,8 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import lua_type
 
+from compiled_table import static_url
+
 
 FIRST_FACTION = "dz:faction:1"
 SECOND_FACTION = "dz:faction:2"
@@ -138,7 +140,7 @@ def click_control(game, tag, color="White", duration=None):
 
 def check_control(piece, label, title):
     assert piece.data.Name == "Custom_Model"
-    assert "/battle/choice.obj" in piece.data.CustomMesh.MeshURL
+    assert piece.data.CustomMesh.MeshURL == static_url("/obj/battle/choice.obj")
     assert piece.interactable
     assert not piece.getLock()
     assert len(piece.getButtons()) == 0

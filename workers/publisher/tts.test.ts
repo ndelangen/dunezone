@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import { arrakisBoard, blankBoard } from '../../src/shared/boards/geometry';
 import { boardTerritories } from '../../src/shared/boards/territories';
 import { sha256Hex } from './media-upload';
+import { handleTableFile } from './table-files';
 import { memoryCache, memoryR2Bucket, requestUrl } from './test-helpers';
 import { handleTtsRequest } from './tts';
 
@@ -32,14 +33,19 @@ function setup(bucket = memoryR2Bucket()) {
     }[path];
     return Response.json({ status: 'success', value });
   });
+  const sources = {
+    resolve: vi.fn(async (_paths: readonly string[]): Promise<Record<string, string>> => ({})),
+    shield: vi.fn(),
+  };
   const read = (path: string, method = 'GET', release = 'current') =>
     handleTtsRequest(
       new Request(base + path, { method, headers: { Cookie: 'private', Authorization: 'Bearer private' } }),
       { ...env, ASSET_BUCKET: bucket },
       { storage, release },
-      fetcher
+      fetcher,
+      sources
     );
-  return { read, fetcher, storage, bucket };
+  return { read, fetcher, storage, bucket, sources };
 }
 
 test('the first host populates the edge for other tables without sending credentials to Convex', async () => {
@@ -339,4 +345,51 @@ test('a renamed homebrew extra shares the resolved print and preset back across 
     { path: 'playCatalogue:assetSupply', args: { type, slug }, format: 'json' },
     { path: 'cardbackPresets:list', args: {}, format: 'json' },
   ]);
+});
+
+test('old and new starters share logical identities without sharing incompatible edge responses', async () => {
+  const { read, fetcher, sources } = setup();
+  const cover = '/user-images/' + '1'.repeat(64) + '.jpg';
+  const file = '/published/files/' + '2'.repeat(64) + '.jpg';
+  fetcher.mockImplementation(async () =>
+    Response.json({
+      status: 'success',
+      value: { entries: [{ ...entry, ready: true, coverThumbUrl: 'https://dune.zone' + cover }], pageCount: 1 },
+    })
+  );
+  sources.resolve.mockResolvedValue({ [cover]: file });
+  const current = await (await read(catalogue + '?files=1')).json();
+  const old = await (await read(catalogue)).json();
+  expect(old).not.toHaveProperty('files');
+  expect(current).toEqual({ ...(old as object), files: { [cover]: file } });
+  expect(sources.resolve).toHaveBeenCalledWith([cover]);
+  expect((await read(catalogue + '?other=1&files=1')).headers.get('X-Public-Cache')).toBe('hit');
+  expect((await read(catalogue + '?files=0')).headers.get('X-Public-Cache')).toBe('hit');
+  expect(sources.resolve).toHaveBeenCalledTimes(1);
+});
+
+test('both terrain finishes retain their exact OBJ bytes without the original geometry or current catalogue', async () => {
+  const { read, fetcher, bucket } = setup();
+  fetcher.mockResolvedValueOnce(boardPage('test', 120, arrakisBoard()));
+  const board = (await (await read('boards/test.json?files=1')).json()) as Manifest & { files: Record<string, string> };
+  expect(Object.keys(board.files)).toHaveLength(2 * board.territories.length);
+  const oldPath = board.territories[0]!.model;
+  const paths = [oldPath, oldPath.replace('.obj', '-skin.obj')];
+  const rows = await Promise.all(
+    paths.map(async (path) => {
+      const bytes = await (await read(path)).bytes();
+      const file = board.files['/api/tts/v1/' + path];
+      expect(file).toBe('/published/files/' + (await sha256Hex(bytes)) + '.obj');
+      return { file, bytes };
+    })
+  );
+  for (const key of bucket.objects.keys()) {
+    if (key.startsWith('tts/v1/geometry/')) {
+      bucket.objects.delete(key);
+    }
+  }
+  for (const { file, bytes } of rows) {
+    const saved = await handleTableFile(new Request('https://dune.zone' + file), bucket);
+    expect(await saved.bytes()).toEqual(bytes);
+  }
 });

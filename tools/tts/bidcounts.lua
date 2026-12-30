@@ -8,8 +8,7 @@ local function front(seat, token)
     if not token then crests[seat] = nil; return end
     local entry = crests[seat]
     if not entry or entry.token ~= token then
-        local image = token.getData().CustomImage
-        local url, root = image and image.ImageURL, api .. "images/"
+        local url, root = Pieces.tileFront(token.getData()), api .. "images/"
         entry = {token=token}
         local path = Pieces.jpgPath(url)
         if path:sub(1, #root) == root and path:sub(#root+1):match("^faction%-tokens/[%w_%-]+/token%.jpg$") then
@@ -132,7 +131,7 @@ function BidCounts.show(anchor, play, stations, hideCounts)
     local xml = render(play, stations, faces)
     if catalogue ~= key then
         local tray = BidType.assets(assets, {bidLetters.price, {bidLetters.action.History}})
-        tray[#tray+1] = {name="bidCounts", url="https://dune.zone/obj/wells/counts.png" .. mediaVersion}
+        tray[#tray+1] = {name="bidCounts", url=Files.url("/obj/wells/counts.png")}
         anchor.UI.setXml(xml, tray)
     elseif xml ~= markup then
         anchor.UI.setXml(xml)

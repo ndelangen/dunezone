@@ -24,7 +24,8 @@ local function snapshot(piles, role, expected)
                 local index = card.CardID and math.floor(card.CardID / 100)
                 local sheets, parent = card.CustomDeck or {}, data.CustomDeck or {}
                 local sheet = index and (sheets[tostring(index)] or sheets[index] or parent[tostring(index)] or parent[index])
-                local front, back = publication(sheet and sheet.FaceURL), publication(sheet and sheet.BackURL)
+                local face, reverse = Pieces.cardFaces(card, sheet)
+                local front, back = publication(face), publication(reverse)
                 if not front or not back then return end
                 local print = {front=front, back=back}
                 local priority = Pieces.battlePriority({memo=card.Memo})

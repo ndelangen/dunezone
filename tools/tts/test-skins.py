@@ -49,7 +49,7 @@ class SkinTest(unittest.TestCase):
         get = game.WebRequest.get
 
         def hold(url, done):
-            name = url.rsplit("/", 1)[1]
+            name = url.rsplit("/", 1)[1].removesuffix("?files=1")
             if name in ("plain.json", "t.json"):
                 pending[name] = lambda: get(url, done)
             else:

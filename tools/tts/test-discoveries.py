@@ -6,6 +6,8 @@ import unittest
 from importlib import import_module
 from itertools import combinations, product
 
+from compiled_table import static_url
+
 
 supplies = import_module("test-supplies")
 IMAGES = "https://dune.zone/api/tts/v1/images"
@@ -254,6 +256,19 @@ class DiscoveryTest(unittest.TestCase):
                 self.assertIn(f"/{back}.back/", item.CustomImage.ImageSecondaryURL)
         self.assertEqual(sorted(t.Transform.scaleX for t in first.data.ContainedObjects.values()), [0.4, 0.8, 0.8])
 
+    def test_piles_follow_publications_even_when_the_same_file_serves_two_backs(self):
+        first, second = token("a", "gold"), token("b", "silver")
+        revised = token("c", "gold", version=2)
+        self.bundle("discovery", first, second, revised)
+        shared = "/published/files/" + "a" * 64 + ".jpg"
+        self.table.data["assets/bundle/discovery"]["files"] = {
+            first["back"]: shared, second["back"]: shared, revised["back"]: "/published/files/" + "b" * 64 + ".jpg"
+        }
+        cases = self.deal()
+        self.assertEqual(sorted(case.getQuantity() for case in cases), [1, 2])
+        for case in cases:
+            self.assertEqual(case.data.ChildObjects[1].CustomMesh.DiffuseURL, "https://dune.zone" + shared)
+
     def test_a_single_disc_needs_no_bundle(self):
         self.supply("discovery", token("station", "hiereg"))
         case, = self.deal()
@@ -286,10 +301,10 @@ class DiscoveryTest(unittest.TestCase):
                 self.assertIs(piece.data.DragSelectable, False)
                 self.assertIs(piece.data.Tooltip, False)
                 self.assertFalse(piece.hidden and len(piece.hidden))
-            self.assertIn("/obj/vats/draw.obj", piece.data.CustomMesh.MeshURL)
-            self.assertIn("/obj/vats/draw-collider.obj", piece.data.CustomMesh.ColliderURL)
+            self.assertEqual(piece.data.CustomMesh.MeshURL, static_url("/obj/vats/draw.obj"))
+            self.assertEqual(piece.data.CustomMesh.ColliderURL, static_url("/obj/vats/draw-collider.obj"))
             mark = piece.data.ChildObjects[1]
-            self.assertIn(f"/obj/{symbol}.obj", mark.CustomMesh.MeshURL)
+            self.assertEqual(mark.CustomMesh.MeshURL, static_url(f"/obj/{symbol}.obj"))
             ink = mark.ColorDiffuse
             brightness[present].append((ink.r + ink.g + ink.b) * ink.a)
             self.check_slot_position(piece, index)
@@ -373,12 +388,12 @@ class DiscoveryTest(unittest.TestCase):
         self.assertAlmostEqual(case.getRotation().y, deck.getRotation().y)
         self.assertAlmostEqual(math.hypot(case.getPosition().x, case.getPosition().z), 20.505)
         self.assertEqual(case.getQuantity(), 2)
-        self.assertIn("/wells/tray.png", case.data.CustomMesh.DiffuseURL)
-        self.assertIn("/decal/sun-gear.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(case.data.CustomMesh.DiffuseURL, static_url("/obj/wells/tray.png"))
+        self.assertEqual(case.data.ChildObjects[1].CustomMesh.MeshURL, static_url("/obj/decal/sun-gear.obj"))
         by_name = {item.Nickname: item for item in case.data.ContainedObjects.values()}
         tank = by_name["tank"]
         self.assertEqual(tank.Name, "Custom_Model")
-        self.assertIn("/cases/tech.obj", tank.CustomMesh.MeshURL)
+        self.assertEqual(tank.CustomMesh.MeshURL, static_url("/obj/cases/tech.obj"))
         self.assertEqual(tank.CustomMesh.ColliderURL, tank.CustomMesh.MeshURL)
         self.assertEqual(tank.CustomMesh.DiffuseURL, f"{IMAGES}/gear-tokens/tank/token.jpg")
         self.assertEqual(tank.Transform.rotZ, 0)

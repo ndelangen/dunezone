@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, to_python
 
 
@@ -187,6 +187,10 @@ class BidCountsTest(unittest.TestCase):
         self.game.layout(6)
         self.assertEqual(len(self.game.catalogue), 6 + 10 + 2)  # crests, digits, History and tray
         self.assertTrue(self.game.catalogue[1].url.endswith("/token.png?v=one&shape=plan"))
+        urls = {asset.name: asset.url for asset in self.game.catalogue.values()}
+        self.assertEqual(urls["bidCounts"], static_url("/obj/wells/counts.png"))
+        for i in range(10):
+            self.assertEqual(urls[f"dzBidprice{i}"], static_url(f"/obj/bidtype/price{i}.png"))
         first = self.controls().find("Image[@tooltip]").get("image")
         self.game.refreshCounts()
         self.assertEqual(self.game.renders, 1)

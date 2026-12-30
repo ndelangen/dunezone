@@ -750,6 +750,9 @@ test('deployment restores the proved variant entries before publishing skips the
   );
   const publish = steps.findIndex((step) => step.run?.includes('bun run media:publish --rotated-token'));
   const workerDeploy = steps.findIndex((step) => step.run?.includes('--config workers/publisher/wrangler.jsonc --tag'));
+  const previous = steps.findIndex((step) => step.run?.includes('bun run ./scripts/publish-table-files.ts --live'));
+  const tableFiles = steps.findIndex((step) => step.run?.trim().endsWith('bun run ./scripts/publish-table-files.ts'));
+  const smoke = steps.findIndex((step) => step.run?.includes('publisher-deployment-contract.ts smoke'));
   const verify = steps.findIndex((step) => step.run?.includes('bun run media:publish --verify'));
   const save = steps.findIndex((step) => step.uses?.startsWith('actions/cache/save@'));
   expect(restore).toBeGreaterThan(-1);
@@ -759,7 +762,11 @@ test('deployment restores the proved variant entries before publishing skips the
   expect(steps[restore].with?.key).toBe('media-verified-${{ github.run_id }}-${{ github.run_attempt }}');
   expect(steps[save].with).toMatchObject({ path: steps[restore].with?.path, key: steps[restore].with?.key });
   expect(publish).toBeGreaterThan(restore);
-  expect(workerDeploy).toBeGreaterThan(publish);
-  expect(verify).toBeGreaterThan(workerDeploy);
+  expect(previous).toBeGreaterThan(publish);
+  expect(workerDeploy).toBeGreaterThan(previous);
+  expect(tableFiles).toBeGreaterThan(workerDeploy);
+  expect(steps[tableFiles].run).toContain('MEDIA_PUBLISH_TOKEN="$(cat "$RUNNER_TEMP/media-publish-token")"');
+  expect(smoke).toBeGreaterThan(tableFiles);
+  expect(verify).toBeGreaterThan(smoke);
   expect(save).toBeGreaterThan(verify);
 });

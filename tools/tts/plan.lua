@@ -10,7 +10,7 @@ function Plan.prepare(pieces)
         local owner = seat and seats[seat]
         if owner and piece.CustomImage then
             local list = leaders[owner] or {}
-            list[#list+1] = piece.CustomImage.ImageURL
+            list[#list+1] = Pieces.tileFront(piece)
             leaders[owner] = list
         end
     end
@@ -25,8 +25,7 @@ local function catalogue(owner)
     for _, piece in ipairs(getObjects()) do
         local color, index = Forces.identify(piece)
         if owner == color and index and index > 0 and not faces[index] then
-            local face = piece.getData().CustomImage
-            local url = face and face.ImageURL
+            local url = Pieces.tileFront(piece.getData())
             if url and url:sub(1, #prefix) == prefix then
                 local name = "plan" .. owner .. index
                 local path = url:match("^[^?]+")

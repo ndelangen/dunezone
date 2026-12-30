@@ -21,14 +21,32 @@ end
 
 -- The Worker shares the cache across tables. A loaded game keeps its own pieces.
 local function get(path, done)
-    WebRequest.get(api .. path .. ".json", function(request)
-        if request.is_error or request.response_code ~= 200 then
-            return protect(done, nil, request.response_code)
-        end
-        local ok, value = pcall(JSON.decode, request.text)
-        if ok and type(value) == "table" then return protect(done, value, 200) end
-        protect(done, nil, 502)
-    end)
+    local url, first = api .. path .. ".json", nil
+    local function fetch(page)
+        local target = page and url .. "?files=" .. page or url
+        WebRequest.get(target, function(request)
+            local code = request.response_code or 0
+            if request.is_error or code ~= 200 then
+                -- A cold publisher can take longer to prepare files than TTS waits.
+                -- Retry the plain catalogue once. Later pages only add file URLs.
+                if first then return protect(done, first, 200) end
+                if page and (code < 400 or code == 408 or code >= 500) then return fetch() end
+                return protect(done, nil, code)
+            end
+            local ok, value = pcall(JSON.decode, request.text)
+            if not ok or type(value) ~= "table" then return protect(done, first, first and 200 or 502) end
+            first = first or value
+            Files.include(value.files)
+            local more = value.nextFilePage
+            if page and type(more) == "number" and more > page and more <= 32 and more % 1 == 0 then
+                return fetch(more)
+            end
+            protect(done, first, 200)
+        end)
+    end
+    -- Edition PDFs recheck access on each read and have no file map.
+    if path:match("^rulebooks/") then return fetch() end
+    fetch(1)
 end
 
 -- Frame the host's view without moving the other cameras.
@@ -1331,6 +1349,7 @@ function onLoad(saved)
         if not ok or not result then return end
         data = result
     end
+    Files.dynamic = type(data and data.files) == "table" and data.files or {}
     if data then
         setSeats(data.count or 6, data.map, data.seats or {})
     else
@@ -1376,6 +1395,7 @@ function onSave()
         for k, v in pairs(state.play) do snapshot[k] = v end
         snapshot.seats = seats
         snapshot.sheetId = sheetId
+        snapshot.files = next(Files.dynamic) and Files.dynamic or nil
         snapshot.moving = Motion.save()
         return JSON.encode(snapshot)
     end

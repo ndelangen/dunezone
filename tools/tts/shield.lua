@@ -9,13 +9,13 @@ function Shield.plan(plan, kit, place)
     local def = kit.definition
     local id = kit.variant.id
     if not def.token or not id:match("^[a-z0-9]+$") or #id ~= 32 then return end
-    local model = shieldRoot .. "shield.obj" .. mediaVersion
+    local model = Files.resolve(shieldRoot .. "shield.obj")
     local front = shieldRoot .. "shields/" .. id .. ".png"
     if shieldRoot == api then
         -- TTS caches by URL. The shield depends on the name and portrait as well as the token.
         local revision = def.shieldRevision
         if type(revision) ~= "string" or #revision ~= 64 or not revision:match("^[0-9a-f]+$") then return end
-        front = front .. "?v=" .. revision
+        front = Files.resolve(front .. "?v=" .. revision)
     end
     local leader = def.data.hero
     local shield = {
@@ -25,7 +25,7 @@ function Shield.plan(plan, kit, place)
         IgnoreFoW = true, Hands = false, Snap = false, Grid = false, Locked = true, Sticky = false, DragSelectable = false,
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.98, scaleY = 1.93, scaleZ = 1.06},
         CustomMesh = {
-            MeshURL = model, DiffuseURL = front, ColliderURL = shieldRoot .. "shield-foot.obj" .. mediaVersion,
+            MeshURL = model, DiffuseURL = front, ColliderURL = Files.resolve(shieldRoot .. "shield-foot.obj"),
             MaterialIndex = 3, TypeIndex = 4, CastShadows = false, Convex = false,
             CustomShader = {SpecularIntensity = 0.06, SpecularSharpness = 3, FresnelStrength = 0}
         }
