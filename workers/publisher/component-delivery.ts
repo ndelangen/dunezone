@@ -56,6 +56,11 @@ function unavailable(status: number, message: string) {
   return new Response(message, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
+function matchesRevision(request: Request, etag: string) {
+  const conditional = request.headers.get('If-None-Match');
+  return conditional?.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === etag);
+}
+
 /** Resolve source availability before conditional delivery. Retained or cached bytes cannot revive a source Convex reports missing; a published Leader stays found after its source is gone. */
 export async function handleComponentRequest(
   request: Request,
@@ -96,11 +101,13 @@ export async function handleComponentRequest(
     if (dependencies.preferTableFile && assetType === 'faction-leader') {
       const file = await dependencies.bucket.head(leaderFileKey(assetId, revision));
       if (file?.customMetadata?.tableFile) {
+        const etag = '"' + revision + '"';
         return new Response(null, {
+          status: matchesRevision(request, etag) ? 304 : 200,
           headers: {
             'Content-Type': 'image/jpeg',
             'Cache-Control': 'public, max-age=3600',
-            ETag: `"${revision}"`,
+            ETag: etag,
             'X-Table-File': file.customMetadata.tableFile,
           },
         });
@@ -121,8 +128,7 @@ export async function handleComponentRequest(
       'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',
     });
-    const conditional = request.headers.get('If-None-Match');
-    if (conditional?.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === etag)) {
+    if (matchesRevision(request, etag)) {
       return new Response(null, { status: 304, headers });
     }
     const bytes = Buffer.from(envelope.image.base64, 'base64');

@@ -4,6 +4,7 @@ import type { PublicationAssetType } from '../../src/shared/asset-publishing/pub
 import { TargetRenderError } from './browser';
 import type { CapturedArtifact, PublisherBrowserSession } from './browser';
 import { readReusableCapture } from './capture-reuse';
+import type { ReusedCapture } from './capture-reuse';
 import { putComponentEnvelope } from './component-r2';
 import { publicationWorkBudget } from './config';
 import type { PublisherConfig } from './config';
@@ -125,6 +126,82 @@ async function publishableBytes(
   }
 }
 
+async function stageCapture(
+  dependencies: ItemListDependencies,
+  item: AssignedPublicationJob,
+  published: ReusedCapture,
+  cacheToken: string
+) {
+  const component = isComponentAssetType(item.assetType);
+  const { bytes, payloadHash, componentGeometry } = published;
+  if (component && !componentGeometry) {
+    throw new TargetRenderError('Component capture has no geometry');
+  }
+  const staged = await dependencies.stageImage?.(
+    { assetType: item.assetType, assetId: item.assetId, cacheToken, payloadHash },
+    bytes
+  );
+  if (component && componentGeometry) {
+    try {
+      await putComponentEnvelope(
+        dependencies.bucket,
+        item,
+        payloadHash,
+        cacheToken,
+        staged?.bytes ?? bytes,
+        componentGeometry
+      );
+    } catch (error) {
+      /* Completion has not been attempted, so there is no acceptance to recover. */
+      await staged?.finish(false);
+      throw error;
+    }
+  }
+  if (!staged && item.assetType !== 'faction-leader') {
+    await putPublishedAsset(dependencies.bucket, item, payloadHash, cacheToken, bytes);
+  }
+  return staged;
+}
+
+async function publishCapture(
+  dependencies: ItemListDependencies,
+  item: AssignedPublicationJob,
+  published: ReusedCapture,
+  requestDeadline: () => number
+) {
+  const cacheToken = crypto.randomUUID();
+  const staged = await stageCapture(dependencies, item, published, cacheToken);
+  const completion = isComponentAssetType(item.assetType)
+    ? await dependencies.client.complete(
+        item.jobId,
+        cacheToken,
+        requestDeadline(),
+        published.payloadHash,
+        published.componentGeometry
+      )
+    : await dependencies.client.complete(item.jobId, cacheToken, requestDeadline());
+  await staged?.finish(completion === 'completed');
+  return completion;
+}
+
+/** Release individual captures. Infrastructure failures stop the batch for lease recovery. */
+async function releaseItem(
+  client: PublisherClient,
+  item: AssignedPublicationJob,
+  error: unknown,
+  deadline: number
+): Promise<'failed' | 'missing' | 'deferred'> {
+  if (error instanceof PendingImageError) {
+    const status = await client.fail(item.jobId, error, deadline, item.expiresAt);
+    return status === 'missing' ? 'missing' : 'deferred';
+  }
+  if (error instanceof TargetRenderError || error instanceof ImageInspectionError) {
+    const status = await client.fail(item.jobId, error, deadline);
+    return status === 'missing' ? 'missing' : 'failed';
+  }
+  throw error;
+}
+
 /** Open one browser on the first capture miss. A fully reused batch needs none. */
 export async function executeItemList(
   config: PublisherConfig,
@@ -179,60 +256,15 @@ export async function executeItemList(
           published = { ...artifact, bytes };
         }
 
-        const cacheToken = crypto.randomUUID();
-        const staged = await dependencies.stageImage?.(
-          { assetType: item.assetType, assetId: item.assetId, cacheToken, payloadHash: published.payloadHash },
-          published.bytes
-        );
-        if (isComponentAssetType(item.assetType)) {
-          if (!published.componentGeometry) {
-            throw new TargetRenderError('Component capture has no geometry');
-          }
-          await putComponentEnvelope(
-            dependencies.bucket,
-            item,
-            published.payloadHash,
-            cacheToken,
-            staged?.bytes ?? published.bytes,
-            published.componentGeometry
-          );
-        }
-        if (!staged && item.assetType !== 'faction-leader') {
-          await putPublishedAsset(dependencies.bucket, item, published.payloadHash, cacheToken, published.bytes);
-        }
-        const completion = isComponentAssetType(item.assetType)
-          ? await dependencies.client.complete(
-              item.jobId,
-              cacheToken,
-              budget.requestDeadline(),
-              published.payloadHash,
-              published.componentGeometry
-            )
-          : await dependencies.client.complete(item.jobId, cacheToken, budget.requestDeadline());
-        await staged?.finish(completion === 'completed');
-        if (completion === 'completed') {
-          result.completed += 1;
-        } else {
-          result.missing += 1;
-        }
+        const completion = await publishCapture(dependencies, item, published, () => budget.requestDeadline());
+        result[completion] += 1;
         result.unprocessed -= 1;
       } catch (error) {
-        // A bad capture or an image claimed since pickup affects only this item.
-        // Infrastructure failures still stop the batch for lease recovery.
-        const itemFailure =
-          error instanceof TargetRenderError ||
-          error instanceof ImageInspectionError ||
-          error instanceof PendingImageError;
-        if (!itemFailure) {
-          throw error;
+        const outcome = await releaseItem(dependencies.client, item, error, budget.requestDeadline());
+        if (outcome !== 'deferred') {
+          result[outcome] += 1;
+          result.unprocessed -= 1;
         }
-        const failure = await dependencies.client.fail(item.jobId, error, budget.requestDeadline());
-        if (failure === 'missing') {
-          result.missing += 1;
-        } else {
-          result.failed += 1;
-        }
-        result.unprocessed -= 1;
       }
     }
   } catch (error) {

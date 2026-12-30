@@ -112,6 +112,7 @@ test.each([
   ['gzip;q=0.3, identity;q=0.9', null],
   ['br, deflate', null],
   ['gzip;q=invalid', null],
+  ['gzip;q=1.001', null],
   ['', null],
 ] as const)(
   'models respect the original client encoding %j after Cloudflare rewrites the header',

@@ -348,10 +348,7 @@ const publisherWorker = {
         openBrowser: async () => await openPublisherBrowser(env.BROWSER, config.captureBaseUrl),
         rendererIdentity: RENDERER_IDENTITY,
       });
-      const pendingImages = await recoverTableImages(env.ASSET_BUCKET, publisher).catch((error: unknown) => {
-        console.error('Could not inspect pending table images', error);
-        return [];
-      });
+      const pendingImages = await recoverTableImages(env.ASSET_BUCKET, publisher);
       const work = await publisher.takeWork(Date.now() + EXECUTOR_REQUEST_MARGIN_MS, pendingImages);
       if (work.status === 'empty') {
         log({

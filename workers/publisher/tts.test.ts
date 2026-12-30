@@ -493,6 +493,29 @@ test('a missing file is retried without rebuilding the catalogue', async () => {
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
+test('a failed artwork page keeps later pages reachable and can be retried on the same snapshot', async () => {
+  const { read, path, file, resolve, fetcher } = draft(200);
+  const first = (await (await read(`${path}?files=1`)).json()) as { fileSnapshot: string };
+  const page = (index: number) => read(`${path}?files=${index}&snapshot=${first.fileSnapshot}`);
+  resolve.mockImplementationOnce(async ([path], _signal, onFile) => {
+    onFile!(path!, file);
+    throw new Error('Artwork unavailable');
+  });
+  const partial = await page(2);
+  expect(partial.status).toBe(200);
+  const data = (await partial.json()) as { files: object; nextFilePage: number; fileSnapshot: string };
+  expect(Object.values(data.files)).toEqual([file]);
+  expect(data.fileSnapshot).toBe(first.fileSnapshot);
+  expect(data.nextFilePage).toBe(3);
+  const last = await page(data.nextFilePage);
+  expect(Object.keys(((await last.json()) as { files: object }).files)).toHaveLength(8);
+  const retry = await page(2);
+  expect(retry.headers.get('X-Public-Cache')).toBe('miss');
+  expect(Object.keys(((await retry.json()) as { files: object }).files)).toHaveLength(96);
+  expect((await page(2)).headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
 test('slow artwork releases the first page with finished files before the catalogue deadline', async () => {
   const { read, path, file, resolve, fetcher } = draft(100);
   resolve.mockImplementationOnce(async ([path], _signal, onFile) => {

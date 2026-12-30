@@ -120,7 +120,7 @@ export async function withTtsFiles(
   const start = Date.now();
   const fileDeadline = Math.min(deadline, start + 8000);
   let complete = false;
-  let failed = false;
+  let timedOut = false;
   try {
     await runWithDeadline(fileDeadline, async (signal) => {
       const printed = await sources.resolve(paths, signal, (path, file) => {
@@ -136,11 +136,11 @@ export async function withTtsFiles(
     });
     complete = paths.every((path) => files[path]) && models.every((name) => files['/api/tts/v1/' + name]);
   } catch {
-    failed = true;
+    timedOut = Date.now() >= fileDeadline;
     console.warn(
       JSON.stringify({
         event: 'tts_file_resolution_failed',
-        reason: Date.now() >= fileDeadline ? 'deadline' : 'error',
+        reason: timedOut ? 'deadline' : 'error',
         page,
         elapsedMs: Date.now() - start,
         resolved: Object.keys(files).length,
@@ -148,7 +148,8 @@ export async function withTtsFiles(
     );
   }
   const headers = complete ? TTS_HEADERS : { ...TTS_HEADERS, 'Cache-Control': 'no-store' };
-  const nextFilePage = more && !failed ? page + 1 : undefined;
+  /* A failed lookup can leave later pages usable. Stop at the deadline so setup can finish. */
+  const nextFilePage = more && !timedOut ? page + 1 : undefined;
   const fileSnapshot = page > 1 || nextFilePage ? snapshot : undefined;
   return Response.json({ ...data, files, nextFilePage, fileSnapshot }, { headers });
 }

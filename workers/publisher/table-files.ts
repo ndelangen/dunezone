@@ -74,9 +74,10 @@ function modelEncoding(request: Request): ModelEncoding | null {
   const accept = typeof original === 'string' ? original : (request.headers.get('Accept-Encoding') ?? '');
   const weights = new Map<string, number>();
   for (const part of accept.toLowerCase().split(',')) {
-    const match = /^(gzip|identity|\*)\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/.exec(part.trim());
-    if (match) {
-      weights.set(match[1], Number(match[2] ?? 1));
+    const match = /^(gzip|identity|\*)\s*(?:;\s*q\s*=\s*([01](?:\.\d{0,3})?))?$/.exec(part.trim());
+    const weight = Number(match?.[2] ?? 1);
+    if (match && weight <= 1) {
+      weights.set(match[1], weight);
     }
   }
   const wildcard = weights.get('*');

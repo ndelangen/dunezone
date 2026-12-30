@@ -62,6 +62,7 @@ function setup() {
   const cache = memoryCache();
   const images = { input: vi.fn() };
   const ctx = { waitUntil: vi.fn() };
+  const fail = vi.fn();
   const resolveComponentDelivery = vi.fn();
   const original = (request: Request, tableRead?: 'source' | 'file') =>
     handlePublicAssetRequest(request, { ASSET_BUCKET: bucket }, ctx, {
@@ -81,26 +82,29 @@ function setup() {
       { storage: { ...cache, delete: vi.fn() }, release: 'test' },
       origin
     );
-  return { bucket, stageImage, resolve, resolveComponentDelivery, original };
+  return { bucket, stageImage, resolve, resolveComponentDelivery, original, fail };
 }
 
 function publish(
-  bytes: Uint8Array,
+  bytes: Uint8Array | Uint8Array[],
   fixture: ReturnType<typeof setup>,
   complete: () => Promise<'completed' | 'missing'>,
-  item: AssignedPublicationJob | AssignedPublicationJob[] = job
+  item: AssignedPublicationJob | AssignedPublicationJob[] = job,
+  withGeometry = false
 ) {
+  let index = 0;
   return executeItemList(config, Array.isArray(item) ? item : [item], {
     bucket: fixture.bucket,
     stageImage: fixture.stageImage,
-    client: { complete, fail: vi.fn() },
-    encodeJpeg: async () => bytes,
+    client: { complete, fail: fixture.fail },
+    encodeJpeg: async () => (Array.isArray(bytes) ? bytes[index++] : bytes),
     openBrowser: async () => ({
       sessionId: () => 'test',
       close: vi.fn(),
       capture: async () => ({
         output: 'png',
         bytes: pngBytes(900, 1263),
+        componentGeometry: withGeometry ? { width: 900, height: 1263, parts: [] } : undefined,
         payloadHash: asset.payloadHash,
       }),
     }),
@@ -138,6 +142,79 @@ test('a rejected capture leaves the accepted face intact and creates no public d
   expect(fixture.bucket.objects.get(stable)?.bytes).toEqual(prior);
 });
 
+test('failed prior reads release the slot before a retry', async () => {
+  const { bucket, stageImage } = setup();
+  const bytes = await image();
+  vi.spyOn(bucket, 'head').mockRejectedValueOnce(new Error('prior read failed'));
+  await expect(stageImage(asset, bytes)).rejects.toThrow('prior read failed');
+  expect(bucket.objects.size).toBe(0);
+  const retry = await stageImage(asset, bytes);
+  await retry!.finish(false);
+});
+
+test('missing component geometry fails before claiming the image', async () => {
+  const fixture = setup();
+  const stage = vi.spyOn(fixture, 'stageImage');
+  const complete = vi.fn();
+  const result = await publish(await image(), fixture, complete, { ...job, assetType: 'card-treachery' });
+  expect(result.failed).toBe(1);
+  expect(stage).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+});
+
+test('an envelope write failure immediately releases the face', async () => {
+  const fixture = setup();
+  const { bucket } = fixture;
+  const put = bucket.put.bind(bucket);
+  vi.spyOn(bucket, 'put').mockImplementationOnce(put).mockRejectedValueOnce(new Error('envelope unavailable'));
+  const complete = vi.fn();
+  const item = { ...job, assetType: 'card-treachery' as const };
+  await expect(publish(await image(), fixture, complete, item, true)).rejects.toThrow('envelope unavailable');
+  expect(complete).not.toHaveBeenCalled();
+  expect(bucket.objects.size).toBe(0);
+});
+
+test('a late completion cannot release or overwrite a replacement after recovery', async () => {
+  const { bucket, stageImage } = setup();
+  const bytes = await image();
+  const old = await stageImage(asset, bytes);
+  await recoverTableImages(bucket, { isCurrentPublication: async () => false });
+  const next = await stageImage({ ...asset, cacheToken: crypto.randomUUID() }, bytes);
+  await old!.finish(true);
+  expect(bucket.objects.size).toBe(1);
+  expect(bucket.objects.has(stable)).toBe(false);
+  await next!.finish(true);
+  expect(bucket.objects.has(stable)).toBe(true);
+});
+
+test('a takeover during archival prevents a stale write even if the previous JPEG has the same ETag', async () => {
+  const { bucket, stageImage } = setup();
+  const bytes = await image();
+  await bucket.put(stable, bytes, { customMetadata: { revision: 'previous' } });
+  const old = await stageImage(asset, bytes);
+  const head = bucket.head.bind(bucket);
+  const duringArchive = vi.spyOn(bucket, 'head').mockImplementation(async (key) => {
+    if (key.startsWith('table-files/')) {
+      duringArchive.mockRestore();
+      await recoverTableImages(bucket, { isCurrentPublication: async () => false });
+      await bucket.put(stable, bytes, { customMetadata: { revision: 'replacement' } });
+    }
+    return head(key);
+  });
+  await old!.finish(true);
+  expect((await bucket.head(stable))?.customMetadata?.revision).toBe('replacement');
+});
+
+test('one incomplete card does not interrupt the next capture', async () => {
+  const fixture = setup();
+  const bytes = await image();
+  const next = { ...job, jobId: 'other', assetId: 'b'.repeat(32) };
+  const result = await publish([bytes.subarray(0, -2), bytes], fixture, async () => 'completed', [job, next]);
+  expect(result).toMatchObject({ failed: 1, completed: 1, unprocessed: 0 });
+  expect(fixture.bucket.objects.has(stable)).toBe(false);
+  expect(fixture.bucket.objects.has(publishedR2Key(next.assetType, next.assetId))).toBe(true);
+});
+
 test.each([true, false])('a lost acknowledgement promotes only the current revision, accepted %s', async (current) => {
   const fixture = setup();
   const { bucket } = fixture;
@@ -168,7 +245,7 @@ test('retry a storage failure after acceptance without asking Convex to complete
 });
 
 test('leader lookup checks access before reading an accepted revision marker', async () => {
-  const { stageImage, resolve, resolveComponentDelivery } = setup();
+  const { original, stageImage, resolve, resolveComponentDelivery } = setup();
   const bytes = await image(600, 600);
   const leader = { ...asset, assetId: id + '.' + token, assetType: 'faction-leader' as const };
   const link = publishedHref(leader.assetType, leader.assetId) + '?componentRevision=' + token;
@@ -176,9 +253,11 @@ test('leader lookup checks access before reading an accepted revision marker', a
   await staged!.finish(true);
   resolveComponentDelivery
     .mockResolvedValueOnce({ status: 'missing' })
-    .mockResolvedValueOnce({ status: 'found', revision: token, publishedAt: 1000 });
+    .mockResolvedValue({ status: 'found', revision: token, publishedAt: 1000 });
   expect(await resolve([link])).toEqual({});
   expect(await resolve([link])).toEqual({ [link]: fileOf(bytes) });
+  const conditional = new Request(origin + link, { headers: { 'If-None-Match': 'W/"' + token + '"' } });
+  expect((await original(conditional, 'file'))?.status).toBe(304);
 });
 
 test('do not publish rulebook previews or PDFs as public table JPEGs', async () => {
@@ -206,12 +285,15 @@ test('an announced revision cannot pin the previous file while its promotion is 
   expect(await resolve([path])).toEqual({ [path]: fileOf(prior) });
 });
 
-test('a truncated board cannot acquire a permanent file URL', async () => {
+test('a board missing its scan or end marker cannot acquire a permanent file URL', async () => {
   const { stageImage, bucket } = setup();
   const board = await image(1948, 1948);
-  await expect(stageImage({ ...asset, assetType: 'board' }, board.subarray(0, -2))).rejects.toThrow(
-    'complete board JPEG'
-  );
+  const start = board.indexOf(Buffer.from([0xff, 0xda]));
+  expect(start).toBeGreaterThan(0);
+  const scanless = Buffer.concat([board.subarray(0, start), board.subarray(-2)]);
+  for (const bytes of [board.subarray(0, -2), scanless]) {
+    await expect(stageImage({ ...asset, assetType: 'board' }, bytes)).rejects.toThrow('complete board JPEG');
+  }
   expect(bucket.objects.size).toBe(0);
 });
 
@@ -240,9 +322,27 @@ test('one busy face leaves unrelated jobs free to publish', async () => {
   const pending = await fixture.stageImage(asset, bytes);
   const next = { ...job, jobId: 'other', assetId: 'b'.repeat(32) };
   const result = await publish(bytes, fixture, async () => 'completed', [job, next]);
-  expect(result).toMatchObject({ failed: 1, completed: 1, unprocessed: 0 });
+  expect(result).toMatchObject({ failed: 0, completed: 1, unprocessed: 1 });
+  expect(fixture.fail).toHaveBeenCalledWith(job.jobId, expect.any(Error), expect.any(Number), job.expiresAt);
   expect(fixture.bucket.objects.has(publishedR2Key(next.assetType, next.assetId))).toBe(true);
   await pending!.finish(false);
+});
+
+test('recovery follows the listing cursor and postpones new work until every reservation fits', async () => {
+  const { bucket } = setup();
+  const keys = Array.from({ length: 65 }, (_, i) => 'pending-table-images/' + stable + i);
+  const recent = keys.map((key) => ({ key, etag: key, uploaded: new Date() }));
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ objects: recent.slice(0, 64), truncated: true, cursor: 'more' })
+    .mockResolvedValueOnce({ objects: recent.slice(64), truncated: false })
+    .mockResolvedValueOnce({ objects: recent.slice(1), truncated: false });
+  const inventory = Object.assign(bucket, { list });
+  const client = { isCurrentPublication: vi.fn() };
+  await expect(recoverTableImages(inventory, client)).rejects.toThrow('Deferring new captures');
+  expect(list.mock.calls[1]?.[0]).toMatchObject({ cursor: 'more' });
+  expect(await recoverTableImages(inventory, client)).toHaveLength(64);
+  expect(client.isCurrentPublication).not.toHaveBeenCalled();
 });
 
 test('pickup skips a busy image until a successful recovery clears it', async () => {

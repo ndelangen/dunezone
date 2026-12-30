@@ -12,7 +12,7 @@ import { handleRulebookIllustrationRequest } from './rulebook-illustration-deliv
 import { handleRulebookPdfRequest } from './rulebook-pdf-delivery';
 import { pendingImageKey } from './table-publication';
 
-// HTTP precondition/range evaluation (private): decisions are applied, not re-exported.
+/* HTTP precondition/range evaluation (private): decisions are applied, not re-exported. */
 type AssetRepresentation = {
   exists: boolean;
   etag?: string;
@@ -453,7 +453,7 @@ async function cancelReadableBody(body: ReadableStream | null | undefined): Prom
   try {
     await body.cancel();
   } catch {
-    // The response metadata remains usable when a local stream is already closed.
+    /* The response metadata remains usable when a local stream is already closed. */
   }
 }
 
@@ -555,8 +555,10 @@ export function factionSheetPublicPath(factionId: string): string {
   return publishedPath('faction_sheet', factionId);
 }
 
-// Convex may have announced a revision that has not reached its stable URL yet.
-// A derived PNG or thumbnail must wait too, or a save could pin the old bytes.
+/*
+ * Convex may have announced a revision that has not reached its stable URL yet.
+ * A derived PNG or thumbnail must wait too, or a save could pin the old bytes.
+ */
 async function publicationPending(
   bucket: PublicAssetBucket,
   key: string,

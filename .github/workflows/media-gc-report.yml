@@ -12,9 +12,7 @@ on:
     - cron: "17 4 1 * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 concurrency:
   group: media-gc-report
@@ -30,6 +28,9 @@ jobs:
   report:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,14 +99,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
-        run: |
-          references=(scripts/fixtures/table-files-kiss-gf9.json)
-          for file in .cache/media-verified/table-files.json "$RUNNER_TEMP/previous.json"; do
-            if [[ -f "$file" ]]; then
-              references+=("$file")
-            fi
-          done
-          bun run scripts/audit-table-files.ts --live --snapshot "$RUNNER_TEMP/table-files.json" "${references[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bun run scripts/audit-table-files.ts | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save the inventory for the next audit
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

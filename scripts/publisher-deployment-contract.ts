@@ -301,9 +301,9 @@ export async function verifyTtsStarter(
   fetcher: typeof fetch = fetch
 ): Promise<string | null> {
   const signal = AbortSignal.timeout(45_000);
-  const request: TtsRequest = (path, method = 'GET', timeout) =>
+  const request: TtsRequest = (path, method, timeout) =>
     fetcher(APPLICATION_ORIGIN + path, {
-      method,
+      method: method ?? 'GET',
       redirect: 'error',
       signal: timeout ? AbortSignal.any([signal, timeout]) : signal,
     });

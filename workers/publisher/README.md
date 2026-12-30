@@ -25,7 +25,9 @@ public file in place. If the reply or write fails, a later run checks staged
 images after the five-minute job lease and a 30-second grace period. Convex
 confirms the accepted token before recovery publishes a file. Pending images
 wait for recovery without spending another attempt on the same job. Cleanup
-removes only the temporary copy.
+removes only the temporary copy. If R2 cannot list the reservations or more
+than 64 remain after recovery, the Worker postpones new captures until a
+later run can tell Convex which images to skip. Rulebook jobs run separately.
 
 Successful completion updates `publication_assets` and deletes only that job. If a
 save happened while the capture was in progress, its coalesced pending successor

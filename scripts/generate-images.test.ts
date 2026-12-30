@@ -27,7 +27,7 @@ test('one encode fills equivalent tiers and preserves every named variant and le
   }
 
   function generate() {
-    const output = execFileSync('bun', ['--no-env-file', 'scripts/generate-images.ts'], {
+    const output = execFileSync('bun', ['--no-env-file', path.join(root, 'scripts', 'generate-images.ts')], {
       cwd: root,
       encoding: 'utf8',
       env: { ...process.env, MEDIA_STORE_DIR: store, MEDIA_FILL_ORIGIN: '', MEDIA_ORIGIN: 'http://127.0.0.1:1' },

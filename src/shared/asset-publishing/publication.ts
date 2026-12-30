@@ -57,7 +57,7 @@ export const RULEBOOK_FIRST_PAGE_ASSET_TYPE = 'rulebook-first-page' as const;
 export const ROUND_TOKEN_ASSET_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'] as const;
 /**
  * How many times one job may fail before it stops being retried.
- * `recordFailure` in convex/publicationJobs.ts counts the attempt and parks the job at `error` on the tenth, where it stays until something enqueues that asset again.
+ * `releaseCapture` in convex/publicationJobs.ts parks the job at `error` on the tenth failure, where it stays until something enqueues that asset again.
  * A lapsed lease counts as one of these, so a Worker that keeps crashing mid-capture spends the same budget as one that keeps returning bytes the assertions reject.
  */
 export const PUBLICATION_MAX_ATTEMPTS = 10;
@@ -312,14 +312,11 @@ export const completePublicationJobRequestSchema = publicationJobRequestSchema.e
     .optional(),
 });
 
-/**
- * The body reporting that one job failed, carrying the reason that is stored on the row and shown to an operator.
- * A Worker sends this for a failure that belongs to a single job;
- * a failure of the run itself is reported by sending nothing and letting the leases lapse.
- * The message is bounded at 2000 characters because it is written to the row unmodified.
- */
+/** A Worker reports one job here. If the run itself fails, its leases expire instead. */
 export const failPublicationJobRequestSchema = publicationJobRequestSchema.extend({
   error: z.string().trim().min(1).max(2000),
+  /** An image already in R2 can block a capture. Only that capture's lease may be released without a failed attempt. */
+  pendingImageLease: z.number().int().positive().optional(),
 });
 
 /**

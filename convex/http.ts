@@ -204,6 +204,7 @@ http.route({
         ...(await ctx.runMutation(internal.publicationJobs.failJob, {
           jobId: await normalizeJobId(ctx, body.jobId),
           error: body.error,
+          pendingImageLease: body.pendingImageLease,
         })),
       }),
     });

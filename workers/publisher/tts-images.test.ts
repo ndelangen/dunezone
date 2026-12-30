@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import sharp from 'sharp';
 import { expect, test, vi } from 'vite-plus/test';
 
@@ -140,17 +143,22 @@ test('crests, leaders and troops use circular previews while preserving exact le
   expect(storage.stored.size).toBe(5);
 });
 
-test('a truncated progressive image is never cached and a retry can load the complete image', async () => {
+test('a truncated or scanless progressive image is never cached and a retry can load the complete image', async () => {
   const { read, original, storage, input } = setup();
   const bytes = await sharp({ create: { width: 900, height: 1263, channels: 3, background: '#344567' } })
     .jpeg({ progressive: true })
     .toBuffer();
   const headers = { 'Content-Type': 'image/jpeg', ETag: '"one"' };
-  original.mockResolvedValueOnce(new Response(bytes.subarray(0, -2), { headers }));
-  original.mockResolvedValueOnce(new Response(bytes, { headers }));
+  const start = bytes.indexOf(Buffer.from([0xff, 0xda]));
+  expect(start).toBeGreaterThan(0);
+  const scanless = Buffer.concat([bytes.subarray(0, start), bytes.subarray(-2)]);
   const path = `cards/${id}/card.jpg`;
-  expect((await read(path)).status).toBe(503);
-  expect(storage.stored.size).toBe(0);
+  for (const incomplete of [bytes.subarray(0, -2), scanless]) {
+    original.mockResolvedValueOnce(new Response(incomplete, { headers }));
+    expect((await read(path)).status).toBe(503);
+    expect(storage.stored.size).toBe(0);
+  }
+  original.mockResolvedValueOnce(new Response(bytes, { headers }));
   expect(Buffer.from(await (await read(path)).arrayBuffer())).toEqual(bytes);
   expect(storage.stored.size).toBe(1);
   expect(input).not.toHaveBeenCalled();
@@ -158,13 +166,10 @@ test('a truncated progressive image is never cached and a retry can load the com
 
 test('a progressive image with mismatched chroma never reaches TTS unchanged if repair fails', async () => {
   const { read, original, storage, output } = setup();
-  const bytes = jpegBytes({ widthPx: 900, heightPx: 1263, progressive: true });
-  /* The 2×2, 2×2, 1×1 sampling pattern on older spice cards. */
-  bytes.set([1, 0x22, 0, 2, 0x22, 1, 3, 0x11, 1], 12);
-  const old = new Uint8Array([...bytes, 0xff, 0xd9]);
-  original.mockResolvedValueOnce(new Response(old, { headers: { 'Content-Type': 'image/jpeg', ETag: '"old"' } }));
+  const bytes = await readFile(join(import.meta.dirname, 'fixtures/unequal-chroma.jpg'));
+  original.mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', ETag: '"old"' } }));
   output.mockRejectedValueOnce(new Error('offline'));
-  const response = await read('spice-cards/' + id + '/card.jpg');
+  const response = await read('faction-tokens/' + id + '/token.jpg');
   expect(output).toHaveBeenCalledExactlyOnceWith({ format: 'image/png' });
   expect(response.status).toBe(503);
   expect(response.body).toBeNull();

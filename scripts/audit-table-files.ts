@@ -1,9 +1,12 @@
 /**
  * Compare issued Play and TTS paths with R2 directly, so the edge and the current bundle cannot mask a missing file.
- * Bun run scripts/audit-table-files.ts --live --snapshot inventory.json [earlier.json ...] [--issued save.json]
+ * Run `bun run scripts/audit-table-files.ts` to check the live release, sample saves and any local deployment cache.
+ * Only the Actions job carries inventories between runs.
+ * Local tools can pass additional files to auditTableFiles.
  * Supply CLOUDFLARE_ACCOUNT_ID and a read-only CLOUDFLARE_API_TOKEN.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { z } from 'zod';
@@ -210,17 +213,23 @@ async function references(args: string[]) {
     },
   });
   const known: Known = new Map();
+  const warnings: string[] = [];
   const sources = positionals.map((file) => include(known, readReference(file), file));
   for (const file of values.issued) {
     sources.push(include(known, issuedPaths(file), file));
   }
   if (values.live) {
-    sources.push(include(known, pathsOnly(await liveTableFiles(origin)), 'Live release'));
+    const live = await liveTableFiles(origin);
+    if (live === null) {
+      warnings.push('Skipped the live release because its starter predates the table file index.');
+    } else {
+      sources.push(include(known, pathsOnly(live), 'Live release'));
+    }
   }
   if (!known.size) {
-    throw new Error('Pass --live or a table file manifest, snapshot or saved game');
+    throw new Error([...warnings, 'Supply a table file manifest, inventory or saved game to audit.'].join(' '));
   }
-  return { known, sources, snapshot: values.snapshot };
+  return { known, sources, warnings, snapshot: values.snapshot };
 }
 
 /* Include dynamic artwork absent from the static release index. Never replace an earlier baseline. */
@@ -230,16 +239,41 @@ function writeInventory(snapshot: string, stored: Map<string, Stored>) {
 }
 
 export async function auditTableFiles(args: string[], credentials: Credentials) {
-  const { known, sources, snapshot } = await references(args);
+  const { known, sources, warnings, snapshot } = await references(args);
   const stored = await listArchive(credentials);
   const report = checkArchive(known, stored);
   if (snapshot && !report.problems.length) {
     writeInventory(snapshot, stored);
   }
-  return { bucket, sources, ...report };
+  return { bucket, sources, warnings, ...report };
+}
+
+/** Only the checked-in fixture and deployment cache are local inputs. Actions owns the two inventory paths. */
+export function tableAuditInputs() {
+  const sample = path.join(import.meta.dirname, 'fixtures/table-files-kiss-gf9.json');
+  const deployed = path.resolve(import.meta.dirname, '../.cache/media-verified/table-files.json');
+  const inputs = ['--live', sample];
+  if (existsSync(deployed)) {
+    inputs.push(deployed);
+  }
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const directory = z
+      .string()
+      .refine(path.isAbsolute, 'RUNNER_TEMP must be an absolute path')
+      .parse(process.env.RUNNER_TEMP);
+    const previous = path.join(directory, 'previous.json');
+    if (existsSync(previous)) {
+      inputs.push(previous);
+    }
+    inputs.push('--snapshot', path.join(directory, 'table-files.json'));
+  }
+  return inputs;
 }
 
 if (import.meta.main) {
+  if (process.argv.length > 2) {
+    throw new Error('The table file audit takes no command-line arguments.');
+  }
   const credentials = {
     accountId: z
       .string()
@@ -247,7 +281,7 @@ if (import.meta.main) {
       .parse(process.env.CLOUDFLARE_ACCOUNT_ID),
     token: z.string().min(1).parse(process.env.CLOUDFLARE_API_TOKEN),
   };
-  const report = await auditTableFiles(process.argv.slice(2), credentials);
+  const report = await auditTableFiles(tableAuditInputs(), credentials);
   console.log(JSON.stringify(report, null, 2));
   if (report.problems.length) {
     process.exitCode = 1;

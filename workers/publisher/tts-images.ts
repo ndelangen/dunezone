@@ -10,7 +10,14 @@ import {
 } from '../../src/shared/user-images/contract';
 import { pieceCapture, pieceShape } from './image-encode';
 import type { PieceShape } from './image-encode';
-import { hasMatchingChroma, jpegProfile, pngDimensions, sameDimensions } from './image-inspection';
+import {
+  completeJpeg,
+  hasMatchingChroma,
+  ImageInspectionError,
+  jpegProfile,
+  pngDimensions,
+  sameDimensions,
+} from './image-inspection';
 import type { PieceEncoding } from './piece-jpeg';
 import { canStore, PUBLIC_CACHE_SECONDS, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
@@ -260,9 +267,8 @@ export async function tableImageBytes(images: TtsImages['IMAGES'], source: Respo
     return null;
   }
   if (spec.format === 'jpeg') {
-    /* A complete header alone cannot distinguish a truncated upload. */
-    if (input.jpeg.at(-2) !== 0xff || input.jpeg.at(-1) !== 0xd9) {
-      throw new Error('Missing JPEG end marker.');
+    if (!completeJpeg(input.jpeg, input.original)) {
+      throw new ImageInspectionError('Incomplete JPEG.');
     }
     return input.original.progressive && hasMatchingChroma(input.jpeg)
       ? input.jpeg

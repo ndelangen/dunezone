@@ -128,27 +128,35 @@ describe('Convex Publication client', () => {
   });
 
   test('sends pending image keys only while recovery holds a face', async () => {
-    const bodies: unknown[] = [];
-    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      bodies.push(JSON.parse(init?.body as string));
-      return Response.json({
-        ok: true,
-        schemaVersion: 1,
-        status: 'empty',
-        reason: 'no_pending_work',
-        recovered: 0,
-        items: [],
-      });
-    });
+    const empty = { ok: true, schemaVersion: 1, status: 'empty', reason: 'no_pending_work', recovered: 0, items: [] };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(Response.json(empty)));
     const client = new ConvexPublisherClient({
       executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',
       executorToken: 'executor-secret',
-      fetcher: fetcher as typeof fetch,
+      fetcher,
     });
     const pendingImages = ['round-tokens/1234567890abcdef.back/token.jpg'];
     await client.takeWork(undefined, pendingImages);
     await client.takeWork(undefined, []);
+    const bodies = fetcher.mock.calls.map(([, options]) => JSON.parse(options?.body as string));
     expect(bodies).toEqual([{ schemaVersion: 1, pendingImages }, { schemaVersion: 1 }]);
+  });
+
+  test('includes the lease expiry when releasing an image collision', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ ok: true, status: 'pending' }));
+    const client = new ConvexPublisherClient({
+      executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',
+      executorToken: 'executor-secret',
+      fetcher,
+    });
+    const { jobId, expiresAt } = assignedJob();
+    await expect(client.fail(jobId, 'Image pending', undefined, expiresAt)).resolves.toBe('pending');
+    expect(JSON.parse(fetcher.mock.calls[0][1]?.body as string)).toEqual({
+      schemaVersion: 1,
+      jobId,
+      error: 'Image pending',
+      pendingImageLease: expiresAt,
+    });
   });
 
   test('sends the Rulebook artifact routes the request bodies recorded before the formats shared one client', async () => {

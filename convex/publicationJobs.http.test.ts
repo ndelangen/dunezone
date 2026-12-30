@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // @vitest-environment edge-runtime
 
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 
 import { publishedR2Key } from '../src/shared/asset-publishing/publicationTargets';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
@@ -60,6 +60,71 @@ function post(body: unknown, secret?: string): RequestInit {
 
 describe('Publication pickup during image recovery', () => {
   const path = '/asset-publishing/executor/take-work';
+
+  async function imageLease() {
+    const app = applicationTest();
+    const expiresAt = Date.now() + 60_000;
+    const jobId = await app.run(async (ctx) => {
+      await ctx.db.insert('admin_settings', {
+        key: 'publication',
+        publication_pickup_enabled: true,
+        renderer_revisions: { 'token-disc': 1 },
+        updated_at: 1,
+      });
+      return ctx.db.insert('publication_jobs', {
+        asset_type: 'token-disc',
+        asset_id: assetId,
+        asset_data: {},
+        status: 'in_progress',
+        expires_at: expiresAt,
+        attempt_counter: 9,
+        created_at: 1,
+        updated_at: 1,
+      });
+    });
+    const report = async (pendingImageLease?: number) => {
+      const body = { schemaVersion: 1, jobId, error: 'Image pending', pendingImageLease };
+      return (await app.fetch('/asset-publishing/executor/fail-job', post(body, executorSecret))).json();
+    };
+    return { app, jobId, expiresAt, report };
+  }
+
+  test('an image collision releases only the matching lease and preserves the last attempt', async () => {
+    const { app, jobId, expiresAt, report } = await imageLease();
+    expect(await report(expiresAt)).toEqual({ ok: true, status: 'pending', attemptCounter: 9 });
+    const released = await app.run((ctx) => ctx.db.get(jobId));
+    expect(released).toMatchObject({ status: 'pending', attempt_counter: 9 });
+    expect(released).not.toHaveProperty('expires_at');
+    expect(released).not.toHaveProperty('error');
+
+    const { items } = await app.mutation(internal.publicationJobs.takeWork, {});
+    expect(items).toMatchObject([{ jobId }]);
+    expect(await report(expiresAt)).toEqual({ ok: true, status: 'missing' });
+    expect(await app.run((ctx) => ctx.db.get(jobId))).toMatchObject({
+      status: 'in_progress',
+      expires_at: items[0].expiresAt,
+      attempt_counter: 9,
+    });
+    expect(await report()).toEqual({ ok: true, status: 'error', attemptCounter: 10 });
+  });
+
+  test('a newer save supersedes a capture blocked by a pending image', async () => {
+    const { app, jobId, expiresAt, report } = await imageLease();
+    const successor = await app.run((ctx) =>
+      ctx.db.insert('publication_jobs', {
+        asset_type: 'token-disc',
+        asset_id: assetId,
+        asset_data: {},
+        status: 'pending',
+        attempt_counter: 0,
+        created_at: 2,
+        updated_at: 2,
+      })
+    );
+    expect(await report(expiresAt)).toEqual({ ok: true, status: 'missing' });
+    expect(await app.run((ctx) => ctx.db.get(jobId))).toBeNull();
+    expect(await app.run((ctx) => ctx.db.get(successor))).toMatchObject({ status: 'pending', attempt_counter: 0 });
+  });
 
   test('charges one expired lease, holds that face and lets the other face through', async () => {
     const app = applicationTest();
@@ -141,12 +206,15 @@ describe('Publication recovery', () => {
     const faction = await owner.mutation(api.factions.create, { data: assetPublishingFaction, group_id: null });
     const leaderId = `${faction._id}.${faction.data.factionLeader.memberId}`;
     const { items } = await app.mutation(internal.publicationJobs.takeWork, {});
-    const { jobId } = items.find((item) => item.assetType === 'faction-leader' && item.assetId === leaderId)!;
+    const leaderJob = items.find((item) => item.assetType === 'faction-leader' && item.assetId === leaderId);
+    assert(leaderJob);
+    const { jobId } = leaderJob;
     const snapshot = await app.query(internal.publicationJobs.readJobForRender, { jobId });
+    assert(snapshot);
     const cacheToken = crypto.randomUUID();
     const completed = await app.fetch(
       '/asset-publishing/executor/complete-job',
-      post({ schemaVersion: 1, jobId, cacheToken, payloadHash: snapshot!.payloadHash }, executorSecret)
+      post({ schemaVersion: 1, jobId, cacheToken, payloadHash: snapshot.payloadHash }, executorSecret)
     );
     expect(await completed.json()).toMatchObject({ status: 'completed' });
     expect(await app.run((ctx) => ctx.db.get(jobId))).toBeNull();

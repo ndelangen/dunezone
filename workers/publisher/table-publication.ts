@@ -22,7 +22,7 @@ import type { TtsImages } from './tts-images';
 /* Temporary, private captures survive a lost completion reply. No public route
  * serves this prefix. Only an accepted revision can create a public file. */
 const PENDING = 'pending-table-images/';
-// Longer than both a publication lease and the executor request deadline.
+/* Longer than both a publication lease and the executor request deadline. */
 const RECOVERY_AGE_MS = PUBLICATION_JOB_EXPIRY_MS + 30_000;
 const CLAIM_LENGTH = 36;
 
@@ -84,11 +84,22 @@ async function prepare(images: TtsImages['IMAGES'], type: PublicationAssetType, 
   return cooked;
 }
 
-async function promote(bucket: Bucket, image: Image, bytes: Uint8Array, previous: R2Object | null) {
+async function promote(
+  bucket: Bucket,
+  image: Image,
+  bytes: Uint8Array,
+  previous: R2Object | null,
+  claim: R2Object,
+  started: number
+) {
   const file = await storeTableFile(bucket, bytes, 'jpg');
+  /* Archival can outlast the claim even when the previous image has exactly the same bytes. */
+  if (!(await ownsClaim(bucket, claim, started))) {
+    return;
+  }
   const { assetType, assetId, cacheToken, payloadHash } = image;
   if (assetType === 'faction-leader') {
-    // Leader images are pinned to immutable component envelopes.
+    /* Leader images are pinned to immutable component envelopes. */
     await bucket.put(leaderFileKey(assetId, cacheToken), new Uint8Array(), {
       onlyIf: { etagDoesNotMatch: '*' },
       customMetadata: { tableFile: file },
@@ -108,6 +119,27 @@ function previousImage(bucket: Bucket, image: Image) {
   return bucket.head(publishedR2Key(image.assetType, image.assetId));
 }
 
+/*
+ * Recovery can take over a stalled write.
+ * The original owner must stop before that window and must never delete a later owner's capture.
+ */
+async function ownsClaim(bucket: Bucket, claim: R2Object, started: number) {
+  const live = await bucket.head(claim.key);
+  return (
+    live?.etag === claim.etag &&
+    live.customMetadata?.cacheToken === claim.customMetadata?.cacheToken &&
+    Date.now() - started < PUBLICATION_JOB_EXPIRY_MS
+  );
+}
+
+async function release(bucket: Bucket, claim: R2Object, started: number) {
+  if (await ownsClaim(bucket, claim, started)) {
+    await bucket.delete(claim.key);
+    return true;
+  }
+  return false;
+}
+
 export function stageTableImage(bucket: Bucket, images: TtsImages['IMAGES']): StageTableImage {
   return async (image, input) => {
     if (!publicImage(image.assetType)) {
@@ -116,18 +148,25 @@ export function stageTableImage(bucket: Bucket, images: TtsImages['IMAGES']): St
     const meta = identity.parse(image);
     const bytes = await prepare(images, meta.assetType, input);
     const key = temporaryKey(meta);
+    const started = Date.now();
     const saved = await bucket.put(key, claimed(bytes), { customMetadata: meta, onlyIf: { etagDoesNotMatch: '*' } });
     if (!saved) {
       throw new PendingImageError('Could not stage table image while a previous publication is pending');
     }
-    const previous = await previousImage(bucket, meta);
+    let previous: R2Object | null;
+    try {
+      previous = await previousImage(bucket, meta);
+    } catch (error) {
+      await release(bucket, saved, started);
+      throw error;
+    }
     return {
       bytes,
       async finish(accepted) {
-        if (accepted) {
-          await promote(bucket, meta, bytes, previous);
+        if (accepted && (await ownsClaim(bucket, saved, started))) {
+          await promote(bucket, meta, bytes, previous, saved, started);
         }
-        await bucket.delete(key);
+        await release(bucket, saved, started);
       },
     };
   };
@@ -151,7 +190,8 @@ async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, 
   }
   const bytes = (await new Response(staged.body).bytes()).subarray(CLAIM_LENGTH);
   const current = await client.isCurrentPublication(assetType, assetId, cacheToken, deadline);
-  // A second recovery may have finished, allowing another job to take this slot.
+  /* A second recovery may have finished, allowing another job to take this slot. */
+  const started = Date.now();
   const claim = await bucket.put(pending.key, claimed(bytes), {
     onlyIf: { etagMatches: pending.etag },
     customMetadata: image,
@@ -160,37 +200,48 @@ async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, 
     return;
   }
   if (current) {
-    await promote(bucket, image, bytes, await previousImage(bucket, image));
+    await promote(bucket, image, bytes, await previousImage(bucket, image), claim, started);
   }
-  await bucket.delete(pending.key);
-  return true;
+  return release(bucket, claim, started);
 }
 
 /* The executor accepts 16 KiB per request. R2 keys here are generated from
  * asset ids, so 64 ordinary ASCII keys fit with room for the JSON envelope. */
 function waitingFaces(pending: Set<string>) {
-  const keys: string[] = [];
-  for (const key of pending) {
-    const face = key.slice(PENDING.length);
-    const fits = face.length <= MAX_PENDING_IMAGE_KEY_LENGTH && /^[a-zA-Z0-9._/-]+$/.test(face);
-    if (fits) {
-      keys.push(face);
-    }
-    if (keys.length === MAX_PENDING_IMAGES) {
-      break;
-    }
+  if (pending.size > MAX_PENDING_IMAGES) {
+    throw new PendingImageError('Deferring new captures until outstanding images fit the pickup request');
   }
-  return keys;
+  return [...pending].map((key) => {
+    const face = key.slice(PENDING.length);
+    if (face.length > MAX_PENDING_IMAGE_KEY_LENGTH || !/^[a-zA-Z0-9._/-]+$/.test(face)) {
+      throw new PendingImageError('Unexpected pending image key');
+    }
+    return face;
+  });
+}
+
+async function pendingInventory(bucket: Pick<R2Bucket, 'list'>, deadline: number) {
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix: PENDING, limit: 1000, cursor });
+    objects.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor && Date.now() < deadline);
+  if (cursor) {
+    throw new PendingImageError('Deferring new captures because the pending image inventory timed out');
+  }
+  return objects;
 }
 
 /** A bounded time window keeps the ordinary queue moving if Convex is down. */
 export async function recoverTableImages(bucket: Bucket & Pick<R2Bucket, 'list'>, client: Confirmation) {
   const start = Date.now();
   const deadline = start + 8000;
-  const listed = await bucket.list({ prefix: PENDING, limit: 1000 });
-  const pending = new Set(listed.objects.map(({ key }) => key));
-  const ready = listed.objects.filter((object) => object.uploaded.getTime() <= start - RECOVERY_AGE_MS);
-  // Rotate the starting point so an unreadable object cannot monopolize recovery.
+  const listed = await pendingInventory(bucket, deadline);
+  const pending = new Set(listed.map(({ key }) => key));
+  const ready = listed.filter((object) => object.uploaded.getTime() <= start - RECOVERY_AGE_MS);
+  /* Rotate the starting point so an unreadable object cannot monopolize recovery. */
   const offset = Math.floor(start / 300_000) % Math.max(ready.length, 1);
   for (const object of [...ready.slice(offset), ...ready.slice(0, offset)].slice(0, 20)) {
     if (Date.now() >= deadline) {

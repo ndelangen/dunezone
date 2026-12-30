@@ -85,12 +85,13 @@ const takeWorkResult = v.union(
   })
 );
 
-async function recordFailure(
+/** A capture blocked by a pending image has no failure to record. A newer save supersedes either outcome. */
+async function releaseCapture(
   ctx: MutationCtx,
   job: Pick<Doc<'publication_jobs'>, '_id' | '_creationTime' | 'attempt_counter' | 'asset_type' | 'asset_id'>,
-  error: string,
+  error: string | undefined,
   now: number
-): Promise<'pending' | 'error' | 'superseded'> {
+): Promise<{ status: 'pending' | 'error'; attemptCounter: number } | { status: 'missing' }> {
   /*
    * A successor saved during the capture holds newer data, so this job is dropped rather than retried after it.
    * Only a newer pending job supersedes: an older one is left by captures that overlapped before they ran one at a time, and pickup order then captures it first.
@@ -102,9 +103,9 @@ async function recordFailure(
     )
   ) {
     await ctx.db.delete(job._id);
-    return 'superseded';
+    return { status: 'missing' };
   }
-  const attemptCounter = job.attempt_counter + 1;
+  const attemptCounter = job.attempt_counter + (error === undefined ? 0 : 1);
   const status = attemptCounter >= PUBLICATION_MAX_ATTEMPTS ? 'error' : 'pending';
   await ctx.db.patch(job._id, {
     status,
@@ -113,7 +114,7 @@ async function recordFailure(
     error,
     updated_at: now,
   });
-  return status;
+  return { status, attemptCounter };
 }
 
 /**
@@ -136,31 +137,99 @@ function samePublicationData(assetType: PublicationAssetType, current: unknown, 
   }
 }
 
+async function hasReadHeadroom(ctx: MutationCtx) {
+  return (await ctx.meta.getTransactionMetrics()).bytesRead.remaining > PUBLICATION_JOB_READ_RESERVE_BYTES;
+}
+
+async function recoverExpiredLeases(ctx: MutationCtx, now: number) {
+  let recovered = 0;
+  for await (const job of ctx.db
+    .query('publication_jobs')
+    .withIndex('by_status_and_expires_at', (q) => q.eq('status', 'in_progress').lte('expires_at', now))
+    /* Recover newer saves first so they supersede older captures of the same asset. */
+    .order('desc')) {
+    if (recovered >= PUBLICATION_MAX_PICKUP || !(await hasReadHeadroom(ctx))) {
+      break;
+    }
+    await releaseCapture(ctx, job, 'Capture expired before completion', now);
+    recovered += 1;
+  }
+  return recovered;
+}
+
+function rendererSupportsFace(assetType: PublicationAssetType, assetId: string, revision: number | undefined) {
+  if (assetType === 'faction-leader' || isFactionFaceAssetType(assetType)) {
+    return Boolean(revision);
+  }
+  if (assetType === 'faction-token' && assetId.endsWith('.back')) {
+    return (revision ?? 0) >= FACTION_TOKEN_BACK_REVISION;
+  }
+  return true;
+}
+
+type Pickup = {
+  now: number;
+  expiresAt: number;
+  pendingImages: ReadonlySet<string>;
+  revisions: Doc<'admin_settings'>['renderer_revisions'];
+};
+
+async function leasePendingJob(ctx: MutationCtx, job: Doc<'publication_jobs'>, pickup: Pickup) {
+  const { asset_type: assetType, asset_id: assetId } = job;
+  const revision = pickup.revisions[assetType];
+  /* A retired or inactive face would invalidate the whole batch. Activation rescans every faction. */
+  if (!isPublicationAssetType(assetType) || !rendererSupportsFace(assetType, assetId, revision)) {
+    await ctx.db.delete(job._id);
+    return null;
+  }
+  /* An expired lease can leave its image in R2. Wait for recovery before spending another attempt on that face. */
+  if (pickup.pendingImages.size > 0 && pickup.pendingImages.has(publishedR2Key(assetType, assetId))) {
+    return null;
+  }
+  /* Each publication renders one capture at a time, so an older capture can never land after a newer one. */
+  const targetJobs = await publicationJobsForAsset(ctx, assetType, assetId);
+  if (targetJobs.some((candidate) => candidate.status === 'in_progress')) {
+    return null;
+  }
+  if (
+    (await currentFactionComponentData(ctx, assetType, assetId)) === null ||
+    !(await firstPageParentIsLive(ctx, job))
+  ) {
+    await ctx.db.delete(job._id);
+    return null;
+  }
+
+  /* The active revision fixes the content key that completion stores for future copies. */
+  const content = captureContent(assetType, revision, job.asset_data);
+  const source = content ? await reusableCapture(ctx, assetId, content.key) : null;
+  /* This mutation sees its own leases, so identical faces in the same batch can wait for the first capture. */
+  if (content && !source && (await isBeingCaptured(ctx, content.key))) {
+    return null;
+  }
+  await ctx.db.patch(job._id, {
+    status: 'in_progress',
+    expires_at: pickup.expiresAt,
+    error: undefined,
+    updated_at: pickup.now,
+    content_key: content?.key,
+  });
+  return {
+    jobId: job._id,
+    assetType,
+    assetId,
+    expiresAt: pickup.expiresAt,
+    ...(source && content ? { reuse: { ...source, payloadHash: renderPayloadHash(job, content.payload) } } : {}),
+  };
+}
+
 export const takeWork = internalMutation({
   args: zodToConvex(takePublicationWorkRequestSchema.omit({ schemaVersion: true })),
   returns: takeWorkResult,
   handler: async (ctx, args) => {
     const now = Date.now();
     const settings = await publicationSettings(ctx);
-    const pickupEnabled = settings?.publication_pickup_enabled ?? false;
-
-    const hasReadHeadroom = async () =>
-      (await ctx.meta.getTransactionMetrics()).bytesRead.remaining > PUBLICATION_JOB_READ_RESERVE_BYTES;
-
-    let recovered = 0;
-    for await (const job of ctx.db
-      .query('publication_jobs')
-      .withIndex('by_status_and_expires_at', (q) => q.eq('status', 'in_progress').lte('expires_at', now))
-      /* Newest lease first, so of two overlapping captures the later one is recovered before the earlier is weighed against it. */
-      .order('desc')) {
-      if (recovered >= PUBLICATION_MAX_PICKUP || !(await hasReadHeadroom())) {
-        break;
-      }
-      await recordFailure(ctx, job, 'Capture expired before completion', now);
-      recovered += 1;
-    }
-
-    if (!pickupEnabled) {
+    const recovered = await recoverExpiredLeases(ctx, now);
+    if (!settings?.publication_pickup_enabled) {
       return {
         status: 'empty' as const,
         reason: 'disabled' as const,
@@ -170,91 +239,29 @@ export const takeWork = internalMutation({
     }
 
     /* Held jobs, such as successors waiting on their asset's capture, are read past rather than filling the batch, up to a bounded scan. */
-    const expiresAt = now + PUBLICATION_JOB_EXPIRY_MS;
-    const pendingImages = new Set(args.pendingImages);
+    const pickup: Pickup = {
+      now,
+      expiresAt: now + PUBLICATION_JOB_EXPIRY_MS,
+      pendingImages: new Set(args.pendingImages),
+      revisions: settings.renderer_revisions,
+    };
     const items = [];
     let scanned = 0;
     for await (const job of ctx.db
       .query('publication_jobs')
       .withIndex('by_status_and_created_at', (q) => q.eq('status', 'pending'))) {
-      if (items.length >= PUBLICATION_MAX_PICKUP || scanned >= PUBLICATION_PICKUP_SCAN || !(await hasReadHeadroom())) {
+      if (
+        items.length >= PUBLICATION_MAX_PICKUP ||
+        scanned >= PUBLICATION_PICKUP_SCAN ||
+        !(await hasReadHeadroom(ctx))
+      ) {
         break;
       }
       scanned += 1;
-      /* A job for a type the publisher no longer draws, such as the retired enhance token (#3013), would fail the Worker's parse of the whole batch, so it is dropped. */
-      if (!isPublicationAssetType(job.asset_type)) {
-        await ctx.db.delete(job._id);
-        continue;
+      const item = await leasePendingJob(ctx, job, pickup);
+      if (item) {
+        items.push(item);
       }
-      /*
-       * The new Worker deploys before activation makes this type eligible for pickup.
-       * Until then its jobs are dropped rather than held, where they would fill the scan and keep other work waiting; activation rescans every faction.
-       */
-      if (job.asset_type === 'faction-leader' && !settings?.renderer_revisions['faction-leader']) {
-        await ctx.db.delete(job._id);
-        continue;
-      }
-      /* A plain faction face whose revision was rolled back is dropped rather than held, like the blocked token face below; reactivation rescans. */
-      if (isFactionFaceAssetType(job.asset_type) && !settings?.renderer_revisions[job.asset_type]) {
-        await ctx.db.delete(job._id);
-        continue;
-      }
-      /*
-       * A publisher rolled back below the blocked face would reject its payload, so its `.back` jobs are dropped rather than held, which would let them fill the pickup window.
-       * Activating the revision that draws the face again rescans every faction, and that re-enqueues them.
-       */
-      if (
-        job.asset_type === 'faction-token' &&
-        job.asset_id.endsWith('.back') &&
-        (settings?.renderer_revisions['faction-token'] ?? 0) < FACTION_TOKEN_BACK_REVISION
-      ) {
-        await ctx.db.delete(job._id);
-        continue;
-      }
-      /* An expired lease can leave its image in R2. Wait for recovery before spending another attempt on that face. */
-      if (pendingImages.size > 0 && pendingImages.has(publishedR2Key(job.asset_type, job.asset_id))) {
-        continue;
-      }
-      /* Each publication renders one capture at a time, so an older capture can never land after a newer one. */
-      const targetJobs = await publicationJobsForAsset(ctx, job.asset_type, job.asset_id);
-      if (targetJobs.some((candidate) => candidate.status === 'in_progress')) {
-        continue;
-      }
-      if ((await currentFactionComponentData(ctx, job.asset_type, job.asset_id)) === null) {
-        await ctx.db.delete(job._id);
-        continue;
-      }
-      if (!(await firstPageParentIsLive(ctx, job))) {
-        await ctx.db.delete(job._id);
-        continue;
-      }
-      /*
-       * The key is fixed under the revision active at assignment, which is the one the capture will be drawn with: a Worker deploys before its revision activates.
-       * Completion stores it on the publication, so a later job drawing the same content can copy the file rather than render it (#2922).
-       */
-      const content = captureContent(job.asset_type, settings?.renderer_revisions[job.asset_type], job.asset_data);
-      const source = content ? await reusableCapture(ctx, job.asset_id, content.key) : null;
-      /*
-       * Identical content already being drawn for another asset is held, so the next pickup copies that capture instead of drawing it twice.
-       * That includes a twin assigned earlier in this pickup: the mutation reads its own writes.
-       */
-      if (content && !source && (await isBeingCaptured(ctx, content.key))) {
-        continue;
-      }
-      await ctx.db.patch(job._id, {
-        status: 'in_progress',
-        expires_at: expiresAt,
-        error: undefined,
-        updated_at: now,
-        content_key: content?.key,
-      });
-      items.push({
-        jobId: job._id,
-        assetType: job.asset_type,
-        assetId: job.asset_id,
-        expiresAt,
-        ...(source && content ? { reuse: { ...source, payloadHash: renderPayloadHash(job, content.payload) } } : {}),
-      });
     }
 
     return items.length === 0
@@ -433,6 +440,7 @@ export const failJob = internalMutation({
   args: {
     jobId: v.id('publication_jobs'),
     error: v.string(),
+    pendingImageLease: v.optional(v.number()),
   },
   returns: v.union(
     v.object({
@@ -443,14 +451,11 @@ export const failJob = internalMutation({
   ),
   handler: async (ctx, args) => {
     const job = await ctx.db.get(args.jobId);
-    if (job?.status !== 'in_progress') {
+    const { pendingImageLease } = args;
+    if (job?.status !== 'in_progress' || (pendingImageLease !== undefined && job.expires_at !== pendingImageLease)) {
       return { status: 'missing' as const };
     }
-    const status = await recordFailure(ctx, job, args.error.slice(0, 2000), Date.now());
-    /* The job is gone and its successor carries the newer save, which the Worker counts like any vanished job. */
-    if (status === 'superseded') {
-      return { status: 'missing' as const };
-    }
-    return { status, attemptCounter: job.attempt_counter + 1 };
+    const error = pendingImageLease === undefined ? args.error.slice(0, 2000) : undefined;
+    return await releaseCapture(ctx, job, error, Date.now());
   },
 });

@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-import { parse } from 'yaml';
 
 import { isTableFilePath, tableFilePath } from '../src/shared/tableFiles';
-import { auditTableFiles } from './audit-table-files';
+import { auditTableFiles, tableAuditInputs } from './audit-table-files';
 
 const credentials = { accountId: 'a'.repeat(32), token: 'test-read-only' };
 const base = 'https://dune.zone';
@@ -41,6 +40,7 @@ function responses(...payloads: unknown[]) {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
@@ -81,6 +81,30 @@ test('the first live audit lists R2 directly and preserves dynamic files for sub
   responses(current, { success: true, result: [object(live, 120)] });
   const result = await auditTableFiles(['--live', snapshot], credentials);
   expect(result.problems).toEqual([`Missing ${dynamic}`]);
+});
+
+test('a legacy starter skips the live index but still checks older inventories', async () => {
+  const earlier = temporary({ [old]: 81 });
+  responses(
+    new Response(null, { status: 404 }),
+    { LuaScript: 'local mediaVersion = "?v=1"' },
+    { success: true, result: [object(old, 80)] }
+  );
+  const result = await auditTableFiles(['--live', earlier], credentials);
+  expect(result.warnings).toEqual([expect.stringContaining('predates the table file index')]);
+  expect(result.sources).toEqual([{ source: earlier, paths: 1 }]);
+  expect(result.problems).toContain(`Expected 81 bytes at ${old}, found 80`);
+});
+
+test('a legacy starter alone cannot establish an inventory', async () => {
+  const fetcher = responses(new Response(null, { status: 404 }), { LuaScript: 'local mediaVersion = "?v=1"' });
+  await expect(auditTableFiles(['--live'], credentials)).rejects.toThrow('predates the table file index');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('a modern starter with a missing index stops the audit even with an earlier inventory', async () => {
+  responses(new Response(null, { status: 404 }), { LuaScript: 'local root = "/published/files/"' });
+  await expect(auditTableFiles(['--live', temporary([old])], credentials)).rejects.toThrow('index is unavailable');
 });
 
 test('a later release preserves known lengths across deployments, game saves and starter files', async () => {
@@ -151,19 +175,40 @@ test.each([
   expect(existsSync(output)).toBe(false);
 });
 
-test('the monthly audit uses only public paths and lengths from both sample saves and a read-only token', () => {
-  const sample = JSON.parse(readFileSync('scripts/fixtures/table-files-kiss-gf9.json', 'utf8'));
+test('only Actions reads and writes inventories, using fixed names in the runner directory', () => {
+  const directory = path.dirname(temporary());
+  const previous = path.join(directory, 'previous.json');
+  const next = path.join(directory, 'table-files.json');
+  vi.stubEnv('RUNNER_TEMP', directory);
+  vi.stubEnv('GITHUB_ACTIONS', 'false');
+  const local = tableAuditInputs();
+  expect(local).toContain('--live');
+  expect(local).toContain(path.resolve('scripts/fixtures/table-files-kiss-gf9.json'));
+  expect(local).not.toContain('--snapshot');
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  expect(tableAuditInputs()).toEqual([...local, '--snapshot', next]);
+  writeFileSync(previous, '{}');
+  expect(tableAuditInputs()).toEqual([...local, previous, '--snapshot', next]);
+  vi.stubEnv('GITHUB_ACTIONS', 'false');
+  expect(tableAuditInputs()).toEqual(local);
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  vi.stubEnv('RUNNER_TEMP', '../elsewhere');
+  expect(() => tableAuditInputs()).toThrow('RUNNER_TEMP');
+});
+
+test('the monthly audit checks both sample saves and stops if a file from the previous inventory disappears', async () => {
+  const sample: Record<string, number> = JSON.parse(readFileSync('scripts/fixtures/table-files-kiss-gf9.json', 'utf8'));
   expect(Object.keys(sample)).toHaveLength(465);
   expect(Object.keys(sample).every(isTableFilePath)).toBe(true);
   expect(Object.values(sample).every(Number.isSafeInteger)).toBe(true);
-  const workflow = parse(readFileSync('.github/workflows/media-gc-report.yml', 'utf8'));
-  const job = workflow.jobs['table-files'];
-  expect(job.permissions).toEqual({ contents: 'read', actions: 'read' });
-  const steps = JSON.stringify(job.steps);
-  expect(steps).toContain('secrets.CLOUDFLARE_READ_API_TOKEN');
-  expect(steps).not.toContain('secrets.CLOUDFLARE_API_TOKEN');
-  expect(steps).toContain('scripts/fixtures/table-files-kiss-gf9.json');
-  expect(steps).toContain('scripts/audit-table-files.ts --live --snapshot');
-  expect(steps).toContain('previous.json');
-  expect(job.steps.at(-1).with.name).toBe('table-file-inventory');
+  const directory = path.dirname(temporary());
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  vi.stubEnv('RUNNER_TEMP', directory);
+  writeFileSync(path.join(directory, 'previous.json'), JSON.stringify({ [old]: 81 }));
+  const archived = Object.entries(sample).map(([file, bytes]) => object(file, bytes));
+  responses(current, { success: true, result: [...archived, object(live, 120)] });
+  const result = await auditTableFiles(tableAuditInputs(), credentials);
+  expect(result.lengthsChecked).toBe(465);
+  expect(result.problems).toContain(`Missing ${old}`);
+  expect(existsSync(path.join(directory, 'table-files.json'))).toBe(false);
 });

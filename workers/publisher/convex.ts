@@ -99,14 +99,23 @@ export class ConvexPublisherClient {
       )
     );
     if (typeof body.current !== 'boolean') {
-      throw new Error('Convex is-current-publication response is invalid');
+      throw new TypeError('Convex is-current-publication response is invalid');
     }
     return body.current;
   }
 
-  async fail(jobId: string, error: unknown, deadlineAt?: number): Promise<'pending' | 'error' | 'missing'> {
+  async fail(
+    jobId: string,
+    error: unknown,
+    deadlineAt?: number,
+    pendingImageLease?: number
+  ): Promise<'pending' | 'error' | 'missing'> {
     const body = okRecord(
-      await this.postExecutor('fail-job', { schemaVersion: 1, jobId, error: truncatedError(error) }, deadlineAt)
+      await this.postExecutor(
+        'fail-job',
+        { schemaVersion: 1, jobId, error: truncatedError(error), pendingImageLease },
+        deadlineAt
+      )
     );
     if (body.status !== 'pending' && body.status !== 'error' && body.status !== 'missing') {
       throw new Error('Convex fail-job response is invalid');

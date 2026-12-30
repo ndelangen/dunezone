@@ -519,10 +519,9 @@ describe('production TTS starter check', () => {
       fetcher
         .mockResolvedValueOnce(pngResponse())
         .mockResolvedValueOnce(jpegResponse(bytes))
-        .mockImplementationOnce(async (_url, init) => {
+        .mockImplementationOnce((_url, init) => {
           first.abort();
-          init?.signal?.throwIfAborted();
-          throw new Error('The first page did not receive its deadline');
+          return Promise.reject(init?.signal?.reason ?? new Error('The first page did not receive its deadline'));
         })
         .mockResolvedValueOnce(pngResponse())
         .mockResolvedValueOnce(jpegResponse(bytes))
@@ -530,10 +529,10 @@ describe('production TTS starter check', () => {
         .mockResolvedValueOnce(jpegResponse(bytes));
       await expect(verify()).resolves.toBe(imagePath(other.id, 'jpg'));
       expect(timeout.mock.calls).toEqual([[45_000], [10_000], [10_000]]);
-      expect(fetcher.mock.calls[7]![1]?.signal?.aborted).toBe(true);
-      expect(fetcher.mock.calls[10]![1]?.signal?.aborted).toBe(false);
+      expect(fetcher.mock.calls[7]?.[1]?.signal?.aborted).toBe(true);
+      expect(fetcher.mock.calls[10]?.[1]?.signal?.aborted).toBe(false);
       budget.abort();
-      expect(fetcher.mock.calls[10]![1]?.signal?.aborted).toBe(true);
+      expect(fetcher.mock.calls[10]?.[1]?.signal?.aborted).toBe(true);
     } finally {
       timeout.mockRestore();
     }
