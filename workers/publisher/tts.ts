@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { Point } from '../../src/shared/boards/schema';
 import { CAPTURE_TYPES } from '../../src/shared/play/captureTypes';
 import { readBoundedJson, runWithDeadline } from './http';
@@ -46,18 +48,11 @@ function assetRoute(path: string): Read | null {
   return null;
 }
 
-function queryValue(result: unknown) {
-  if (!result || typeof result !== 'object') {
-    throw new Error('Missing public query result');
-  }
-  if (!('status' in result) || result.status !== 'success') {
-    throw new Error('Public query failed');
-  }
-  if (!('value' in result)) {
-    throw new Error('Missing public query result');
-  }
-  return result.value;
-}
+// A successful lookup may return null for a missing piece. The value key must still be present.
+const publicQueryResult = z.object({
+  status: z.literal('success'),
+  value: z.unknown().nonoptional(),
+});
 
 function readPublic(origin: string, signal: AbortSignal, fetcher: typeof fetch): TtsQuery {
   return async (path, args) => {
@@ -71,7 +66,8 @@ function readPublic(origin: string, signal: AbortSignal, fetcher: typeof fetch):
       await cancelBody(response);
       throw new Error('Public query failed');
     }
-    return queryValue(await readBoundedJson(response, 4_000_000, signal));
+    const result = await readBoundedJson(response, 4_000_000, signal);
+    return publicQueryResult.parse(result).value;
   };
 }
 
