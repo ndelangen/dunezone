@@ -118,7 +118,7 @@ function dividerIndex({ side, steps }: Sweep, radius: number) {
   return side > 0 ? steps - 1 : 0;
 }
 
-function section(station: boolean, support = false) {
+function rimMesh() {
   const vertices: string[] = [];
   const layers = new Map<Finish, { vertices: Map<number, number>; faces: string[] }>();
   function face(a: number, b: number, c: number, finish: Finish) {
@@ -132,105 +132,116 @@ function section(station: boolean, support = false) {
     };
     layer.faces.push(`f ${index(a)} ${index(b)} ${index(c)}`);
   }
-  function stormArrow() {
-    const svg = readFileSync(new URL('../../media/vector/generic/arrowhead-triangle.svg', import.meta.url), 'utf8');
-    const shapes = new SVGLoader().parse(svg).paths.flatMap((path) => path.toShapes());
-    const shape = new ExtrudeGeometry(shapes, { depth: 2.5, bevelEnabled: false, curveSegments: 2 }).center();
-    const scale = 41 / shape.boundingBox!.max.x;
-    const arrow = mergeVertices(shape.deleteAttribute('uv'));
-    shape.dispose();
-    const points = arrow.getAttribute('position');
-    const angle = 0.7 * edge;
-    const first = vertices.length + 1;
-    /**
-     * TTS mirrors X.
-     * The SVG tip points along the positive OBJ tangent, which becomes the direction of decreasing storm sectors on the table.
-     */
-    for (let i = 0; i < points.count; i++) {
-      const radius = 1566 + points.getX(i) * scale;
-      const tangent = -points.getY(i) * scale;
-      const x = radius * Math.sin(angle) + tangent * Math.cos(angle);
-      const z = radius * Math.cos(angle) - tangent * Math.sin(angle);
-      /* Sink the base half a unit into the rail and raise the face by two. */
-      const y = rimHeight + 0.75 + points.getZ(i);
-      vertices.push(`v ${x.toFixed(5)} ${y} ${z.toFixed(5)}`);
+  function files() {
+    const files = new Map<Finish, string>();
+    for (const [finish, layer] of layers) {
+      const points = Array.from(layer.vertices.keys(), (i) => vertices[i - 1]);
+      files.set(finish, [...points, ...layer.faces, ''].join('\n'));
     }
-    const indices = arrow.getIndex()!;
-    const normals = arrow.getAttribute('normal');
-    for (let i = 0; i < indices.count; i += 3) {
-      const a = indices.getX(i);
-      if (normals.getZ(a) >= 0) {
-        face(first + a, first + indices.getX(i + 2), first + indices.getX(i + 1), 'brass');
-      }
-    }
-    arrow.dispose();
-  }
-  function sample(sweep: Sweep, [radius, height]: Profile) {
-    const first = vertices.length + 1;
-    const { start, end } = angles(sweep, radius);
-    const last = radius ? sweep.steps : 0;
-    for (let i = 0; i <= last; i++) {
-      const angle = start + ((end - start) * i) / sweep.steps;
-      const x = radius * Math.sin(angle),
-        z = sweep.origin + radius * Math.cos(angle);
-      vertices.push(`v ${x.toFixed(5)} ${height} ${z.toFixed(5)}`);
-    }
-    return first;
+    return files;
   }
 
-  function strip(sweep: Sweep, [radius, , finish]: Profile, previous: number, first: number) {
-    const fan = first === previous + 1;
-    const divider = dividerIndex(sweep, radius);
-    for (let i = 0; i < sweep.steps; i++) {
-      const a = fan ? previous : previous + i;
-      const b = first + i;
-      const color = i === divider ? 'brass' : finish;
-      face(a, b, b + 1, color);
-      if (!fan) {
-        face(a, b + 1, a + 1, color);
-      }
+  return { vertices, face, files };
+}
+
+type RimMesh = ReturnType<typeof rimMesh>;
+
+function stormArrow({ vertices, face }: RimMesh) {
+  const svg = readFileSync(new URL('../../media/vector/generic/arrowhead-triangle.svg', import.meta.url), 'utf8');
+  const shapes = new SVGLoader().parse(svg).paths.flatMap((path) => path.toShapes());
+  const shape = new ExtrudeGeometry(shapes, { depth: 2.5, bevelEnabled: false, curveSegments: 2 }).center();
+  const scale = 41 / shape.boundingBox!.max.x;
+  const arrow = mergeVertices(shape.deleteAttribute('uv'));
+  shape.dispose();
+  const points = arrow.getAttribute('position');
+  const angle = 0.7 * edge;
+  const first = vertices.length + 1;
+  /**
+   * TTS mirrors X.
+   * The SVG tip points along the positive OBJ tangent, which becomes the direction of decreasing storm sectors on the table.
+   */
+  for (let i = 0; i < points.count; i++) {
+    const radius = 1566 + points.getX(i) * scale;
+    const tangent = -points.getY(i) * scale;
+    const x = radius * Math.sin(angle) + tangent * Math.cos(angle);
+    const z = radius * Math.cos(angle) - tangent * Math.sin(angle);
+    /* Sink the base half a unit into the rail and raise the face by two. */
+    const y = rimHeight + 0.75 + points.getZ(i);
+    vertices.push(`v ${x.toFixed(5)} ${y} ${z.toFixed(5)}`);
+  }
+  const indices = arrow.getIndex()!;
+  const normals = arrow.getAttribute('normal');
+  for (let i = 0; i < indices.count; i += 3) {
+    const a = indices.getX(i);
+    if (normals.getZ(a) >= 0) {
+      face(first + a, first + indices.getX(i + 2), first + indices.getX(i + 1), 'brass');
     }
   }
+  arrow.dispose();
+}
 
-  function sweep(profile: Profile[], settings: Sweep) {
-    let previous = 0;
-    for (const point of profile) {
-      const first = sample(settings, point);
-      if (previous) {
-        strip(settings, point, previous, first);
-      }
-      previous = first;
+function sample(vertices: string[], sweep: Sweep, [radius, height]: Profile) {
+  const first = vertices.length + 1;
+  const { start, end } = angles(sweep, radius);
+  const last = radius ? sweep.steps : 0;
+  for (let i = 0; i <= last; i++) {
+    const angle = start + ((end - start) * i) / sweep.steps;
+    const x = radius * Math.sin(angle),
+      z = sweep.origin + radius * Math.cos(angle);
+    vertices.push(`v ${x.toFixed(5)} ${height} ${z.toFixed(5)}`);
+  }
+  return first;
+}
+
+function strip({ face }: RimMesh, sweep: Sweep, [radius, , finish]: Profile, [previous, first]: [number, number]) {
+  const fan = first === previous + 1;
+  const divider = dividerIndex(sweep, radius);
+  for (let i = 0; i < sweep.steps; i++) {
+    const a = fan ? previous : previous + i;
+    const b = first + i;
+    const color = i === divider ? 'brass' : finish;
+    face(a, b, b + 1, color);
+    if (!fan) {
+      face(a, b + 1, a + 1, color);
     }
   }
+}
 
-  if (support) {
-    /**
-     * A flat collision surface lets a crest flip or land in any sector.
-     * Stay outside the terrain and omit the channels and raised moulding.
-     */
-    const top: Profile[] = [
-      [1507, rimHeight, 'body'],
-      [1676, rimHeight, 'body'],
-    ];
-    for (const side of [-1, 1]) {
-      sweep(top, { origin: 0, steps: 8, side, station });
+function sweep(mesh: RimMesh, profile: Profile[], settings: Sweep) {
+  let previous = 0;
+  for (const point of profile) {
+    const first = sample(mesh.vertices, settings, point);
+    if (previous) {
+      strip(mesh, settings, point, [previous, first]);
     }
-  } else {
-    const profile = railProfile(station);
-    for (const side of [-1, 1]) {
-      sweep(profile, { origin: 0, steps: station ? 46 : 62, side, station });
-    }
-    stormArrow();
+    previous = first;
+  }
+}
+
+/**
+ * A flat collision surface lets a crest flip or land in any sector.
+ * Stay outside the terrain and omit the channels and raised moulding.
+ */
+const top: Profile[] = [
+  [1507, rimHeight, 'body'],
+  [1676, rimHeight, 'body'],
+];
+
+function section(station: boolean, support = false) {
+  const mesh = rimMesh();
+  const profile = support ? top : railProfile(station);
+  const railSteps = station ? 46 : 62;
+  const steps = support ? 8 : railSteps;
+  for (const side of [-1, 1]) {
+    sweep(mesh, profile, { origin: 0, steps, side, station });
+  }
+  if (!support) {
+    stormArrow(mesh);
   }
   if (station) {
-    sweep(seat, { origin: stationDistance, steps: 128, side: 0, station });
+    sweep(mesh, seat, { origin: stationDistance, steps: 128, side: 0, station });
   }
-  const files = new Map<Finish, string>();
-  for (const [finish, layer] of layers) {
-    const points = Array.from(layer.vertices.keys(), (i) => vertices[i - 1]);
-    files.set(finish, [...points, ...layer.faces, ''].join('\n'));
-  }
-  return files;
+  return mesh.files();
 }
 
 export function generateRim(objRoot: string) {

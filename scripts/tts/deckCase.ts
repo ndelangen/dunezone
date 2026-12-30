@@ -32,54 +32,63 @@ const hull: Band[] = [
   [0.065, 0],
 ];
 
+function corners(inset: number, y: number) {
+  const x = 1.08 - inset;
+  const z = 1.4 - inset;
+  /* Clip the corners to match the adjacent card wells. */
+  const cut = 0.21 - inset * (2 - Math.SQRT2);
+  return [
+    [-x, cut - z],
+    [cut - x, -z],
+    [x - cut, -z],
+    [x, cut - z],
+    [x, z - cut],
+    [x - cut, z],
+    [cut - x, z],
+    [-x, z - cut],
+  ].map(([a, b]) => `v ${a.toFixed(5)} ${y} ${b.toFixed(5)}`);
+}
+
+function face(a: number, b: number, c: number, texture = 1) {
+  return `f ${a}/${texture} ${b}/${texture} ${c}/${texture}`;
+}
+
+function cap(first: number, lid: boolean) {
+  const faces: string[] = [];
+  for (let i = 1; i < 7; i++) {
+    const a = first + i;
+    if (lid) {
+      faces.push(face(first, a + 1, a));
+    } else {
+      faces.push(face(first, a, a + 1));
+    }
+  }
+  return faces;
+}
+
+function band(first: number, texture: number) {
+  const faces: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = first + i;
+    const b = first + ((i + 1) % 8);
+    faces.push(face(a - 8, b - 8, b, texture));
+    faces.push(face(a - 8, b, a, texture));
+  }
+  return faces;
+}
+
 function model(profile: Band[]) {
   const vertices: string[] = [];
   const uv = finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
   const faces: string[] = [];
-  function face(a: number, b: number, c: number, texture = 1) {
-    faces.push(`f ${a}/${texture} ${b}/${texture} ${c}/${texture}`);
-  }
-  function cap(first: number, lid: boolean) {
-    for (let i = 1; i < 7; i++) {
-      const a = first + i;
-      if (lid) {
-        face(first, a + 1, a);
-      } else {
-        face(first, a, a + 1);
-      }
-    }
-  }
-  function band(first: number, texture: number) {
-    for (let i = 0; i < 8; i++) {
-      const a = first + i;
-      const b = first + ((i + 1) % 8);
-      face(a - 8, b - 8, b, texture);
-      face(a - 8, b, a, texture);
-    }
-  }
   for (const [index, [inset, y, finish = 'charcoal']] of profile.entries()) {
     const first = vertices.length + 1;
-    const x = 1.08 - inset;
-    const z = 1.4 - inset;
-    /* Clip the corners to match the adjacent card wells. */
-    const cut = 0.21 - inset * (2 - Math.SQRT2);
-    for (const [a, b] of [
-      [-x, cut - z],
-      [cut - x, -z],
-      [x - cut, -z],
-      [x, cut - z],
-      [x, z - cut],
-      [x - cut, z],
-      [cut - x, z],
-      [-x, z - cut],
-    ]) {
-      vertices.push(`v ${a.toFixed(5)} ${y} ${b.toFixed(5)}`);
-    }
+    vertices.push(...corners(inset, y));
     if (index === 0 || index === profile.length - 1) {
-      cap(first, index === 0);
+      faces.push(...cap(first, index === 0));
     }
     if (index > 0) {
-      band(first, finishes.indexOf(finish) + 1);
+      faces.push(...band(first, finishes.indexOf(finish) + 1));
     }
   }
   return [...vertices, ...uv, ...faces, ''].join('\n');

@@ -45,10 +45,7 @@ function ticks(z: number) {
   });
 }
 
-function mount(count: number, part: 'plate' | 'brass' | 'collider') {
-  const reach = ((count - 1) * pitch) / 2;
-  const centers = Array.from({ length: count }, (_, i) => i * pitch - reach);
-  const edge = (r: number) => capsule(r, reach, part === 'collider' ? 12 : 64);
+function mountMesh() {
   const vertices: string[] = [];
   const faces: string[] = [];
 
@@ -66,7 +63,8 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
       ring(hole, y);
     }
     for (const [a, b, c] of ShapeUtils.triangulateShape(points, holes)) {
-      faces.push(`f ${start + a!} ${start + (bottom ? b! : c!)} ${start + (bottom ? c! : b!)}`);
+      const [second, third] = bottom ? [b!, c!] : [c!, b!];
+      faces.push(`f ${start + a!} ${start + second} ${start + third}`);
     }
   }
 
@@ -85,6 +83,59 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
     }
   }
 
+  return { cap, bevel, source: () => [...vertices, ...faces, ''].join('\n') };
+}
+
+function socketTrim({ bevel, cap }: ReturnType<typeof mountMesh>, z: number) {
+  bevel(
+    (r) => capsule(r, 0, 64, z),
+    [
+      [0.56, face],
+      [0.555, brass],
+      [0.546, brass],
+      [0.54, face],
+    ]
+  );
+  for (const tick of ticks(z)) {
+    bevel(tick, [
+      [0, face],
+      [0.002, brass],
+    ]);
+    cap(tick(0.002), brass);
+  }
+}
+
+function plate({ cap, bevel }: ReturnType<typeof mountMesh>, edge: (radius: number) => Loop, centers: number[]) {
+  cap(edge(0.738), 0, [], true);
+  bevel(edge, [
+    [0.738, 0],
+    [0.75, 0.012],
+    [0.75, 0.041],
+    [0.741, 0.057],
+    [0.713, face],
+  ]);
+  cap(
+    edge(0.713),
+    face,
+    centers.map((z) => capsule(0.54, 0, 64, z))
+  );
+  for (const z of centers) {
+    const socket = (r: number) => capsule(r, 0, 64, z);
+    bevel(socket, [
+      [0.54, face],
+      [0.52, 0.061],
+      [0.514, floor],
+    ]);
+    cap(socket(0.514), floor);
+  }
+}
+
+function mount(count: number, part: 'plate' | 'brass' | 'collider') {
+  const reach = ((count - 1) * pitch) / 2;
+  const centers = Array.from({ length: count }, (_, i) => i * pitch - reach);
+  const edge = (r: number) => capsule(r, reach, part === 'collider' ? 12 : 64);
+  const mesh = mountMesh();
+  const { cap, bevel } = mesh;
   if (part === 'collider') {
     /* A convex pickup surface ends at the floor of every socket. */
     cap(edge(0.73), 0, [], true);
@@ -94,28 +145,7 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
     ]);
     cap(edge(0.73), floor);
   } else if (part === 'plate') {
-    cap(edge(0.738), 0, [], true);
-    bevel(edge, [
-      [0.738, 0],
-      [0.75, 0.012],
-      [0.75, 0.041],
-      [0.741, 0.057],
-      [0.713, face],
-    ]);
-    cap(
-      edge(0.713),
-      face,
-      centers.map((z) => capsule(0.54, 0, 64, z))
-    );
-    for (const z of centers) {
-      const socket = (r: number) => capsule(r, 0, 64, z);
-      bevel(socket, [
-        [0.54, face],
-        [0.52, 0.061],
-        [0.514, floor],
-      ]);
-      cap(socket(0.514), floor);
-    }
+    plate(mesh, edge, centers);
   } else {
     bevel(edge, [
       [0.695, face],
@@ -124,25 +154,10 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
       [0.675, face],
     ]);
     for (const z of centers) {
-      bevel(
-        (r) => capsule(r, 0, 64, z),
-        [
-          [0.56, face],
-          [0.555, brass],
-          [0.546, brass],
-          [0.54, face],
-        ]
-      );
-      for (const tick of ticks(z)) {
-        bevel(tick, [
-          [0, face],
-          [0.002, brass],
-        ]);
-        cap(tick(0.002), brass);
-      }
+      socketTrim(mesh, z);
     }
   }
-  return [...vertices, ...faces, ''].join('\n');
+  return mesh.source();
 }
 
 export function dialMounts(directory: string) {
