@@ -51,6 +51,17 @@ class PlayersTest(unittest.TestCase):
         self.assertEqual(self.sim.run("return Player.getAvailableColors()"), ["Yellow", "Green"])
         self.assertEqual(self.sim.run("return Player.getColors()")[-2:], ["Grey", "Black"])
 
+    def test_missing_hand_zone_is_unchanged(self):
+        self.sim.load({"ObjectStates": [{"GUID": "abc001", "Name": "HandTrigger", "FogColor": "Red"}]})
+        self.sim.run("""
+            local pose = {position={1, 2, 3}}
+            assert(Player.Red.setHandTransform(pose))
+            assert(Player.Red.setHandTransform(pose, 2) == false)
+            assert(Player.White.setHandTransform(pose) == false)
+            getObjectFromGUID("abc001").destruct()
+            assert(Player.Red.setHandTransform(pose) == false)
+        """)
+
     def test_roster_has_no_fixed_seat_limit(self):
         self.sim.roster = [{"color": f"Seat{i}"} for i in range(25)]
         self.sim.load({})

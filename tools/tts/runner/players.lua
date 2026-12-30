@@ -47,7 +47,8 @@ local function seat(color)
         return hand and transform(hand)
     end
     player.setHandTransform = function(pose, index)
-        local zone = zones[index or 1].zone
+        local hand = zones[index or 1]
+        local zone = hand and hand.zone
         if not zone then return false end
         if pose.position then zone.setPosition(pose.position) end
         if pose.rotation then zone.setRotation(pose.rotation) end

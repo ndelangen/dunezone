@@ -108,9 +108,10 @@ class LiveTest(unittest.TestCase):
 
     def test_restore_retry_rejects_an_unrelated_table(self):
         self.live.load({"SaveName": "first"})
-        with patch.object(self.live, "_wait_for_table", side_effect=TimeoutError("wait expired")):
-            with self.assertRaisesRegex(RuntimeError, "wait expired"):
-                self.live.close()
+        timeout = TimeoutError("wait expired")
+        with patch.object(self.live, "_wait_for_table", side_effect=timeout), \
+                self.assertRaisesRegex(RuntimeError, "wait expired"):
+            self.live.close()
         self.table = "someone-else"
         with self.assertRaisesRegex(RuntimeError, "changed tables.*Recovery save"):
             self.live.close()
