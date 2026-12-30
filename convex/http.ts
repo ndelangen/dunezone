@@ -122,7 +122,7 @@ http.route({
       execute: async (body) => ({
         ok: true,
         schemaVersion: body.schemaVersion,
-        ...(await ctx.runMutation(internal.publicationJobs.takeWork, {})),
+        ...(await ctx.runMutation(internal.publicationJobs.takeWork, { pendingImages: body.pendingImages })),
       }),
     });
   }),

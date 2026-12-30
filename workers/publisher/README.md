@@ -22,8 +22,10 @@ Convex to accept the revision. Only then does it archive the final bytes and
 record their hash on the current image or the pinned leader's file marker.
 A conditional write protects a newer image. Rejected captures leave the old
 public file in place. If the reply or write fails, a later run checks staged
-images older than twenty minutes against the accepted token in Convex. It retries
-only the current revision. Cleanup removes only the temporary copy.
+images after the five-minute job lease and a 30-second grace period. Convex
+confirms the accepted token before recovery publishes a file. Pending images
+wait for recovery without spending another attempt on the same job. Cleanup
+removes only the temporary copy.
 
 Successful completion updates `publication_assets` and deletes only that job. If a
 save happened while the capture was in progress, its coalesced pending successor

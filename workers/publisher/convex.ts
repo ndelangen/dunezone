@@ -54,8 +54,9 @@ export class ConvexPublisherClient {
     }
   ) {}
 
-  async takeWork(deadlineAt?: number): Promise<TakeWorkResult> {
-    return parseTakeWorkResponse(await this.postExecutor('take-work', { schemaVersion: 1 }, deadlineAt));
+  async takeWork(deadlineAt?: number, pendingImages?: string[]): Promise<TakeWorkResult> {
+    const body = { schemaVersion: 1, ...(pendingImages?.length ? { pendingImages } : {}) };
+    return parseTakeWorkResponse(await this.postExecutor('take-work', body, deadlineAt));
   }
 
   async complete(

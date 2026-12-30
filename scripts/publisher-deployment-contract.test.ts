@@ -465,7 +465,8 @@ describe('production TTS starter check', () => {
   );
 
   test('requires a file for the exact token revision in the kit', async () => {
-    const { fetcher, verify, kit } = responses();
+    const { fetcher, verify, kit, draft } = responses();
+    draft.factions = [own];
     const bytes = await jpeg();
     fetcher
       .mockResolvedValueOnce(pngResponse())
@@ -473,6 +474,126 @@ describe('production TTS starter check', () => {
       .mockResolvedValueOnce(Response.json({ ...kit, files: { [kit.token + '-old']: filePath(bytes) } }));
     await expect(verify()).rejects.toThrow('hashed JPEG');
     expect(fetcher).toHaveBeenCalledTimes(8);
+  });
+
+  test.each([
+    ['no file map', () => Response.json(kitFor(own))],
+    ['unfinished token', () => Response.json({ ...kitFor(own), files: { [own.tokenBack]: 'back' } })],
+    ['HTTP 408', () => new Response(null, { status: 408 })],
+    ['HTTP 503', () => new Response(null, { status: 503 })],
+    ['HTTP 504', () => new Response(null, { status: 504 })],
+  ] as const)('checks the next faction after an incomplete file page (%s)', async (_label, incomplete) => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    const file = filePath(bytes);
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(incomplete())
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(fileKit(other, file))
+      .mockResolvedValueOnce(jpegResponse(bytes));
+    await expect(verify()).resolves.toBe(imagePath(other.id, 'jpg'));
+    expect(fetcher.mock.calls.slice(7).map(([url]) => url)).toEqual([
+      APPLICATION_ORIGIN + api + 'factions/' + own.id + '.json?files=1',
+      APPLICATION_ORIGIN + imagePath(other.id, 'png'),
+      APPLICATION_ORIGIN + imagePath(other.id, 'jpg'),
+      APPLICATION_ORIGIN + api + 'factions/' + other.id + '.json?files=1',
+      APPLICATION_ORIGIN + file,
+    ]);
+  });
+
+  test('a stalled file page leaves time for another candidate under the shared deadline', async () => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    const budget = new AbortController();
+    const first = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValueOnce(budget.signal)
+      .mockReturnValueOnce(first.signal)
+      .mockReturnValueOnce(new AbortController().signal);
+    try {
+      fetcher
+        .mockResolvedValueOnce(pngResponse())
+        .mockResolvedValueOnce(jpegResponse(bytes))
+        .mockImplementationOnce(async (_url, init) => {
+          first.abort();
+          init?.signal?.throwIfAborted();
+          throw new Error('The first page did not receive its deadline');
+        })
+        .mockResolvedValueOnce(pngResponse())
+        .mockResolvedValueOnce(jpegResponse(bytes))
+        .mockResolvedValueOnce(fileKit(other, filePath(bytes)))
+        .mockResolvedValueOnce(jpegResponse(bytes));
+      await expect(verify()).resolves.toBe(imagePath(other.id, 'jpg'));
+      expect(timeout.mock.calls).toEqual([[45_000], [10_000], [10_000]]);
+      expect(fetcher.mock.calls[7]![1]?.signal?.aborted).toBe(true);
+      expect(fetcher.mock.calls[10]![1]?.signal?.aborted).toBe(false);
+      budget.abort();
+      expect(fetcher.mock.calls[10]![1]?.signal?.aborted).toBe(true);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  test('fails after three published tokens without a file mapping', async () => {
+    const { draft, fetcher, verify } = responses();
+    const third = edition('c'.repeat(32), false);
+    draft.factions.push(third, edition('d'.repeat(32), false));
+    const bytes = await jpeg();
+    for (const pick of [own, other, third]) {
+      fetcher
+        .mockResolvedValueOnce(pngResponse())
+        .mockResolvedValueOnce(jpegResponse(bytes))
+        .mockResolvedValueOnce(Response.json({ ...kitFor(pick), files: {} }));
+    }
+    await expect(verify()).rejects.toThrow('hashed JPEG');
+    expect(fetcher).toHaveBeenCalledTimes(14);
+  });
+
+  test('missing source art on a later candidate cannot hide a missing mapping on a published token', async () => {
+    const { fetcher, verify, kit } = responses();
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(await jpeg()))
+      .mockResolvedValueOnce(Response.json({ ...kit, files: {} }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(verify()).rejects.toThrow('hashed JPEG');
+    expect(fetcher).toHaveBeenCalledTimes(10);
+  });
+
+  test.each([
+    ['invalid map', () => Response.json({ ...kitFor(own), files: [] }), 'must be an object'],
+    ['invalid file', () => Response.json({ ...kitFor(own), files: { [own.token]: null } }), 'hashed JPEG'],
+    ['wrong kit', () => Response.json({ ...kitFor(other), files: {} }), 'both token faces'],
+    ['missing endpoint', () => new Response(null, { status: 404 }), 'HTTP 404'],
+  ] as const)('fails an invalid enriched kit without switching candidates (%s)', async (_label, invalid, failure) => {
+    const { fetcher, verify } = responses();
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(await jpeg()))
+      .mockResolvedValueOnce(invalid());
+    await expect(verify()).rejects.toThrow(failure);
+    expect(fetcher).toHaveBeenCalledTimes(8);
+  });
+
+  test.each([
+    ['wrong content', pngResponse, 'image/jpeg'],
+    ['missing file', () => new Response(null, { status: 404 }), 'HTTP 404'],
+    ['unavailable file', () => new Response(null, { status: 503 }), 'HTTP 503'],
+  ] as const)('fails an invalid mapped file without switching candidates (%s)', async (_label, invalid, failure) => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(fileKit(own, filePath(bytes)))
+      .mockResolvedValueOnce(invalid());
+    await expect(verify()).rejects.toThrow(failure);
+    expect(fetcher).toHaveBeenCalledTimes(9);
   });
 
   test('rejects a valid token JPEG when its bytes differ from the hash in the URL', async () => {

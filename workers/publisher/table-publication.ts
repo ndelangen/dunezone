@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import {
+  MAX_PENDING_IMAGES,
+  MAX_PENDING_IMAGE_KEY_LENGTH,
+  PUBLICATION_JOB_EXPIRY_MS,
+} from '../../src/shared/asset-publishing/publication';
+import {
   isPublicationAssetType,
   PUBLICATION_TARGETS,
   publishedR2Key,
@@ -18,7 +23,7 @@ import type { TtsImages } from './tts-images';
  * serves this prefix. Only an accepted revision can create a public file. */
 const PENDING = 'pending-table-images/';
 // Longer than both a publication lease and the executor request deadline.
-const RECOVERY_AGE_MS = 20 * 60 * 1000;
+const RECOVERY_AGE_MS = PUBLICATION_JOB_EXPIRY_MS + 30_000;
 const CLAIM_LENGTH = 36;
 
 export class PendingImageError extends Error {}
@@ -133,7 +138,7 @@ type Confirmation = Pick<ConvexPublisherClient, 'isCurrentPublication'>;
 async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, deadline: number) {
   const staged = await bucket.get(pending.key);
   if (!staged) {
-    return;
+    return true;
   }
   if (staged.etag !== pending.etag) {
     await staged.body.cancel();
@@ -158,6 +163,24 @@ async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, 
     await promote(bucket, image, bytes, await previousImage(bucket, image));
   }
   await bucket.delete(pending.key);
+  return true;
+}
+
+/* The executor accepts 16 KiB per request. R2 keys here are generated from
+ * asset ids, so 64 ordinary ASCII keys fit with room for the JSON envelope. */
+function waitingFaces(pending: Set<string>) {
+  const keys: string[] = [];
+  for (const key of pending) {
+    const face = key.slice(PENDING.length);
+    const fits = face.length <= MAX_PENDING_IMAGE_KEY_LENGTH && /^[a-zA-Z0-9._/-]+$/.test(face);
+    if (fits) {
+      keys.push(face);
+    }
+    if (keys.length === MAX_PENDING_IMAGES) {
+      break;
+    }
+  }
+  return keys;
 }
 
 /** A bounded time window keeps the ordinary queue moving if Convex is down. */
@@ -165,6 +188,7 @@ export async function recoverTableImages(bucket: Bucket & Pick<R2Bucket, 'list'>
   const start = Date.now();
   const deadline = start + 8000;
   const listed = await bucket.list({ prefix: PENDING, limit: 1000 });
+  const pending = new Set(listed.objects.map(({ key }) => key));
   const ready = listed.objects.filter((object) => object.uploaded.getTime() <= start - RECOVERY_AGE_MS);
   // Rotate the starting point so an unreadable object cannot monopolize recovery.
   const offset = Math.floor(start / 300_000) % Math.max(ready.length, 1);
@@ -172,8 +196,12 @@ export async function recoverTableImages(bucket: Bucket & Pick<R2Bucket, 'list'>
     if (Date.now() >= deadline) {
       break;
     }
-    await recover(bucket, client, object, deadline).catch((error: unknown) =>
+    const released = await recover(bucket, client, object, deadline).catch((error: unknown) =>
       console.error('Could not recover a staged table image', error)
     );
+    if (released) {
+      pending.delete(object.key);
+    }
   }
+  return waitingFaces(pending);
 }

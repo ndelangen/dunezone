@@ -3,8 +3,12 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 
+import { publishedR2Key } from '../src/shared/asset-publishing/publicationTargets';
+import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
+import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 import { projectPublicAssetPublishingStatus } from './assetPublishingStatus';
+import { factionAuthor } from './factions.test.fixture';
 
 const assetId = 'k1'.repeat(12);
 const legacyToken = `v1.${'a'.repeat(22)}.${'b'.repeat(43)}`;
@@ -54,6 +58,48 @@ function post(body: unknown, secret?: string): RequestInit {
   };
 }
 
+describe('Publication pickup during image recovery', () => {
+  const path = '/asset-publishing/executor/take-work';
+
+  test('charges one expired lease, holds that face and lets the other face through', async () => {
+    const t = applicationTest();
+    const front = await t.run(async (ctx) => {
+      await ctx.db.insert('admin_settings', {
+        key: 'publication',
+        publication_pickup_enabled: true,
+        renderer_revisions: { 'token-disc': 1 },
+        updated_at: 1,
+      });
+      const job = { asset_type: 'token-disc', asset_data: {}, created_at: 1, updated_at: 1, attempt_counter: 0 };
+      const id = await ctx.db.insert('publication_jobs', {
+        ...job,
+        asset_id: assetId,
+        status: 'in_progress',
+        expires_at: Date.now() - 1,
+      });
+      await ctx.db.insert('publication_jobs', { ...job, asset_id: `${assetId}.back`, status: 'pending' });
+      return id;
+    });
+    const pickup = async (pendingImages?: string[]) =>
+      (await t.fetch(path, post({ schemaVersion: 1, pendingImages }, executorSecret))).json();
+    const held = [publishedR2Key('token-disc', assetId)];
+    expect(await pickup(held)).toMatchObject({ recovered: 1, items: [{ assetId: `${assetId}.back` }] });
+    expect(await pickup(held)).toMatchObject({ recovered: 0, items: [] });
+    expect(await t.run((ctx) => ctx.db.get(front))).toMatchObject({ status: 'pending', attempt_counter: 1 });
+    expect(await pickup()).toMatchObject({ recovered: 0, items: [{ jobId: front }] });
+    expect(await t.run((ctx) => ctx.db.get(front))).toMatchObject({ status: 'in_progress', attempt_counter: 1 });
+  });
+
+  test('bounds the number and length of image keys within the executor request limit', async () => {
+    const t = applicationTest();
+    const pickup = (pendingImages: string[]) =>
+      t.fetch(path, post({ schemaVersion: 1, pendingImages }, executorSecret));
+    expect((await pickup(Array(64).fill('a'.repeat(200)))).status).toBe(200);
+    expect((await pickup(Array(65).fill('a'))).status).toBe(400);
+    expect((await pickup(['a'.repeat(201)])).status).toBe(400);
+  });
+});
+
 describe('Publication recovery', () => {
   const path = '/asset-publishing/executor/is-current-publication';
   const identity = { schemaVersion: 1, assetType: 'faction_sheet', assetId, cacheToken: legacyToken };
@@ -79,6 +125,37 @@ describe('Publication recovery', () => {
       const stale = await t.fetch(path, post(other, executorSecret));
       expect(await stale.json()).toEqual({ ok: true, current: false });
     }
+  });
+
+  test('confirms the accepted revision of a faction leader after completion deletes its job', async () => {
+    const t = applicationTest();
+    const owner = await factionAuthor(t, 'Faction author');
+    await t.run((ctx) =>
+      ctx.db.insert('admin_settings', {
+        key: 'publication',
+        publication_pickup_enabled: true,
+        renderer_revisions: { 'faction-leader': 1 },
+        updated_at: 1,
+      })
+    );
+    const faction = await owner.mutation(api.factions.create, { data: assetPublishingFaction, group_id: null });
+    const leaderId = `${faction._id}.${faction.data.factionLeader.memberId}`;
+    const { items } = await t.mutation(internal.publicationJobs.takeWork, {});
+    const { jobId } = items.find((item) => item.assetType === 'faction-leader' && item.assetId === leaderId)!;
+    const snapshot = await t.query(internal.publicationJobs.readJobForRender, { jobId });
+    const cacheToken = crypto.randomUUID();
+    const completed = await t.fetch(
+      '/asset-publishing/executor/complete-job',
+      post({ schemaVersion: 1, jobId, cacheToken, payloadHash: snapshot!.payloadHash }, executorSecret)
+    );
+    expect(await completed.json()).toMatchObject({ status: 'completed' });
+    expect(await t.run((ctx) => ctx.db.get(jobId))).toBeNull();
+
+    const leader = { schemaVersion: 1, assetType: 'faction-leader', assetId: leaderId };
+    const accepted = await t.fetch(path, post({ ...leader, cacheToken }, executorSecret));
+    expect(await accepted.json()).toEqual({ ok: true, current: true });
+    const other = await t.fetch(path, post({ ...leader, cacheToken: crypto.randomUUID() }, executorSecret));
+    expect(await other.json()).toEqual({ ok: true, current: false });
   });
 
   test('requires executor credentials and a complete identity', async () => {

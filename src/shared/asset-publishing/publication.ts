@@ -277,13 +277,14 @@ const publicationJobRequestSchema = z.strictObject({
   jobId: z.string().min(1).max(128),
 });
 
-/**
- * The take-work request body, which carries nothing but its version: the server picks the jobs, the Worker does not ask for particular ones.
- * This and the two job schemas below are authenticated with the executor secret;
- * `publicationRevisionRequestSchema` uses the activation secret instead, and the two are not interchangeable.
- */
+/** These bounds keep the list of ASCII object keys within the executor's 16 KiB request limit. */
+export const MAX_PENDING_IMAGES = 64;
+export const MAX_PENDING_IMAGE_KEY_LENGTH = 200;
+
+/** The Worker lists faces whose previous capture still awaits recovery. Convex chooses the jobs. */
 export const takePublicationWorkRequestSchema = z.strictObject({
   schemaVersion: z.literal(1),
+  pendingImages: z.array(z.string().min(1).max(MAX_PENDING_IMAGE_KEY_LENGTH)).max(MAX_PENDING_IMAGES).optional(),
 });
 
 /** Stored URL cache busters are bounded metadata, including legacy signed values. */

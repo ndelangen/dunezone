@@ -331,9 +331,6 @@ const publisherWorker = {
     try {
       const config = parsePublisherConfig(env);
       const publisher = client(env, config.convexExecutorBaseUrl);
-      await recoverTableImages(env.ASSET_BUCKET, publisher).catch((error: unknown) =>
-        console.error('Could not inspect pending table images', error)
-      );
       const rulebookHtmlItems = await publisher.takeRulebookArtifactWork(
         'html',
         Date.now() + EXECUTOR_REQUEST_MARGIN_MS
@@ -351,7 +348,11 @@ const publisherWorker = {
         openBrowser: async () => await openPublisherBrowser(env.BROWSER, config.captureBaseUrl),
         rendererIdentity: RENDERER_IDENTITY,
       });
-      const work = await publisher.takeWork(Date.now() + EXECUTOR_REQUEST_MARGIN_MS);
+      const pendingImages = await recoverTableImages(env.ASSET_BUCKET, publisher).catch((error: unknown) => {
+        console.error('Could not inspect pending table images', error);
+        return [];
+      });
+      const work = await publisher.takeWork(Date.now() + EXECUTOR_REQUEST_MARGIN_MS, pendingImages);
       if (work.status === 'empty') {
         log({
           event: 'asset_publisher_cron',

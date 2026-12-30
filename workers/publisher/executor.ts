@@ -217,18 +217,13 @@ export async function executeItemList(
         }
         result.unprocessed -= 1;
       } catch (error) {
-        /*
-         * A job fails alone when its own bytes are wrong, and that has two spellings: a typed assertion
-         * (baseline JPEG, wrong dimensions) throws TargetRenderError, while bytes malformed beyond
-         * profiling (no JPEG or PNG signature at all) surface as ImageInspectionError from the profilers
-         * themselves. Both are this job's output and nobody else's; everything else is infrastructure and
-         * still aborts the batch for expiry recovery.
-         */
-        if (!(
+        // A bad capture or an image claimed since pickup affects only this item.
+        // Infrastructure failures still stop the batch for lease recovery.
+        const itemFailure =
           error instanceof TargetRenderError ||
           error instanceof ImageInspectionError ||
-          error instanceof PendingImageError
-        )) {
+          error instanceof PendingImageError;
+        if (!itemFailure) {
           throw error;
         }
         const failure = await dependencies.client.fail(item.jobId, error, budget.requestDeadline());

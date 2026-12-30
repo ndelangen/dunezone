@@ -11,8 +11,13 @@ import {
   PUBLICATION_MAX_ATTEMPTS,
   PUBLICATION_MAX_PICKUP,
   RULEBOOK_FIRST_PAGE_ASSET_TYPE,
+  takePublicationWorkRequestSchema,
 } from '../src/shared/asset-publishing/publication';
-import { isPublicationAssetType, PUBLICATION_ASSET_TYPES } from '../src/shared/asset-publishing/publicationTargets';
+import {
+  isPublicationAssetType,
+  PUBLICATION_ASSET_TYPES,
+  publishedR2Key,
+} from '../src/shared/asset-publishing/publicationTargets';
 import type { PublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
 import { sha256Hex } from '../src/shared/sha256';
 import type { Doc } from './_generated/dataModel';
@@ -132,9 +137,9 @@ function samePublicationData(assetType: PublicationAssetType, current: unknown, 
 }
 
 export const takeWork = internalMutation({
-  args: {},
+  args: zodToConvex(takePublicationWorkRequestSchema.omit({ schemaVersion: true })),
   returns: takeWorkResult,
-  handler: async (ctx) => {
+  handler: async (ctx, args) => {
     const now = Date.now();
     const settings = await publicationSettings(ctx);
     const pickupEnabled = settings?.publication_pickup_enabled ?? false;
@@ -166,6 +171,7 @@ export const takeWork = internalMutation({
 
     /* Held jobs, such as successors waiting on their asset's capture, are read past rather than filling the batch, up to a bounded scan. */
     const expiresAt = now + PUBLICATION_JOB_EXPIRY_MS;
+    const pendingImages = new Set(args.pendingImages);
     const items = [];
     let scanned = 0;
     for await (const job of ctx.db
@@ -203,6 +209,10 @@ export const takeWork = internalMutation({
         (settings?.renderer_revisions['faction-token'] ?? 0) < FACTION_TOKEN_BACK_REVISION
       ) {
         await ctx.db.delete(job._id);
+        continue;
+      }
+      /* An expired lease can leave its image in R2. Wait for recovery before spending another attempt on that face. */
+      if (pendingImages.size > 0 && pendingImages.has(publishedR2Key(job.asset_type, job.asset_id))) {
         continue;
       }
       /* Each publication renders one capture at a time, so an older capture can never land after a newer one. */

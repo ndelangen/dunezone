@@ -127,6 +127,30 @@ describe('Convex Publication client', () => {
     await expect(check()).rejects.toThrow('invalid');
   });
 
+  test('sends pending image keys only while recovery holds a face', async () => {
+    const bodies: unknown[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(init?.body as string));
+      return Response.json({
+        ok: true,
+        schemaVersion: 1,
+        status: 'empty',
+        reason: 'no_pending_work',
+        recovered: 0,
+        items: [],
+      });
+    });
+    const client = new ConvexPublisherClient({
+      executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',
+      executorToken: 'executor-secret',
+      fetcher: fetcher as typeof fetch,
+    });
+    const pendingImages = ['round-tokens/1234567890abcdef.back/token.jpg'];
+    await client.takeWork(undefined, pendingImages);
+    await client.takeWork(undefined, []);
+    expect(bodies).toEqual([{ schemaVersion: 1, pendingImages }, { schemaVersion: 1 }]);
+  });
+
   test('sends the Rulebook artifact routes the request bodies recorded before the formats shared one client', async () => {
     const rulebookId = 'j57d9kz4ktbkpa12nb7j7s7w8h7ygb8p';
     const requests: string[] = [];

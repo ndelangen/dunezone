@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import sharp from 'sharp';
 import { expect, test, vi } from 'vite-plus/test';
 
@@ -39,7 +40,7 @@ function fileOf(bytes: Uint8Array) {
   return '/published/files/' + createHash('sha256').update(bytes).digest('hex') + '.jpg';
 }
 
-function storage() {
+function storage(uploaded = new Date(0)) {
   const store = memoryR2Bucket();
   const bucket = Object.assign(store, {
     delete: vi.fn(async (key: string) => {
@@ -48,7 +49,7 @@ function storage() {
     list: vi.fn(async ({ prefix }: { prefix: string }) => {
       const keys = [...store.objects.keys()].filter((name) => name.startsWith(prefix));
       const objects = await Promise.all(
-        keys.map(async (key) => ({ key, etag: (await store.head(key))?.etag, uploaded: new Date(0) }))
+        keys.map(async (key) => ({ key, etag: (await store.head(key))?.etag, uploaded }))
       );
       return { objects };
     }),
@@ -242,4 +243,55 @@ test('one busy face leaves unrelated jobs free to publish', async () => {
   expect(result).toMatchObject({ failed: 1, completed: 1, unprocessed: 0 });
   expect(fixture.bucket.objects.has(publishedR2Key(next.assetType, next.assetId))).toBe(true);
   await pending!.finish(false);
+});
+
+test('pickup skips a busy image until a successful recovery clears it', async () => {
+  const uploaded = new Date();
+  const bucket = storage(uploaded);
+  const isCurrentPublication = vi.fn(async () => true);
+  await stageTableImage(bucket, { input: vi.fn() })(asset, await image());
+  expect(await recoverTableImages(bucket, { isCurrentPublication })).toEqual([stable]);
+  expect(isCurrentPublication).not.toHaveBeenCalled();
+  uploaded.setTime(0);
+  const warning = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    isCurrentPublication.mockRejectedValueOnce(new Error('Network unavailable'));
+    expect(await recoverTableImages(bucket, { isCurrentPublication })).toEqual([stable]);
+    expect(await recoverTableImages(bucket, { isCurrentPublication })).toEqual([]);
+    expect(bucket.objects.has(stable)).toBe(true);
+  } finally {
+    warning.mockRestore();
+  }
+});
+
+test('two captures of the same bytes cannot both reserve a face in R2', async () => {
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      script: 'export default { fetch() { return new Response() } }',
+      modules: true,
+      compatibilityDate: '2026-07-17',
+      r2Buckets: ['ARCHIVE'],
+    })
+  );
+  try {
+    const bucket = await mf.getR2Bucket('ARCHIVE');
+    const stage = stageTableImage(bucket as unknown as R2Bucket, { input: vi.fn() });
+    const bytes = await image();
+    const outcomes = await Promise.allSettled([
+      stage(asset, bytes),
+      stage({ ...asset, cacheToken: crypto.randomUUID() }, bytes),
+    ]);
+    const winners = outcomes.filter((entry) => entry.status === 'fulfilled');
+    expect(winners).toHaveLength(1);
+    expect(outcomes.find((entry) => entry.status === 'rejected')?.reason).toMatchObject({
+      message: expect.stringContaining('Could not stage'),
+    });
+    await winners[0]!.value!.finish(true);
+    expect((await bucket.head(stable))?.customMetadata?.tableFile).toBe(fileOf(bytes));
+    const retry = await stage({ ...asset, cacheToken: crypto.randomUUID() }, bytes);
+    await retry!.finish(false);
+    expect((await bucket.list()).objects).toHaveLength(2);
+  } finally {
+    await mf.dispose();
+  }
 });
