@@ -203,6 +203,15 @@ writeFileSync(
   JSON.stringify({ origin, convexUrl, convexSiteUrl, gameConvexUrl }, null, 2)
 );
 environment.WRANGLER_REGISTRY_PATH = path.join(runtime, 'registry');
+/*
+ * The table models put the build over 10,000 files. On macOS, one watcher per
+ * file can leave Wrangler unable to spawn workerd (EBADF). Poll only in this
+ * local launcher. Chokidar uses a separate interval for binary assets.
+ */
+if (process.platform === 'darwin') {
+  environment.CHOKIDAR_USEPOLLING = 'true';
+  environment.CHOKIDAR_INTERVAL = '5000';
+}
 console.log(`Isolated Play: ${origin}; Convex ${convexUrl}; game authorization ${gameConvexUrl}`);
 console.log(`Local state/configuration: ${runtime}. Removed when this runner stops.`);
 
