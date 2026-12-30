@@ -22,38 +22,43 @@ const metals = {
   gold: '#FFCE69',
 };
 type Metal = keyof typeof metals;
+type Point = [x: number, y: number, z: number];
+type Triangle = [a: number, b: number, c: number];
 type Quad = [a: number, b: number, c: number, d: number];
-type Finish = (start: number, end: number) => Metal;
+type Finish = (edge: [start: number, end: number]) => Metal;
+type Cap = { center: number; reverse: boolean; metal: Metal };
+type Ring = [radius: number, height: number, surface: Metal];
+type Station = [distance: number, halfWidth: number];
 
 function mesh() {
   const vertices: string[] = [];
   const faces: string[] = [];
   const names = Object.keys(metals);
-  function vertex(x: number, y: number, z: number) {
+  function vertex([x, y, z]: Point) {
     return vertices.push(`v ${x.toFixed(5)} ${y.toFixed(5)} ${z.toFixed(5)}`);
   }
-  function triangle(a: number, b: number, c: number, metal: Metal) {
+  function triangle([a, b, c]: Triangle, metal: Metal) {
     const index = names.indexOf(metal) + 1;
     faces.push(`f ${a}/${index} ${b}/${index} ${c}/${index}`);
   }
   function quad([a, b, c, d]: Quad, metal: Metal) {
-    triangle(a, b, c, metal);
-    triangle(a, c, d, metal);
+    triangle([a, b, c], metal);
+    triangle([a, c, d], metal);
   }
   function band(previous: number[], row: number[], finish: Finish) {
     for (let i = 0; i < previous.length; i++) {
       const j = (i + 1) % previous.length;
-      quad([previous[i]!, row[i]!, row[j]!, previous[j]!], finish(i, j));
+      quad([previous[i]!, row[i]!, row[j]!, previous[j]!], finish([i, j]));
     }
   }
-  function cap(row: number[], center: number, reverse: boolean, metal: Metal) {
+  function cap(row: number[], { center, reverse, metal }: Cap) {
     for (let i = 0; i < row.length; i++) {
       const a = row[i]!;
       const b = row[(i + 1) % row.length]!;
       if (reverse) {
-        triangle(center, b, a, metal);
+        triangle([center, b, a], metal);
       } else {
-        triangle(center, a, b, metal);
+        triangle([center, a, b], metal);
       }
     }
   }
@@ -89,20 +94,20 @@ export const pointer = {
 const steps = 12;
 const count = TABLE_SECTOR_COUNT * steps;
 const sector = (2 * Math.PI) / TABLE_SECTOR_COUNT;
-function ring(m: ReturnType<typeof mesh>, radius: number, y: number) {
+function ring(m: ReturnType<typeof mesh>, [radius, y]: Ring) {
   return Array.from({ length: count }, (_, i) => {
     const col = i % steps;
     const t =
       Math.PI / 2 +
       Math.floor(i / steps) * sector +
       (col === 0 ? -0.005 : 0.005 + ((sector - 0.01) * (col - 1)) / (steps - 1));
-    return m.vertex(radius * Math.sin(t), y, radius * Math.cos(t));
+    return m.vertex([radius * Math.sin(t), y, radius * Math.cos(t)]);
   });
 }
 
 function housing() {
   const m = mesh();
-  const profile: [radius: number, height: number, surface: Metal][] = [
+  const profile: Ring[] = [
     [333, 9, 'face'],
     [335, 11, 'bevel'],
     [339, 11, 'brass'],
@@ -121,17 +126,18 @@ function housing() {
     [395, -27, 'shadow'],
     [395, -32, 'shadow'],
   ];
-  const origin = m.vertex(0, 9, 0);
-  const base = m.vertex(0, -32, 0);
-  const [faceRadius, faceY, finish] = profile[0]!;
-  let previous = ring(m, faceRadius, faceY);
-  m.cap(previous, origin, false, finish);
-  for (const [radius, y, metal] of profile.slice(1)) {
-    const row = ring(m, radius, y);
-    m.band(previous, row, (i) => (radius === 385 && i % steps === 0 ? 'brass' : metal));
+  const origin = m.vertex([0, 9, 0]);
+  const base = m.vertex([0, -32, 0]);
+  const face = profile[0]!;
+  let previous = ring(m, face);
+  m.cap(previous, { center: origin, reverse: false, metal: face[2] });
+  for (const layer of profile.slice(1)) {
+    const [radius, , metal] = layer;
+    const row = ring(m, layer);
+    m.band(previous, row, ([i]) => (radius === 385 && i % steps === 0 ? 'brass' : metal));
     previous = row;
   }
-  m.cap(previous, base, true, 'shadow');
+  m.cap(previous, { center: base, reverse: true, metal: 'shadow' });
   return m.obj();
 }
 
@@ -141,7 +147,7 @@ function warning() {
    * The sleeve stands .006 inches proud of the bezel.
    * Its return faces tuck into the case at the inner lip and below the upper brass stripe.
    */
-  const profile: [radius: number, height: number, surface: Metal][] = [
+  const profile: Ring[] = [
     [396, 11.6, 'redEdge'],
     [397, 11.6, 'redEdge'],
     [400.2, 11.6, 'red'],
@@ -153,7 +159,7 @@ function warning() {
     [399.8, 10.5, 'red'],
     [396, 10.5, 'red'],
   ];
-  const rings = profile.map(([radius, height]) => ring(m, radius, height));
+  const rings = profile.map((layer) => ring(m, layer));
   for (const [k, row] of rings.entries()) {
     const previous = rings[(k + rings.length - 1) % rings.length]!;
     m.band(previous, row, () => profile[k]![2]);
@@ -163,9 +169,9 @@ function warning() {
 
 export const timerArcs = [180, 90, 45, 22.5, 11.25, 5.625, 2.8125, 1.40625] as const;
 
-function timerArc(degrees: number) {
+function timerArc(degrees: (typeof timerArcs)[number]) {
   const m = mesh();
-  const section: [radius: number, height: number, surface: Metal][] = [
+  const section: Ring[] = [
     [358, 9.55, 'copper'],
     [358, 14.5, 'copper'],
     [359.5, 16.5, 'brass'],
@@ -184,14 +190,14 @@ function timerArc(degrees: number) {
     const angle = ((i / steps - 0.5) * degrees * Math.PI) / 180;
     const sin = Math.sin(angle);
     const cos = Math.cos(angle);
-    const row = section.map(([radius, height]) => m.vertex(radius * sin, height, radius * cos));
+    const row = section.map(([radius, height]) => m.vertex([radius * sin, height, radius * cos]));
     for (let k = 0; k < previous.length; k++) {
       const j = (k + 1) % row.length;
       m.quad([previous[k]!, previous[j]!, row[j]!, row[k]!], section[j]![2]);
     }
     if (i === 0 || i === steps) {
-      const center = m.vertex(365.5 * sin, 13, 365.5 * cos);
-      m.cap(row, center, i === 0, 'copper');
+      const center = m.vertex([365.5 * sin, 13, 365.5 * cos]);
+      m.cap(row, { center, reverse: i === 0, metal: 'copper' });
     }
     previous = row;
   }
@@ -211,7 +217,7 @@ const hands = {
  * The long hand slopes towards the rim.
  * Nest the short hand inside its shoulders.
  */
-function handStation(kind: keyof typeof hands, distance: number, width: number) {
+function handStation(kind: keyof typeof hands, [distance, width]: Station) {
   if (kind === 'long') {
     return { level: -pointer.slope * Math.max(0, distance - bezel), shoulder: width };
   }
@@ -225,7 +231,7 @@ function handStation(kind: keyof typeof hands, distance: number, width: number) 
 function hand(kind: keyof typeof hands) {
   const m = mesh();
   const { end, top, accent, shade, neck, flare, head } = hands[kind];
-  const stations: [distance: number, halfWidth: number][] = [
+  const stations: Station[] = [
     [398, 84],
     [bezel, 80],
     [410, 71],
@@ -261,16 +267,17 @@ function hand(kind: keyof typeof hands) {
     [0.94, bladeBase, 'bevel'],
   ];
   let previous: number[] = [];
-  for (const [distance, width] of stations) {
-    const { level, shoulder } = handStation(kind, distance, width);
+  for (const station of stations) {
+    const [distance] = station;
+    const { level, shoulder } = handStation(kind, station);
     const row = section.map(([across, h]) => {
       const x = shoulder * across;
-      return m.vertex(x, level + h, Math.sqrt(distance * distance - x * x));
+      return m.vertex([x, level + h, Math.sqrt(distance * distance - x * x)]);
     });
-    m.band(previous, row, (_, j) => section[j]![2]);
+    m.band(previous, row, ([, j]) => section[j]![2]);
     if (!previous.length || distance === end - 2) {
-      const center = m.vertex(0, level + trimBase / 2, distance);
-      m.cap(row, center, previous.length > 0, 'bevel');
+      const center = m.vertex([0, level + trimBase / 2, distance]);
+      m.cap(row, { center, reverse: previous.length > 0, metal: 'bevel' });
     }
     previous = row;
   }

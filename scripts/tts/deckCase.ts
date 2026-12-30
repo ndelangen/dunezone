@@ -71,8 +71,7 @@ function band(first: number, texture: number) {
   for (let i = 0; i < 8; i++) {
     const a = first + i;
     const b = first + ((i + 1) % 8);
-    faces.push(face(a - 8, b - 8, b, texture));
-    faces.push(face(a - 8, b, a, texture));
+    faces.push(face(a - 8, b - 8, b, texture), face(a - 8, b, a, texture));
   }
   return faces;
 }

@@ -10,15 +10,21 @@ import { beforeAll, expect, test } from 'vite-plus/test';
 import { generateVats, tanksPad } from './vats';
 
 let pad: Object3D, title: Object3D, tile: Object3D, collider: Object3D;
-const cases: { angle: number; radius: number; body: Object3D; collider: Object3D }[] = [];
+type Placement = { angle: number; radius: number };
+type Case = Placement & { body: Object3D; collider: Object3D };
+type Polar = [radius: number, angle: number];
+type Corner = { radius: number; dir: 1 | -1 };
+type Edge = { part: Object3D; axis: number; edge: number; sign: 1 | -1 };
+const cases: Case[] = [];
 
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-vats-'));
   try {
     await generateVats(root);
-    function model(name: string, angle?: number, radius = (tanksPad.inner + tanksPad.outer) / 2) {
+    function model(name: string, placement?: Placement) {
       const obj = new OBJLoader().parse(readFileSync(join(root, 'vats', name + '.obj'), 'utf8'));
-      if (angle !== undefined) {
+      if (placement) {
+        const { angle, radius } = placement;
         obj.rotation.y = -angle;
         obj.position.set(radius * Math.sin(angle), tanksPad.revivalHeight, -radius * Math.cos(angle));
       } else {
@@ -29,17 +35,18 @@ beforeAll(async () => {
     }
     pad = model('pad');
     title = model('name');
-    tile = model('revival', -tanksPad.revivalAngle);
-    collider = model('revival-collider', -tanksPad.revivalAngle);
+    const revival = { angle: -tanksPad.revivalAngle, radius: (tanksPad.inner + tanksPad.outer) / 2 };
+    tile = model('revival', revival);
+    collider = model('revival-collider', revival);
     for (let i = 0; i <= 3; i++) {
       const name = i === 0 ? 'decks' : 'draw';
       const angle = tanksPad.decksAngle + (i === 0 ? 0 : (i - 2) * tanksPad.drawStep);
       const radius = i === 0 ? tanksPad.decksRadius : tanksPad.drawRadius;
+      const placement = { angle, radius };
       cases.push({
-        angle,
-        radius,
-        body: model(name, angle, radius),
-        collider: model(name + '-collider', angle, radius),
+        ...placement,
+        body: model(name, placement),
+        collider: model(name + '-collider', placement),
       });
     }
   } finally {
@@ -47,14 +54,14 @@ beforeAll(async () => {
   }
 });
 
-function ray(radius: number, angle: number, offset = 0) {
+function ray([radius, angle]: Polar, offset = 0) {
   const x = radius * Math.sin(angle) + offset * Math.cos(angle);
   const z = -radius * Math.cos(angle) + offset * Math.sin(angle);
   return new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0));
 }
 
-function surface(radius: number, angle: number) {
-  return ray(radius, angle).intersectObject(pad)[0];
+function surface(point: Polar) {
+  return ray(point).intersectObject(pad)[0];
 }
 
 /**
@@ -62,16 +69,11 @@ function surface(radius: number, angle: number) {
  * The tile is on the positive side of that line.
  * A shot through the seam must miss both.
  */
-function across(radius: number, offset: number) {
-  return ray(radius, -tanksPad.halfAngle, -offset);
+function across([radius, offset]: [radius: number, offset: number]) {
+  return ray([radius, -tanksPad.halfAngle], -offset);
 }
 
-function checkBrassCorner(
-  radius: number,
-  dir: number,
-  { edge, sign }: { edge: number; sign: number },
-  probe: (radius: number, offset: number) => NonNullable<ReturnType<typeof surface>>
-) {
+function checkBrassCorner({ radius, dir }: Corner, { edge, sign, axis, part }: Edge) {
   const corner = 0.25;
   const centre = Math.sqrt((radius - dir * corner) ** 2 - (edge + sign * corner) ** 2);
   for (let i = 0; i <= 12; i++) {
@@ -83,7 +85,9 @@ function checkBrassCorner(
       [0.095, false],
     ] as const) {
       const r = corner - inset;
-      const hit = probe(centre + dir * r * Math.sin(angle), edge + sign * (corner - r * Math.cos(angle)));
+      const distance = centre + dir * r * Math.sin(angle);
+      const offset = edge + sign * (corner - r * Math.cos(angle));
+      const hit = ray([distance, axis], offset).intersectObject(part)[0]!;
       if (brass) {
         expect(hit.uv!.x).toBeCloseTo(0.5);
         expect(hit.point.y).toBeCloseTo(0.032, 5);
@@ -107,9 +111,9 @@ test('the Tanks, revival tile and adjoining cases share one corner radius and br
     [cases[0]!.body, seam, 1, 0.06, inner, middle - 0.06],
     [cases[1]!.body, seam, 1, 0.06, middle + 0.06, outer],
   ] as const) {
-    const edgeProbe = (r: number, offset: number) => ray(r, axis, offset).intersectObject(part)[0]!;
-    checkBrassCorner(low, -1, { edge, sign }, edgeProbe);
-    checkBrassCorner(high, 1, { edge, sign }, edgeProbe);
+    const side = { part, axis, edge, sign };
+    checkBrassCorner({ radius: low, dir: -1 }, side);
+    checkBrassCorner({ radius: high, dir: 1 }, side);
   }
 });
 
@@ -120,61 +124,61 @@ test('the tile has a flat pickup surface and a uniform gap clear of the sorting 
   expect((collider.children[0] as Mesh).geometry.getAttribute('position').count / 3).toBeLessThan(255);
   for (const radius of [18.5, 19.65, 20.8]) {
     for (const gap of [0.001, 0.119]) {
-      expect(across(radius, gap).intersectObjects([pad, tile, collider])).toHaveLength(0);
+      expect(across([radius, gap]).intersectObjects([pad, tile, collider])).toHaveLength(0);
     }
-    expect(across(radius, -0.001).intersectObject(pad)).toHaveLength(1);
-    expect(across(radius, 0.121).intersectObject(tile)).toHaveLength(1);
-    expect(across(radius, 1.01).intersectObject(collider)[0]?.point.y).toBeCloseTo(0.032);
+    expect(across([radius, -0.001]).intersectObject(pad)).toHaveLength(1);
+    expect(across([radius, 0.121]).intersectObject(tile)).toHaveLength(1);
+    expect(across([radius, 1.01]).intersectObject(collider)[0]?.point.y).toBeCloseTo(0.032);
   }
 });
 
 test('the rounded lip clears the crest ring and the nearest player station', () => {
   const { inner, outer, halfAngle } = tanksPad;
   for (const angle of [-0.5, 0, 0.5]) {
-    expect(surface(17.8, angle)).toBeUndefined();
-    expect(surface(21.73, angle)).toBeUndefined();
+    expect(surface([17.8, angle])).toBeUndefined();
+    expect(surface([21.73, angle])).toBeUndefined();
     for (const r of [inner + 0.074, outer - 0.074]) {
-      const lip = surface(r, angle)!;
+      const lip = surface([r, angle])!;
       expect(lip.uv!.x).toBeCloseTo(0.5);
       expect(lip.point.y).toBeGreaterThan(0.02);
     }
   }
   for (const sign of [-1, 1]) {
-    expect(surface(19, sign * (halfAngle + 0.01))).toBeUndefined();
-    expect(surface(19, sign * (halfAngle - 0.01))).toBeDefined();
-    expect(surface(inner + 0.025, sign * (halfAngle - 0.002))).toBeUndefined();
+    expect(surface([19, sign * (halfAngle + 0.01)])).toBeUndefined();
+    expect(surface([19, sign * (halfAngle - 0.01)])).toBeDefined();
+    expect(surface([inner + 0.025, sign * (halfAngle - 0.002)])).toBeUndefined();
   }
 });
 
-function checkCaseRim(body: Object3D, angle: number, edges: number[]) {
+function checkCaseRim({ body, angle }: Case, edges: number[]) {
   for (const edge of edges) {
-    const [hit] = ray(edge, angle).intersectObject(body);
+    const [hit] = ray([edge, angle]).intersectObject(body);
     expect(hit!.uv!.x).toBeCloseTo(0.5);
     expect(hit!.point.y).toBeCloseTo(0.032, 5);
   }
 }
 
-function checkSeam(pieces: Object3D[], radius: number, angle: number) {
+function checkSeam(pieces: Object3D[], point: Polar) {
   for (const offset of [-0.055, 0, 0.055]) {
-    expect(ray(radius, angle, offset).intersectObjects(pieces)).toHaveLength(0);
+    expect(ray(point, offset).intersectObjects(pieces)).toHaveLength(0);
   }
 }
 
 function checkCasePickup(
   index: number,
-  { radius, angle, body, collider: pickup }: (typeof cases)[number],
+  { radius, angle, body, collider: pickup }: Case,
   pieces: Object3D[],
   { seam, end }: { seam: number; end: number }
 ) {
   for (const r of [radius - 0.28, radius, radius + 0.28]) {
-    expect(ray(r, angle).intersectObject(pickup)[0]?.point.y).toBeCloseTo(0.032, 5);
-    checkSeam(pieces, r, seam);
+    expect(ray([r, angle]).intersectObject(pickup)[0]?.point.y).toBeCloseTo(0.032, 5);
+    checkSeam(pieces, [r, seam]);
     const previous = index < 2 ? pad : cases[index - 1]!.body;
-    expect(ray(r, seam, -0.066).intersectObject(previous)).toHaveLength(1);
-    expect(ray(r, seam, 0.066).intersectObject(body)).toHaveLength(1);
+    expect(ray([r, seam], -0.066).intersectObject(previous)).toHaveLength(1);
+    expect(ray([r, seam], 0.066).intersectObject(body)).toHaveLength(1);
     if (index === 0 || index === 3) {
-      expect(ray(r, end, -0.066).intersectObject(body)).toHaveLength(1);
-      expect(ray(r, end, -0.055).intersectObjects(pieces)).toHaveLength(0);
+      expect(ray([r, end], -0.066).intersectObject(body)).toHaveLength(1);
+      expect(ray([r, end], -0.055).intersectObjects(pieces)).toHaveLength(0);
     }
   }
 }
@@ -188,7 +192,7 @@ test('three token cases fit along the outside edge of the deck case', () => {
   expect(end - start).toBeLessThan(0.244); /* The former deck case alone spanned this angle. */
   for (const [index, entry] of cases.entries()) {
     const edges = index === 0 ? [inner + 0.075, middle - 0.135] : [middle + 0.135, outer - 0.075];
-    checkCaseRim(entry.body, entry.angle, edges);
+    checkCaseRim(entry, edges);
     const seam = start + Math.max(0, index - 1) * drawStep;
     checkCasePickup(index, entry, pieces, { seam, end });
   }
@@ -200,10 +204,10 @@ test('the gap between rows stays clear across all three token cases', () => {
   for (const { angle, body } of cases.slice(1)) {
     for (const a of [angle - 0.015, angle, angle + 0.015]) {
       for (const offset of [-0.055, 0, 0.055]) {
-        expect(ray(middle + offset, a).intersectObjects(pieces)).toHaveLength(0);
+        expect(ray([middle + offset, a]).intersectObjects(pieces)).toHaveLength(0);
       }
-      expect(ray(middle - 0.066, a).intersectObject(cases[0]!.body).length).toBeGreaterThan(0);
-      expect(ray(middle + 0.066, a).intersectObject(body).length).toBeGreaterThan(0);
+      expect(ray([middle - 0.066, a]).intersectObject(cases[0]!.body).length).toBeGreaterThan(0);
+      expect(ray([middle + 0.066, a]).intersectObject(body).length).toBeGreaterThan(0);
     }
   }
 });
@@ -239,7 +243,7 @@ test('each faction crest and its casualties sit on the same dark surface at ever
     for (let seat = 0; seat < count; seat++) {
       const angle = tanksPad.halfAngle * ((2 * seat + 1) / count - 1);
       for (const r of [18.55, 19.65, 20.69]) {
-        const bed = surface(r, angle)!;
+        const bed = surface([r, angle])!;
         expect(bed.uv!.x).toBeCloseTo(0.5 / 7);
         expect(bed.point.y).toBeCloseTo(0.004, 4);
       }
@@ -249,7 +253,7 @@ test('each faction crest and its casualties sit on the same dark surface at ever
 
 test('the title clears the casualty rows and sits between the bed and the brass lip', () => {
   const { min, max } = new Box3().setFromObject(title);
-  expect(min.y).toBeGreaterThan(surface(tanksPad.title, 0)!.point.y);
+  expect(min.y).toBeGreaterThan(surface([tanksPad.title, 0])!.point.y);
   expect(max.x - min.x).toBeGreaterThan(2);
   const positions = (title.children[0] as Mesh).geometry.getAttribute('position');
   let left = 0,

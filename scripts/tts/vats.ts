@@ -32,7 +32,11 @@ const tiles = {
   decks: { angle: span, offset: gap / 2, inner, outer: middle - gap / 2, railSteps: 16 },
   draw: { angle: span / 3, offset: gap / 2, inner: middle + gap / 2, outer, railSteps: 6 },
 };
-type Part = 'tray' | keyof typeof tiles;
+type Pad = { part: 'tray' | keyof typeof tiles; collider?: boolean };
+type Band = readonly [inset: number, height: number];
+type Ring = { points: Vector2[]; band: number };
+type Polar = [radius: number, angle: number];
+type Triangle = [a: number, b: number, c: number];
 const decksAngle = halfAngle + Math.asin(tiles.decks.offset / middle) + tiles.decks.angle;
 const lipHeight = 0.032;
 export const tanksPad = {
@@ -49,7 +53,7 @@ export const tanksPad = {
   drawStep: 2 * tiles.draw.angle,
 };
 
-function polar(radius: number, angle: number) {
+function polar([radius, angle]: Polar) {
   return new Vector2(radius * Math.sin(angle), -radius * Math.cos(angle));
 }
 
@@ -57,7 +61,7 @@ type Arc = { centre: Vector2; radius: number; from: number; to: number; steps: n
 
 function appendArc(points: Vector2[], { centre, radius, from, to, steps, first = 1 }: Arc) {
   for (let i = first; i <= steps; i++) {
-    points.push(polar(radius, from + ((to - from) * i) / steps).add(centre));
+    points.push(polar([radius, from + ((to - from) * i) / steps]).add(centre));
   }
 }
 
@@ -65,7 +69,7 @@ function appendArc(points: Vector2[], { centre, radius, from, to, steps, first =
  * The tile continues both curved rails.
  * Move its radial ends inwards by the gap, keeping the facing edges parallel even at different radii.
  */
-function outline(inset: number, part: Part, collider: boolean) {
+function outline([inset]: Band, { part, collider }: Pad) {
   const tile = part !== 'tray';
   const profile = tile ? tiles[part] : tray;
   const { angle, offset, inner, outer } = profile;
@@ -80,14 +84,14 @@ function outline(inset: number, part: Part, collider: boolean) {
   const roundSteps = collider ? 5 : 40;
   appendArc(points, { centre: origin, radius: outer - inset, from: 0, to: outerAngle, steps: railSteps, first: 0 });
   appendArc(points, {
-    centre: polar(outer - corner, outerAngle),
+    centre: polar([outer - corner, outerAngle]),
     radius: corner - inset,
     from: outerAngle,
     to: end,
     steps: roundSteps,
   });
   appendArc(points, {
-    centre: polar(inner + corner, innerAngle),
+    centre: polar([inner + corner, innerAngle]),
     radius: corner - inset,
     from: end,
     to: innerAngle + Math.PI,
@@ -108,22 +112,24 @@ function outline(inset: number, part: Part, collider: boolean) {
   );
 }
 
-function face(a: number, b: number, c: number, swatch: number) {
+function face([a, b, c]: Triangle, swatch: number) {
   return `f ${a + 1}/${swatch} ${b + 1}/${swatch} ${c + 1}/${swatch}`;
 }
 
-function sideFaces(faces: string[], band: number, count: number) {
+function sideFaces(faces: string[], { band, points }: Ring) {
+  const count = points.length;
   const previous = (band - 1) * count;
   for (let i = 0; i < count; i++) {
     const a = previous + i;
     const b = previous + ((i + 1) % count);
-    faces.push(face(a, b, b + count, band + 1), face(a, b + count, a + count, band + 1));
+    faces.push(face([a, b, b + count], band + 1), face([a, b + count, a + count], band + 1));
   }
 }
 
-function capFaces(faces: string[], ring: Vector2[], start: number) {
-  for (const [a, b, c] of ShapeUtils.triangulateShape(ring, [])) {
-    faces.push(start === 0 ? face(a!, c!, b!, 1) : face(start + a!, start + b!, start + c!, 1));
+function capFaces(faces: string[], { band, points }: Ring) {
+  const start = band * points.length;
+  for (const [a, b, c] of ShapeUtils.triangulateShape(points, [])) {
+    faces.push(start === 0 ? face([a!, c!, b!], 1) : face([start + a!, start + b!, start + c!], 1));
   }
 }
 
@@ -131,7 +137,7 @@ function capFaces(faces: string[], ring: Vector2[], start: number) {
  * Inset and height in inches, ordered like the seven swatches on the card trays.
  * The removable tile has a thicker floor under the relief.
  */
-function padProfile(part: Part, collider: boolean) {
+function padProfile({ part, collider }: Pad): Band[] {
   const tile = part !== 'tray';
   const floor = tile ? 0.018 : 0.004;
   /**
@@ -140,11 +146,11 @@ function padProfile(part: Part, collider: boolean) {
    */
   const clearance = part === 'decks' ? 0.08 : 0.018;
   return collider
-    ? ([
+    ? [
         [clearance, lipHeight],
         [clearance, 0],
-      ] as const)
-    : ([
+      ]
+    : [
         [0.12, floor],
         [0.105, floor],
         [0.09, lipHeight],
@@ -152,32 +158,31 @@ function padProfile(part: Part, collider: boolean) {
         [0.05, lipHeight],
         [0.02, 0.018],
         [0, 0],
-      ] as const);
+      ];
 }
 
-function ringVertices(ring: Vector2[], y: number, scale: number) {
-  return ring.map((v) => `v ${(v.x * scale).toFixed(6)} ${y.toFixed(6)} ${(v.y * scale).toFixed(6)}`);
+function ringVertices({ points }: Ring, { y, scale }: { y: number; scale: number }) {
+  return points.map((v) => `v ${(v.x * scale).toFixed(6)} ${y.toFixed(6)} ${(v.y * scale).toFixed(6)}`);
 }
 
-function pad(part: Part, collider = false) {
-  const profile = padProfile(part, collider);
-  const tile = part !== 'tray';
+function pad(mesh: Pad) {
+  const profile = padProfile(mesh);
+  const tile = mesh.part !== 'tray';
   const vertices: string[] = [];
   const faces: string[] = [];
   /* TTS uses hundredths for the fixed scenery and inches for the loose tile. */
   const { scale, pivot } = tile ? { scale: 1, pivot: tanksPad.revivalHeight } : { scale: 100, pivot: 0 };
   const lastCap = tile ? profile.length - 1 : 0;
-  for (const [band, [inset, height]] of profile.entries()) {
-    const ring = outline(inset, part, collider);
-    const count = ring.length;
-    const start = band * count;
+  for (const [band, layer] of profile.entries()) {
+    const [, height] = layer;
+    const ring = { points: outline(layer, mesh), band };
     const y = (height - pivot) * scale;
-    vertices.push(...ringVertices(ring, y, scale));
+    vertices.push(...ringVertices(ring, { y, scale }));
     if (band > 0) {
-      sideFaces(faces, band, count);
+      sideFaces(faces, ring);
     }
     if (band === 0 || band === lastCap) {
-      capFaces(faces, ring, start);
+      capFaces(faces, ring);
     }
   }
   const uv = profile.map((_, i) => `vt ${(i + 0.5) / profile.length} 0.5`);
@@ -208,7 +213,7 @@ async function title() {
   const baseline = tanksPad.title * 100;
   for (let i = 0; i < position.count; i++) {
     const angle = (-position.getX(i) * scale) / baseline;
-    const point = polar(baseline + position.getY(i) * scale, angle);
+    const point = polar([baseline + position.getY(i) * scale, angle]);
     lines.push(`v ${point.x.toFixed(5)} 1.4 ${(point.y + baseline).toFixed(5)}`);
   }
   for (let i = 0; i < indices.count; i += 3) {
@@ -221,12 +226,12 @@ async function title() {
 export async function generateVats(objRoot: string) {
   const root = join(objRoot, 'vats');
   mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, 'pad.obj'), pad('tray'));
+  writeFileSync(join(root, 'pad.obj'), pad({ part: 'tray' }));
   writeFileSync(join(root, 'name.obj'), await title());
   const names = Object.keys(tiles) as (keyof typeof tiles)[];
   for (const name of names) {
-    writeFileSync(join(root, name + '.obj'), pad(name));
-    writeFileSync(join(root, name + '-collider.obj'), pad(name, true));
+    writeFileSync(join(root, name + '.obj'), pad({ part: name }));
+    writeFileSync(join(root, name + '-collider.obj'), pad({ part: name, collider: true }));
   }
   return 2 + names.length * 2;
 }
