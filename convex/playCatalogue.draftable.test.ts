@@ -188,7 +188,7 @@ describe('the draft reads the catalogue', () => {
   test.each(['linked', 'other'] as const)('rejects duplicate token fronts for the %s faction', async (key) => {
     const t = applicationTest();
     const factions = await t.run(seed);
-    // The linked faction also has a back, so the duplicate creates a third publication.
+    /* The linked faction also has a back, so the duplicate creates a third publication. */
     await t.run((ctx) =>
       ctx.db.insert('publication_assets', {
         asset_type: 'faction-token',
