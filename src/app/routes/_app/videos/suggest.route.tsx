@@ -44,95 +44,314 @@ type Found = Readonly<{ title: string; channel: string }>;
 /* What is known about the pasted link: nothing yet, being looked up, found, or to be typed by hand. */
 type Lookup = { state: 'idle' | 'looking' | 'manual' } | { state: 'found'; found: Found };
 
-/*
- * Looks a YouTube link up once it reads as one.
- * The answer is kept with the id it answers, so a later link never shows an earlier one's title.
- */
-function useLookup(link: VideoLink | null): Lookup {
-  const [answer, setAnswer] = useState<{ sourceId: string; found: Found | null } | null>(null);
-  const youtubeId = link?.source === 'youtube' ? link.sourceId : null;
-  useEffect(() => {
-    if (youtubeId === null) {
-      return;
-    }
-    let current = true;
-    void lookUpYouTubeVideo(youtubeId)
-      .catch(() => null)
-      .then((found) => {
-        if (current) {
-          setAnswer({ sourceId: youtubeId, found });
-        }
-      });
-    return () => {
-      current = false;
-    };
-  }, [youtubeId]);
-  if (link === null) {
-    return { state: 'idle' };
-  }
-  if (youtubeId === null) {
-    return { state: 'manual' };
-  }
+type Answer = { sourceId: string; found: Found | null } | null;
+
+/* What an answer says about a YouTube id: still looking while it answers another id, else found or to be typed. */
+function answered(answer: Answer, youtubeId: string): Lookup {
   if (answer?.sourceId !== youtubeId) {
     return { state: 'looking' };
   }
   return answer.found ? { state: 'found', found: answer.found } : { state: 'manual' };
 }
 
+/*
+ * Looks a YouTube link up once it reads as one.
+ * The answer is kept with the id it answers, so a later link never shows an earlier one's title.
+ */
+function useLookup(link: VideoLink | null): Lookup {
+  const [answer, setAnswer] = useState<Answer>(null);
+  const youtubeId = link?.source === 'youtube' ? link.sourceId : null;
+  useEffect(() => {
+    if (youtubeId === null) {
+      return;
+    }
+    let current = true;
+    const keep = (found: Found | null) => (current ? setAnswer({ sourceId: youtubeId, found }) : undefined);
+    void lookUpYouTubeVideo(youtubeId)
+      .catch(() => null)
+      .then(keep);
+    return () => {
+      current = false;
+    };
+  }, [youtubeId]);
+  if (youtubeId !== null) {
+    return answered(answer, youtubeId);
+  }
+  return { state: link === null ? 'idle' : 'manual' };
+}
+
+/* Everything the poster types or picks. */
+type Draft = {
+  link: string;
+  title: string;
+  channel: string;
+  category: VideoCategory;
+  /* Null until the poster picks one: until then the language is guessed from the title and channel. */
+  language: string | null;
+  recordedOn: string;
+  minutes: number | string;
+  ruleset: string | null;
+  factions: string[];
+  summary: string;
+};
+
+const EMPTY_DRAFT: Draft = {
+  link: '',
+  title: '',
+  channel: '',
+  category: 'play',
+  language: null,
+  recordedOn: '',
+  minutes: '',
+  ruleset: null,
+  factions: [],
+  summary: '',
+};
+
+type DraftFields = { draft: Draft; set: (change: Partial<Draft>) => void };
+
+/* Why the post button is off, or nothing when the video can be posted. */
+function blockedReason(signedIn: boolean, linked: boolean, lookup: Lookup, named: Found): string | undefined {
+  const reasons: Array<[boolean, string]> = [
+    [!signedIn, 'Sign in to post a video'],
+    [!linked, 'Paste a YouTube or Twitch link first'],
+    [lookup.state === 'looking', 'Looking the video up'],
+    [named.title === '', 'Give the video its title and channel'],
+    [named.channel === '', 'Give the video its title and channel'],
+  ];
+  return reasons.find(([blocked]) => blocked)?.[1];
+}
+
+/* The draft as the server takes it. */
+function postArgs(draft: Draft, named: Found, language: string) {
+  return {
+    link: draft.link,
+    ...named,
+    category: draft.category,
+    language,
+    recordedOn: draft.recordedOn === '' ? null : draft.recordedOn,
+    minutes: typeof draft.minutes === 'number' ? draft.minutes : null,
+    rulesets: draft.ruleset ? [draft.ruleset] : [],
+    factions: draft.factions,
+    summary: draft.summary,
+  };
+}
+
+/* The title and channel, typed by hand when the source could not be asked. */
+function NameFields({ draft, set }: DraftFields) {
+  return (
+    <div className={styles.pair}>
+      <ControlBlock
+        title="Title"
+        description="As it reads at its source."
+        input={(field) => (
+          <TextInput
+            {...field}
+            maxLength={VIDEO_TITLE_MAX}
+            value={draft.title}
+            onChange={(event) => set({ title: event.currentTarget.value })}
+          />
+        )}
+      />
+      <ControlBlock
+        title="Channel"
+        description="Who made the video."
+        input={(field) => (
+          <TextInput
+            {...field}
+            maxLength={VIDEO_TITLE_MAX}
+            value={draft.channel}
+            onChange={(event) => set({ channel: event.currentTarget.value })}
+          />
+        )}
+      />
+    </div>
+  );
+}
+
+/* What the lookup of the pasted link came to. */
+function LookupResult({ lookup, draft, set }: DraftFields & { lookup: Lookup }) {
+  switch (lookup.state) {
+    case 'looking':
+      return <Pending>Looking the video up</Pending>;
+    case 'found':
+      return <Notice tone="positive" title={lookup.found.title}>{`By ${lookup.found.channel} on YouTube.`}</Notice>;
+    case 'manual':
+      return <NameFields draft={draft} set={set} />;
+    default:
+      return null;
+  }
+}
+
+function LinkField({ draft, set, unreadable }: DraftFields & { unreadable: boolean }) {
+  return (
+    <ControlBlock
+      title="Link to the video"
+      description={'A YouTube video, or a Twitch recording\n(twitch.tv/videos/…).'}
+      warning={unreadable ? 'That is not a YouTube video or a Twitch recording.' : undefined}
+      input={(field) => (
+        <TextInput
+          {...field}
+          placeholder="https://www.youtube.com/watch?v=…"
+          leftSection={<LinkIcon size={16} aria-hidden />}
+          value={draft.link}
+          onChange={(event) => set({ link: event.currentTarget.value })}
+        />
+      )}
+    />
+  );
+}
+
+function KindField({ draft, set }: DraftFields) {
+  return (
+    <ControlBlock
+      title="What kind of video is it?"
+      input={
+        <Radio.Group
+          aria-label="What kind of video is it?"
+          value={draft.category}
+          onChange={(next) => set({ category: next as VideoCategory })}
+        >
+          <Stack gap="xs">
+            {CATEGORIES.map((entry) => (
+              <Radio
+                key={entry.id}
+                value={entry.id}
+                color="selected"
+                label={
+                  <Group gap={6} wrap="nowrap">
+                    {entry.one}
+                    <HelpMark text={entry.about} />
+                  </Group>
+                }
+              />
+            ))}
+          </Stack>
+        </Radio.Group>
+      }
+    />
+  );
+}
+
+function LanguageAndDate({ draft, set, language }: DraftFields & { language: string }) {
+  return (
+    <div className={styles.pair}>
+      <ControlBlock
+        title="Language spoken"
+        description={'Guessed from the title.\nChange it if it is wrong; viewers can correct it later.'}
+        input={(field) => (
+          <Select
+            {...field}
+            data={[...VIDEO_LANGUAGES]}
+            value={language}
+            onChange={(next) => set({ language: next })}
+            allowDeselect={false}
+          />
+        )}
+      />
+      <ControlBlock
+        title="Recorded on (optional)"
+        description="The day it was recorded or published."
+        input={(field) => (
+          <TextInput
+            {...field}
+            type="date"
+            value={draft.recordedOn}
+            onChange={(event) => set({ recordedOn: event.currentTarget.value })}
+          />
+        )}
+      />
+    </div>
+  );
+}
+
+function LengthAndRuleset({ draft, set }: DraftFields) {
+  return (
+    <div className={styles.pair}>
+      <ControlBlock
+        title="Length in minutes (optional)"
+        input={(field) => (
+          <NumberInput
+            {...field}
+            min={1}
+            max={24 * 60 - 1}
+            allowDecimal={false}
+            value={draft.minutes}
+            onChange={(next) => set({ minutes: next })}
+          />
+        )}
+      />
+      <ControlBlock
+        title="Ruleset (optional)"
+        description={'The rules the video teaches,\nor the table plays by.'}
+        input={(field) => (
+          <Select
+            {...field}
+            placeholder="Not sure"
+            data={[...VIDEO_RULESETS]}
+            value={draft.ruleset}
+            onChange={(next) => set({ ruleset: next })}
+            clearable
+          />
+        )}
+      />
+    </div>
+  );
+}
+
+function FactionsAndSummary({ draft, set }: DraftFields) {
+  return (
+    <>
+      <ControlBlock
+        title="Factions (optional)"
+        description={'The factions the video is about,\nor the ones at its table.'}
+        input={
+          <Checkbox.Group aria-label="Factions" value={draft.factions} onChange={(next) => set({ factions: next })}>
+            <Group gap="md">
+              {VIDEO_FACTIONS.map((name) => (
+                <Checkbox key={name} value={name} label={name} color="selected" />
+              ))}
+            </Group>
+          </Checkbox.Group>
+        }
+      />
+      <ControlBlock
+        title="What is it about? (optional)"
+        description="One or two sentences, shown with the video."
+        input={(field) => (
+          <Textarea
+            {...field}
+            maxLength={VIDEO_NOTE_MAX}
+            autosize
+            minRows={2}
+            value={draft.summary}
+            onChange={(event) => set({ summary: event.currentTarget.value })}
+          />
+        )}
+      />
+    </>
+  );
+}
+
 function SuggestPage() {
   const navigate = useNavigate();
   const signedIn = useViewerUserId() != null;
   const post = usePostVideo();
-  const [link, setLink] = useState('');
-  const [title, setTitle] = useState('');
-  const [channel, setChannel] = useState('');
-  const [category, setCategory] = useState<VideoCategory>('play');
-  /* Null until the poster picks one: until then the language is guessed from the title and channel. */
-  const [chosenLanguage, setLanguage] = useState<string | null>(null);
-  const [recordedOn, setRecordedOn] = useState('');
-  const [minutes, setMinutes] = useState<number | string>('');
-  const [ruleset, setRuleset] = useState<string | null>(null);
-  const [factions, setFactions] = useState<string[]>([]);
-  const [summary, setSummary] = useState('');
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const set = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }));
 
-  const parsed = parseVideoLink(link);
+  const parsed = parseVideoLink(draft.link);
   const lookup = useLookup(parsed);
-  const named = lookup.state === 'found' ? lookup.found : { title: title.trim(), channel: channel.trim() };
-  const language = chosenLanguage ?? guessVideoLanguage(`${named.title} ${named.channel}`);
-  const unreadable = link.trim() !== '' && parsed === null;
-  const blocked = (() => {
-    if (!signedIn) {
-      return 'Sign in to post a video';
-    }
-    if (parsed === null) {
-      return 'Paste a YouTube or Twitch link first';
-    }
-    if (lookup.state === 'looking') {
-      return 'Looking the video up';
-    }
-    return named.title === '' || named.channel === '' ? 'Give the video its title and channel' : undefined;
-  })();
+  const named = lookup.state === 'found' ? lookup.found : { title: draft.title.trim(), channel: draft.channel.trim() };
+  const language = draft.language ?? guessVideoLanguage(`${named.title} ${named.channel}`);
 
   const send = () => {
     setRefusal(null);
-    post.mutate(
-      {
-        link,
-        ...named,
-        category,
-        language,
-        recordedOn: recordedOn === '' ? null : recordedOn,
-        minutes: typeof minutes === 'number' ? minutes : null,
-        rulesets: ruleset ? [ruleset] : [],
-        factions,
-        summary,
-      },
-      {
-        onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
-        onError: (error) => setRefusal(videoRefusal(error)),
-      }
-    );
+    post.mutate(postArgs(draft, named, language), {
+      onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
+      onError: (error) => setRefusal(videoRefusal(error)),
+    });
   };
 
   return (
@@ -147,169 +366,18 @@ function SuggestPage() {
       <PageLayout.Content>
         <Surface as="section" aria-label="Post a video" padding="xl" className={styles.narrow}>
           <Stack gap="lg">
-            <ControlBlock
-              title="Link to the video"
-              description={'A YouTube video, or a Twitch recording\n(twitch.tv/videos/…).'}
-              warning={unreadable ? 'That is not a YouTube video or a Twitch recording.' : undefined}
-              input={(field) => (
-                <TextInput
-                  {...field}
-                  placeholder="https://www.youtube.com/watch?v=…"
-                  leftSection={<LinkIcon size={16} aria-hidden />}
-                  value={link}
-                  onChange={(event) => setLink(event.currentTarget.value)}
-                />
-              )}
-            />
-            {lookup.state === 'looking' ? <Pending>Looking the video up</Pending> : null}
-            {lookup.state === 'found' ? (
-              <Notice tone="positive" title={lookup.found.title}>
-                {`By ${lookup.found.channel} on YouTube.`}
-              </Notice>
-            ) : null}
-            {lookup.state === 'manual' ? (
-              <div className={styles.pair}>
-                <ControlBlock
-                  title="Title"
-                  description="As it reads at its source."
-                  input={(field) => (
-                    <TextInput
-                      {...field}
-                      maxLength={VIDEO_TITLE_MAX}
-                      value={title}
-                      onChange={(event) => setTitle(event.currentTarget.value)}
-                    />
-                  )}
-                />
-                <ControlBlock
-                  title="Channel"
-                  description="Who made the video."
-                  input={(field) => (
-                    <TextInput
-                      {...field}
-                      maxLength={VIDEO_TITLE_MAX}
-                      value={channel}
-                      onChange={(event) => setChannel(event.currentTarget.value)}
-                    />
-                  )}
-                />
-              </div>
-            ) : null}
-            <ControlBlock
-              title="What kind of video is it?"
-              input={
-                <Radio.Group
-                  aria-label="What kind of video is it?"
-                  value={category}
-                  onChange={(next) => setCategory(next as VideoCategory)}
-                >
-                  <Stack gap="xs">
-                    {CATEGORIES.map((entry) => (
-                      <Radio
-                        key={entry.id}
-                        value={entry.id}
-                        color="selected"
-                        label={
-                          <Group gap={6} wrap="nowrap">
-                            {entry.one}
-                            <HelpMark text={entry.about} />
-                          </Group>
-                        }
-                      />
-                    ))}
-                  </Stack>
-                </Radio.Group>
-              }
-            />
-            <div className={styles.pair}>
-              <ControlBlock
-                title="Language spoken"
-                description={'Guessed from the title.\nChange it if it is wrong; viewers can correct it later.'}
-                input={(field) => (
-                  <Select
-                    {...field}
-                    data={[...VIDEO_LANGUAGES]}
-                    value={language}
-                    onChange={setLanguage}
-                    allowDeselect={false}
-                  />
-                )}
-              />
-              <ControlBlock
-                title="Recorded on (optional)"
-                description="The day it was recorded or published."
-                input={(field) => (
-                  <TextInput
-                    {...field}
-                    type="date"
-                    value={recordedOn}
-                    onChange={(event) => setRecordedOn(event.currentTarget.value)}
-                  />
-                )}
-              />
-            </div>
-            <div className={styles.pair}>
-              <ControlBlock
-                title="Length in minutes (optional)"
-                input={(field) => (
-                  <NumberInput
-                    {...field}
-                    min={1}
-                    max={24 * 60 - 1}
-                    allowDecimal={false}
-                    value={minutes}
-                    onChange={setMinutes}
-                  />
-                )}
-              />
-              <ControlBlock
-                title="Ruleset (optional)"
-                description={'The rules the video teaches,\nor the table plays by.'}
-                input={(field) => (
-                  <Select
-                    {...field}
-                    placeholder="Not sure"
-                    data={[...VIDEO_RULESETS]}
-                    value={ruleset}
-                    onChange={setRuleset}
-                    clearable
-                  />
-                )}
-              />
-            </div>
-            <ControlBlock
-              title="Factions (optional)"
-              description={'The factions the video is about,\nor the ones at its table.'}
-              input={
-                <Checkbox.Group aria-label="Factions" value={factions} onChange={setFactions}>
-                  <Group gap="md">
-                    {VIDEO_FACTIONS.map((name) => (
-                      <Checkbox key={name} value={name} label={name} color="selected" />
-                    ))}
-                  </Group>
-                </Checkbox.Group>
-              }
-            />
-            <ControlBlock
-              title="What is it about? (optional)"
-              description="One or two sentences, shown with the video."
-              input={(field) => (
-                <Textarea
-                  {...field}
-                  maxLength={VIDEO_NOTE_MAX}
-                  autosize
-                  minRows={2}
-                  value={summary}
-                  onChange={(event) => setSummary(event.currentTarget.value)}
-                />
-              )}
-            />
+            <LinkField draft={draft} set={set} unreadable={draft.link.trim() !== '' && parsed === null} />
+            <LookupResult lookup={lookup} draft={draft} set={set} />
+            <KindField draft={draft} set={set} />
+            <LanguageAndDate draft={draft} set={set} language={language} />
+            <LengthAndRuleset draft={draft} set={set} />
+            <FactionsAndSummary draft={draft} set={set} />
             {refusal ? <Notice tone="caution">{refusal}</Notice> : null}
             <Group>
               <LabeledAction
                 emphasis="strong"
                 icon={<Send size={16} />}
-                disabledReason={blocked}
+                disabledReason={blockedReason(signedIn, parsed !== null, lookup, named)}
                 busy={post.isPending}
                 onClick={send}
               >

@@ -129,7 +129,7 @@ export async function handleAlertWebhook(
 }
 
 export const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
-export const VIDEO_ALERT_MARKER = 'https://alerts.invalid/video-flag-last-sent';
+const VIDEO_ALERT_MARKER = 'https://alerts.invalid/video-flag-last-sent';
 export const VIDEO_ALERT_EMAIL_TEXT = [
   'A viewer flagged a video on dune.zone.',
   'Review it: https://dune.zone/videos/review',

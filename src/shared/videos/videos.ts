@@ -11,11 +11,9 @@ export type VideoSource = (typeof VIDEO_SOURCES)[number];
 
 /* The six factions of the base game, the ones a viewer can tag a video with. */
 export const VIDEO_FACTIONS = ['Atreides', 'Bene Gesserit', 'Emperor', 'Fremen', 'Harkonnen', 'Spacing Guild'] as const;
-export type VideoFaction = (typeof VIDEO_FACTIONS)[number];
 
 /* The Rulesets a video can be tagged with, by name. */
 export const VIDEO_RULESETS = ['GF9', 'Dreamrules', 'KISS'] as const;
-export type VideoRuleset = (typeof VIDEO_RULESETS)[number];
 
 /* Spoken languages offered when posting or correcting; "Another language" keeps the list short without refusing anyone. */
 export const VIDEO_LANGUAGES = [
@@ -28,7 +26,7 @@ export const VIDEO_LANGUAGES = [
   'Dutch',
   'Another language',
 ] as const;
-export type VideoLanguage = (typeof VIDEO_LANGUAGES)[number];
+type VideoLanguage = (typeof VIDEO_LANGUAGES)[number];
 
 export const VIDEO_FLAG_REASONS = [
   'Not about Dune',
@@ -36,7 +34,6 @@ export const VIDEO_FLAG_REASONS = [
   'Spam or advertising',
   'Offensive',
 ] as const;
-export type VideoFlagReason = (typeof VIDEO_FLAG_REASONS)[number];
 
 /* What a viewer may suggest about a video someone else posted. */
 export const VIDEO_SUGGESTION_KINDS = ['language', 'ruleset', 'faction'] as const;
@@ -61,19 +58,24 @@ export type VideoLink = Readonly<{ source: VideoSource; sourceId: string }>;
 const YOUTUBE_ID = /^[\w-]{11}$/;
 const TWITCH_ID = /^\d{6,12}$/;
 
+const YOUTUBE_HOSTS = ['youtube.com', 'youtube-nocookie.com'];
+const YOUTUBE_PATH_KINDS = ['embed', 'live', 'shorts', 'v'];
+
+/* The id in a link on YouTube's own site: the `v` of a watch page, or the path part after embed, live, shorts or v. */
+function youtubePathId(url: URL): string | null {
+  if (url.pathname === '/watch') {
+    return url.searchParams.get('v');
+  }
+  const [, kind = '', id] = url.pathname.split('/');
+  return YOUTUBE_PATH_KINDS.includes(kind) ? (id ?? null) : null;
+}
+
 function youtubeId(url: URL): string | null {
   const host = url.hostname.replace(/^(www|m|music)\./, '');
   if (host === 'youtu.be') {
     return url.pathname.slice(1).split('/')[0] ?? null;
   }
-  if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') {
-    return null;
-  }
-  if (url.pathname === '/watch') {
-    return url.searchParams.get('v');
-  }
-  const [, kind, id] = url.pathname.split('/');
-  return kind === 'embed' || kind === 'live' || kind === 'shorts' || kind === 'v' ? (id ?? null) : null;
+  return YOUTUBE_HOSTS.includes(host) ? youtubePathId(url) : null;
 }
 
 function twitchId(url: URL): string | null {

@@ -195,6 +195,54 @@ const oneOf = (allowed: readonly string[], values: readonly string[]) => [
   ...new Set(values.filter((value) => allowed.includes(value))),
 ];
 
+/* A title or channel name: something, and not a wall of text. */
+function isName(text: string): boolean {
+  return text.length > 0 && text.length <= VIDEO_TITLE_MAX;
+}
+
+/* A video's length in whole minutes, under a day. */
+function isLength(minutes: number): boolean {
+  return Number.isInteger(minutes) && minutes > 0 && minutes < 24 * 60;
+}
+
+type PostDetails = {
+  title: string;
+  channel: string;
+  summary: string;
+  language: string;
+  recordedOn: string | null;
+  minutes: number | null;
+};
+
+/* The first thing wrong with a post's details, in words for the poster. */
+function postProblem(details: PostDetails): string | null {
+  const problems: Array<[boolean, string]> = [
+    [!isName(details.title), 'A video needs a title and a channel.'],
+    [!isName(details.channel), 'A video needs a title and a channel.'],
+    [details.summary.length > VIDEO_NOTE_MAX, `Keep the summary under ${VIDEO_NOTE_MAX} characters.`],
+    [!(VIDEO_LANGUAGES as readonly string[]).includes(details.language), 'Pick a language from the list.'],
+    [details.recordedOn !== null && !isVideoDay(details.recordedOn), 'The recording date is not a date.'],
+    [details.minutes !== null && !isLength(details.minutes), 'The length is not a number of minutes.'],
+  ];
+  return problems.find(([wrong]) => wrong)?.[1] ?? null;
+}
+
+/* A post's typed text, trimmed, or a refusal naming what is wrong with it. */
+function checkedPost(args: PostDetails): { title: string; channel: string; summary: string } {
+  const text = { title: args.title.trim(), channel: args.channel.trim(), summary: args.summary.trim() };
+  const problem = postProblem({ ...args, ...text });
+  return problem === null ? text : refuse(problem);
+}
+
+/* The optional details of a post, left out of the row when the poster gave none. */
+function optionalDetails(args: { recordedOn: string | null; minutes: number | null }, summary: string) {
+  return {
+    ...(args.recordedOn === null ? {} : { recorded_on: args.recordedOn }),
+    ...(args.minutes === null ? {} : { minutes: args.minutes }),
+    ...(summary.length === 0 ? {} : { summary }),
+  };
+}
+
 /**
  * Posts a video: it shows on the site at once, marked until an admin has reviewed it.
  * The title and channel come from the browser, which read them from the source;
@@ -221,29 +269,7 @@ export const post = mutation({
     if (existing) {
       return { sourceId: existing.source_id, existed: true };
     }
-    const title = args.title.trim();
-    const channel = args.channel.trim();
-    const summary = args.summary.trim();
-    if (
-      title.length === 0 ||
-      title.length > VIDEO_TITLE_MAX ||
-      channel.length === 0 ||
-      channel.length > VIDEO_TITLE_MAX
-    ) {
-      refuse('A video needs a title and a channel.');
-    }
-    if (summary.length > VIDEO_NOTE_MAX) {
-      refuse(`Keep the summary under ${VIDEO_NOTE_MAX} characters.`);
-    }
-    if (!(VIDEO_LANGUAGES as readonly string[]).includes(args.language)) {
-      refuse('Pick a language from the list.');
-    }
-    if (args.recordedOn !== null && !isVideoDay(args.recordedOn)) {
-      refuse('The recording date is not a date.');
-    }
-    if (args.minutes !== null && !(Number.isInteger(args.minutes) && args.minutes > 0 && args.minutes < 24 * 60)) {
-      refuse('The length is not a number of minutes.');
-    }
+    const { title, channel, summary } = checkedPost(args);
     const now = Date.now();
     if (!(await limiter.limit(ctx, 'videoPost', { key: userId })).ok) {
       refuse('That is enough videos for one day. Post more tomorrow.');
@@ -256,9 +282,7 @@ export const post = mutation({
       channel,
       category: args.category,
       language: args.language,
-      ...(args.recordedOn === null ? {} : { recorded_on: args.recordedOn }),
-      ...(args.minutes === null ? {} : { minutes: args.minutes }),
-      ...(summary.length === 0 ? {} : { summary }),
+      ...optionalDetails(args, summary),
       rulesets: oneOf(VIDEO_RULESETS, args.rulesets),
       factions: oneOf(VIDEO_FACTIONS, args.factions),
       posted_by: userId,
@@ -305,6 +329,27 @@ export const flag = mutation({
   },
 });
 
+type Suggested = { kind: (typeof VIDEO_SUGGESTION_KINDS)[number]; value: string };
+
+/* The language the video is already listed in. */
+function isOwnLanguage(video: Doc<'videos'>, { kind, value }: Suggested): boolean {
+  return kind === 'language' && video.language === value;
+}
+
+/* A Ruleset or faction the video already carries. */
+function isSettled(video: Doc<'videos'>, { kind, value }: Suggested): boolean {
+  const carried: Record<Suggested['kind'], readonly string[]> = {
+    language: [],
+    ruleset: video.rulesets,
+    faction: video.factions,
+  };
+  return carried[kind].includes(value);
+}
+
+function isSameSuggestion(row: Doc<'video_suggestions'>, { kind, value }: Suggested): boolean {
+  return row.kind === kind && row.value === value;
+}
+
 /** Suggests a detail for a video: it shows at once, marked, until an admin accepts or declines it. */
 export const suggest = mutation({
   args: { videoId: v.id('videos'), kind: suggestionKindValidator, value: v.string() },
@@ -320,27 +365,26 @@ export const suggest = mutation({
       .withIndex('by_video_created', (q) => q.eq('video_id', video._id))
       .take(OPEN_SUGGESTIONS_PER_VIDEO);
     const openLanguages = open.filter((row) => row.kind === 'language');
-    if (args.kind === 'language' && video.language === args.value) {
-      /* Naming the language the video already has takes a wrong suggestion back. */
-      if (openLanguages.length > 0 && !(await limiter.limit(ctx, 'videoSuggestion', { key: userId })).ok) {
+    const spend = async () => {
+      if (!(await limiter.limit(ctx, 'videoSuggestion', { key: userId })).ok) {
         refuse('That is enough suggestions for one day.');
+      }
+    };
+    if (isOwnLanguage(video, args)) {
+      /* Naming the language the video already has takes a wrong suggestion back. */
+      if (openLanguages.length > 0) {
+        await spend();
       }
       await Promise.all(openLanguages.map((row) => ctx.db.delete(row._id)));
       return null;
     }
-    const settled = (args.kind === 'ruleset' ? video.rulesets : video.factions).includes(args.value);
-    if (
-      (args.kind !== 'language' && settled) ||
-      open.some((row) => row.kind === args.kind && row.value === args.value)
-    ) {
+    if (isSettled(video, args) || open.some((row) => isSameSuggestion(row, args))) {
       return null;
     }
     if (open.length >= OPEN_SUGGESTIONS_PER_VIDEO) {
       refuse('This video has enough suggestions waiting for an admin.');
     }
-    if (!(await limiter.limit(ctx, 'videoSuggestion', { key: userId })).ok) {
-      refuse('That is enough suggestions for one day.');
-    }
+    await spend();
     /* A language suggestion replaces an earlier open one: a video is spoken in one language. */
     await Promise.all((args.kind === 'language' ? openLanguages : []).map((row) => ctx.db.delete(row._id)));
     await ctx.db.insert('video_suggestions', {

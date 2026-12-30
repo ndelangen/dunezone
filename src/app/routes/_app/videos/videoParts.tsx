@@ -66,7 +66,7 @@ export function ReviewMark({ video }: Readonly<{ video: Video }>) {
 }
 
 /** Where a video opens: its own page, addressed by the video's id at its source. */
-export function WatchLink({
+function WatchLink({
   video,
   className,
   children,

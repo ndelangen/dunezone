@@ -116,7 +116,8 @@ const seeAll = (category: (typeof CATEGORIES)[number], total: number) => (
     fw={700}
     size="sm"
   >
-    All {total} {category.label.toLowerCase()} <ArrowRight size={14} aria-hidden />
+    {total === 1 ? `The 1 ${category.one.toLowerCase()}` : `All ${total} ${category.label.toLowerCase()}`}{' '}
+    <ArrowRight size={14} aria-hidden />
   </Anchor>
 );
 
@@ -200,42 +201,156 @@ function Shelves() {
 const LANGUAGES: string[] = ['Every language', ...VIDEO_LANGUAGES];
 const ORDERS = ['Newest on Dune Zone', 'Most recently recorded', 'Oldest recording first'];
 
+type Refine = { query: string; language: string; order: string; sources: VideoSource[] };
+type RefineFields = { refine: Refine; set: (change: Partial<Refine>) => void };
+
+/* The day a video sorts by: its recording date, or the day it was added when it has none. */
+function recordedDay(video: Video): string {
+  return video.recordedOn ?? new Date(video.addedAt).toISOString().slice(0, 10);
+}
+
+const SORTS: Record<string, (first: Video, second: Video) => number> = {
+  [ORDERS[0]]: (first, second) => second.addedAt - first.addedAt,
+  [ORDERS[1]]: (first, second) => recordedDay(second).localeCompare(recordedDay(first)),
+  [ORDERS[2]]: (first, second) => recordedDay(first).localeCompare(recordedDay(second)),
+};
+
+/* The videos the toolbar leaves, in the chosen order. */
+function refined(videos: readonly Video[], { query, language, order, sources }: Refine): Video[] {
+  const words = query.trim().toLowerCase();
+  const tests: Array<(video: Video) => boolean> = [
+    (video) => sources.includes(video.source),
+    (video) => language === LANGUAGES[0] || video.language === language,
+    (video) => `${video.title} ${video.channel}`.toLowerCase().includes(words),
+  ];
+  return videos.filter((video) => tests.every((test) => test(video))).sort(SORTS[order]);
+}
+
+function OrderSelect({ refine, set }: RefineFields) {
+  return (
+    <Select
+      aria-label="Order"
+      data={ORDERS}
+      value={refine.order}
+      onChange={(value) => set({ order: value ?? ORDERS[0] })}
+      allowDeselect={false}
+    />
+  );
+}
+
+function LanguageSelect({ refine, set, ...field }: RefineFields & { id?: string }) {
+  return (
+    <Select
+      aria-label="Language"
+      {...field}
+      data={LANGUAGES}
+      value={refine.language}
+      onChange={(value) => set({ language: value ?? LANGUAGES[0] })}
+      allowDeselect={false}
+    />
+  );
+}
+
+/* The same choices as the toolbar, stacked for the narrow screen's refine sheet, plus the source. */
+function RefineSheet({ refine, set }: RefineFields) {
+  return (
+    <>
+      <ControlBlock title="Order" input={<OrderSelect refine={refine} set={set} />} />
+      <ControlBlock title="Language" input={(field) => <LanguageSelect {...field} refine={refine} set={set} />} />
+      <ControlBlock
+        title="Source"
+        input={
+          <Checkbox.Group
+            aria-label="Source"
+            value={refine.sources}
+            onChange={(value) => set({ sources: value as VideoSource[] })}
+          >
+            <Group gap="md">
+              <Checkbox value="youtube" label="YouTube" color="selected" />
+              <Checkbox value="twitch" label="Twitch" color="selected" />
+            </Group>
+          </Checkbox.Group>
+        }
+      />
+    </>
+  );
+}
+
+function CategoryToolbar({ refine, set }: RefineFields) {
+  const narrowed = [refine.language !== LANGUAGES[0], refine.sources.length !== 2].filter(Boolean).length;
+  return (
+    <Toolbar>
+      <Toolbar.Center>
+        <SearchRefine
+          label="Video filters"
+          search={{
+            value: refine.query,
+            onChange: (query) => set({ query }),
+            type: 'search',
+            label: 'Search videos',
+            placeholder: 'Search by title or channel…',
+          }}
+          refine={{
+            label: 'Refine videos',
+            active: narrowed,
+            content: <RefineSheet refine={refine} set={set} />,
+          }}
+        >
+          <OrderSelect refine={refine} set={set} />
+          <LanguageSelect refine={refine} set={set} />
+        </SearchRefine>
+      </Toolbar.Center>
+    </Toolbar>
+  );
+}
+
+/* What stands in for the grid when it is empty: nothing posted yet, or nothing left by the filters. */
+function NoVideos({ label, posted }: Readonly<{ label: string; posted: number }>) {
+  return (
+    <Surface padding="xl">
+      {posted === 0 ? (
+        <EmptyResults title={`No ${label.toLowerCase()} yet`}>Post the first one below.</EmptyResults>
+      ) : (
+        <EmptyResults title="No video matches">Try fewer words, another language or another source.</EmptyResults>
+      )}
+    </Surface>
+  );
+}
+
+function CategoryVideos({
+  label,
+  videos,
+  refine,
+}: Readonly<{ label: string; videos: Video[] | undefined; refine: Refine }>) {
+  if (videos === undefined) {
+    return <Pending>{`Loading ${label.toLowerCase()}`}</Pending>;
+  }
+  const shown = refined(videos, refine);
+  if (shown.length === 0) {
+    return <NoVideos label={label} posted={videos.length} />;
+  }
+  return (
+    <TileGrid size="wide" aria-label={label}>
+      {shown.map((video) => (
+        <VideoTile key={video.id} video={video} tokens />
+      ))}
+    </TileGrid>
+  );
+}
+
 /**
  * One category, whole: the page a shelf's "All" link opens.
  * A plain grid with the few ways to narrow it that matter across languages and sources, and the order by when a video was added or recorded.
  */
 function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[number] }>) {
-  const [query, setQuery] = useState('');
-  const [language, setLanguage] = useState(LANGUAGES[0]);
-  const [order, setOrder] = useState(ORDERS[0]);
-  const [sources, setSources] = useState<VideoSource[]>(['youtube', 'twitch']);
+  const [refine, setRefine] = useState<Refine>({
+    query: '',
+    language: LANGUAGES[0],
+    order: ORDERS[0],
+    sources: ['youtube', 'twitch'],
+  });
+  const set = (change: Partial<Refine>) => setRefine((current) => ({ ...current, ...change }));
   const { data: videos } = useVideoCategory(category.id);
-  /* A video with no recording date sorts by the day it was added. */
-  const recorded = (video: Video) => video.recordedOn ?? new Date(video.addedAt).toISOString().slice(0, 10);
-  const shown = [...(videos ?? [])]
-    .filter(
-      (video) =>
-        sources.includes(video.source) &&
-        (language === LANGUAGES[0] || video.language === language) &&
-        `${video.title} ${video.channel}`.toLowerCase().includes(query.trim().toLowerCase())
-    )
-    .sort((first, second) => {
-      if (order === ORDERS[0]) {
-        return second.addedAt - first.addedAt;
-      }
-      return order === ORDERS[1]
-        ? recorded(second).localeCompare(recorded(first))
-        : recorded(first).localeCompare(recorded(second));
-    });
-  const orderSelect = (
-    <Select
-      aria-label="Order"
-      data={ORDERS}
-      value={order}
-      onChange={(value) => setOrder(value ?? ORDERS[0])}
-      allowDeselect={false}
-    />
-  );
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
@@ -246,87 +361,11 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
         />
       </PageLayout.Header>
       <PageLayout.Toolbar>
-        <Toolbar>
-          <Toolbar.Center>
-            <SearchRefine
-              label="Video filters"
-              search={{
-                value: query,
-                onChange: setQuery,
-                type: 'search',
-                label: 'Search videos',
-                placeholder: 'Search by title or channel…',
-              }}
-              refine={{
-                label: 'Refine videos',
-                active: (language === LANGUAGES[0] ? 0 : 1) + (sources.length === 2 ? 0 : 1),
-                content: (
-                  <>
-                    <ControlBlock title="Order" input={orderSelect} />
-                    <ControlBlock
-                      title="Language"
-                      input={(field) => (
-                        <Select
-                          {...field}
-                          data={LANGUAGES}
-                          value={language}
-                          onChange={(value) => setLanguage(value ?? LANGUAGES[0])}
-                          allowDeselect={false}
-                        />
-                      )}
-                    />
-                    <ControlBlock
-                      title="Source"
-                      input={
-                        <Checkbox.Group
-                          aria-label="Source"
-                          value={sources}
-                          onChange={(value) => setSources(value as VideoSource[])}
-                        >
-                          <Group gap="md">
-                            <Checkbox value="youtube" label="YouTube" color="selected" />
-                            <Checkbox value="twitch" label="Twitch" color="selected" />
-                          </Group>
-                        </Checkbox.Group>
-                      }
-                    />
-                  </>
-                ),
-              }}
-            >
-              {orderSelect}
-              <Select
-                aria-label="Language"
-                data={LANGUAGES}
-                value={language}
-                onChange={(value) => setLanguage(value ?? LANGUAGES[0])}
-                allowDeselect={false}
-              />
-            </SearchRefine>
-          </Toolbar.Center>
-        </Toolbar>
+        <CategoryToolbar refine={refine} set={set} />
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="lg">
-          {videos === undefined ? <Pending>{`Loading ${category.label.toLowerCase()}`}</Pending> : null}
-          {videos !== undefined && shown.length === 0 ? (
-            <Surface padding="xl">
-              {videos.length === 0 ? (
-                <EmptyResults title={`No ${category.label.toLowerCase()} yet`}>Post the first one below.</EmptyResults>
-              ) : (
-                <EmptyResults title="No video matches">
-                  Try fewer words, another language or another source.
-                </EmptyResults>
-              )}
-            </Surface>
-          ) : null}
-          {shown.length === 0 ? null : (
-            <TileGrid size="wide" aria-label={category.label}>
-              {shown.map((video) => (
-                <VideoTile key={video.id} video={video} tokens />
-              ))}
-            </TileGrid>
-          )}
+          <CategoryVideos label={category.label} videos={videos} refine={refine} />
           <SuggestAVideo />
         </Stack>
       </PageLayout.Content>

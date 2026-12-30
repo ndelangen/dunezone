@@ -10,6 +10,27 @@ const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
 const RETRY_MS = 11 * 60_000;
 const MAX_ATTEMPTS = 6;
 
+/* Knocks on the Worker once, and says whether it answered that the email went out. */
+async function knock(site: string, secret: string, attempt: number): Promise<boolean> {
+  try {
+    const response = await fetch(new URL(VIDEO_ALERT_PATH, site), {
+      method: 'POST',
+      headers: { 'cf-webhook-auth': secret },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    await response.body?.cancel();
+    if (response.status !== 202) {
+      console.warn(JSON.stringify({ event: 'video-alert-not-sent', status: response.status, attempt }));
+    }
+    return response.status === 202;
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'unknown';
+    console.warn(JSON.stringify({ event: 'video-alert-failed', error: name, attempt }));
+    return false;
+  }
+}
+
 /**
  * Tells the admin by email that a video was flagged.
  * The Worker holds the inbox and sends the email;
@@ -27,27 +48,12 @@ export const flagged = internalAction({
     if (!secret || !site) {
       return null;
     }
-    if (attempt > 0 && !(await ctx.runQuery(internal.videos.anyFlagged, {}))) {
+    /* A later try is only worth it while some video is still flagged. */
+    const wanted = attempt === 0 || (await ctx.runQuery(internal.videos.anyFlagged, {}));
+    if (!wanted) {
       return null;
     }
-    let sent = false;
-    try {
-      const response = await fetch(new URL(VIDEO_ALERT_PATH, site), {
-        method: 'POST',
-        headers: { 'cf-webhook-auth': secret },
-        redirect: 'error',
-        signal: AbortSignal.timeout(10_000),
-      });
-      await response.body?.cancel();
-      sent = response.status === 202;
-      if (!sent) {
-        console.warn(JSON.stringify({ event: 'video-alert-not-sent', status: response.status, attempt }));
-      }
-    } catch (error) {
-      console.warn(
-        JSON.stringify({ event: 'video-alert-failed', error: error instanceof Error ? error.name : 'unknown', attempt })
-      );
-    }
+    const sent = await knock(site, secret, attempt);
     if (!sent && attempt + 1 < MAX_ATTEMPTS) {
       await ctx.scheduler.runAfter(RETRY_MS, internal.videoAlerts.flagged, { attempt: attempt + 1 });
     }

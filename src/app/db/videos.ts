@@ -11,7 +11,6 @@ import type { Id } from '../../../convex/_generated/dataModel';
 export type Video = NonNullable<FunctionReturnType<typeof api.videos.watch>>['video'];
 export type VideoPage = NonNullable<FunctionReturnType<typeof api.videos.watch>>;
 export type VideoPoster = VideoPage['postedBy'];
-export type VideoReviewQueue = FunctionReturnType<typeof api.videos.reviewQueue>;
 
 /** The videos page: the newest video and a shelf per category. */
 export function useVideoShelves() {

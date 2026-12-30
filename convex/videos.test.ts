@@ -181,7 +181,7 @@ test('one person posts a bounded number of videos a day', async () => {
   );
 });
 
-test("a posted YouTube video's picture is copied to our storage, and the large size falls back to the small one", async () => {
+test("a posted YouTube video's picture is copied to our storage, stepping down from the sizes YouTube lacks", async () => {
   vi.useFakeTimers();
   vi.stubEnv('USER_IMAGE_INGEST_BASE_URL', 'https://worker.test');
   vi.stubEnv('USER_IMAGE_PUBLIC_BASE_URL', 'https://dune.zone');
@@ -198,7 +198,7 @@ test("a posted YouTube video's picture is copied to our storage, and the large s
           return Response.json({ error: 'Not this test' }, { status: 422 });
         }
         asked.push(body.source_url);
-        if (body.source_url.includes('maxresdefault')) {
+        if (!body.source_url.includes('hqdefault')) {
           return Response.json({ error: 'The image could not be fetched' }, { status: 422 });
         }
         expect(await t.query(api.ingestTokens.check, { token: body.token, now: Date.now() })).toEqual({
@@ -217,13 +217,14 @@ test("a posted YouTube video's picture is copied to our storage, and the large s
     await t.finishInProgressScheduledFunctions();
     expect(asked).toEqual([
       'https://i.ytimg.com/vi/thumbnail01/maxresdefault.jpg',
-      'https://i.ytimg.com/vi/thumbnail01/mqdefault.jpg',
+      'https://i.ytimg.com/vi/thumbnail01/sddefault.jpg',
+      'https://i.ytimg.com/vi/thumbnail01/hqdefault.jpg',
     ]);
     const page = await t.query(api.videos.watch, { sourceId: 'thumbnail01' });
     expect(page?.video.thumbnailUrl).toBe(`https://dune.zone/user-images/${key}`);
     /* Nothing left to copy, so a second run asks for nothing. */
     await t.action(internal.videoThumbnails.copy, { videoId: page!.video.id });
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3);
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

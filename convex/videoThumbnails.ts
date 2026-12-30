@@ -4,8 +4,8 @@ import { internal } from './_generated/api';
 import { internalAction } from './_generated/server';
 import { ingestBaseUrl, ingestWithToken } from './lib/userImageIngest';
 
-/* YouTube's own pictures of a video, sharpest first: the large one is missing for some videos, the small one never is. */
-const SIZES = ['maxresdefault', 'mqdefault'];
+/* YouTube's own pictures of a video, sharpest first: the larger ones are missing for some videos, the last never is. */
+const SIZES = ['maxresdefault', 'sddefault', 'hqdefault', 'mqdefault'];
 
 /**
  * Copies a posted YouTube video's picture to our own storage, so the videos pages never ask YouTube for anything before a reader presses play.
