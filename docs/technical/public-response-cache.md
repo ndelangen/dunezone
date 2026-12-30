@@ -11,6 +11,7 @@ reconstructs the response. An unavailable cache still returns the generated resp
 | Response | Maximum edge lifetime | Work on a hit |
 | --- | ---: | --- |
 | Public HTML | 5 minutes | No metadata query or server render |
+| Public HTML that answers 404 | 1 minute | No metadata query or server render |
 | Social PNG | 1 day | No render, metadata query or artwork read |
 | Recognized fallback PNG | 5 minutes | No render, metadata query or artwork read |
 | Existing JPEG artwork | 1 hour | No R2 read |
@@ -23,11 +24,12 @@ the existing live subscriptions after hydration.
 Keys include the deployed Worker version, response kind, origin and a SHA-256 digest of normalized
 public inputs. A release changes the social renderer and HTML together, so the Worker version also
 identifies the renderer. PNG keys use the parsed social contract's fixed-order serialization;
-HTML query parameters are sorted without dropping values or changing duplicate order. Different
-filters remain different pages. Artwork keys include its supported publication path and revision
-hint. No cookies, authorization headers or forwarded headers reach anonymous HTML generation.
+HTML query parameters are sorted without dropping values or changing duplicate order.
+Only parameters a page's server render reads reach this cache; see [query strings](#query-strings).
+Artwork keys include its supported publication path and revision hint. No cookies, authorization headers or forwarded headers reach anonymous HTML generation.
 Only public routes dispatch into this cache. Response Set-Cookie, private/no-store/no-cache directives,
-Vary and non-200 statuses prevent storage before delivery strips cookies.
+Vary and statuses other than 200 prevent storage before delivery strips cookies; public HTML alone
+also keeps a 404, for one minute.
 
 Beneath the HTML, the server's anonymous Convex queries keep their answers at the edge for ten
 minutes (`src/app/db/core/edgeQueryCache.ts`), keyed by the git trees of `convex/`, `src/shared/`
@@ -35,7 +37,10 @@ and `bun.lock`, so a deploy that changes the functions starts afresh. Answers th
 (`null`) are never kept. A deletion, access change or rename therefore becomes visible to a fresh
 HTML lookup within a quarter of an hour (ten minutes of query answer plus five of HTML) without early
 eviction. The browser's live result can replace it sooner.
-Missing subjects return 404 and are not cached. Cached HTML never grants permissions. Old social
+Missing subjects return 404, kept for one minute so refreshing one missing address asks the database
+once a minute per location. Something created at an address that answered 404 a moment ago can
+therefore look missing for up to a minute; the not-found message says to wait a moment and refresh
+(Norbert, 2026-12-30). Cached HTML never grants permissions. Old social
 URLs may combine old words with current artwork. A PNG already cached can remain for a day; a newly
 rendered PNG can use artwork cached for an hour, so stale artwork can survive for almost 25 hours
 in the worst timing. Revision hints normally avoid this overlap but do not promise historical art.
@@ -98,6 +103,27 @@ for this larger local fixture, with room for ordinary bursts at the expected sma
 It is an operating throttle, not a worst-case CPU proof. The existing 30-second platform limit remains
 the final ceiling. Hosted cold starts, actual artwork and per-location rates still need measurement
 in [Verify hosted previews, live data and operating costs](https://github.com/ndelangen/dunezone/issues/1721).
+
+## Query strings
+
+Each new spelling of an address would miss this cache and cost a server render, so the Worker decides
+what a query may do before rendering (`serverRenderedQuery` in `workers/publisher/application.ts`):
+
+- A page renders on the server only when every parameter is one its render reads, once, with a value
+  it accepts: `page` on the catalogues and a ruleset's FAQ, `askedPage` and `answeredPage` on a
+  profile, and `edition` and `loc` on a Rulebook. Page and Edition numbers are spelled as the pages
+  link them, with no leading zero and at most four digits; `loc` is spelled as the reader writes it.
+  Each Rulebook locator is still its own cache entry and render.
+- Tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) redirect with 301 to the same address
+  without them, so a shared link previews from the cached page.
+- Any other query (a search, filter, order, notice or tool setting) gets the browser shell with 200.
+  None of those variants is a search result, and the shell says `noindex`, in its head and in an
+  `X-Robots-Tag` header that outlasts hydration. Link previews of such an
+  address show no page details, and redirects the routes make for them (a former address, the old
+  glossary link) happen in the browser instead of as HTTP redirects.
+- The publisher's `workers.dev` address answers every application page with a 301 to `dune.zone`,
+  since Cloudflare's zone rules, such as rate limiting, never see that address. Capture pages, the
+  health check and the Worker's file routes still answer there.
 
 ## Billing
 

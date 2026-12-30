@@ -29,6 +29,11 @@ export function gameAddress(segment: string | undefined): string | null {
     : null;
 }
 
+/** Whether the path is one of Play's pages, as opposed to a file beside them. */
+export function isPlayDocumentPath(pathname: string): boolean {
+  return playPage(pathname) !== null;
+}
+
 /** The Play pages this adds tags to: the lobby, and one segment below it (a game, or create). */
 function playPage(pathname: string): { address: string | null } | null {
   const [root, page, ...below] = pathname.replace(/\/$/, '').split('/').slice(1);

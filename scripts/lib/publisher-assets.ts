@@ -61,7 +61,9 @@ function normalizePublisherShell(shell: string): string {
 /**
  * The Worker serves the shell for browser-only pages such as sign-in, editors and Play.
  * None of them is a search result, but a crawler that runs the shell's script indexes whatever it draws, as Bing did with the sign-in page.
- * Public pages are server-rendered by the Worker and never served the shell, so the shell alone says noindex, before any script runs.
+ * Public pages are server-rendered by the Worker;
+ * the shell reaches them only at a search, filter or other spelling that is never a search result.
+ * So the shell alone says noindex, before any script runs.
  */
 const SHELL_ROBOTS = '<meta name="robots" content="noindex"/>';
 

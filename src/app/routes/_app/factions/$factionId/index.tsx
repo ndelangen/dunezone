@@ -128,7 +128,13 @@ export const Route = createFileRoute('/_app/factions/$factionId/')({
     return page;
   },
   pendingComponent: FactionDetailPending,
-  errorComponent: detailError({ noun: 'faction', isMissing: isFactionNotFound, back: backToFactions, renamed: true }),
+  errorComponent: detailError({
+    noun: 'faction',
+    isMissing: isFactionNotFound,
+    back: backToFactions,
+    renamed: true,
+    recent: true,
+  }),
   head: ({ match, loaderData, params }) =>
     publicPageHead({
       name: loaderData ? factionPageName(loaderData) : 'Faction',

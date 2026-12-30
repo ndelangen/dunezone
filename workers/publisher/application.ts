@@ -4,8 +4,9 @@ import {
   RECORDLESS_PUBLIC_PAGES,
   prerenderedPageFile,
 } from '../../src/shared/recordlessPublicPages';
+import { isEncodedTextLocator } from '../../src/shared/rulebooks/textLocator';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
-import { handlePlayDocumentRequest } from './play-document';
+import { handlePlayDocumentRequest, isPlayDocumentPath } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 
@@ -15,7 +16,7 @@ export function applicationReleaseIdentity(env: Pick<Env, 'CF_VERSION_METADATA' 
 }
 
 /*
- * Only these browser routes receive index.html.
+ * Only these browser routes receive index.html, besides public pages whose query their server render does not read (`serverRenderedQuery`).
  * A catch-all fallback would also return 200 and the app shell for missing files and unknown pages.
  * Play fetches the same shell in handlePlayDocumentRequest to add its preview tags.
  */
@@ -85,7 +86,7 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
 /**
  * A page with no stored data as the build prerendered it (`prerenderedPageFile`), marked with its placeholder nonce for delivery to replace.
  * Only the canonical address with no query is served from the build;
- * any other spelling goes to the server render, which renders or canonicalizes it.
+ * any other spelling the server render reads goes to it, which renders or canonicalizes it.
  * A missing file or one without the placeholder nonce falls back to a server render.
  * The Worker looks for the file rather than consulting `STATIC_PAGES`, which would pull the blog's post list into the hosted play flows' import graph;
  * a page with stored data pays one Static Assets lookup that misses.
@@ -107,6 +108,74 @@ async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<R
       [CACHED_NONCE_HEADER]: PRERENDERED_PAGE_NONCE,
     },
   });
+}
+
+/**
+ * A tracking parameter that sites, search engines and newsletters append to a shared link.
+ * No page reads one;
+ * `ref` and `si` are generic names, so a page that ever reads either must leave this list.
+ */
+function isTrackingParameter(key: string): boolean {
+  return /^(?:utm_.+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|igshid|mibextid|srsltid|yclid|ttclid|li_fat_id|_gl|_hsenc|_hsmi|mkt_tok|mc_cid|mc_eid|ref|ref_src|si)$/i.test(
+    key
+  );
+}
+
+/**
+ * A page or Edition number as the site's own links spell it: no sign, no leading zero, no fraction.
+ * Four digits cover nearly ten thousand pages of 24, far past any catalogue, and bound how many spellings can reach a render.
+ */
+const PAGE_NUMBER = /^[1-9][0-9]{0,3}$/;
+
+/**
+ * Which query parameters a public page's server render reads, and the values it accepts.
+ * Every other parameter (a search, a filter, an order, a notice, a tool setting) only changes what the browser draws, and none of those variants is a search result.
+ * Each new spelling would otherwise miss the HTML cache and cost a server render, so the Worker hands those addresses the browser shell, which says noindex.
+ * The parsers these mirror are the routes' own: `parseCataloguePage`, `parseProfileFaqPages` and `parseReaderSearch`.
+ */
+function serverRenderedQuery(path: string): Record<string, (value: string) => boolean> {
+  const [root = '', , section] = path.split('/').slice(1);
+  const length = path.split('/').length - 1;
+  const page = (value: string) => PAGE_NUMBER.test(value);
+  if (length === 1 && ['factions', 'rulesets', 'profiles'].includes(root)) {
+    return { page };
+  }
+  if (length === 2 && root === 'assets') {
+    return { page };
+  }
+  if (root === 'rulesets' && length === 3 && section === 'faq') {
+    return { page };
+  }
+  if (root === 'profiles' && length === 2) {
+    return { askedPage: page, answeredPage: page };
+  }
+  if (root === 'rulesets' && length === 4 && section === 'rulebooks') {
+    /*
+     * A shared quotation keeps its locator, so the link still previews.
+     * The server renders the reader's notice about the locator, so it is read on the server, spelled as the reader writes it.
+     */
+    return { edition: page, loc: isEncodedTextLocator };
+  }
+  return {};
+}
+
+/** Whether every parameter is one the page's server render reads, once, with a value it accepts. */
+function rendersOnServer(path: string, query: URLSearchParams): boolean {
+  const accepted = serverRenderedQuery(path);
+  const keys = [...query.keys()];
+  return (
+    new Set(keys).size === keys.length &&
+    keys.every((key) => Object.hasOwn(accepted, key) && accepted[key]!(query.get(key)!))
+  );
+}
+
+/** The path as `applicationPage` reads it: decoded, without a trailing slash, in lower case. */
+function normalizedPath(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname).replace(/\/$/, '').toLowerCase();
+  } catch {
+    return pathname;
+  }
 }
 
 function decodedPathname(pathname: string): string {
@@ -141,17 +210,43 @@ export async function handleApplicationRequest(
   if (prerenderedFile && applicationPage(prerenderedFile) === 'public') {
     return Response.redirect(new URL(prerenderedFile + url.search, url).href, 301);
   }
+  const page = applicationPage(url.pathname);
+  /*
+   * The publisher's workers.dev address keeps the capture pages and health check, but its pages belong to the site.
+   * Cloudflare's zone rules, such as rate limiting, never see that address, so it sends visitors to the site instead of rendering.
+   * Play's pages go too: their game connections are only accepted on the site's own address.
+   */
+  if ((page || isPlayDocumentPath(url.pathname)) && url.hostname.endsWith('.workers.dev')) {
+    return Response.redirect(new URL(url.pathname + url.search, PUBLIC_SITE_ORIGIN).href, 301);
+  }
   /* Play's pages stay browser-only; the shell they are served from gains link-preview tags. */
   const play = await handlePlayDocumentRequest(request, env.ASSETS);
   if (play) {
     return play;
   }
-  const page = applicationPage(url.pathname);
   if (page === 'browser' && env.ASSETS) {
     return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
   }
   if (page !== 'public') {
     return null;
+  }
+  if (url.search) {
+    const tracking = [...url.searchParams.keys()].filter(isTrackingParameter);
+    if (tracking.length > 0) {
+      /* The same page without its tracking, which the cache already holds and which previews the same. */
+      const clean = new URL(url);
+      for (const key of tracking) {
+        clean.searchParams.delete(key);
+      }
+      return Response.redirect(clean.href, 301);
+    }
+    if (!rendersOnServer(normalizedPath(url.pathname), url.searchParams) && env.ASSETS) {
+      /* The header outlasts hydration, which may swap the shell's noindex for the route's own head. */
+      const shell = await env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+      const response = new Response(shell.body, shell);
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
+    }
   }
   const response = await publicCachedResponse(
     cache,
@@ -175,7 +270,9 @@ export async function handleApplicationRequest(
       publicResult.headers.set(CACHED_NONCE_HEADER, nonce);
       return publicResult;
     },
-    () => PUBLIC_CACHE_SECONDS.html
+    (result) => (result.status === 404 ? PUBLIC_CACHE_SECONDS.missingHtml : PUBLIC_CACHE_SECONDS.html),
+    /* A missing page is kept briefly, so refreshing one address does not ask the database each time; its message says to wait a minute. */
+    { missing: true }
   );
   const headers = new Headers(response.headers);
   headers.delete('Set-Cookie');
