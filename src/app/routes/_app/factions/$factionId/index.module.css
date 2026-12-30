@@ -123,8 +123,3 @@
     width: min(100%, 12rem);
   }
 }
-
-/* The current variant's caret sits level with the first line of the name, however many lines the row takes; the row sets its height. */
-.variantCaret {
-  flex: none;
-}

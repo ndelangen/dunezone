@@ -1,5 +1,6 @@
-import { ActionIcon, createTheme, defaultVariantColorsResolver } from '@mantine/core';
+import { createTheme, defaultVariantColorsResolver } from '@mantine/core';
 import type {
+  ActionIconFactory,
   CheckboxFactory,
   ExtendComponent,
   FactoryPayload,
@@ -209,7 +210,7 @@ export const appContentTheme = createTheme({
   components: {
     Button: { classNames: { root: styles.button } },
     /* A large icon action is as tall as the button or field it sits beside (36px); Mantine's own lg is 34px, which left the pair 2px apart. */
-    ActionIcon: ActionIcon.extend({
+    ActionIcon: extend<ActionIconFactory>({
       vars: (_, { size }) => ({ root: size === 'lg' ? { '--ai-size': '2.25rem' } : {} }),
     }),
     Input: {

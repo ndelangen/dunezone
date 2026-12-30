@@ -1,6 +1,7 @@
 import {
   Anchor,
   Box,
+  Center,
   ColorSwatch,
   Divider,
   Flex,
@@ -656,13 +657,9 @@ function VariantRow({ variant, current }: Readonly<{ variant: SwitcherRow; curre
       renderRoot={(props) => <Link {...props} to="/factions/$factionId" params={{ factionId: variant.slug }} />}
     >
       <Group gap="xs" wrap="nowrap" align="flex-start">
-        <ChevronRight
-          size={16}
-          height={VARIANT_ROW}
-          aria-hidden
-          className={styles.variantCaret}
-          opacity={current ? 1 : 0}
-        />
+        <Center h={VARIANT_ROW} flex="none" opacity={current ? 1 : 0}>
+          <ChevronRight size={16} aria-hidden />
+        </Center>
         <Stack gap={2} flex={1} miw={0}>
           <Group gap="xs" justify="space-between" mih={VARIANT_ROW}>
             <Text size="sm" fw={current ? 700 : 500}>
