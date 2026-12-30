@@ -266,7 +266,9 @@ The publisher forwards the reserved `/__play` namespace only when the request or
 SPA documents. The game Worker accepts only `/__play/health`,
 `/__play/games/:gameId/socket|provision|account-deletion|retire` and, once its `ALERT_EMAIL_TO`
 secret is set, `POST /__play/alerts/issues`, the Workers Issues alert relay described in
-[Play operations](./technical/play-operations.md#3-alert-routing); it validates methods, origin and admission
+[Play operations](./technical/play-operations.md#3-alert-routing), and `POST /__play/alerts/video-flagged`,
+which emails the same inbox when a viewer flags a video and exists only once `VIDEO_ALERT_SECRET_SHA256`
+is also set; it validates methods, origin and admission
 at that boundary. Hosted gameplay requires a signed-in session and a fresh first-message connection
 ticket. Players open games at `/play/<gameId>`; the retired `/play/hosted` and `/play/demo` pages
 are ordinary application paths that the game route redirects to the lobby, and the release counts as
@@ -285,8 +287,10 @@ in-room limits are separate.
 migration. The publisher owns neither game storage nor a Durable Object class. The game Worker has
 three nonsecret variables: the fixed `CONVEX_URL`, `APPLICATION_ORIGIN`, and deployed `GIT_SHA`.
 `CF_VERSION_METADATA` supplies the active Worker identity. Per-game secrets are provisioned through
-the game protocol; no deployment bootstrap secret is installed on the game Worker. Its one Worker
-secret, `ALERT_EMAIL_TO`, is the alert relay's recipient and is set by hand in Cloudflare; the
+the game protocol; no deployment bootstrap secret is installed on the game Worker. Its Worker
+secret `ALERT_EMAIL_TO` is the alert relay's recipient and is set by hand in Cloudflare, as is the
+optional `VIDEO_ALERT_SECRET_SHA256`, the SHA-256 of the `VIDEO_ALERT_SECRET` set on the Convex
+deployment, which the backend sends when a video gets its first open flag; the
 relay sends through the `ALERT_EMAIL` `send_email` binding, which `workers/game/wrangler.jsonc`
 declares. `observability.issues.enabled` in the same file turns on Workers issue detection at every
 deploy, and the deploy contract refuses a configuration without it.
@@ -685,8 +689,8 @@ The same audit checks the publisher's exact `GAME_SERVICE` target and the game W
 `workers/game/wrangler.jsonc`. It compares the bound namespace ID with Cloudflare's complete namespace
 inventory, requiring one `GameRoom` namespace owned by `dunezone-game` with `use_sqlite: true`. It
 requires the `ALERT_EMAIL` `send_email` binding, which ships with every deploy, and allows
-`ALERT_EMAIL_TO` as the one game secret, which may be missing because it is set by hand. It rejects
-any other game secret, and schedules, Custom Domains, routes, workers.dev or preview ingress. The
+`ALERT_EMAIL_TO`, `VIDEO_ALERT_SECRET_SHA256` and the three `BUG_REPORT_GITHUB_*` secrets as game
+secrets, which may be missing because they are set by hand. It rejects any other game secret, and schedules, Custom Domains, routes, workers.dev or preview ingress. The
 deploy runs the same game audit in its `Require active game Worker before binding publisher` step.
 Namespace inventory uses Workers Scripts Read; no storage contents or secret values are read. A successful
 configuration/health check proves deployment wiring, not multiplayer behavior; Stage B's real

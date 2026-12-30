@@ -70,6 +70,11 @@ export const RELEASES: Release[] = [
       },
       {
         kind: 'new',
+        area: 'Site',
+        text: 'Videos: post YouTube and Twitch videos of Dune being taught, analysed and played, and browse them by kind.',
+      },
+      {
+        kind: 'new',
         area: 'Tools',
         text: 'The Tabletop Simulator mod loads published rulesets and factions from Dune Zone and lets you save and resume a game.',
       },

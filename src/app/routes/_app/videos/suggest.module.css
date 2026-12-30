@@ -1,0 +1,13 @@
+/* Styles for the post-a-video page. */
+
+.narrow {
+  width: min(100%, 40rem);
+  margin-inline: auto;
+}
+
+/* Two short fields side by side where there is room. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-lg);
+}

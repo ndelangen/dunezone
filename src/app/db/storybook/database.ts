@@ -30,6 +30,7 @@ import type {
   WithSeedReferences,
   WorkerIdentity,
 } from './protocol';
+import { VIDEO_SEED } from './videoSeed';
 
 const STORY_TIME = '2026-01-01T12:00:00.000Z';
 const VIEWER_KEY = 'storybook-viewer';
@@ -101,6 +102,48 @@ function viewerProfileRow(): StorybookRow<'profiles'> {
     created_at: STORY_TIME,
     updated_at: STORY_TIME,
   };
+}
+
+/* The suggested details waiting on one seeded video, as kind and value pairs. */
+function suggestedDetails(video: (typeof VIDEO_SEED)[number]) {
+  return [
+    ...(video.suggested?.rulesets ?? []).map((value) => ({ kind: 'ruleset' as const, value })),
+    ...(video.suggested?.factions ?? []).map((value) => ({ kind: 'faction' as const, value })),
+  ];
+}
+
+/* The videos pages' sample videos, with the one flag and the suggestions the stories show. */
+function seedVideos(baseline: StorybookDatabase) {
+  for (const video of VIDEO_SEED) {
+    const key = `video:${video.source_id}`;
+    const added = Date.parse(`${video.added}T12:00:00.000Z`);
+    const mine = { video_id: ref(key), created_at: added };
+    baseline.videos.push({
+      $key: key,
+      source: 'youtube',
+      source_id: video.source_id,
+      title: video.title,
+      channel: video.channel,
+      category: video.category,
+      language: video.language,
+      recorded_on: video.recorded_on,
+      minutes: video.minutes,
+      summary: video.summary,
+      /* Storybook has no image storage, so its seeded videos point at YouTube's own picture, in a size every video has. */
+      thumbnail_url: `https://i.ytimg.com/vi/${video.source_id}/hqdefault.jpg`,
+      rulesets: [...video.rulesets],
+      factions: [...video.factions],
+      posted_by: ref(VIEWER_KEY),
+      created_at: added,
+      ...(video.review === 'new' ? {} : { reviewed_at: added }),
+      open_flags: video.review === 'flagged' ? 1 : 0,
+    });
+    const flags = video.review === 'flagged' ? ['Wrong category or details'] : [];
+    baseline.video_flags.push(...flags.map((reason) => ({ ...mine, flagged_by: ref(VIEWER_KEY), reason, round: 0 })));
+    baseline.video_suggestions.push(
+      ...suggestedDetails(video).map((detail) => ({ ...mine, ...detail, suggested_by: ref(VIEWER_KEY) }))
+    );
+  }
 }
 
 function baselineDatabase(): StorybookDatabase {
@@ -230,6 +273,7 @@ function baselineDatabase(): StorybookDatabase {
     answered_by: ref(VIEWER_KEY),
     created_at: STORY_TIME,
   });
+  seedVideos(baseline);
   baseline.admin_settings.push({
     key: 'publication',
     publication_pickup_enabled: true,

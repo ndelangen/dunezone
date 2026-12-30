@@ -1,0 +1,25 @@
+/* Styles for the admin's videos review page. */
+
+.column {
+  width: min(100%, 68rem);
+  margin-inline: auto;
+}
+
+/* One entry: the video, what was said about it, and the two decisions; stacked where there is no room. */
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm) var(--space-lg);
+  align-items: center;
+}
+
+.entryNote,
+.entryActions {
+  padding-inline: var(--space-sm);
+}
+
+@container page-frame (width >= 62rem) {
+  .entry {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) auto;
+  }
+}
