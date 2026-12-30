@@ -3,7 +3,7 @@ import channels from './videoChannels.json';
 /*
  * PROTOTYPE fixtures for the videos pages (design round, 2026-12-30). Nothing here is fetched.
  * The YouTube entries are real, public videos, known by their address and title; their channel names come from `videoChannels.json`, read from YouTube's own lookup.
- * Lengths, dates, summaries, chapters and tables are sample values for judging the layouts, and every entry marked `example` is invented and says so in its title.
+ * Lengths, dates (added and recorded), summaries, chapters, tables, review states and posters are sample values for judging the layouts, and every entry marked `example` is invented and says so in its title.
  */
 
 export type VideoCategory = 'teaching' | 'analysis' | 'announcement' | 'play';
@@ -23,6 +23,16 @@ export type Video = Readonly<{
   minutes: number;
   /** ISO date the video was added to Dune Zone. */
   added: string;
+  /** ISO date the video was recorded, as its source gives it. */
+  recorded: string;
+  /** The language spoken in the video, detected from its source and open to correction. */
+  language: string;
+  /** Where the video stands with the admins: looked at, posted and not yet looked at, or flagged by a viewer. */
+  review: 'reviewed' | 'new' | 'flagged';
+  /** Who posted it, by profile name. */
+  postedBy: string;
+  /** Tags a viewer suggested, shown at once and marked until an admin has looked. */
+  suggested?: Readonly<{ rulesets?: readonly string[]; factions?: readonly BaseFaction[] }>;
   summary: string;
   ruleset?: string;
   factions?: readonly BaseFaction[];
@@ -66,13 +76,17 @@ const channelNames: Record<string, string> = channels;
 
 function youtube(
   sourceId: string,
-  video: Omit<Video, 'slug' | 'source' | 'sourceId' | 'channel'> & { channel?: string }
+  video: Omit<Video, 'slug' | 'source' | 'sourceId' | 'channel' | 'language' | 'review' | 'postedBy'> &
+    Partial<Pick<Video, 'language' | 'review' | 'postedBy'>>
 ): Video {
   return {
     slug: sourceId,
     source: 'youtube',
     sourceId,
     channel: channelNames[sourceId] ?? 'YouTube channel',
+    language: 'English',
+    review: 'reviewed',
+    postedBy: 'Norbert',
     ...video,
   };
 }
@@ -83,6 +97,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 34,
     added: '2026-12-28',
+    recorded: '2020-02-14',
     summary: 'The basic game from setup to the end of a turn, with tips for a first table.',
     ruleset: 'GF9',
     chapters: [
@@ -100,6 +115,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 27,
     added: '2026-12-27',
+    recorded: '2020-03-06',
     summary: 'What the advanced game adds once the basic game sits well.',
     ruleset: 'GF9',
   }),
@@ -108,6 +124,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 21,
     added: '2026-12-22',
+    recorded: '2021-10-02',
     summary: 'The whole game in one short sitting.',
     ruleset: 'GF9',
   }),
@@ -116,6 +133,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 12,
     added: '2026-12-20',
+    recorded: '2019-09-20',
     summary: 'Battle plans, the wheel, leaders, weapons and defences.',
     ruleset: 'GF9',
   }),
@@ -124,6 +142,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 24,
     added: '2026-12-15',
+    recorded: '2021-11-12',
     summary: 'The smaller, faster Dune, taught start to finish.',
   }),
   youtube('Oax_XvRa908', {
@@ -131,6 +150,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 18,
     added: '2026-12-11',
+    recorded: '2021-10-21',
     summary: 'The first part of a series on the smaller Dune: the board, the pieces and the setup.',
   }),
   youtube('CRliPFaXsXI', {
@@ -138,6 +158,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 41,
     added: '2026-12-04',
+    recorded: '2019-10-05',
     summary: 'A full teach of the game.',
     ruleset: 'GF9',
   }),
@@ -146,13 +167,18 @@ export const VIDEOS: readonly Video[] = [
     category: 'analysis',
     minutes: 16,
     added: '2026-12-29',
+    recorded: '2022-05-17',
     summary: 'How to read the table during the bidding phase, and when to bid.',
+    review: 'new',
+    postedBy: 'Stilgar',
+    suggested: { rulesets: ['GF9'], factions: ['Emperor'] },
   }),
   youtube('RNbLn074JC0', {
     title: 'Discussing Harkonnen for classic Dune',
     category: 'analysis',
     minutes: 38,
     added: '2026-12-19',
+    recorded: '2021-01-23',
     summary: 'A long talk about playing Harkonnen.',
     factions: ['Harkonnen'],
   }),
@@ -161,6 +187,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'analysis',
     minutes: 42,
     added: '2026-12-12',
+    recorded: '2021-01-09',
     summary: 'A long talk about playing Atreides.',
     factions: ['Atreides'],
   }),
@@ -169,13 +196,17 @@ export const VIDEOS: readonly Video[] = [
     category: 'analysis',
     minutes: 14,
     added: '2026-11-30',
+    recorded: '2020-06-11',
     summary: 'A review of the game.',
+    review: 'flagged',
+    postedBy: 'Chani',
   }),
   youtube('Js_WINTqtjo', {
     title: 'MCDM Plays Dune - Round 1',
     category: 'play',
     minutes: 96,
     added: '2026-12-26',
+    recorded: '2020-08-28',
     summary: 'The first round of a game played on camera.',
   }),
   youtube('IF-YAIOuNUk', {
@@ -183,7 +214,9 @@ export const VIDEOS: readonly Video[] = [
     category: 'play',
     minutes: 212,
     added: '2026-12-18',
+    recorded: '2021-04-03',
     summary: 'A whole six-player game, in German.',
+    language: 'German',
     factions: ALL_SIX,
   }),
   youtube('ZoYrZiwKYyk', {
@@ -191,6 +224,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'play',
     minutes: 58,
     added: '2026-12-08',
+    recorded: '2019-11-30',
     summary: 'One player runs all six factions to show how a game unfolds.',
     factions: ALL_SIX,
   }),
@@ -202,6 +236,10 @@ export const VIDEOS: readonly Video[] = [
     category: 'play',
     minutes: 187,
     added: '2026-12-30',
+    recorded: '2026-12-30',
+    language: 'English',
+    review: 'reviewed',
+    postedBy: 'Norbert',
     summary: 'An invented entry that shows what a Twitch stream of a Dune Play game looks like here.',
     ruleset: 'Dreamrules',
     factions: ALL_SIX,
@@ -228,6 +266,10 @@ export const VIDEOS: readonly Video[] = [
     category: 'play',
     minutes: 243,
     added: '2026-12-21',
+    recorded: '2026-12-20',
+    language: 'English',
+    review: 'reviewed',
+    postedBy: 'Norbert',
     summary: 'An invented entry that shows a recorded tournament game with its table.',
     ruleset: 'GF9',
     factions: ALL_SIX,
@@ -243,6 +285,10 @@ export const VIDEOS: readonly Video[] = [
     category: 'announcement',
     minutes: 3,
     added: '2026-12-29',
+    recorded: '2026-12-28',
+    language: 'English',
+    review: 'reviewed',
+    postedBy: 'Norbert',
     summary: 'An invented entry that shows a short announcement from Dune Zone itself.',
     example: true,
   },
@@ -254,6 +300,10 @@ export const VIDEOS: readonly Video[] = [
     category: 'announcement',
     minutes: 6,
     added: '2026-12-17',
+    recorded: '2026-12-16',
+    language: 'English',
+    review: 'reviewed',
+    postedBy: 'Norbert',
     summary: 'An invented entry that shows a community announcement.',
     example: true,
   },
@@ -262,6 +312,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'announcement',
     minutes: 9,
     added: '2026-12-02',
+    recorded: '2019-08-25',
     summary: 'A first look at the box and what is in it.',
   }),
 ];

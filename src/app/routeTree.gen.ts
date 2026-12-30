@@ -59,6 +59,7 @@ import { Route as AppToolsToolRouteRouteImport } from './routes/_app/tools/$tool
 import { Route as AppTutorialIndexRouteImport } from './routes/_app/tutorial/index'
 import { Route as AppTutorialChapterRouteRouteImport } from './routes/_app/tutorial/$chapter.route'
 import { Route as AppVideosIndexRouteImport } from './routes/_app/videos/index'
+import { Route as AppVideosReviewRouteRouteImport } from './routes/_app/videos/review.route'
 import { Route as AppVideosSuggestRouteRouteImport } from './routes/_app/videos/suggest.route'
 import { Route as AppVideosWatchRouteRouteImport } from './routes/_app/videos/watch.route'
 import { Route as ToolToolsBattleWheelRouteRouteImport } from './routes/_tool/tools/battle-wheel/route'
@@ -352,6 +353,11 @@ const AppVideosIndexRoute = AppVideosIndexRouteImport.update({
   path: '/videos/',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppVideosReviewRouteRoute = AppVideosReviewRouteRouteImport.update({
+  id: '/videos/review',
+  path: '/videos/review',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppVideosSuggestRouteRoute = AppVideosSuggestRouteRouteImport.update({
   id: '/videos/suggest',
   path: '/videos/suggest',
@@ -621,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/tools/$tool': typeof AppToolsToolRouteRoute
   '/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/videos/review': typeof AppVideosReviewRouteRoute
   '/videos/suggest': typeof AppVideosSuggestRouteRoute
   '/videos/watch': typeof AppVideosWatchRouteRoute
   '/tools/battle-wheel': typeof ToolToolsBattleWheelRouteRoute
@@ -708,6 +715,7 @@ export interface FileRoutesByTo {
   '/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/tools/$tool': typeof AppToolsToolRouteRoute
   '/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/videos/review': typeof AppVideosReviewRouteRoute
   '/videos/suggest': typeof AppVideosSuggestRouteRoute
   '/videos/watch': typeof AppVideosWatchRouteRoute
   '/tools/battle-wheel': typeof ToolToolsBattleWheelRouteRoute
@@ -802,6 +810,7 @@ export interface FileRoutesById {
   '/_app/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/_app/tools/$tool': typeof AppToolsToolRouteRoute
   '/_app/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/_app/videos/review': typeof AppVideosReviewRouteRoute
   '/_app/videos/suggest': typeof AppVideosSuggestRouteRoute
   '/_app/videos/watch': typeof AppVideosWatchRouteRoute
   '/_tool/tools/battle-wheel': typeof ToolToolsBattleWheelRouteRoute
@@ -895,6 +904,7 @@ export interface FileRouteTypes {
     | '/rulesets/create'
     | '/tools/$tool'
     | '/tutorial/$chapter'
+    | '/videos/review'
     | '/videos/suggest'
     | '/videos/watch'
     | '/tools/battle-wheel'
@@ -982,6 +992,7 @@ export interface FileRouteTypes {
     | '/rulesets/create'
     | '/tools/$tool'
     | '/tutorial/$chapter'
+    | '/videos/review'
     | '/videos/suggest'
     | '/videos/watch'
     | '/tools/battle-wheel'
@@ -1075,6 +1086,7 @@ export interface FileRouteTypes {
     | '/_app/rulesets/create'
     | '/_app/tools/$tool'
     | '/_app/tutorial/$chapter'
+    | '/_app/videos/review'
     | '/_app/videos/suggest'
     | '/_app/videos/watch'
     | '/_tool/tools/battle-wheel'
@@ -1495,6 +1507,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVideosIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/videos/review': {
+      id: '/_app/videos/review'
+      path: '/videos/review'
+      fullPath: '/videos/review'
+      preLoaderRoute: typeof AppVideosReviewRouteRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/videos/suggest': {
       id: '/_app/videos/suggest'
       path: '/videos/suggest'
@@ -1897,6 +1916,7 @@ interface AppRouteRouteChildren {
   AppFactionsCreateRouteRoute: typeof AppFactionsCreateRouteRoute
   AppGroupsCreateRouteRoute: typeof AppGroupsCreateRouteRoute
   AppRulesetsCreateRouteRoute: typeof AppRulesetsCreateRouteRoute
+  AppVideosReviewRouteRoute: typeof AppVideosReviewRouteRoute
   AppVideosSuggestRouteRoute: typeof AppVideosSuggestRouteRoute
   AppVideosWatchRouteRoute: typeof AppVideosWatchRouteRoute
   AppAssetsIndexRoute: typeof AppAssetsIndexRoute
@@ -1964,6 +1984,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppFactionsCreateRouteRoute: AppFactionsCreateRouteRoute,
   AppGroupsCreateRouteRoute: AppGroupsCreateRouteRoute,
   AppRulesetsCreateRouteRoute: AppRulesetsCreateRouteRoute,
+  AppVideosReviewRouteRoute: AppVideosReviewRouteRoute,
   AppVideosSuggestRouteRoute: AppVideosSuggestRouteRoute,
   AppVideosWatchRouteRoute: AppVideosWatchRouteRoute,
   AppAssetsIndexRoute: AppAssetsIndexRoute,

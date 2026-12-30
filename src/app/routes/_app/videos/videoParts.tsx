@@ -6,7 +6,7 @@ import { StatusBadge } from '@ui/content/StatusBadge';
 import type { StatusBadgeTone } from '@ui/content/StatusBadge';
 import { Surface } from '@ui/surface';
 import clsx from 'clsx';
-import { Clock, GraduationCap, Megaphone, Microscope, Play, Radio, Swords } from 'lucide-react';
+import { Clock, Flag, GraduationCap, Hourglass, Languages, Megaphone, Microscope, Play, Radio, Swords } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -48,6 +48,22 @@ export function CategoryMark({ video }: Readonly<{ video: Video }>) {
       {categoryOf(video).one}
     </StatusBadge>
   );
+}
+
+/** Where a video stands with the admins, said only when it is not settled: posted and not yet looked at, or flagged by a viewer. */
+export function ReviewMark({ video }: Readonly<{ video: Video }>) {
+  if (video.review === 'new') {
+    return (
+      <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+        Awaiting review
+      </StatusBadge>
+    );
+  }
+  return video.review === 'flagged' ? (
+    <StatusBadge tone="negative" icon={<Flag size={12} aria-hidden />}>
+      Flagged
+    </StatusBadge>
+  ) : null;
 }
 
 /** Where a video opens: its own page, carrying the watch page's design variant along when a story names one. */
@@ -95,6 +111,9 @@ export function VideoFrame({
               Live
             </StatusBadge>
           ) : null}
+          {video.language === 'English' ? null : (
+            <StatusBadge icon={<Languages size={12} aria-hidden />}>{video.language}</StatusBadge>
+          )}
           <StatusBadge icon={<Clock size={12} aria-hidden />}>{lengthOf(video.minutes)}</StatusBadge>
         </span>
       )}
@@ -102,12 +121,12 @@ export function VideoFrame({
   );
 }
 
-/** One quiet line under a title: who made it, where it is hosted and when it was added. */
+/** One quiet line under a title: who made it, where it is hosted and when it was recorded. */
 export function VideoByline({ video, withDate = true }: Readonly<{ video: Video; withDate?: boolean }>) {
   return (
     <Text size="xs" c="dimmed" lh={1.35}>
       {video.channel} · {sourceName(video.source)}
-      {withDate ? ` · ${formatStableDate(video.added)}` : null}
+      {withDate ? ` · Recorded ${formatStableDate(video.recorded)}` : null}
     </Text>
   );
 }
@@ -160,9 +179,10 @@ export function VideoTile({
           </span>
         )}
         <div className={styles.tileText}>
-          {detail ? (
+          {detail || video.review !== 'reviewed' ? (
             <Group gap="xs">
-              <CategoryMark video={video} />
+              {detail ? <CategoryMark video={video} /> : null}
+              <ReviewMark video={video} />
             </Group>
           ) : null}
           <Text fw={700} lh={1.3} lineClamp={2}>
@@ -170,7 +190,7 @@ export function VideoTile({
               {video.title}
             </WatchLink>
           </Text>
-          <VideoByline video={video} withDate={false} />
+          <VideoByline video={video} />
           {tokens && video.factions ? <FactionTokens factions={video.factions} /> : null}
         </div>
       </div>
