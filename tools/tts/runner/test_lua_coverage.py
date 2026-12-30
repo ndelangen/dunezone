@@ -55,7 +55,7 @@ end"""
         self.assertNotIn("2", by_name["Global.lua"])
         self.sim.advance(1)
         after = self.sim.coverage_hits()
-        self.assertEqual(next(after[p]["2"] for p in after if p.endswith("Global.lua")), 1)
+        self.assertEqual([after[p]["2"] for p in after if p.endswith("Global.lua")], [1])
         self.assertEqual(by_name["abc123.lua"]["3"], 2)
 
     def test_error_reload_and_close_preserve_counts_without_merging_changed_sources(self):

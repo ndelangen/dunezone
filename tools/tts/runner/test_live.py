@@ -65,6 +65,116 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(self.loads, ["first", "second", "original"])
         self.assertEqual(list(self.live.saves.iterdir()), [self.live.backup])
 
+    def test_load_and_restore_retry_pinned_after_not_ready_rejection(self):
+        requests, waits = [], []
+
+        def busy(args, stdin=None):
+            if args[2:5] == ["--no-wait", "saves", "load"]:
+                requests.append(args)
+                if len(requests) % 2:
+                    return {"state": "failed", "instanceId": "client", "operationId": "rejected",
+                            "error": {"code": "not_ready"}}
+            if args[2:4] == ["wait", "ready"]:
+                waits.append(args[:2])
+                return _reply({})
+            return self.host(args, stdin)
+
+        self.live._invoke.side_effect = busy
+        self.live.load({"SaveName": "first"})
+        self.live.close()
+        self.assertEqual(waits, [["--expect-table", "original"], ["--expect-table", "first"]])
+        self.assertEqual(requests[::2], requests[1::2])
+        self.assertEqual(self.loads, ["first", "original"])
+
+    def test_failed_ready_wait_leaves_previous_scenario_recoverable(self):
+        self.live.load({"SaveName": "first"})
+
+        def busy(args, stdin=None):
+            if args[2:5] == ["--no-wait", "saves", "load"]:
+                return {"error": {"code": "not_ready"}}
+            if args[2:4] == ["wait", "ready"]:
+                raise TimeoutError("still loading")
+            return self.host(args, stdin)
+
+        self.live._invoke.side_effect = busy
+        with self.assertRaisesRegex(TimeoutError, "still loading"):
+            self.live.load({"SaveName": "second"})
+        self.live._invoke.side_effect = self.host
+        self.live.close()
+        self.assertEqual(self.loads, ["first", "original"])
+
+    def test_lost_retry_response_prevents_another_load(self):
+        self.live.load({"SaveName": "first"})
+        attempts = []
+
+        def disconnected(args, stdin=None):
+            if args[2:4] == ["wait", "ready"]:
+                return _reply({})
+            if args[2:5] == ["--no-wait", "saves", "load"]:
+                attempts.append(args)
+                if len(attempts) == 1:
+                    return {"state": "failed", "error": {"code": "not_ready"}}
+                self.host(args, stdin)
+                raise TimeoutError("response lost")
+            return self.host(args, stdin)
+
+        self.live._invoke.side_effect = disconnected
+        with self.assertRaisesRegex(TimeoutError, "response lost"):
+            self.live.load({"SaveName": "second"})
+        with self.assertRaisesRegex(RuntimeError, "Cannot identify.*Recovery save"):
+            self.live.close()
+        self.assertEqual(self.loads, ["first", "second"])
+        self.assertEqual(len(attempts), 2)
+
+    def test_running_load_with_not_ready_is_polled_instead_of_resubmitted(self):
+        requests = []
+
+        def running(args, stdin=None):
+            if args[2:5] == ["--no-wait", "saves", "load"]:
+                requests.append(args)
+                return {"state": "running", "instanceId": "client", "operationId": "pending",
+                        "error": {"code": "not_ready"}}
+            if args == ["poll", "pending", "--instance", "client"]:
+                return self.host(requests[0])
+            return self.host(args, stdin)
+
+        self.live._invoke.side_effect = running
+        with patch("runner.live.time.sleep"):
+            self.live.load({"SaveName": "first"})
+        self.live._invoke.side_effect = self.host
+        self.live.close()
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(self.loads, ["first", "original"])
+
+    def test_expired_ready_budget_does_not_send_another_load(self):
+        self.live.load({"SaveName": "first"})
+
+        def delayed(args, stdin=None):
+            if args[2:4] == ["wait", "ready"]:
+                clock.return_value = 41
+                return _reply({})
+            self.assertEqual(clock.return_value, 0)
+            return {"state": "failed", "error": {"code": "not_ready"}}
+
+        self.live._invoke.side_effect = delayed
+        with patch("runner.live.time.monotonic", return_value=0) as clock, \
+                self.assertRaisesRegex(RuntimeError, "not_ready"):
+            self.live._replace(self.live.backup)
+        self.live._invoke.side_effect = self.host
+        self.live.close()
+        self.assertEqual(self.loads, ["first", "original"])
+
+    def test_invalid_load_result_does_not_repin_or_retry(self):
+        self.live.load({"SaveName": "first"})
+        self.live._invoke.reset_mock()
+        self.live._invoke.side_effect = [_reply({"tableId": 42})]
+        with self.assertRaisesRegex(RuntimeError, "no valid table ID"):
+            self.live._replace(self.live.backup)
+        with self.assertRaisesRegex(RuntimeError, "no valid table ID"):
+            self.live.close()
+        self.live._invoke.assert_called_once()
+        self.assertEqual(self.live._table, "first")
+
     def test_stale_table_is_never_replaced_on_close(self):
         self.live.load({"SaveName": "first"})
         self.table = "someone-else"

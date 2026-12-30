@@ -77,6 +77,12 @@ def load(table, save, responses):
     table.load(save)
 
 
+def expect(table, expression, expected, options):
+    if "tolerance" in options:
+        expected = table.approx(expected, options["tolerance"])
+    return table.expect(expression, expected, options.get("frames", 0), label=options.get("label"))
+
+
 def dispatch(table, action, *args):
     if action == "seat":
         return [identity(p) for p in table.seat(*args[0], **args[1])]
@@ -89,10 +95,7 @@ def dispatch(table, action, *args):
     if action == "load":
         return load(table, *args)
     if action == "expect":
-        expression, expected, options = args
-        if "tolerance" in options:
-            expected = table.approx(expected, options["tolerance"])
-        return table.expect(expression, expected, options.get("frames", 0), label=options.get("label"))
+        return expect(table, *args)
     if action == "checkpoint":
         return table.checkpoint(args[0], args[1], tolerance=args[2])
     if action == "screenshot":
@@ -100,6 +103,19 @@ def dispatch(table, action, *args):
     if action in {"step", "run", "eval", "ui_ids", "reload", "advance", "settle"}:
         return getattr(table, action)(*args)
     raise ValueError(f"Unknown table action {action}")
+
+
+def respond(table, message, failure):
+    # Once a command fails, keep the same failure even if JavaScript catches it.
+    if failure is None:
+        try:
+            result = dispatch(table, *message)
+            check_keys(result)
+            return json.dumps({"value": result}, allow_nan=False), None
+        except Exception as exc:
+            failure = exc
+    details = "".join(traceback.format_exception_only(type(failure), failure))
+    return json.dumps({"error": details}), failure
 
 
 def exchange(child, table):
@@ -114,15 +130,7 @@ def exchange(child, table):
         if action == "passed":
             finished = True
             continue
-        if failure is None:
-            try:
-                result = dispatch(table, action, *args)
-                check_keys(result)
-                reply = json.dumps({"value": result}, allow_nan=False)
-            except Exception as exc:
-                failure = exc
-        if failure is not None:
-            reply = json.dumps({"error": "".join(traceback.format_exception_only(type(failure), failure))})
+        reply, failure = respond(table, (action, *args), failure)
         print(reply, file=child.stdin, flush=True)
     if failure is not None:
         raise failure

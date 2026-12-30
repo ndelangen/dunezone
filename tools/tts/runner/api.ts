@@ -154,7 +154,7 @@ export class Table {
 
   player(nameOrColor: string): Player {
     const player = this.#players.find((p) => p.name === nameOrColor || p.color === nameOrColor);
-    if (!player) throw new Error('No player seated as ' + nameOrColor);
+    if (!player) throw new Error(`No player seated as ${nameOrColor}`);
     return player;
   }
 

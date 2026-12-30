@@ -46,6 +46,16 @@ def _pending(response):
     return _error_code(response) == "wait_timeout" or response.get("state") in ("running", "queued")
 
 
+def _rejected_not_ready(response):
+    if _error_code(response) != "not_ready":
+        return False
+    # Even a terminal rejection can carry an operation ID. Without a state,
+    # an ID could belong to a started operation whose response was lost.
+    if response.get("state") == "failed":
+        return True
+    return "state" not in response and not response.get("operationId")
+
+
 @contextmanager
 def _test_save(folder, save):
     with tempfile.NamedTemporaryFile(dir=folder, suffix=".json", delete=False) as file:
@@ -90,16 +100,20 @@ class Live:
         if not pin or not self._table:
             return self._invoke(list(args), stdin)
         command = ["--expect-table", self._table, *args]
-        response = self._invoke(command, stdin)
         if args[0] == "wait":
-            return response
+            return self._invoke(command, stdin)
+        return self._submit_when_ready(lambda: self._invoke(command, stdin))
+
+    def _submit_when_ready(self, submit):
         # A player action can briefly put this same table back into loading.
-        # Only not_ready rejects the command before execution. Never replay a
-        # timed-out or failed mutation whose effects may already have occurred.
+        # Retry only direct rejections. Accepted operations go through _poll.
         ready_by = time.monotonic() + 40
-        while _error_code(response) == "not_ready" and time.monotonic() < ready_by:
+        response = submit()
+        while _rejected_not_ready(response) and time.monotonic() < ready_by:
             self._command("wait", "ready", "--seconds", "25")
-            response = self._invoke(command, stdin)
+            if time.monotonic() >= ready_by:
+                break
+            response = submit()
         return response
 
     def _poll(self, response):
@@ -145,11 +159,19 @@ class Live:
 
     def _replace(self, path):
         before = self._table
-        # Keep the operation ID until the game confirms the exact table we own.
-        # A timeout during polling must not submit another load.
-        self._loading = path
-        self._ticket = None
-        self._ticket = self._invoke(["--expect-table", before, "--no-wait", "saves", "load", path.name])
+        command = ["--expect-table", before, "--no-wait", "saves", "load", path.name]
+
+        def submit():
+            # A lost response leaves the load unconfirmed. A rejection leaves the
+            # previous table in place, even if the following readiness wait fails.
+            self._loading = path
+            self._ticket = None
+            ticket = self._invoke(command)
+            if _rejected_not_ready(ticket):
+                self._loading = None
+            return ticket
+
+        self._ticket = self._submit_when_ready(submit)
         self._finish_load()
         self._wait_for_table(before)
 
@@ -157,8 +179,10 @@ class Live:
         if self._ticket is None:
             raise RuntimeError("The client did not acknowledge the load. Cannot identify the table.")
         accepted = self._result(self._ticket, ("saves", "load"))
-        new_id = accepted.get("tableId")
-        if not new_id or new_id == self._table:
+        new_id = accepted.get("tableId") if isinstance(accepted, dict) else None
+        if not isinstance(new_id, str) or not new_id.strip():
+            raise RuntimeError(f"TTS returned no valid table ID. Recovery save at {self.backup}.")
+        if new_id == self._table:
             raise RuntimeError(f"TTS did not identify the new table. Recovery save at {self.backup}.")
         # Pin the accepted load before waiting. A failing wait still needs cleanup,
         # and a different table cannot be claimed by the wait's response.

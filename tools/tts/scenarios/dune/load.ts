@@ -3,13 +3,15 @@ import { join } from 'node:path';
 
 import { z } from 'zod';
 
-import type { Save, Table } from '../../runner/api.ts';
+import type { Table } from '../../runner/api.ts';
 
 export type Edition = 'KISS' | 'GF9';
 
-function starter(): Save {
-  const raw = execFileSync('bun', ['tools/tts/build.ts'], {
-    cwd: join(import.meta.dirname, '../../../..'),
+function fixture(name: Edition | 'portable' | 'starter'): unknown {
+  const python = process.env.TTS_PYTHON;
+  if (!python) throw new Error('Run the Dune scenarios with run_scenarios.py.');
+  const script = join(import.meta.dirname, 'catalogue.py');
+  const raw = execFileSync(python, [script, name], {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -17,15 +19,11 @@ function starter(): Save {
 }
 
 export function loadDune(table: Table, edition: Edition | 'portable') {
-  const save = table.save ?? starter();
+  const save = table.save ?? z.record(z.string(), z.json()).parse(fixture('starter'));
   if (table.engine === 'tts') {
     table.load(save);
     return;
   }
-  const python = process.env.TTS_PYTHON;
-  if (!python) throw new Error('Run the Dune scenarios with run_scenarios.py.');
-  const script = join(import.meta.dirname, 'catalogue.py');
-  const raw = execFileSync(python, [script, edition], { encoding: 'utf8' });
-  const responses = z.record(z.string(), z.unknown()).parse(JSON.parse(raw));
+  const responses = z.record(z.string(), z.unknown()).parse(fixture(edition));
   table.load(save, { responses });
 }

@@ -173,6 +173,9 @@ export const test_valid = scenario((table) => {
             with self.assertRaises(AssertionError):
                 compare([check], checks)
         self.assertFalse(matches({"x": False}, {"x": 0}))
+        self.assertTrue(matches({"hand": []}, {"hand": {}}))
+        self.assertTrue(matches({"hand": {}}, {"hand": []}))
+        self.assertFalse(matches({"hand": [1]}, {"hand": {}}))
 
     def test_windows_timeout_targets_the_worker_and_its_children(self):
         worker = Mock(pid=57)
@@ -248,7 +251,15 @@ export const test_bad = scenario((table) => {
   table.expect('n', value);
 });
 """)
-        case = self.cli(1)["cases"][0]
+        self.scenario("another", """
+export const test_badge = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+});
+""")
+        report = self.cli(1, "--filter", "test_bad")
+        self.assertEqual((report["passed"], report["failed"]), (1, 1))
+        case = report["cases"][1]
         self.assertIn("error TS2322", case["error"])
         self.assertEqual(case["runs"], {})
 

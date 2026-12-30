@@ -50,7 +50,7 @@ def discover(paths, pattern):
     files = scenario_files(paths)
     for path, group in zip(files, collect(files)):
         if group.get("error"):
-            if pattern in str(path) or not pattern:
+            if pattern in str(path) or any(pattern in name for name in group["names"]):
                 yield Scenario(path, "collection", group["error"])
             continue
         for name in group["names"]:
@@ -210,6 +210,17 @@ def run_scenarios(args, evidence, live):
         yield run_case(scenario, evidence / f"case-{i:03}", args, live)
 
 
+def save_coverage(output, results):
+    from .lua_coverage import write_coverage
+    maps = [case["runs"]["sim"].pop("hits") for case in results
+            if "hits" in case["runs"].get("sim", {})]
+    try:
+        # A failed collection must replace any prior run's hit counts too.
+        return write_coverage(output, maps)
+    except Exception:
+        results.append(suite_error("Lua coverage"))
+
+
 def run_suite(args):
     from .live import Live
     from .reports import report
@@ -223,7 +234,7 @@ def run_suite(args):
         results.extend(run_scenarios(args, evidence, live))
         if not results:
             raise RuntimeError("No matching scenarios found. Check the paths and --filter.")
-    except BaseException:
+    except (Exception, KeyboardInterrupt):
         results.append(suite_error("suite"))
     finally:
         if live:
@@ -231,14 +242,5 @@ def run_suite(args):
                 live.close()
             except Exception:
                 results.append(suite_error("restore table"))
-    coverage = None
-    if args.coverage:
-        from .lua_coverage import write_coverage
-        maps = [case["runs"]["sim"].pop("hits") for case in results
-                if "hits" in case["runs"].get("sim", {})]
-        try:
-            # A failed collection must replace any prior run's hit counts too.
-            coverage = write_coverage(args.output, maps)
-        except Exception:
-            results.append(suite_error("Lua coverage"))
+    coverage = save_coverage(args.output, results) if args.coverage else None
     return report(args.output, args.engine, results, time.monotonic() - started, coverage)

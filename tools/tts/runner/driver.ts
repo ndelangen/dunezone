@@ -13,7 +13,7 @@ function request(fields: unknown[]) {
     if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected a finite number');
     return value;
   });
-  const data = Buffer.from(line + '\n');
+  const data = Buffer.from(`${line}\n`);
   let offset = 0;
   while (offset < data.length) offset += writeSync(1, data, offset, data.length - offset);
 }

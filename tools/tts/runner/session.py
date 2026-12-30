@@ -64,7 +64,7 @@ def matches(actual, expected, tolerance=0):
         return type(actual) in (float, int) and abs(actual - expected) <= tolerance
     if type(actual) != type(expected):
         # Both runtimes expose an empty Lua array as an empty table.
-        return actual == {} and expected == []
+        return (actual == {} and expected == []) or (actual == [] and expected == {})
     if isinstance(expected, dict):
         return same_fields(actual, expected, tolerance)
     if isinstance(expected, list):
@@ -131,7 +131,7 @@ class Table:
         if self.engine != "sim":
             raise RuntimeError("Only simulations can create players. Use table.local_player on the desktop.")
         self.players = arrange(self, colors, named)
-        roster = [dict(color=p.color, name=p.name, id=f"player-{i}") for i, p in enumerate(self.players, 1)]
+        roster = [{"color": p.color, "name": p.name, "id": f"player-{i}"} for i, p in enumerate(self.players, 1)]
         self.backend.roster = roster
         self.emit("seat", players=roster)
         return self.players

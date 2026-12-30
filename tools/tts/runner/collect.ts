@@ -64,16 +64,9 @@ function isTest(symbol: ts.Symbol) {
   return declaration && !(ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Ambient);
 }
 
-function collect(path: string) {
-  const file = program.getSourceFile(path);
-  const fail = (error: string) => ({ path, names: [], error });
-  if (!file) return fail(`Cannot read scenario file ${path}`);
-  const errors = errorsFor(file);
-  if (errors) return fail(errors);
-  if (!expected) return fail(`Missing Scenario type in ${api}`);
-
-  const tests = exportsOf(file).filter(isTest);
-  if (!tests.length) return fail(`${path} must export at least one test_* scenario.`);
+function signatureError(file: ts.SourceFile, tests: ts.Symbol[]) {
+  if (!expected) return `Missing Scenario type in ${api}`;
+  if (!tests.length) return `${file.fileName} must export at least one test_* scenario.`;
   for (const test of tests) {
     const type = checker.getTypeOfSymbol(test);
     if (type.getCallSignatures().length && checker.isTypeAssignableTo(type, expected)) continue;
@@ -81,9 +74,17 @@ function collect(path: string) {
     const source = declaration.getSourceFile();
     const { line, character } = source.getLineAndCharacterOfPosition(declaration.getStart());
     const location = `${source.fileName}(${line + 1},${character + 1})`;
-    return fail(`${location}: ${test.name} must be a Scenario. Got ${checker.typeToString(type)}.`);
+    return `${location}: ${test.name} must be a Scenario. Got ${checker.typeToString(type)}.`;
   }
-  return { path, names: tests.map((test) => test.name) };
+}
+
+function collect(path: string) {
+  const file = program.getSourceFile(path);
+  if (!file) return { path, names: [], error: `Cannot read scenario file ${path}` };
+  const tests = exportsOf(file).filter(isTest);
+  // Keep the names when type checking fails so a filtered run reports the affected file.
+  const error = errorsFor(file) || signatureError(file, tests);
+  return { path, names: tests.map((test) => test.name), error };
 }
 
 process.stdout.write(JSON.stringify(paths.map(collect)));
