@@ -2,9 +2,8 @@ import type { BattleDialing } from '../rulesets/battleDialing';
 import type { BattleFace, BattlePlanInput } from './battle';
 
 /**
- * The arithmetic of the dialing mechanisms where every troop fights at full strength (Basic, GF9 2.0 and KISS).
- * Advanced spice dialing supports troops one by one and lives with the plan's support allocation instead.
- * The Worker and the Battle plan window both count with these, so the window shows what the room will accept.
+ * The room, the Battle plan window and Tabletop Simulator share these dialing rules.
+ * Keep the arithmetic independent of the room so a save can carry it as one Lua module.
  */
 
 /** GF9 2.0 spice strength: spending the spice adds the bonus, once the dialed troop strength reaches that spice. */
@@ -20,6 +19,98 @@ export const KISS_FREE_TROOPS = 2;
 export const KISS_DIAL_CAP = 20;
 
 type Troops = BattlePlanInput['troops'];
+
+type SupportGroup = Pick<BattleFace, 'strength' | 'supportedStrength' | 'supportCost'> & { count: number };
+type Allocation = { spice: number; gain: number } & (
+  | { previous: undefined }
+  | { previous: Allocation; index: number; quantity: number }
+);
+
+type SupportChoices = {
+  limit: number;
+  highest: number;
+  amounts: number[];
+  bySpice: Partial<Record<number, Allocation>>;
+};
+
+type SupportBatch = { index: number; quantity: number; cost: number; gain: number };
+
+function offerSupport(choices: SupportChoices, from: Allocation, batch: SupportBatch) {
+  const spice = from.spice + batch.cost;
+  if (spice > choices.limit) {
+    return true;
+  }
+  const gain = from.gain + batch.gain;
+  const current = choices.bySpice[spice];
+  const improves = !current || gain > current.gain;
+  if (!improves) {
+    return true;
+  }
+  if (!current) {
+    if (choices.amounts.length >= 100_000) {
+      return false;
+    }
+    choices.amounts.push(spice);
+    choices.highest = Math.max(choices.highest, spice);
+  }
+  choices.bySpice[spice] = { spice, gain, previous: from, index: batch.index, quantity: batch.quantity };
+  return true;
+}
+
+function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: number, quantity: number) {
+  const { amounts, bySpice } = choices;
+  const batch = {
+    index,
+    quantity,
+    cost: quantity * face.supportCost,
+    gain: quantity * (face.supportedStrength - face.strength),
+  };
+  /* Snapshot the previous choices so even free troops count only once per batch. */
+  const previous = amounts.map((spent) => bySpice[spent]!);
+  return previous.every((from) => offerSupport(choices, from, batch));
+}
+
+/** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */
+export function supportAllocations(groups: readonly SupportGroup[], limit: number) {
+  /**
+   * Only visit reachable amounts.
+   * A homebrew face may cost far more than one spice.
+   */
+  const choices: SupportChoices = {
+    limit,
+    highest: 0,
+    amounts: [0],
+    bySpice: { 0: { spice: 0, gain: 0, previous: undefined } },
+  };
+  for (let index = 0; index < groups.length; index++) {
+    const face = groups[index];
+    let remaining = face.count;
+    let batch = 1;
+    while (remaining > 0) {
+      const quantity = Math.min(batch, remaining);
+      if (!addSupportBatch(choices, face, index, quantity)) {
+        return undefined;
+      }
+      remaining -= quantity;
+      batch *= 2;
+    }
+  }
+  return { bySpice: choices.bySpice, highest: choices.highest };
+}
+
+/** Only the chosen spend needs a count for every printed face. Each link adds one batch. */
+export function supportedTroops(allocation: Allocation, faceCount: number) {
+  const supported: number[] = [];
+  for (let index = 0; index < faceCount; index++) {
+    supported.push(0);
+  }
+  let step = allocation;
+  while (step.previous) {
+    supported[step.index] += step.quantity;
+    step = step.previous;
+  }
+  return supported;
+}
 
 /** Whether the mechanism counts every troop at full strength, with no per-troop support to choose. */
 export function dialsFlat(dialing: BattleDialing) {

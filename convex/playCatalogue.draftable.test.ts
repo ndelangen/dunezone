@@ -113,6 +113,8 @@ describe('the draft reads the catalogue', () => {
       emblem: assetPublishingFaction.emblem,
       background: assetPublishingFaction.background,
       color: assetPublishingFaction.themeColor,
+      preferredColors: assetPublishingFaction.colors,
+      token: publishedHref('faction-token', linked, 'abc'),
     });
   });
 
@@ -129,6 +131,92 @@ describe('the draft reads the catalogue', () => {
       familyId: family,
       variantName: 'Classic',
     });
+  });
+
+  test('TTS can read the latest sheet for each variant independently of its token faces', async () => {
+    const t = applicationTest();
+    const { ruleset, linked, other } = await t.run(seed);
+    const publication = await t.run((ctx) =>
+      ctx.db.insert('publication_assets', {
+        asset_type: 'faction_sheet',
+        asset_id: other,
+        cache_token: 'first',
+        published_at: 1,
+      })
+    );
+    const hosted = await t.query(api.playCatalogue.draftableFactions, { rulesetId: ruleset });
+    expect(hosted.factions.every((row) => !('sheet' in row))).toBe(true);
+
+    /* Two reads for links and candidates, then one token range and one sheet per valid row. */
+    const draft = () =>
+      t.run((ctx) =>
+        ctx.runQuery(
+          api.playCatalogue.draftableFactionPage,
+          { rulesetId: ruleset, paginationOpts: { cursor: null, numItems: 128, maximumBytesRead: 4_000_000 } },
+          { transactionLimits: { databaseQueries: 6 } }
+        )
+      );
+    const { page: factions } = await draft();
+    expect(factions.find((row) => row.id === linked)).toMatchObject({ published: true, sheet: null });
+    expect(factions.find((row) => row.id === other)).toMatchObject({
+      published: false,
+      sheet: publishedHref('faction_sheet', other, 'first'),
+    });
+    await t.run((ctx) => ctx.db.patch('publication_assets', publication, { cache_token: 'second', published_at: 2 }));
+    expect((await draft()).page.find((row) => row.id === other)?.sheet).toBe(
+      publishedHref('faction_sheet', other, 'second')
+    );
+  });
+
+  test.each([
+    { numItems: 129 },
+    { numItems: 1.5 },
+    { maximumBytesRead: 4_000_001 },
+    { maximumBytesRead: undefined },
+    { endCursor: 'full-range' },
+  ])('the TTS catalogue enforces page limits on the server for %j', async (options) => {
+    const t = applicationTest();
+    const { ruleset } = await t.run(seed);
+    await expect(
+      t.query(api.playCatalogue.draftableFactionPage, {
+        rulesetId: ruleset,
+        paginationOpts: { cursor: null, numItems: 1, maximumBytesRead: 4_000_000, ...options },
+      })
+    ).rejects.toThrow(/page size|byte limit/);
+  });
+
+  test.each(['linked', 'other'] as const)('rejects duplicate token fronts for the %s faction', async (key) => {
+    const t = applicationTest();
+    const factions = await t.run(seed);
+    /* The linked faction also has a back, so the duplicate creates a third publication. */
+    await t.run((ctx) =>
+      ctx.db.insert('publication_assets', {
+        asset_type: 'faction-token',
+        asset_id: factions[key],
+        cache_token: 'duplicate',
+        published_at: 2,
+      })
+    );
+    await expect(
+      t.query(api.playCatalogue.draftableFactionPage, {
+        rulesetId: factions.ruleset,
+        paginationOpts: { cursor: null, numItems: 128, maximumBytesRead: 4_000_000 },
+      })
+    ).rejects.toThrow('duplicate faction-token assets');
+  });
+
+  test('a lone token back never supplies the front or makes a faction draftable', async () => {
+    const t = applicationTest();
+    const { ruleset, other } = await t.run(seed);
+    await t.run(async (ctx) => {
+      const front = await ctx.db
+        .query('publication_assets')
+        .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'faction-token').eq('asset_id', other))
+        .unique();
+      await ctx.db.patch('publication_assets', front!._id, { asset_id: `${other}.back` });
+    });
+    const { factions } = await t.query(api.playCatalogue.draftableFactions, { rulesetId: ruleset });
+    expect(factions.find((row) => row.id === other)).toMatchObject({ published: false, token: null });
   });
 
   test('a faction becomes published once its token back completes, and its leader front reads once that face completes', async () => {
@@ -255,21 +343,47 @@ describe('the draft reads the catalogue', () => {
     expect(factions).toHaveLength(499);
   });
 
-  test('500 live linked factions leave no slot for a newer unlinked faction', async () => {
+  test('TTS can find unlinked editions beyond the 500 slots in a Play draft', async () => {
     const t = applicationTest();
     const { ruleset, linked, other } = await t.run(seed);
-    await t.run(async (ctx) => {
+    const last = await t.run(async (ctx) => {
       const source = (await ctx.db.get('factions', linked))!;
       const { _id: _sourceId, _creationTime: _created, ...fields } = source;
       for (let index = 0; index < 498; index += 1) {
         const id = await insertFactionRow(ctx, { ...fields, slug: `linked-${index}` });
         await ctx.db.insert('ruleset_factions', { ruleset_id: ruleset, faction_id: id, position: index + 2 });
       }
-      await insertFactionRow(ctx, { ...fields, slug: 'newer-unlinked' });
+      const id = await insertFactionRow(ctx, { ...fields, slug: 'newer-unlinked' });
+      for (const assetId of [id, `${id}.back`]) {
+        await ctx.db.insert('publication_assets', {
+          asset_type: 'faction-token',
+          asset_id: assetId,
+          cache_token: 'fresh',
+          published_at: 1,
+        });
+      }
+      return id;
     });
     const { factions } = await t.query(api.playCatalogue.draftableFactions, { rulesetId: ruleset });
     expect(factions).toHaveLength(499);
     expect(factions.every((faction) => faction.linked)).toBe(true);
     expect(factions.some((faction) => faction.id === other || faction.slug === 'newer-unlinked')).toBe(false);
+
+    const read = (cursor: string | null) =>
+      t.query(api.playCatalogue.draftableFactionPage, {
+        rulesetId: ruleset,
+        paginationOpts: { cursor, numItems: 128, maximumBytesRead: 4_000_000 },
+      });
+    let result = await read(null);
+    const variants = [...result.page];
+    expect(result.isDone).toBe(false);
+    while (!result.isDone) {
+      result = await read(result.continueCursor);
+      variants.push(...result.page);
+    }
+    expect(new Set(variants.map(({ id }) => id)).size).toBe(501);
+    expect(variants).toHaveLength(501);
+    expect(variants.find(({ id }) => id === linked)).toMatchObject({ linked: true, published: true });
+    expect(variants.find(({ id }) => id === last)).toMatchObject({ linked: false, published: true });
   });
 });

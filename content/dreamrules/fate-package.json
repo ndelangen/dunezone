@@ -1,0 +1,498 @@
+{
+  "format": "dunezone-package",
+  "version": 1,
+  "packageKey": "dreamrules-fate",
+  "items": [
+    {
+      "key": "fate-baliset",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "Baliset",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/baliset.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 1.38,
+            "offset": [-9, -161.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play Baliset to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "This Fate Indicator matches the Baliset card in the Dreamrules Treachery deck."
+      }
+    },
+    {
+      "key": "fate-jubba-cloak",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "Jubba Cloak",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/jubba-cloak.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 0.85,
+            "offset": [0, -161.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play Jubba Cloak to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "This Fate Indicator matches the Jubba Cloak card in the Dreamrules Treachery deck."
+      }
+    },
+    {
+      "key": "fate-kull-wahad",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "Kull Wahad",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/kull-wahad.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 0.94,
+            "offset": [6, -141.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play Kull Wahad to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "This Fate Indicator matches the Kull Wahad card in the Dreamrules Treachery deck."
+      }
+    },
+    {
+      "key": "fate-kulon",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "Kulon",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/kulon.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 0.84,
+            "offset": [0, -161.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play Kulon to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "This Fate Indicator matches the Kulon card in the Dreamrules Treachery deck."
+      }
+    },
+    {
+      "key": "fate-la-la-la",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "La La La",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/la-la-la.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 0.96,
+            "offset": [0, -147.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play La La La to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "This Fate Indicator matches the La La La card in the Dreamrules Treachery deck."
+      }
+    },
+    {
+      "key": "fate-trip-to-gamont",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "Trip to Gamont",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/gamond.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 1.27,
+            "offset": [0, -161.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play Trip to Gamont to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "This Fate Indicator matches the Trip to Gamont card in the Dreamrules Treachery deck."
+      }
+    },
+    {
+      "key": "dreamrules-fate-indicators",
+      "kind": "asset",
+      "type": "deck",
+      "data": {
+        "name": "Dreamrules Fate Indicators",
+        "about": "Deal one indicator to each faction before dealing starting Treachery Cards. An indicator tells you which Worthless card activates your Fate. It does not count toward your hand limit.",
+        "cardback": {
+          "image": "/vector/icon/fate-multicolor.svg",
+          "imageOffset": [0, 0],
+          "imageScale": 1.06,
+          "background": {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "y": 36,
+                "r": 20,
+                "stops": [
+                  ["#741246", 0],
+                  ["#9D296E", 0.74],
+                  ["#E14994", 0.87],
+                  ["#BE347B", 1],
+                  ["#5C0931", 1]
+                ]
+              },
+              {
+                "type": "radial",
+                "y": 36,
+                "r": 20,
+                "stops": [
+                  ["#a63571", 0],
+                  ["#f880c3", 1],
+                  ["#AC3B83", 1]
+                ]
+              }
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.8
+          },
+          "name": "Fate",
+          "emblemBackground": {
+            "color": "#FF6DF3",
+            "intensity": 1
+          },
+          "mode": "custom"
+        }
+      },
+      "members": [
+        {
+          "key": "fate-baliset",
+          "count": 1
+        },
+        {
+          "key": "fate-jubba-cloak",
+          "count": 1
+        },
+        {
+          "key": "fate-kull-wahad",
+          "count": 1
+        },
+        {
+          "key": "fate-kulon",
+          "count": 1
+        },
+        {
+          "key": "fate-la-la-la",
+          "count": 1
+        },
+        {
+          "key": "fate-trip-to-gamont",
+          "count": 1
+        }
+      ],
+      "slot": "fate"
+    }
+  ]
+}

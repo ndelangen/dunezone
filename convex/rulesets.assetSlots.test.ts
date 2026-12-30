@@ -119,6 +119,24 @@ describe('ruleset asset slots', () => {
     ).rejects.toThrow('holds a token bundle');
   });
 
+  test('the optional Fate deck can change without packing a second copy as a custom deck', async () => {
+    const { owner, ruleset, first, second } = await slotFixture();
+    const slot = (asset_id: typeof first.id, slot: 'fate' | 'custom') =>
+      owner.mutation(api.rulesets.setAssetSlot, { ruleset_id: ruleset._id, asset_id, slot });
+    const supply = async () => (await owner.query(api.playCatalogue.rulesetSupply, { rulesetId: ruleset._id }))?.slots;
+
+    await expect(supply()).resolves.toEqual([]);
+    await slot(first.id, 'fate');
+    await expect(slot(first.id, 'custom')).rejects.toThrow("already in the ruleset's Fate deck slot");
+    await slot(second.id, 'fate');
+    await slot(first.id, 'custom');
+    await expect(slot(first.id, 'fate')).rejects.toThrow("already in the ruleset's Custom decks slot");
+    await expect(supply()).resolves.toMatchObject([
+      { slot: 'fate', asset: { id: second.id } },
+      { slot: 'custom', asset: { id: first.id } },
+    ]);
+  });
+
   test('one deck cannot be both the spice deck and an extra spice deck, in either order (#2986)', async () => {
     const { owner, ruleset, first, second } = await slotFixture();
     const slot = (asset_id: typeof first.id, slot: 'spice' | 'spiceExtras') =>

@@ -5911,12 +5911,19 @@
     "credit": "dune-zone-icon",
     "sourceHash": "e630d008038cdbed0f3ccfcbaee410a641f5fb3d11bfc87bbe6b78a6de049fda"
   },
-  "/vector/icon/fate.svg": {
-    "description": "Three crescents and four circles.",
-    "tags": ["vector"],
+  "/vector/icon/fate-multicolor.svg": {
+    "description": "Three gold crescents and four circles on the Fate card back.",
+    "tags": ["Fate", "gold", "crescents", "vector"],
     "subjects": ["symbols"],
     "credit": "gf9-icon",
-    "sourceHash": "fc921c57b0f496601f9ce6dc3ec0fdef3b685b1235883e672705175918c01793"
+    "sourceHash": "bcee65d3611bbde74703cc9803e2f93d79be215e254d5e0e5819efa632b18f27"
+  },
+  "/vector/icon/fate.svg": {
+    "description": "Three crescents and four circles form the Fate symbol.",
+    "tags": ["Fate", "crescents", "vector"],
+    "subjects": ["symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "b33d0465553021fcc7e2621d9df15ffc809426351a9750d53c6efbc569e83db8"
   },
   "/vector/icon/flip.svg": {
     "description": "Two curved arrows pointing in opposite directions.",

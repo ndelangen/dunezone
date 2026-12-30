@@ -22,6 +22,7 @@ import {
   verifyPublicAuthRouting,
   verifyPublishedRulebookReader,
   verifyHomepageShowcases,
+  verifyTtsStarter,
 } from './publisher-deployment-contract';
 
 test('requires both public auth handlers before switching authentication URLs', async () => {
@@ -355,6 +356,158 @@ describe('active deployment gate', () => {
     expect(Number(job?.[1]) * 60_000).toBeGreaterThanOrEqual(
       migrationTimeoutMs + 2 * ACTIVE_DEPLOYMENT_DEADLINE_MS + releaseWorkMs + narrowCheckWorstCaseMs + jobOverheadMs
     );
+  });
+});
+
+describe('production TTS starter check', () => {
+  const rule = 'r'.repeat(32);
+  const api = '/api/tts/v1/';
+  const script = `local api = "${APPLICATION_ORIGIN}${api}"\nlocal label = "Seats:\\n"`;
+  const hand = { Name: 'HandTrigger' };
+  const attachment = 'attachment; filename="Dune Zone.json"';
+  const mesh = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+    'base64'
+  );
+  const pngResponse = () => new Response(png, { headers: { 'Content-Type': 'image/png' } });
+  const imagePath = (id: string) => api + 'images/faction-tokens/' + id + '/token.png?v=current';
+  function edition(id: string, linked: boolean) {
+    const root = '/published/faction-tokens/' + id;
+    return {
+      id,
+      linked,
+      published: true,
+      token: root + '/token.jpg?v=current',
+      tokenBack: root + '.back/token.jpg?v=current',
+    };
+  }
+  const own = edition('a'.repeat(32), true);
+  const other = edition('b'.repeat(32), false);
+  function responses() {
+    const starter = { Hands: { Enable: true }, ObjectStates: [hand], LuaScript: script };
+    const catalogue = { rulesets: [{ ready: false }, { id: rule, ready: true }] };
+    const draft = { ruleset: { id: rule }, factions: [other, { ...own, published: false }, own] };
+    const kit = { faction: { id: own.id }, data: { name: 'Faction' }, token: own.token, tokenBack: own.tokenBack };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json(starter, { headers: { 'Content-Disposition': attachment } }))
+      .mockResolvedValueOnce(new Response(mesh))
+      .mockImplementationOnce(async () => Response.json(catalogue))
+      .mockImplementationOnce(async () => Response.json(draft))
+      .mockImplementationOnce(async () => Response.json(kit));
+    const verify = () => verifyTtsStarter(Buffer.from(JSON.stringify(starter)), fetcher);
+    return { fetcher, starter, catalogue, draft, kit, verify };
+  }
+
+  test.each([own, other])('prefers a linked edition but accepts an unlinked one, linked=$linked', async (pick) => {
+    const { fetcher, draft, kit, verify } = responses();
+    if (!pick.linked) {
+      draft.factions.pop();
+    }
+    Object.assign(kit, { faction: { id: pick.id }, token: pick.token, tokenBack: pick.tokenBack });
+    fetcher.mockResolvedValueOnce(pngResponse());
+    await expect(verify()).resolves.toBe(imagePath(pick.id));
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(
+      [
+        '/downloads/dune-zone.json',
+        '/obj/ruleset/collider.obj',
+        api + 'catalogue.json',
+        api + 'rulesets/' + rule + '.json',
+        api + 'factions/' + pick.id + '.json',
+        imagePath(pick.id),
+      ].map((path) => APPLICATION_ORIGIN + path)
+    );
+    for (const [, init] of fetcher.mock.calls) {
+      expect(init).toEqual({ method: 'GET', redirect: 'error', signal: expect.any(AbortSignal) });
+    }
+  });
+
+  test.each([
+    { LuaScriptState: 'private' },
+    { ObjectStates: [hand, { Name: 'Deck' }] },
+    { Hands: { Enable: false } },
+    { LuaScript: script + ' local texture = "file:///cache/t.png"' },
+    { LuaScript: script + ' local texture = "C:\\\\Games\\\\t.png"' },
+  ])('refuses a saved game or local preview', async (fields) => {
+    const { fetcher, starter, verify } = responses();
+    Object.assign(starter, fields);
+    await expect(verify()).rejects.toThrow('TTS');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test('requires an attachment and a bounded OBJ with faces', async () => {
+    await expect(
+      verifyTtsStarter(Buffer.alloc(0), vi.fn<typeof fetch>().mockResolvedValue(Response.json({})))
+    ).rejects.toThrow('save as');
+    for (const body of ['<html>fallback</html>', mesh + ' '.repeat(64 * 1024)]) {
+      const { starter } = responses();
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(starter, { headers: { 'Content-Disposition': attachment } }))
+        .mockResolvedValueOnce(new Response(body));
+      await expect(verifyTtsStarter(Buffer.from(JSON.stringify(starter)), fetcher)).rejects.toThrow('collider');
+    }
+  });
+
+  test('checks catalogue IDs before using them in a request', async () => {
+    const { fetcher, catalogue, verify } = responses();
+    catalogue.rulesets[1].id = '../other';
+    await expect(verify()).rejects.toThrow('playable');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  test('rejects a kit for a different edition', async () => {
+    const { verify, kit } = responses();
+    kit.tokenBack = other.tokenBack;
+    await expect(verify()).rejects.toThrow('both token faces');
+  });
+
+  test('compares the starter bytes even when both files parse to the same save', async () => {
+    const { starter, fetcher } = responses();
+    const expected = Buffer.from(JSON.stringify(starter) + '\n');
+    await expect(verifyTtsStarter(expected, fetcher)).rejects.toThrow('differs from the assembled release');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test('tries another published faction when the first token has no source JPEG', async () => {
+    const { fetcher, verify } = responses();
+    fetcher
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(pngResponse());
+    await expect(verify()).resolves.toBe(imagePath(other.id));
+    expect(fetcher.mock.calls.slice(5).map(([url, init]) => [url, init?.method])).toEqual([
+      [APPLICATION_ORIGIN + imagePath(own.id), 'GET'],
+      [APPLICATION_ORIGIN + own.token.split('?')[0], 'HEAD'],
+      [APPLICATION_ORIGIN + imagePath(other.id), 'GET'],
+    ]);
+  });
+
+  test('limits absent artwork to three published candidates', async () => {
+    const { draft, fetcher, verify } = responses();
+    draft.factions.push(edition('c'.repeat(32), false), edition('d'.repeat(32), false));
+    fetcher.mockImplementation(async () => new Response(null, { status: 404 }));
+    await expect(verify()).resolves.toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(11);
+  });
+
+  test('fails a missing PNG for an available JPEG', async () => {
+    const { fetcher, verify } = responses();
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(new Response(null));
+    await expect(verify()).rejects.toThrow('missing for a published JPEG');
+  });
+
+  test.each([
+    [() => new Response(png, { headers: { 'Content-Type': 'text/html' } }), 'image/png'],
+    [() => new Response('fallback', { headers: { 'Content-Type': 'image/png' } }), 'PNG'],
+    [() => new Response(png.subarray(0, 24), { headers: { 'Content-Type': 'image/png' } }), 'incomplete'],
+    [() => new Response(new Uint8Array(8 * 1024 * 1024 + 1)), 'exceeded'],
+    [() => new Response(null, { status: 503 }), 'HTTP 503'],
+  ] as const)('rejects unusable token responses', async (makeResponse, error) => {
+    const { fetcher, verify } = responses();
+    fetcher.mockResolvedValueOnce(makeResponse());
+    await expect(verify()).rejects.toThrow(error);
   });
 });
 

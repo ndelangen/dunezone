@@ -10,7 +10,7 @@ export type PublicCache = {
 export async function publicCacheKey(
   url: URL,
   cache: PublicCache,
-  kind: 'html' | 'png' | 'artwork' | 'sitemap'
+  kind: 'html' | 'png' | 'artwork' | 'sitemap' | 'tts'
 ): Promise<Request> {
   const normalized = new URL(url);
   normalized.hash = '';
@@ -21,7 +21,7 @@ export async function publicCacheKey(
 }
 
 /** Only explicit public successes can be stored, before any delivery headers are stripped. */
-function canStore(response: Response): boolean {
+export function canStore(response: Response): boolean {
   return (
     response.status === 200 &&
     !response.headers.has('Set-Cookie') &&
@@ -33,7 +33,7 @@ function canStore(response: Response): boolean {
 export async function publicCachedResponse(
   cache: PublicCache | undefined,
   url: URL,
-  kind: 'html' | 'png' | 'artwork' | 'sitemap',
+  kind: 'html' | 'png' | 'artwork' | 'sitemap' | 'tts',
   generate: () => Promise<Response>,
   lifetime: (response: Response) => number
 ): Promise<Response> {

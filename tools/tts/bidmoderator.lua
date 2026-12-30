@@ -1,0 +1,102 @@
+local BidModerator = {}
+local serial = 0
+
+-- Only a live, unpaid card can be corrected.
+local function correcting(play, auction, bid)
+    if auction.prepared or not bid or not bid.lot
+        or bid.lot ~= auction.current or bid.unsold or auction.award or auction.returning then return false end
+    local payment = bid.payment or auction.payment
+    return not (payment and payment.step == play.phaseStep and payment.lot == bid.lot)
+end
+
+local function panel(color, auction, bid, correct)
+    local manual = auction.count == 0 or auction.standalone ~= nil
+    local controls = {}
+    if correct then
+        if bid.turn then
+            controls[1] = {
+                bid.paused and {"Resume bidding", "resume"} or {"Pause bidding", "pause"},
+                {"Back one bidder", "back"},
+                {bid.start and "Accept this bid" or "Skip bidder", "skip"}
+            }
+        end
+        local row = {}
+        if bid.opener then row[#row+1] = {"Restart this lot", "restart"} end
+        if not bid.high then row[#row+1] = {"End bidding without a sale", "close"}
+        elseif bid.turn then row[#row+1] = {"Confirm winner", "confirm"} end
+        if #row > 0 then controls[#controls+1] = row end
+    end
+
+    local offset = auction.standalone and 54 or 0
+    local height = 308 - offset + (#controls > 0 and 46 + #controls * 50 or 0)
+    local top = height/2
+    local id = "bidOptions_" .. color
+    local xml = BidPanel.frame(id, color, 572, height)
+    local function text(x, y, width, size, value, ink, align)
+        xml[#xml+1] = string.format([[
+            <Text position="%d %d 0" width="%d" height="36" fontSize="%d" alignment="%s"
+                color="%s" raycastTarget="false">%s</Text>
+]], x, top-y, width, size, align or "MiddleCenter", ink or "#F6CF8D", value)
+    end
+    serial = serial + 1
+    local actions = {}
+    local function button(x, y, width, label, command, selected)
+        local key = "bidOption" .. serial .. "_" .. command
+        actions[key] = command
+        local colors = selected and "#E0B97B|#F0CB8A|#C9A063|#DCB475" or "#403529|#765536|#322720|#332923"
+        if command == "dismiss" then colors = "#191716|#403529|#322720|#332923" end
+        xml[#xml+1] = string.format([[
+            <Button id="%s" onClick="bidChoice" position="%d %d 0" width="%d" height="42"
+                colors="%s" textColor="%s" fontSize="18">%s</Button>
+]], key, x, top-y, width, colors, selected and "#211C18" or "#FFE9BE", label)
+    end
+    BidPanel.heading(xml, 572, top-42, "Bidding options", 26)
+    text(-196, 94, 124, 19, "Bid timer", nil, "MiddleLeft")
+    button(-30, 94, 184, "30 seconds", "timed", not auction.untimed)
+    button(164, 94, 184, "Unlimited", "untimed", auction.untimed)
+    if not auction.standalone then
+        text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft")
+        button(-62, 148, 120, "Auto", "auto", not auction.count and not auction.fewer)
+        button(67, 148, 120, "One fewer", "fewer", auction.fewer)
+        button(196, 148, 120, "Manual", "manual", manual)
+    end
+    local hint = auction.standalone and "Pick a faction to start each bid."
+        or manual and "Pick a faction to start each bid. Move cards by hand."
+        or auction.count and "The dial is set to " .. auction.count .. (auction.count == 1 and " card." or " cards.")
+        or auction.fewer and "Deal one fewer card than the number of eligible bidders."
+        or "Deal one card per eligible bidder."
+    text(0, 198-offset, 528, 17, hint, "#D9C6AA")
+    if #controls > 0 then BidPanel.heading(xml, 572, top-244+offset, "Current lot", 21) end
+    for i, row in ipairs(controls) do
+        local pitch = 528/#row
+        for j, action in ipairs(row) do
+            button((j-(#row+1)/2)*pitch, 242-offset+i*50, pitch-10, action[1], action[2])
+        end
+    end
+    button(0, height-46, 154, "Close", "dismiss")
+    return {id=id, xml=BidPanel.finish(xml), actions=actions}
+end
+
+function BidModerator.open(play, color)
+    local owner = BidJournal.viewer(color)
+    if not owner then return end
+    local auction, bid = play.auction, play.bidder
+    local correct = correcting(play, auction, bid)
+    local view = panel(color, auction, bid, correct)
+    -- A timeout, payment or a hand change can advance the auction while
+    -- someone is reading the panel. Discard its controls with the old lot.
+    local step, lot, prepared = play.phaseStep, auction.current, auction.prepared
+    local turn, amount, paused = bid and bid.turn, bid and bid.amount, bid and bid.paused
+    local count, fewer, untimed = auction.count, auction.fewer, auction.untimed
+    function view.valid(active)
+        return active == play and not play.queue and play.phaseStep == step and play.auction == auction
+            and auction.current == lot and auction.prepared == prepared and play.bidder == bid
+            and auction.count == count and auction.fewer == fewer and auction.untimed == untimed
+            and (not bid or bid.turn == turn and bid.amount == amount and bid.paused == paused)
+            and BidJournal.viewer(color) == owner
+            and (not correct or correcting(play, auction, bid))
+    end
+    BidJournal.options(color, view)
+end
+
+return BidModerator

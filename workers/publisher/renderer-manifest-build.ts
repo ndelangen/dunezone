@@ -204,6 +204,8 @@ export function isRendererManifestAsset(relativePath: string): boolean {
     !normalizedPath.startsWith('vector/') &&
     // OBJ pieces live outside the renderer identity (#309): committed bytes, CI-diff guarded.
     !normalizedPath.startsWith('obj/') &&
+    /* The downloadable TTS game changes independently of the sheets it loads. */
+    normalizedPath !== 'downloads/dune-zone.json' &&
     // The band video is app chrome; capture never sees it, so it must not reprice sheets.
     !normalizedPath.startsWith('video/') &&
     // The standalone tools: their tile pictures and their prerendered pages, which name hashed chunks and so change with every build.

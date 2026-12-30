@@ -4,7 +4,7 @@ import { finishTransitions, waitForFrame } from '@sb/storyWaits';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { install, lastCommand, session } from './game.stories.fixture';
-import { mapViewPoint, waitForPlayCamera } from './mapView.stories.fixture';
+import { SETTLE, mapViewPoint, waitForPlayCamera, waitForTableOpen } from './mapView.stories.fixture';
 import { handAndSpiceMeta } from './panel.hand.stories.fixture';
 import { openTab, settled } from './playing.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot } from './product.stories.fixture';
@@ -46,9 +46,17 @@ export const SpiceReserveRoundTrip = meta.story({
     const token = page.getByRole('button', { name: 'Drag 37 spice to the table' });
     await userEvent.click(token);
     await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
-    await waitForPlayCamera(canvasElement.ownerDocument);
-    const [x, y] = mapViewPoint(canvasElement.ownerDocument, [0, 0.18, -1]);
-    await dragTo(token, { x, y });
+    const document = canvasElement.ownerDocument;
+    await waitForPlayCamera(document);
+    await waitForTableOpen(document);
+    /* A reserve drop only reaches the table when the canvas is under the pointer. */
+    const scene = document.querySelector('canvas')!;
+    const target = await waitForFrame(async () => {
+      const [x, y] = mapViewPoint(document, [0, 0.18, -1]);
+      await expect(document.elementFromPoint(x, y)).toBe(scene);
+      return { x, y };
+    }, SETTLE);
+    await dragTo(token, target);
     const command = lastCommand();
     await expect(command?.action).toMatchObject({ kind: 'reserve-withdraw', amount: 37, position: expect.any(Array) });
     if (command?.action.kind === 'reserve-withdraw') {

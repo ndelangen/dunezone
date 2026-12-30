@@ -30,9 +30,8 @@ import { checkPlayGameName, PLAY_NAME_CHECK_MODEL, playNameCheckSchema } from '.
 import { createPendingGame } from './lib/playProvisioningSchedule';
 import { playCreateQuota, playNameCheckCapacity, playRateLimiter } from './lib/playRateLimits';
 import { atPlaySeatLimit } from './lib/playSeats';
-import { rulesetBoard, rulesetBoardState } from './lib/rulesetBoard';
 import { rulesetFactionLinksByCreation } from './lib/rulesetFactionLinks';
-import { rulesetDeck } from './lib/rulesetSlots';
+import { rulesetObjection, rulesetPlayStatusReader } from './lib/rulesetSlots';
 
 /*
  * Real games: any active signed-in player may create and enter one. The lobby is unlisted rather
@@ -40,49 +39,6 @@ import { rulesetDeck } from './lib/rulesetSlots';
  * Convex holds the directory record and its credentials; the game Worker owns everything the game
  * does from provisioning on.
  */
-
-const DECK_CARD = 'deck-card';
-
-/** Whether a deck has at least one member; the full readiness check is the game Worker's capture at provisioning. */
-async function deckHasMembers(ctx: QueryCtx, assetId: Id<'assets'>) {
-  const relation = await ctx.db
-    .query('asset_relations')
-    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', assetId).eq('kind', DECK_CARD))
-    .first();
-  return relation !== null;
-}
-
-/**
- * Why a ruleset cannot start a game yet, from what the directory can see: both required decks must be slotted and hold at least one card.
- * Null when nothing here objects;
- * the Worker's capture still decides completeness.
- */
-async function rulesetObjection(
-  ctx: QueryCtx,
-  rulesetId: Id<'rulesets'>,
-  board?: Awaited<ReturnType<typeof rulesetBoardState>>
-) {
-  const state = board ?? (await rulesetBoardState(ctx, rulesetId));
-  if (!(board ? board.usable : await rulesetBoard(ctx, rulesetId))) {
-    return 'No usable board is linked.';
-  }
-  if (state.skinsPending) {
-    return 'The board skins are still being made. Try again in a few minutes.';
-  }
-  for (const [slot, label] of [
-    ['treachery', 'treachery deck'],
-    ['spice', 'spice deck'],
-  ] as const) {
-    const deck = await rulesetDeck(ctx, rulesetId, slot);
-    if (!deck) {
-      return `No ${label} is linked.`;
-    }
-    if (!(await deckHasMembers(ctx, deck._id))) {
-      return `The ${label} is empty.`;
-    }
-  }
-  return null;
-}
 
 const RULESET_CHOICE_LIMIT = 200;
 
@@ -243,15 +199,14 @@ export const creatable = viewerQuery({
       .query('rulesets')
       .withIndex('by_deleted_name', (q) => q.eq('is_deleted', false))
       .take(RULESET_CHOICE_LIMIT);
+    const status = rulesetPlayStatusReader(ctx, 'directory');
     const rulesets = [];
     for (const row of rows) {
-      const board = await rulesetBoardState(ctx, row._id);
       rulesets.push({
         id: row._id,
         slug: row.slug,
         name: row.name,
-        objection: await rulesetObjection(ctx, row._id, board),
-        selectable: board.usable,
+        ...(await status(row._id)),
       });
     }
     const chosen = rulesetId === undefined ? undefined : rows.find((row) => row._id === rulesetId);
