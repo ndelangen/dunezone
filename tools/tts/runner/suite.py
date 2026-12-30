@@ -50,7 +50,7 @@ def discover(paths, pattern):
     files = scenario_files(paths)
     for path, group in zip(files, collect(files)):
         if group.get("error"):
-            if pattern in str(path) or any(pattern in name for name in group["names"]):
+            if pattern in str(path) or any(pattern in str(Scenario(path, name)) for name in group["names"]):
                 yield Scenario(path, "collection", group["error"])
             continue
         for name in group["names"]:

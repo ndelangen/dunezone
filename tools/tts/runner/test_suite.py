@@ -262,6 +262,8 @@ export const test_badge = scenario((table) => {
         case = report["cases"][1]
         self.assertIn("error TS2322", case["error"])
         self.assertEqual(case["runs"], {})
+        selected = self.cli(1, "--filter", "imported.scenario.ts::test_bad")
+        self.assertIn("error TS2322", selected["cases"][0]["error"])
 
     def test_numeric_keys_cannot_collide_in_a_checkpoint(self):
         self.scenario("mixed", """
