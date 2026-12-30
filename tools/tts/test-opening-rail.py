@@ -262,6 +262,48 @@ class OpeningRailTest(unittest.TestCase):
         self.assertIn("too few cards", self.g.warning)
         self.assertNotRegex(self.g.warning, r"\d")
 
+    def test_short_public_deck_suggests_a_traitor_count_that_works(self):
+        g = self.g
+        g.medallion()
+        tile = g.find("dz:setup:coin")
+        g.onObjectNumberTyped(tile, "White", 5)
+        self.execute("""
+            printToAll = function(text) public = text end
+            printToColor = function(text, color) warning, recipient = text, color end
+        """)
+        self.press("deal", "Red")
+        self.assertIsNone(g.public)
+        self.assertEqual(g.recipient, "Red")
+        self.assertIn("8 cards", g.warning)
+        self.assertIn("Type 4 over the gold phase icon", g.warning)
+        self.assertEqual(g.play.opening.count, 5)
+        self.assertEqual(len(g.calls), 0)
+        g.onObjectNumberTyped(tile, "Red", 4)
+        self.press("deal", "Red")
+        self.assertEqual((len(g.hands.White), len(g.hands.Red)), (4, 4))
+
+    def test_short_deck_after_a_single_deal_keeps_counts_private(self):
+        g = self.g
+        g.medallion()
+        g.onObjectNumberTyped(g.find("dz:setup:coin"), "White", 5)
+        self.press("seat1")
+        self.execute("printToColor = function(text) warning = text end")
+        self.press("deal", "Red")
+        self.assertIn("finish by hand", g.warning)
+        self.assertNotRegex(g.warning, r"\d")
+        self.assertEqual((len(g.hands.White), len(g.hands.Red)), (5, 0))
+
+    def test_an_unused_hand_cannot_change_the_short_deck_warning(self):
+        g = self.g
+        g.medallion()
+        g.onObjectNumberTyped(g.find("dz:setup:coin"), "White", 5)
+        self.execute("printToColor = function(text) warning = text end")
+        self.press("deal")
+        warning = g.warning
+        self.execute('warning = nil; hands.Green[1] = pile("dz:traitors", 1, 100)')
+        self.press("deal")
+        self.assertEqual(g.warning, warning)
+
     def test_deal_controls_share_the_lower_slot_and_restore_removes_old_controls(self):
         deal = self.g.find("dz:opening:deal")
         self.assertEqual((deal.getPosition().x, deal.getPosition().z), (0, -4.8))

@@ -445,6 +445,16 @@ local function recipients(s, kind, seat, held)
     return orders, wanted
 end
 
+local function shortDeck(role, count, players)
+    local names = {[traitor]="traitor", [skills]="Leader Skill", [treachery]="Treachery", [fate]="Fate"}
+    local supply = "The " .. names[role] .. " deck has " .. count .. (count == 1 and " card. " or " cards. ")
+    if role == traitor and count >= players then
+        local each = math.floor(count / players)
+        return supply .. "Type " .. each .. " over the gold phase icon, then click Deal."
+    end
+    return supply .. "Deal by hand or skip this deck."
+end
+
 function OpeningCards.act(play, action, seat, done)
     local s = play.opening
     if s.skillsJoining then return done("Wait for the deck to land.") end
@@ -461,7 +471,13 @@ function OpeningCards.act(play, action, seat, done)
     if not orders then return done(wanted) end
     if wanted == 0 then return done() end
     if wanted > cards.count then
-        return done("There are too few cards in the deck to finish this deal.")
+        -- Quote only a public pile before the first deal. Older tables can
+        -- start with private packs, and remaining orders can reveal hands.
+        if not seat and not next(dealt) and #cards.piles == 1
+            and not Tabletop.inHandOrHidden(cards.piles[1]) then
+            return done(shortDeck(role, cards.count, #s.players))
+        end
+        return done("There are too few cards. Check the deck and finish by hand.")
     end
     if role == treachery and #cards.piles ~= 1 then return done("Stack the treachery deck first.") end
     local pile, total = stack(cards, role), cards.count
