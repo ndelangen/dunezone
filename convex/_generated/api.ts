@@ -214,6 +214,7 @@ import type * as treacheryTrackerTool from "../treacheryTrackerTool.js";
 import type * as types from "../types.js";
 import type * as videoAlerts from "../videoAlerts.js";
 import type * as videoLookup from "../videoLookup.js";
+import type * as videoThumbnails from "../videoThumbnails.js";
 import type * as videos from "../videos.js";
 
 import type {
@@ -430,6 +431,7 @@ const fullApi: ApiFromModules<{
   types: typeof types;
   videoAlerts: typeof videoAlerts;
   videoLookup: typeof videoLookup;
+  videoThumbnails: typeof videoThumbnails;
   videos: typeof videos;
 }> = anyApi as unknown as typeof fullApi;
 

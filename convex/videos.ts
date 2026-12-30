@@ -56,6 +56,7 @@ const videoCardValidator = v.object({
   recordedOn: v.union(v.string(), v.null()),
   minutes: v.union(v.number(), v.null()),
   summary: v.union(v.string(), v.null()),
+  thumbnailUrl: v.union(v.string(), v.null()),
   rulesets: v.array(v.string()),
   factions: v.array(v.string()),
   addedAt: v.number(),
@@ -81,6 +82,7 @@ function card(video: Doc<'videos'>) {
     recordedOn: video.recorded_on ?? null,
     minutes: video.minutes ?? null,
     summary: video.summary ?? null,
+    thumbnailUrl: video.thumbnail_url ?? null,
     rulesets: video.rulesets,
     factions: video.factions,
     addedAt: video.created_at,
@@ -247,7 +249,7 @@ export const post = mutation({
       refuse('That is enough videos for one day. Post more tomorrow.');
     }
     const user = await ctx.db.get('users', userId);
-    await ctx.db.insert('videos', {
+    const videoId = await ctx.db.insert('videos', {
       source: link.source,
       source_id: link.sourceId,
       title,
@@ -265,6 +267,9 @@ export const post = mutation({
       ...(user?.isAdmin ? { reviewed_at: now } : {}),
       open_flags: 0,
     });
+    if (link.source === 'youtube') {
+      await ctx.scheduler.runAfter(0, internal.videoThumbnails.copy, { videoId });
+    }
     return { sourceId: link.sourceId, existed: false };
   },
 });
@@ -509,5 +514,15 @@ export const admitLookup = internalMutation({
   handler: async (ctx) => {
     const userId = await requireAuthUserId(ctx);
     return (await limiter.limit(ctx, 'videoLookup', { key: userId })).ok;
+  },
+});
+
+/** The YouTube id whose picture a video still lacks, or null when there is nothing to copy. */
+export const thumbnailSource = internalQuery({
+  args: { videoId: v.id('videos') },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    const video = await ctx.db.get('videos', args.videoId);
+    return video && video.source === 'youtube' && video.thumbnail_url === undefined ? video.source_id : null;
   },
 });

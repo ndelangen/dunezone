@@ -81,33 +81,20 @@ export function WatchLink({
 
 /**
  * The picture of a video at 16:9, with its length when known and its language when not English.
- * A YouTube video shows its own thumbnail;
- * a Twitch recording, or a picture that does not load, shows a dark frame with a play mark.
+ * A YouTube video shows its picture from our own storage, copied when it was posted, so no page asks YouTube for anything before the reader presses play;
+ * a Twitch recording, or a video whose picture is not copied yet, shows a dark frame with a play mark.
  */
 export function VideoFrame({
   video,
   large = false,
   bare = false,
 }: Readonly<{ video: Video; large?: boolean; bare?: boolean }>) {
-  /* A large frame asks for the sharpest picture first; YouTube has none for some videos, so it steps down before giving up. */
-  const sizes = large ? ['maxresdefault', 'sddefault', 'hqdefault'] : ['mqdefault'];
-  const [step, setStep] = useState(0);
-  const setFailed = (_failed: true) => setStep((current) => current + 1);
-  const picture =
-    video.source === 'youtube' && step < sizes.length
-      ? `https://i.ytimg.com/vi/${video.sourceId}/${sizes[step]}.jpg`
-      : null;
+  const [failed, setFailed] = useState(false);
+  const picture = failed ? null : video.thumbnailUrl;
   return (
     <div className={styles.frame}>
       {picture ? (
-        <img
-          src={picture}
-          alt=""
-          loading="lazy"
-          onError={() => setFailed(true)}
-          /* YouTube answers a missing size with a 120px placeholder rather than an error. */
-          onLoad={(event) => (event.currentTarget.naturalWidth <= 120 ? setFailed(true) : undefined)}
-        />
+        <img src={picture} alt="" loading="lazy" onError={() => setFailed(true)} />
       ) : (
         <div className={styles.noPicture} aria-hidden>
           <Play size={large ? 44 : 26} />

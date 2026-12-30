@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vite-plus/test';
 
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 
 const LINK = 'https://www.youtube.com/watch?v=teFtMnO17_s';
@@ -92,7 +92,7 @@ test('a flag marks the video, counts once per person, alerts once, and an admin 
     expect(await viewer.query(api.videos.viewerFlagged, { sourceId: 'teFtMnO17_s' })).toBe(true);
     expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('flagged');
     const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
-    expect(scheduled).toHaveLength(1);
+    expect(scheduled.filter((job) => job.name.includes('videoAlerts'))).toHaveLength(1);
 
     await expect(viewer.query(api.videos.reviewQueue, {})).rejects.toThrow();
     const queue = await admin.query(api.videos.reviewQueue, {});
@@ -179,4 +179,54 @@ test('one person posts a bounded number of videos a day', async () => {
   await expect(poster.mutation(api.videos.post, { ...details, link: 'https://youtu.be/bbbbbbbbbbb' })).rejects.toThrow(
     'enough videos'
   );
+});
+
+test("a posted YouTube video's picture is copied to our storage, and the large size falls back to the small one", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('USER_IMAGE_INGEST_BASE_URL', 'https://worker.test');
+  vi.stubEnv('USER_IMAGE_PUBLIC_BASE_URL', 'https://dune.zone');
+  try {
+    const { t, poster } = await people();
+    const key = `${'a'.repeat(64)}.jpg`;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const body = JSON.parse(init?.body as string) as { token: string; source_url: string };
+        /* Copies other tests scheduled may land on this stub too; only this test's video counts. */
+        if (!body.source_url.includes('thumbnail01')) {
+          return Response.json({ error: 'Not this test' }, { status: 422 });
+        }
+        asked.push(body.source_url);
+        if (body.source_url.includes('maxresdefault')) {
+          return Response.json({ error: 'The image could not be fetched' }, { status: 422 });
+        }
+        expect(await t.query(api.ingestTokens.check, { token: body.token, now: Date.now() })).toEqual({
+          valid: true,
+          kind: 'video_thumbnail',
+        });
+        const result = { url: `https://dune.zone/user-images/${key}`, width: 320, height: 180 };
+        expect(await t.mutation(api.ingestTokens.consume, { token: body.token, result, r2_keys: [key] })).toEqual({
+          ok: true,
+        });
+        return Response.json({ ok: true });
+      })
+    );
+    await poster.mutation(api.videos.post, { ...details, link: 'https://youtu.be/thumbnail01' });
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(asked).toEqual([
+      'https://i.ytimg.com/vi/thumbnail01/maxresdefault.jpg',
+      'https://i.ytimg.com/vi/thumbnail01/mqdefault.jpg',
+    ]);
+    const page = await t.query(api.videos.watch, { sourceId: 'thumbnail01' });
+    expect(page?.video.thumbnailUrl).toBe(`https://dune.zone/user-images/${key}`);
+    /* Nothing left to copy, so a second run asks for nothing. */
+    await t.action(internal.videoThumbnails.copy, { videoId: page!.video.id });
+    expect(asked).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  }
 });

@@ -931,6 +931,8 @@ export default defineSchema({
     recorded_on: v.optional(v.string()),
     minutes: v.optional(v.number()),
     summary: v.optional(v.string()),
+    /** The video's picture on our own storage, once it has been copied from the source; until then the pages draw a plain frame. */
+    thumbnail_url: v.optional(v.string()),
     rulesets: v.array(v.string()),
     factions: v.array(v.string()),
     posted_by: v.id('users'),

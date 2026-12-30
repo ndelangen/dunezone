@@ -245,6 +245,8 @@ function baselineDatabase(): StorybookDatabase {
       recorded_on: video.recorded_on,
       minutes: video.minutes,
       summary: video.summary,
+      /* Storybook has no image storage, so its seeded videos point at YouTube's own picture. */
+      thumbnail_url: `https://i.ytimg.com/vi/${video.source_id}/mqdefault.jpg`,
       rulesets: [...video.rulesets],
       factions: [...video.factions],
       posted_by: ref(VIEWER_KEY),
