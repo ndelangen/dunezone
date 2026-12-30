@@ -11,9 +11,10 @@ Leave automatic fixes and approvals off. When a free allowance runs out, reviews
 the next reset. A skipped review tells us nothing about the change.
 
 The [React Doctor workflow](../../.github/workflows/react-doctor.yml) runs on pull requests
-ready for review that change TSX files, TypeScript under `src` or `tools/svg-authoring`, or the
-workflow itself. It reads the repository and reports new findings in the job summary. A red
-job means the scan failed. Findings leave the job green. Neither result blocks a merge.
+ready for review. The action reads the full list of changed files with Git and skips analysis
+when none qualify. GitHub's path filters only check the first 300 files, so we leave them off.
+The job summary shows new findings. A red job means the scan failed. Findings leave the job
+green. Neither result blocks a merge.
 
 Vortex and PR Quorum post review comments. Their GitHub Apps can read code and post checks
 without permission to push commits. Keep Vortex findings neutral and leave Auto patch and

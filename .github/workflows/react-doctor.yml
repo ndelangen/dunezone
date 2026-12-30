@@ -3,11 +3,6 @@ name: React Doctor
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "src/**/*.ts"
-      - "**/*.tsx"
-      - "tools/svg-authoring/**/*.ts"
-      - ".github/workflows/react-doctor.yml"
 
 permissions:
   contents: read
