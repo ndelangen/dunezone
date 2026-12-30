@@ -31,13 +31,16 @@ def test_kiss_opening_bid_wins_after_five_passes(table):
     click_bid(game, "Lay out cards")
     click_bid(game, "Start bidding")
     table.expect("JSON.decode(onSave()).bidder.lot", "1")
+    table.expect("type(JSON.decode(onSave()).bidder.turn)", "number")
     opener = table.eval("JSON.decode(onSave()).bidder.turn")
 
     table.step("Bid one spice and pass for every other faction")
     click_bid(game, "+")
     click_bid(game, "Confirm")
-    for _ in range(5):
+    for _ in range(4):
         click_bid(game, "Pass")
+    table.expect("type(JSON.decode(onSave()).bidder.turn)", "number", label="One challenger remains")
+    click_bid(game, "Pass")
     table.expect("JSON.decode(onSave()).bidder.turn", None)
     table.expect("JSON.decode(onSave()).bidder.high", opener)
     table.expect("JSON.decode(onSave()).bidder.amount", 1)

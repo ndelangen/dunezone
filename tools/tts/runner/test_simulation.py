@@ -99,6 +99,13 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(self.sim.run("return destroyed, cube.getDescription()"), ["c0ffee", "3"])
         self.assertEqual(self.sim.capture()["ObjectStates"], [])
 
+    def test_upright_piece_stays_upright_on_both_flip_paths(self):
+        self.sim.load({"ObjectStates": [{"GUID": "faced0", "Name": "Card", "Transform": {"rotZ": 90}}]})
+        self.sim.flip("faced0")
+        self.assertEqual(self.sim.run("return getObjectFromGUID('faced0').getRotation().z"), 90)
+        self.sim.run("getObjectFromGUID('faced0').flip()")
+        self.assertEqual(self.sim.run("return getObjectFromGUID('faced0').getRotation().z"), 90)
+
     def test_flip_respects_both_vetoes_and_reports_result(self):
         self.sim.load({
             "LuaScript": """
@@ -130,6 +137,63 @@ class SimulationTest(unittest.TestCase):
     def test_duplicate_guids_fail_at_load(self):
         with self.assertRaisesRegex(LuaError, "Duplicate saved GUID"):
             self.sim.load({"ObjectStates": [{"GUID": "abc123"}, {"GUID": "abc123"}]})
+
+    def test_spawn_reserves_nested_piece_attachment_and_state_guids(self):
+        piece = {
+            "GUID": "000001", "Name": "BlockSquare",
+            "ChildObjects": [{"GUID": "000002", "Name": "BlockSquare"}],
+            "States": {"2": {"GUID": "000003", "Name": "BlockSquare"}},
+        }
+        self.sim.load({"ObjectStates": [
+            {"Name": "BlockSquare"},
+            {"GUID": "ba9000", "Name": "Bag", "ContainedObjects": [piece]},
+        ]})
+        self.sim.run("""
+            local fresh = spawnObject({type="BlockSquare"})
+            local piece = getObjectFromGUID("ba9000").takeObject({guid="000001"})
+            assert(piece.getGUID() == "000001")
+            assert(piece.removeAttachment(0).getGUID() == "000002")
+            assert(piece.setState(2).getGUID() == "000003")
+            assert(getObjectFromGUID(fresh.getGUID()) == fresh)
+        """)
+        self.assertEqual(len(self.sim.snapshot()), 5)
+
+    def test_attachments_survive_capture_and_detach_in_world_space(self):
+        self.sim.load({"ObjectStates": [
+            {"GUID": "aaaaaa", "Name": "BlockSquare", "Transform": {"posX": 5, "rotY": 90, "scaleZ": 2}},
+            {"GUID": "bbbbbb", "Name": "BlockSquare", "Nickname": "marker", "GMNotes": "icon",
+             "Transform": {"posX": 9, "rotY": 120},
+             "LuaScript": "function onSave() return 'attached' end"},
+        ]})
+        self.sim.run("""
+            local base = getObjectFromGUID("aaaaaa")
+            base.addAttachment(getObjectFromGUID("bbbbbb"))
+            assert(not getObjectFromGUID("bbbbbb"))
+            assert(base.getData().ChildObjects[1].GUID == "bbbbbb")
+        """)
+        saved = self.sim.capture()
+        self.assertEqual(len(saved["ObjectStates"]), 1)
+        pose = saved["ObjectStates"][0]["ChildObjects"][0]["Transform"]
+        self.assertAlmostEqual(pose["posZ"], 2)
+        self.assertEqual(pose["rotY"], 30)
+        self.sim.load(saved)
+        self.sim.run("""
+            local base = getObjectFromGUID("aaaaaa")
+            local part = base.getAttachments()[1]
+            assert(part.guid == "bbbbbb" and part.name == "marker" and part.gm_notes == "icon")
+            base.setPosition({8, 0, 0})
+            local obj = base.removeAttachment(part.index)
+            assert(obj.script_state == "attached" and obj.getRotation().y == 120)
+            assert(#base.getAttachments() == 0)
+        """)
+        self.assertAlmostEqual(self.sim.run("return getObjectFromGUID('bbbbbb').getPosition().x"), 12)
+
+    def test_script_random_uses_a_portable_seeded_sequence(self):
+        self.sim.load({})
+        draw = "return math.random(), math.random(1000), math.random(-1000, 1000)"
+        expected = [(42 * 48271 - 1) / 2147483646, 572, -487]
+        self.assertEqual(self.sim.run(draw), expected)
+        self.assertEqual(self.sim.run("math.randomseed(42) " + draw), expected)
 
     def test_spawn_and_get_data_detach_nested_values(self):
         self.sim.load({"ObjectStates": [{

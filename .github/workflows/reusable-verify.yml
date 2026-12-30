@@ -525,20 +525,21 @@ jobs:
       # Collect scenario evidence even if an earlier simulation catches the same regression.
       - name: Test the TTS scenario runner
         if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
-        env:
-          PYTHONPATH: tools/tts
-        run: python -m unittest discover -s tools/tts/runner -p 'test_*.py'
+        working-directory: tools/tts
+        run: python -m unittest discover -s runner -p 'test_*.py'
       - name: Run TTS scenarios
         if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
-        run: python tools/tts/run_scenarios.py tools/tts/scenarios --output test-results/tts-scenarios
+        run: |
+          bun run tts:build > "$RUNNER_TEMP/tts-starter.json"
+          python tools/tts/run_scenarios.py tools/tts/scenarios --save "$RUNNER_TEMP/tts-starter.json"
       - name: Summarize TTS scenarios
-        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        if: ${{ !cancelled() && hashFiles('test-results/tts-scenarios/summary.md') != '' }}
         run: cat test-results/tts-scenarios/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain TTS scenario evidence
-        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        if: ${{ !cancelled() && hashFiles('test-results/tts-scenarios/**') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tts-scenarios-${{ github.run_id }}-${{ github.run_attempt }}
+          name: tts-scenarios-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: test-results/tts-scenarios/
           if-no-files-found: error
           retention-days: 7
@@ -579,7 +580,9 @@ jobs:
         if: ${{ !inputs.draft }}
         uses: ./.github/actions/record-pass
         with:
-          files: coverage/lcov.info
+          files: |
+            coverage/lcov.info
+            test-results/tts-scenarios
 
   generate_and_build:
     runs-on: ubuntu-26.04

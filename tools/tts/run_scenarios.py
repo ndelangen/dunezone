@@ -27,7 +27,7 @@ def main():
         args.paths = [scenarios if args.engine == "sim" else scenarios / "portable"]
     if args.timeout <= 0 or not math.isfinite(args.timeout):
         parser.error("--timeout must be a positive finite number")
-    if args.debug and not sys.stdin.isatty():
+    if args.debug and not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("--debug needs an interactive terminal")
     return run(args)
 

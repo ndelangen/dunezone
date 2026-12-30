@@ -61,7 +61,7 @@ python tools/tts/run_scenarios.py moves.scenario.py --save my-table.json
   Return a GUID or property when inspecting a game object.
 - `table.expect(expression, expected, frames=0)` checks immediately, then polls
   for up to the requested number of frames. Use a read-only expression.
-  `tolerance=` sets an absolute numeric tolerance. `label=` names the observation.
+  Use `table.approx(2, 0.01)` for a value within 0.01 of 2. `label=` names the observation.
 - `table.checkpoint(label, expression)` records a value for comparison between
   engines. Use `expect` for checks that must fail on their own in CI. Return
   scalars, dense arrays or tables with string keys.
@@ -82,8 +82,9 @@ has its own directory. `report.json` includes the observed values and
 `junit.xml` contains one test case per scenario. The local output defaults
 to `test-results/tts-scenarios`. Set `--output` to change it.
 
-Rerun a failure in a terminal with `--filter test_flip --debug`. Python's
-debugger opens at the exception. After a failed expectation, try `p actual`,
+To debug the example, run
+`python tools/tts/run_scenarios.py moves.scenario.py --save my-table.json --filter test_flip --debug`.
+Python's debugger opens at the exception. After a failed expectation, try `p actual`,
 `p expected`, then `up` and `p table.eval('#getObjects()')`. Quit with `q`.
 Debug mode disables process isolation and the simulation timeout.
 

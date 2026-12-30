@@ -1,6 +1,7 @@
 """Black-box checks for multi-file execution, diagnostics and CI exit codes."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import unittest
 from xml.etree import ElementTree
 
 from runner.session import compare, matches
+from runner.suite import scenario_imports
 
 
 class SuiteTest(unittest.TestCase):
@@ -20,7 +22,7 @@ class SuiteTest(unittest.TestCase):
         self.save = self.root / "table.json"
         self.save.write_text(json.dumps({
             "SaveName": "Test",
-            "ObjectStates": [{"Name": "BlockSquare", "Nickname": "<die & coin>", "GUID": "123abc"}],
+            "ObjectStates": [{"Name": "BlockSquare", "Nickname": "<die & coin>\x01", "GUID": "123abc"}],
             "LuaScript": "function onLoad() n=1; Wait.frames(function() n=2 end,3) end",
         }))
 
@@ -52,7 +54,7 @@ def test_clean(table):
     table.load()
     table.expect("n", 1)
     table.expect("n", 2, frames=3)
-    table.screenshot("A < B & C / D")
+    table.screenshot("A < B & C / D\\x02")
 """)
         report = self.cli(1)
         self.assertEqual((report["passed"], report["failed"]), (1, 2))
@@ -62,12 +64,18 @@ def test_clean(table):
         run = last["runs"]["sim"]
         folder = self.output / run["path"]
         image = ElementTree.parse(folder / run["images"][0])
-        self.assertIn("<die & coin>", "".join(image.getroot().itertext()))
+        labels = "".join(image.getroot().itertext())
+        self.assertIn("<die & coin>?", labels)
+        self.assertIn("A < B & C / D?", labels)
         trace = [json.loads(row) for row in (folder / "trace.jsonl").read_text().splitlines()]
         self.assertEqual(trace[-1]["event"], "pass")
         xml = ElementTree.parse(self.output / "junit.xml")
         self.assertEqual(len(xml.findall("testcase/failure")), 2)
-        self.assertIn("1 passed, 2 failed", (self.output / "report.md").read_text())
+        self.assertIn("Expected 4 Received 2", xml.find("testcase/failure").get("message"))
+        details = (self.output / "report.md").read_text()
+        self.assertIn("1 passed, 2 failed", details)
+        self.assertIn(f"[Trace]({run['path']}/trace.jsonl)", details)
+        self.assertIn(f"({run['path']}/{run['images'][0]})", details)
         summary = (self.output / "summary.md").read_text()
         self.assertIn("late failure", summary)
         self.assertNotIn("[Trace](", summary)
@@ -80,6 +88,38 @@ def test_clean(table):
         report = self.cli(1, "--timeout", "1")
         self.assertIn("timed out", report["cases"][0]["error"])
 
+    @unittest.skipUnless(os.name == "posix", "Check process group cleanup on Unix")
+    def test_timeout_also_stops_child_processes(self):
+        import fcntl
+        self.scenario("compile", """
+import subprocess
+import sys
+def test_compile(table):
+    child = '''import fcntl, time
+with open("compiler", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    lock.write("started")
+    lock.flush()
+    time.sleep(20)
+'''
+    subprocess.run([sys.executable, "-c", child], check=True)
+""")
+        report = self.cli(1, "--timeout", "3")
+        self.assertIn("timed out", report["cases"][0]["error"])
+        with (self.root / "compiler").open() as lock:
+            self.assertEqual(lock.read(), "started")
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_sibling_fixtures_are_local_to_each_scenario(self):
+        before = sys.path[:]
+        for i in range(2):
+            folder = self.root / str(i)
+            folder.mkdir()
+            (folder / "test_local_fixture.py").write_text(f"value = {i}")
+            with scenario_imports(folder.resolve()):
+                self.assertEqual(__import__("test_local_fixture").value, i)
+        self.assertEqual(sys.path, before)
+
     def test_discovery_errors_and_empty_tests_never_pass(self):
         self.assertEqual(self.cli(1)["failed"], 1)
         self.scenario("broken", "def failure(")
@@ -89,6 +129,9 @@ def test_clean(table):
         self.assertEqual(report["failed"], 3)
         self.assertIn("no expectations", report["cases"][1]["error"])
         self.assertIn("Unknown TTS table", report["cases"][2]["error"])
+        self.scenario("valid", "def test_valid(table):\n    table.load()\n    table.expect('{}', [])")
+        self.assertEqual(self.cli(0, "--filter", "test_valid")["passed"], 1)
+        self.assertEqual(self.cli(1, "--filter", "broken")["failed"], 1)
 
     def test_comparison_checks_order_values_and_types(self):
         check = {"label": "hand", "value": [1, 2.0], "tolerance": 1e-8}
@@ -97,6 +140,15 @@ def test_clean(table):
             with self.assertRaises(AssertionError):
                 compare([check], checks)
         self.assertFalse(matches({"x": False}, {"x": 0}))
+
+    def test_numeric_tolerance_is_explicit_and_saved(self):
+        self.scenario("position", """
+def test_offset(table):
+    table.load()
+    table.expect('1.001', table.approx(1, 0.01))
+""")
+        observed = self.cli(0)["cases"][0]["runs"]["sim"]["checks"][0]
+        self.assertEqual(observed, {"label": "1.001", "value": 1.001, "tolerance": 0.01})
 
     def test_numeric_keys_cannot_collide_in_a_checkpoint(self):
         self.scenario("mixed", """

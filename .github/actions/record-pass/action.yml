@@ -6,7 +6,7 @@ description: >-
 
 inputs:
   files:
-    description: Coverage files to keep, one workspace-relative path per line; empty for a job that collects none
+    description: Files and report directories to keep, one workspace-relative path per line
     required: false
     default: ""
 

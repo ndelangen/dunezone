@@ -201,22 +201,100 @@ local function destroy(object)
     if object.getVar and object.getVar("onDestroy") then object.call("onDestroy") end
 end
 
--- Lua 5.2 delegates math.random to the platform C library. Keep deck order
--- reproducible across macOS and Linux with a separate Park-Miller sequence.
-local shuffleSeed = 42
+-- Lua 5.2 delegates math.random to the platform C library. Use the same
+-- Park-Miller sequence for script draws and deck shuffles on every host.
+local seed = 42
+function math.randomseed(value)
+    seed = math.floor(value) % 2147483647
+    if seed == 0 then seed = 1 end
+end
+
+function math.random(low, high)
+    seed = seed * 48271 % 2147483647
+    local fraction = (seed - 1) / 2147483646
+    if low == nil then return fraction end
+    if high == nil then low, high = 1, low end
+    assert(low <= high, "empty random interval")
+    return low + math.floor(fraction * (high - low + 1))
+end
+
 local function shuffle(deck)
     local cards, ids = deck.ContainedObjects, deck.DeckIDs
     for i=#cards,2,-1 do
-        shuffleSeed = shuffleSeed * 48271 % 2147483647
-        local j = 1 + shuffleSeed % i
+        local j = math.random(i)
         cards[i], cards[j] = cards[j], cards[i]
         if ids then ids[i], ids[j] = ids[j], ids[i] end
+    end
+end
+
+local function reserve(data)
+    if data.GUID and data.GUID ~= "" then reserved[data.GUID] = true end
+    for _, child in ipairs(data.ContainedObjects or {}) do reserve(child) end
+    for _, child in ipairs(data.ChildObjects or {}) do reserve(child) end
+    for _, state in pairs(data.States or {}) do reserve(state) end
+end
+
+-- ChildObjects use parent-local transforms. Match the table's positionToWorld
+-- convention for pieces lying face up or face down, including scaled parents.
+local function attachmentPose(parent, child, attaching)
+    local p, r, scale = parent.getPosition(), parent.getRotation(), parent.getScale()
+    local side = parent.is_face_down and -1 or 1
+    local t = child.Transform or {}
+    child.Transform = t
+    local x, y, z = t.posX or 0, t.posY or 0, t.posZ or 0
+    if attaching then
+        local c, s = math.cos(math.rad(r.y)), math.sin(math.rad(r.y))
+        local dx, dz = x - p.x, z - p.z
+        t.posX = side * (dx*c - dz*s) / scale.x
+        t.posY = side * (y - p.y) / scale.y
+        t.posZ = (dx*s + dz*c) / scale.z
+        t.rotY = (side * ((t.rotY or 0) - r.y)) % 360
+    else
+        t.posX, t.posY, t.posZ = table.unpack(parent.positionToWorld({x,y,z}))
+        t.rotY = (r.y + side * (t.rotY or 0)) % 360
+    end
+    t.rotZ = ((t.rotZ or 0) + (attaching and -r.z or r.z)) % 360
+    for _, axis in ipairs({"x","y","z"}) do
+        local key = "scale" .. axis:upper()
+        local size = t[key] or 1
+        t[key] = attaching and size / scale[axis] or size * scale[axis]
+    end
+end
+
+local function bindAttachments(owner, data)
+    owner.getAttachments = function()
+        local result = {}
+        for i, part in ipairs(data.ChildObjects or {}) do
+            result[i] = {
+                index=i-1, guid=part.GUID, gm_notes=part.GMNotes or "", tags=copy(part.Tags or {}),
+                name=part.Nickname or "", nickname=part.Nickname or "", description=part.Description or "",
+                lua_script=part.LuaScript or "", lua_script_state=part.LuaScriptState or "",
+                url=part.CustomMesh and part.CustomMesh.MeshURL or part.CustomImage and part.CustomImage.ImageURL
+            }
+        end
+        return result
+    end
+    owner.addAttachment = function(part)
+        assert(part ~= owner and not part.isDestroyed(), "Expected an unattached object")
+        local child = part.getData()
+        if part.getVar("onSave") then child.LuaScriptState = part.call("onSave") or "" end
+        attachmentPose(owner, child, true)
+        data.ChildObjects = data.ChildObjects or {}
+        table.insert(data.ChildObjects, child)
+        part.destruct()
+    end
+    owner.removeAttachment = function(index)
+        local child = table.remove(data.ChildObjects, index + 1)
+        if #data.ChildObjects == 0 then data.ChildObjects = nil end
+        attachmentPose(owner, child, false)
+        return spawnObjectData({data=child})
     end
 end
 
 local spawn, guid = spawnObjectData, 0
 function spawnObjectData(params)
     local data = copy(params.data)
+    if not loading then reserve(data) end
     local id = data.GUID
     if not id or id == "" or getObjectFromGUID(id) then
         repeat
@@ -225,6 +303,7 @@ function spawnObjectData(params)
         until not reserved[id] and not getObjectFromGUID(id)
     end
     data.GUID = id
+    reserved[id] = true
     data.Transform = data.Transform or {}
     local t = data.Transform
     t.posX, t.posY, t.posZ = t.posX or 0, t.posY or 0, t.posZ or 0
@@ -232,6 +311,7 @@ function spawnObjectData(params)
     uiValues(o.UI)
     o.getData = function() return copy(data) end
     bindSnaps(o, data, "AttachedSnapPoints")
+    bindAttachments(o, data)
     if o.type == "Deck" or o.type == "DeckCustom" then
         o.type = "Deck"
         o.shuffle = function() shuffle(data) end
@@ -245,7 +325,7 @@ function spawnObjectData(params)
     end
     o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = table.unpack(xyz(v)) end
-    o.flip = function() o.setRotation({t.rotX or 0, t.rotY or 0, ((t.rotZ or 0) + 180) % 360}) end
+    o.flip = function() o.setRotation({t.rotX or 0, t.rotY or 0, (180 - (t.rotZ or 0)) % 360}) end
     o.getRotation = function() return {x=t.rotX or 0,y=t.rotY or 0,z=t.rotZ or 0} end
     if params.position then o.setPosition(params.position) end
     if params.rotation then o.setRotation(params.rotation) end
@@ -267,12 +347,13 @@ end
 function world.load(data)
     save, loading = data, true
     bindSnaps(Global, save, "SnapPoints")
-    local objects = {}
+    local objects, roots = {}, {}
     for _, row in ipairs(save.ObjectStates or {}) do
         if row.GUID and row.GUID ~= "" then
-            assert(not reserved[row.GUID], "Duplicate saved GUID " .. row.GUID)
-            reserved[row.GUID] = true
+            assert(not roots[row.GUID], "Duplicate saved GUID " .. row.GUID)
+            roots[row.GUID] = true
         end
+        reserve(row)
     end
     for _, row in ipairs(save.ObjectStates or {}) do
         table.insert(objects, spawnObjectData({data=row}))
@@ -312,7 +393,7 @@ function world.flip(id, color)
     local player = assert(Player[color], "No player with color " .. color)
     if onPlayerAction and onPlayerAction(player, Player.Action.FlipOver, {object}) == false then return end
     local r = object.getRotation()
-    local yaw, target = r.y % 360, (r.z + 180) % 360
+    local yaw, target = r.y % 360, (180 - r.z) % 360
     local args = {yaw, target, color, yaw, r.z % 360}
     if tryObjectRotate and tryObjectRotate(object, table.unpack(args)) == false then return end
     local allow = object.getVar("tryRotate")

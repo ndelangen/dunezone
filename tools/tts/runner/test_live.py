@@ -30,6 +30,9 @@ class LiveTest(unittest.TestCase):
             args = args[2:]
         elif args[0] not in ("wait", "status"):
             self.fail(f"Missing table precondition on {args[0]}")
+        return self.dispatch(args)
+
+    def dispatch(self, args):
         if args == ["status"]:
             return _reply(dict(instanceId="client", ready=True, tableId=self.table,
                                creatorAvailable=True, authority="local_player_and_host_creator"))
@@ -102,9 +105,20 @@ class LiveTest(unittest.TestCase):
         self.live.close()
         self.assertEqual(self.loads, ["first", "original"])
         failure = {"type": "lua.error", "data": {"message": "delayed error"}}
-        self.live._invoke.side_effect = [_reply(dict(events=[failure], nextCursor=43))]
+        self.live._invoke.side_effect = [_reply(dict(events=[failure], nextCursor=43, latestCursor=43))]
         with self.assertRaisesRegex(RuntimeError, "delayed error"):
             self.live.advance(0)
+
+    def test_reads_later_event_pages_even_when_the_first_page_is_filtered_out(self):
+        self.live._events = 41
+        failure = {"type": "lua.error", "data": {"message": "second page"}}
+        self.live._invoke.side_effect = [
+            _reply(dict(events=[], gap=False, nextCursor=42, latestCursor=43)),
+            _reply(dict(events=[failure], gap=False, nextCursor=43, latestCursor=44)),
+        ]
+        with self.assertRaisesRegex(RuntimeError, "second page"):
+            self.live.advance(0)
+        self.assertEqual(self.live._invoke.call_args.args[0][:3], ["events", "--after", "42"])
 
     def test_cli_timeout_polls_original_operation(self):
         self.live._invoke.side_effect = [
@@ -116,6 +130,11 @@ class LiveTest(unittest.TestCase):
             result = self.live._command("player", "flip", "abc123", "--only")
         self.assertTrue(result["value"])
         self.live._invoke.assert_called_with(["poll", "action", "--instance", "client"])
+
+    def test_timeout_without_ids_preserves_error(self):
+        self.live._invoke.side_effect = [{"error": {"code": "wait_timeout"}}]
+        with self.assertRaisesRegex(RuntimeError, "omitted.*wait_timeout"):
+            self.live._command("status")
 
     def test_asset_loading_keeps_table_pin_during_actions_and_restoration(self):
         self.live._table = self.table

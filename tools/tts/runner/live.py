@@ -10,16 +10,28 @@ import time
 import uuid
 
 
+def _array_or_mapping(fields):
+    if not fields:
+        return {}
+    if any(type(k) not in (float, int) for k in fields):
+        return fields
+    indices = range(1, len(fields) + 1)
+    if fields.keys() != set(indices):
+        return fields
+    return [fields[i] for i in indices]
+
+
 def _value(value):
     """The CLI encodes Lua tables as key/value entries, even for arrays."""
     if isinstance(value, list):
         return [_value(v) for v in value]
     if not isinstance(value, dict) or value.get("luaType") != "table":
         return value
-    fields = {e["key"]: _value(e["value"]) for e in value["entries"]}
-    if fields and all(type(k) in (float, int) for k in fields) and set(fields) == set(range(1, len(fields) + 1)):
-        return [fields[i] for i in range(1, len(fields) + 1)]
-    return fields
+    return _array_or_mapping({e["key"]: _value(e["value"]) for e in value["entries"]})
+
+
+def _error_code(response):
+    return (response.get("error") or {}).get("code")
 
 
 class Live:
@@ -48,40 +60,59 @@ class Live:
             raise RuntimeError("The TTS client restarted during the run.")
         return response
 
-    def _command(self, *args, stdin=None, pin=True):
-        guard = ["--expect-table", self._table] if pin and self._table else []
-        response = self._invoke([*guard, *args], stdin)
+    def _submit(self, args, stdin, pin):
+        if not pin or not self._table:
+            return self._invoke(list(args), stdin)
+        command = ["--expect-table", self._table, *args]
+        response = self._invoke(command, stdin)
+        if args[0] == "wait":
+            return response
         # A player action can briefly put this same table back into loading.
         # Only not_ready rejects the command before execution. Never replay a
         # timed-out or failed mutation whose effects may already have occurred.
         ready_by = time.monotonic() + 40
-        while (guard and args[0] != "wait" and time.monotonic() < ready_by
-               and (response.get("error") or {}).get("code") == "not_ready"):
+        while _error_code(response) == "not_ready" and time.monotonic() < ready_by:
             self._command("wait", "ready", "--seconds", "25")
-            response = self._invoke([*guard, *args], stdin)
+            response = self._invoke(command, stdin)
+        return response
+
+    def _poll(self, response):
         # A timeout can mean the game has already accepted the action.
         # Poll the original operation. Sending it again could flip a piece twice.
         deadline = time.monotonic() + 35
         while time.monotonic() < deadline:
-            timed_out = (response.get("error") or {}).get("code") == "wait_timeout"
+            timed_out = _error_code(response) == "wait_timeout"
             if not timed_out and response.get("state") not in ("running", "queued"):
                 break
-            time.sleep(.1)
-            response = self._invoke(["poll", response["operationId"], "--instance", response["instanceId"]])
+            response = self._poll_once(response)
+        return response
+
+    def _poll_once(self, response):
+        if not response.get("operationId") or not response.get("instanceId"):
+            raise RuntimeError(f"TTS omitted the operation or instance ID for polling. {response.get('error')}")
+        time.sleep(.1)
+        return self._invoke(["poll", response["operationId"], "--instance", response["instanceId"]])
+
+    def _command(self, *args, stdin=None, pin=True):
+        response = self._poll(self._submit(args, stdin, pin))
         if response.get("error") or response.get("state") != "succeeded":
             detail = response.get("error") or response.get("state", "unknown result")
             raise RuntimeError(f"TTS {' '.join(args[:2])} failed. {detail}")
         return response["result"]
 
-    def _host(self):
+    def _ready_host(self):
         state = self._command("status")
         if self._table and state.get("phase") == "loading":
             self._command("wait", "ready", "--seconds", "25")
             state = self._command("status")
-        if not (state.get("ready") and state.get("tableId") and state.get("creatorAvailable")
-                and not state.get("serverId")
-                and state.get("authority") == "local_player_and_host_creator"):
+        ready = all((state.get("ready"), state.get("tableId"), state.get("creatorAvailable")))
+        local = state.get("authority") == "local_player_and_host_creator" and not state.get("serverId")
+        if not ready or not local:
             raise RuntimeError("Live tests require a ready, locally hosted table without a server ID.")
+        return state
+
+    def _host(self):
+        state = self._ready_host()
         if self._table and self._table != state["tableId"]:
             raise RuntimeError("The host changed tables during the test.")
         self._instance = state["instanceId"]
@@ -125,10 +156,8 @@ class Live:
         finally:
             path.unlink(missing_ok=True)
 
-    def _check(self, loading=False):
-        page = self._command("events", "--after", str(self._events), "--types",
-                             "lua.error", "table.loaded", "network.permission_requested")
-        self._events = page["nextCursor"]
+    @staticmethod
+    def _check_event_page(page):
         for event in page["events"]:
             if event["type"] == "lua.error":
                 raise RuntimeError(f"TTS Lua error. {event['data']}")
@@ -136,22 +165,48 @@ class Live:
                 origin = event["data"].get("origin")
                 print(f"TTS is waiting for network permission for {origin!r}. Check the host dialog.",
                       file=sys.stderr, flush=True)
-        # Replacing a large table may evict hundreds of object.destroyed events.
-        if page["gap"] and not (loading and any(e["type"] == "table.loaded" for e in page["events"])):
-            raise RuntimeError("TTS dropped events before the runner could check for script errors.")
-        latest = None
+
+    def _event_page(self):
+        page = self._command("events", "--after", str(self._events), "--types",
+                             "lua.error", "table.loaded", "network.permission_requested")
+        self._check_event_page(page)
+        if page["nextCursor"] <= self._events and self._events < page["latestCursor"]:
+            raise RuntimeError("TTS stopped advancing the event cursor.")
+        self._events = page["nextCursor"]
+        return page
+
+    def _check_events(self, loading):
+        page = self._event_page()
+        latest = page["latestCursor"]
         while True:
-            page = self._command("logs", "--after", str(self._log), "--limit", "200")
-            # Drain the initial backlog even if the table keeps producing logs.
-            if latest is None:
-                latest = page["latestSequence"]
-            entries = page["entries"]
-            self._log = entries[-1]["sequence"] if entries else page["latestSequence"]
-            for entry in entries:
-                if entry["level"].lower() in ("error", "exception", "assert"):
-                    raise RuntimeError(f"TTS {entry['level']}. {entry['message']}")
-            if self._log >= latest or not entries:
-                break
+            # Replacing a large table may evict hundreds of object.destroyed events.
+            if page["gap"]:
+                loaded = any(e["type"] == "table.loaded" for e in page["events"])
+                if not loading or not loaded:
+                    raise RuntimeError("TTS dropped events before the runner could check for script errors.")
+            if self._events >= latest:
+                return
+            page = self._event_page()
+
+    def _log_page(self):
+        page = self._command("logs", "--after", str(self._log), "--limit", "200")
+        for entry in page["entries"]:
+            if entry["level"].lower() in ("error", "exception", "assert"):
+                raise RuntimeError(f"TTS {entry['level']}. {entry['message']}")
+            self._log = entry["sequence"]
+        if not page["entries"]:
+            self._log = page["latestSequence"]
+        return page["latestSequence"]
+
+    def _check(self, loading=False):
+        self._check_events(loading)
+        # Drain the initial backlog even if the table keeps producing logs.
+        latest = self._log_page()
+        while self._log < latest:
+            previous = self._log
+            self._log_page()
+            if self._log <= previous:
+                raise RuntimeError("TTS stopped advancing the log cursor.")
 
     def run(self, code):
         result = self._command("lua", "run", "--stdin", stdin=code)
