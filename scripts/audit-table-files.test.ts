@@ -1,0 +1,168 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, expect, test, vi } from 'vite-plus/test';
+import { parse } from 'yaml';
+
+import { isTableFilePath, tableFilePath } from '../src/shared/tableFiles';
+import { auditTableFiles } from './audit-table-files';
+
+const credentials = { accountId: 'a'.repeat(32), token: 'test-read-only' };
+const base = 'https://dune.zone';
+const live = tableFilePath('1'.repeat(64), 'obj');
+const old = tableFilePath('2'.repeat(64), 'obj');
+const dynamic = tableFilePath('3'.repeat(64), 'jpg');
+const current = { [live]: '/obj/board/one.obj' };
+const directories: string[] = [];
+
+function temporary(data?: unknown) {
+  const directory = mkdtempSync(path.join(tmpdir(), 'audit-table-files-'));
+  directories.push(directory);
+  const file = path.join(directory, 'files.json');
+  if (data) {
+    writeFileSync(file, JSON.stringify(data));
+  }
+  return file;
+}
+
+function object(file: string, size: number) {
+  const name = path.basename(file);
+  return { key: 'table-files/' + name, size, custom_metadata: { sha256: name.split('.')[0] } };
+}
+
+function responses(...payloads: unknown[]) {
+  const fetcher = vi.fn<typeof fetch>();
+  for (const payload of payloads) {
+    fetcher.mockResolvedValueOnce(payload instanceof Response ? payload : Response.json(payload));
+  }
+  vi.stubGlobal('fetch', fetcher);
+  return fetcher;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('the first live audit lists R2 directly and preserves dynamic files for subsequent runs', async () => {
+  const snapshot = temporary();
+  const fetcher = responses(
+    current,
+    { success: true, result: [object(live, 120)], result_info: { cursor: 'next+/=' } },
+    { success: true, result: [object(dynamic, 90)], result_info: { is_truncated: false } }
+  );
+  expect(await auditTableFiles(['--live', '--snapshot', snapshot], credentials)).toMatchObject({
+    expected: 1,
+    archived: 2,
+    totalBytes: 210,
+    lengthsChecked: 0,
+    problems: [],
+  });
+  expect(JSON.parse(readFileSync(snapshot, 'utf8'))).toEqual({ [live]: 120, [dynamic]: 90 });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  const [[manifest, init], ...requests] = fetcher.mock.calls;
+  expect(manifest).toBe(base + '/obj/table-files.json');
+  expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+  for (const [url, options] of requests) {
+    const target = new URL(new Request(url).url);
+    expect(target.origin).toBe('https://api.cloudflare.com');
+    expect(target.pathname).toBe(
+      `/client/v4/accounts/${credentials.accountId}/r2/buckets/tanstack-start-faction-sheet-assets/objects`
+    );
+    expect(target.searchParams.get('prefix')).toBe('table-files/');
+    expect(options).toMatchObject({ method: 'GET', redirect: 'error' });
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer ' + credentials.token);
+  }
+  expect(new URL(new Request(requests[1][0]).url).searchParams.get('cursor')).toBe('next+/=');
+
+  responses(current, { success: true, result: [object(live, 120)] });
+  const result = await auditTableFiles(['--live', snapshot], credentials);
+  expect(result.problems).toEqual([`Missing ${dynamic}`]);
+});
+
+test('a later release preserves known lengths across deployments, game saves and starter files', async () => {
+  const manifest = temporary({ [old]: '/obj/board/old.obj' });
+  const deployCache = temporary({ schemaVersion: 1, origin: base, entries: [live, old] });
+  const earlier = temporary({ [old]: 81, [dynamic]: 90 });
+  const save = temporary({ ObjectStates: [{ CustomImage: { ImageURL: base + dynamic } }] });
+  const names = JSON.stringify({ '/obj/board/old.obj': path.basename(old) });
+  const starter = temporary({ LuaScript: 'local tableFiles = JSON.decode([====[' + names + ']====])' });
+  const bad = { ...object(live, 120), custom_metadata: { sha256: 'a'.repeat(64) } };
+  const output = temporary();
+  responses(current, { success: true, result: [object(old, 80), bad] });
+  const result = await auditTableFiles(
+    [earlier, manifest, deployCache, '--issued', starter, '--issued', save, '--live', '--snapshot', output],
+    credentials
+  );
+  expect(result.sources.map((entry) => entry.paths)).toEqual([2, 1, 2, 1, 1, 1]);
+  expect(result.expected).toBe(3);
+  expect(result.problems).toEqual([
+    `Missing or incorrect SHA-256 metadata for ${live}`,
+    `Expected 81 bytes at ${old}, found 80`,
+    `Missing ${dynamic}`,
+  ]);
+  expect(existsSync(output)).toBe(false);
+});
+
+test('the audit checks unreferenced R2 objects and never overwrites an earlier inventory', async () => {
+  const file = temporary([live]);
+  const malformed = { key: object(dynamic, 0).key, size: 0 };
+  responses({ success: true, result: [object(live, 1), malformed] }, { success: true, result: [object(live, 1)] });
+  const result = await auditTableFiles([file], credentials);
+  expect(result.problems).toEqual([
+    `Missing or incorrect SHA-256 metadata for ${dynamic}`,
+    `Empty object at ${dynamic}`,
+  ]);
+  await expect(auditTableFiles([file, '--snapshot', file], credentials)).rejects.toThrow('EEXIST');
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([live]);
+});
+
+test('missing, malformed and contradictory inputs fail before the first authenticated read', async () => {
+  const fetcher = responses();
+  for (const args of [
+    [],
+    [temporary({})],
+    [temporary([live, '/bad'])],
+    [temporary({ [live]: 0 })],
+    [temporary({ [live]: 1 }), temporary({ [live]: 2 })],
+    [temporary({ schemaVersion: 1, origin: 'https://elsewhere.test', entries: [live] })],
+    ['--issued', temporary({ urls: ['/not-a-table-file'] })],
+  ]) {
+    await expect(auditTableFiles(args, credentials)).rejects.toThrow();
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test.each([
+  { name: 'rejected', pages: [new Response(null, { status: 403 })] },
+  { name: 'unsuccessful', pages: [{ success: false, result: [] }] },
+  { name: 'malformed', pages: [{ success: true, result: [{ key: 'other/one.jpg', size: 1 }] }] },
+  { name: 'duplicated', pages: [{ success: true, result: [object(live, 120), object(live, 120)] }] },
+  { name: 'truncated', pages: [{ success: true, result: [], result_info: { is_truncated: true } }] },
+  { name: 'cyclic', pages: Array(2).fill({ success: true, result: [], result_info: { cursor: 'next' } }) },
+])('a $name listing cannot become the next inventory', async ({ pages }) => {
+  const output = temporary();
+  responses(...pages);
+  await expect(auditTableFiles([temporary([live]), '--snapshot', output], credentials)).rejects.toThrow();
+  expect(existsSync(output)).toBe(false);
+});
+
+test('the monthly audit uses only public paths and lengths from both sample saves and a read-only token', () => {
+  const sample = JSON.parse(readFileSync('scripts/fixtures/table-files-kiss-gf9.json', 'utf8'));
+  expect(Object.keys(sample)).toHaveLength(465);
+  expect(Object.keys(sample).every(isTableFilePath)).toBe(true);
+  expect(Object.values(sample).every(Number.isSafeInteger)).toBe(true);
+  const workflow = parse(readFileSync('.github/workflows/media-gc-report.yml', 'utf8'));
+  const job = workflow.jobs['table-files'];
+  expect(job.permissions).toEqual({ contents: 'read', actions: 'read' });
+  const steps = JSON.stringify(job.steps);
+  expect(steps).toContain('secrets.CLOUDFLARE_READ_API_TOKEN');
+  expect(steps).not.toContain('secrets.CLOUDFLARE_API_TOKEN');
+  expect(steps).toContain('scripts/fixtures/table-files-kiss-gf9.json');
+  expect(steps).toContain('scripts/audit-table-files.ts --live --snapshot');
+  expect(steps).toContain('previous.json');
+  expect(job.steps.at(-1).with.name).toBe('table-file-inventory');
+});

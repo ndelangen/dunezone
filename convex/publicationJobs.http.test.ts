@@ -54,6 +54,44 @@ function post(body: unknown, secret?: string): RequestInit {
   };
 }
 
+describe('Publication recovery', () => {
+  const path = '/asset-publishing/executor/is-current-publication';
+  const identity = { schemaVersion: 1, assetType: 'faction_sheet', assetId, cacheToken: legacyToken };
+
+  test('confirms only the accepted token for the exact asset after the job is gone', async () => {
+    const { t, jobId } = await publicationFixture();
+    const cacheToken = 'new-token';
+    const completed = await t.fetch(
+      '/asset-publishing/executor/complete-job',
+      post({ schemaVersion: 1, jobId, cacheToken }, executorSecret)
+    );
+    expect(await completed.json()).toMatchObject({ status: 'completed' });
+    const accepted = { ...identity, cacheToken };
+    const response = await t.fetch(path, post(accepted, executorSecret));
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ ok: true, current: true });
+
+    for (const other of [
+      identity,
+      { ...accepted, assetType: 'faction-token' },
+      { ...accepted, assetId: 'z'.repeat(24) },
+    ]) {
+      const stale = await t.fetch(path, post(other, executorSecret));
+      expect(await stale.json()).toEqual({ ok: true, current: false });
+    }
+  });
+
+  test('requires executor credentials and a complete identity', async () => {
+    const t = applicationTest();
+    for (const secret of [undefined, activationSecret, 'wrong-secret']) {
+      expect((await t.fetch(path, post(identity, secret))).status).toBe(404);
+    }
+    for (const invalid of [{ assetType: 'unknown' }, { assetId: '' }, { cacheToken: '' }, { schemaVersion: 2 }]) {
+      expect((await t.fetch(path, post({ ...identity, ...invalid }, executorSecret))).status).toBe(400);
+    }
+  });
+});
+
 describe('Publication completion HTTP compatibility', () => {
   test.each(['123'])('stores an opaque cache buster without changing the public path: %s', async (cacheToken) => {
     const { t, jobId, publicationId } = await publicationFixture();

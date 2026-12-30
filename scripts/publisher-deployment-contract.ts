@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +8,7 @@ import sharp from 'sharp';
 
 import { PUBLICATION_MAX_PICKUP } from '../src/shared/asset-publishing/publication';
 import { compareCodeUnits } from '../src/shared/compareText';
+import { parseTableFilePath } from '../src/shared/tableFiles';
 import { hasMatchingChroma, jpegProfile, pngDimensions } from '../workers/publisher/image-inspection';
 import { PUBLISHER_RENDERER_CONTRACT } from '../workers/publisher/renderer-contract';
 import { rendererManifest } from '../workers/publisher/renderer-manifest.generated';
@@ -168,6 +170,7 @@ function verifyTokenFaces(kit: JsonObject, id: string, draftToken: unknown) {
   invariant(publishedFace(draftToken, token + '/token.jpg'), message);
   invariant(publishedFace(kit.token, token + '/token.jpg'), message);
   invariant(publishedFace(kit.tokenBack, token + '.back/token.jpg'), message);
+  return kit.token;
 }
 
 async function playableRuleset(json: TtsJson) {
@@ -191,14 +194,14 @@ async function draftTokens(json: TtsJson) {
   return [pick, ...published.filter((row) => row.id !== pick.id)].slice(0, 3);
 }
 
-async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
+async function checkTokenImages(request: TtsRequest, json: TtsJson, candidate: JsonObject) {
   invariant(typeof candidate.id === 'string' && TTS_PUBLIC_ID.test(candidate.id), 'Invalid TTS faction ID');
   const front = '/published/faction-tokens/' + candidate.id + '/token.jpg';
   invariant(publishedFace(candidate.token, front), 'Invalid TTS token URL');
   const revision = candidate.token.slice(front.length);
   const root = TTS_API + 'images/faction-tokens/' + candidate.id + '/token';
   const jpg = root + '.jpg' + revision;
-  /* Older saves request the PNG. New tables use a progressive JPEG of the same print. */
+  /* Older saves request either the PNG or the progressive JPEG. */
   for (const [url, verify] of [
     [root + '.png' + revision, verifyTokenPng],
     [jpg, verifyTokenJpeg],
@@ -210,6 +213,16 @@ async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
     }
     await verify(response, url);
   }
+  /* Check one file from the same kit a new starter loads. Its revision can differ from the draft. */
+  const kit = await json(TTS_API + 'factions/' + candidate.id + '.json?files=1');
+  const token = verifyTokenFaces(kit, candidate.id, candidate.token);
+  const file = object(kit.files, 'TTS token files')[token];
+  const message = 'The TTS kit must include a hashed JPEG for its token';
+  invariant(typeof file === 'string', message);
+  const parsed = parseTableFilePath(file);
+  invariant(parsed?.extension === 'jpg', message);
+  const bytes = await verifyTokenJpeg(await request(file), file);
+  invariant(createHash('sha256').update(bytes).digest('hex') === parsed.hash, `${file} differs from its SHA-256`);
   return jpg;
 }
 
@@ -247,6 +260,7 @@ async function verifyTokenJpeg(response: Response, jpg: string) {
   } catch (cause) {
     throw new Error(`${jpg} could not be decoded`, { cause });
   }
+  return bytes;
 }
 
 export async function verifyTtsStarter(
@@ -264,7 +278,7 @@ export async function verifyTtsStarter(
 
   /* Check up to three token fronts because some factions still need artwork. */
   for (const candidate of await draftTokens(json)) {
-    const jpg = await checkTokenImages(request, candidate);
+    const jpg = await checkTokenImages(request, json, candidate);
     if (jpg) {
       return jpg;
     }

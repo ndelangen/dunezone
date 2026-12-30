@@ -9,12 +9,14 @@ import { readComponentEnvelope } from './component-r2';
 import type { PublicAssetBucket, PublicAssetCache } from './delivery';
 import { deliveryReporter } from './delivery-diagnostics';
 import { PublisherHttpError } from './http';
+import { leaderFileKey } from './table-publication';
 
 type ComponentDeliveryClient = {
   resolveComponentDelivery(assetId: string, assetType?: ComponentAssetType): Promise<ComponentDeliveryResolution>;
 };
 
 type ComponentDeliveryDependencies = {
+  preferTableFile?: boolean;
   bucket: PublicAssetBucket;
   client: ComponentDeliveryClient;
   cache?: PublicAssetCache;
@@ -91,6 +93,19 @@ export async function handleComponentRequest(
     const revision = parsedRevision.data ?? resolution.revision;
     operation = 'read_component_envelope';
     startedAt = Date.now();
+    if (dependencies.preferTableFile && assetType === 'faction-leader') {
+      const file = await dependencies.bucket.head(leaderFileKey(assetId, revision));
+      if (file?.customMetadata?.tableFile) {
+        return new Response(null, {
+          headers: {
+            'Content-Type': 'image/jpeg',
+            'Cache-Control': 'public, max-age=3600',
+            ETag: '"' + revision + '"',
+            'X-Table-File': file.customMetadata.tableFile,
+          },
+        });
+      }
+    }
     const envelope = await readComponentEnvelope(dependencies.bucket, assetId, revision, assetType);
     if (!envelope) {
       report({ operation, startedAt, result: 'unavailable', reason: 'missing_envelope' });

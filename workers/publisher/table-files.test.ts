@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 
 import { expect, test, vi } from 'vite-plus/test';
 
@@ -11,6 +12,10 @@ const HASH = createHash('sha256').update(BYTES).digest('hex');
 const PATH = `/published/files/${HASH}.jpg`;
 const KEY = `table-files/${HASH}.jpg`;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+const MODEL = new TextEncoder().encode('v 0 0 1\nv 0 1 0\nv 1 0 0\nf 1 2 3\n'.repeat(100));
+const MODEL_HASH = createHash('sha256').update(MODEL).digest('hex');
+const MODEL_URL = ORIGIN + '/published/files/' + MODEL_HASH + '.obj';
+const GZIP_TAG = `W/"${MODEL_HASH}-gzip"`;
 
 test('identical exports share the hash of the final bytes and older saves keep their bytes after an edit', async () => {
   const bucket = memoryR2Bucket();
@@ -63,7 +68,8 @@ test.each([
     etag: `"${HASH}"`,
     'x-content-type-options': 'nosniff',
   });
-  const response = await handleTableFile(new Request(url, { headers: { 'If-None-Match': '"old"' } }), bucket);
+  const headers = { 'If-None-Match': '"old"', 'Accept-Encoding': extension === 'obj' ? 'identity' : 'gzip' };
+  const response = await handleTableFile(new Request(url, { headers }), bucket);
   expect(Object.fromEntries(response.headers)).toEqual(Object.fromEntries(head.headers));
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(BYTES);
 });
@@ -95,6 +101,115 @@ test('the edge serves the same GET, HEAD and conditional reads as R2 without spl
     expect([...cache.stored.keys()]).toEqual([ORIGIN + path]);
   }
 });
+
+test.each([
+  ['gzip, deflate, br', 'gzip'],
+  ['GZip ; q=0.500', 'gzip'],
+  ['br, *;q=0.6', 'gzip'],
+  ['*;q=0, gzip', 'gzip'],
+  ['gzip;q=0', null],
+  ['gzip;q=0.000, *', null],
+  ['gzip;q=0.3, identity;q=0.9', null],
+  ['br, deflate', null],
+  ['gzip;q=invalid', null],
+  ['', null],
+] as const)(
+  'models respect the original client encoding %j after Cloudflare rewrites the header',
+  async (original, encoding) => {
+    const bucket = memoryR2Bucket();
+    await storeTableFile(bucket, MODEL, 'obj');
+    const request = new Request(MODEL_URL, { headers: { 'Accept-Encoding': encoding ? 'identity' : 'br, gzip' } });
+    Object.defineProperty(request, 'cf', { value: { clientAcceptEncoding: original } });
+    const response = await handleTableFile(request, bucket);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Vary')).toBe('Accept-Encoding');
+    expect(response.headers.get('Content-Encoding')).toBe(encoding);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(encoding ? new Uint8Array(gunzipSync(bytes)) : bytes).toEqual(MODEL);
+  }
+);
+
+test('models keep gzip and identity separate on cold and cached GET, HEAD and conditional requests', async () => {
+  const bucket = memoryR2Bucket();
+  const cache = memoryCache();
+  await storeTableFile(bucket, MODEL, 'obj');
+  const get = vi.spyOn(bucket, 'get');
+  for (const location of ['bucket', 'edge']) {
+    if (location === 'edge') {
+      bucket.objects.clear();
+    }
+    for (const gzip of [true, false]) {
+      const read = (method: string, tag?: string) =>
+        handleTableFile(
+          new Request(MODEL_URL + '?test=' + location, {
+            method,
+            headers: { 'Accept-Encoding': gzip ? 'gzip' : 'identity', ...(tag && { 'If-None-Match': tag }) },
+          }),
+          bucket,
+          cache.serving
+        );
+      const tag = gzip ? GZIP_TAG : `"${MODEL_HASH}"`;
+      const head = await read('HEAD');
+      expect(head.status).toBe(200);
+      expect(head.body).toBeNull();
+      expect(head.headers.get('Content-Length')).toBe(gzip ? null : String(MODEL.length));
+      expect(head.headers.get('Content-Type')).toBe('model/obj');
+      expect(head.headers.get('Content-Encoding')).toBe(gzip ? 'gzip' : null);
+      expect(head.headers.get('ETag')).toBe(tag);
+      for (const method of ['GET', 'HEAD']) {
+        const valid = await read(method, '"old", ' + tag);
+        expect(valid.status).toBe(304);
+        expect(valid.body).toBeNull();
+        expect(valid.headers.get('ETag')).toBe(tag);
+        expect(valid.headers.get('Vary')).toBe('Accept-Encoding');
+      }
+      expect(get).not.toHaveBeenCalled();
+      const response = await read('GET', gzip ? `"${MODEL_HASH}"` : GZIP_TAG);
+      expect(response.status).toBe(200);
+      expect(Object.fromEntries(response.headers)).toEqual(Object.fromEntries(head.headers));
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (gzip) {
+        expect(bytes.length).toBeLessThan(MODEL.length);
+      }
+      expect(gzip ? new Uint8Array(gunzipSync(bytes)) : bytes).toEqual(MODEL);
+      expect(get).toHaveBeenCalledTimes(location === 'bucket' ? 1 : 0);
+      get.mockClear();
+      await cache.settle();
+    }
+    expect(cache.stored.size).toBe(2);
+  }
+});
+
+test('gzip checks the original bundle hash before serving a model or validating a saved copy', async () => {
+  const bucket = memoryR2Bucket();
+  const read = (fallback?: () => Promise<Uint8Array>, tag?: string) =>
+    handleTableFile(
+      new Request(MODEL_URL, {
+        headers: { 'Accept-Encoding': 'gzip', ...(tag && { 'If-None-Match': tag }) },
+      }),
+      bucket,
+      { fallback }
+    );
+  expect((await read(undefined, GZIP_TAG)).status).toBe(404);
+  const wrong = await read(async () => MODEL.slice(1), '*');
+  expect(wrong.status).toBe(503);
+  expect(wrong.headers.has('Content-Encoding')).toBe(false);
+  const response = await read(async () => MODEL);
+  expect(new Uint8Array(gunzipSync(await response.arrayBuffer()))).toEqual(MODEL);
+});
+
+test.each(['gzip;q=0, identity;q=0', 'br, *;q=0'])(
+  'a client that refuses both model encodings with %s receives an uncached 406',
+  async (accept) => {
+    const bucket = memoryR2Bucket();
+    await storeTableFile(bucket, MODEL, 'obj');
+    const request = new Request(MODEL_URL, { headers: { 'Accept-Encoding': accept } });
+    const response = await handleTableFile(request, bucket);
+    expect(response.status).toBe(406);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Vary')).toBe('Accept-Encoding');
+  }
+);
 
 test('a bundled file can fill the edge cache while R2 is empty, only if its bytes match the URL', async () => {
   const bucket = memoryR2Bucket();

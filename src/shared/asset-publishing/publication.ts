@@ -289,6 +289,13 @@ export const takePublicationWorkRequestSchema = z.strictObject({
 /** Stored URL cache busters are bounded metadata, including legacy signed values. */
 export const publicationCacheTokenSchema = z.string().min(1).max(256);
 
+export const isCurrentPublicationRequestSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  assetType: z.enum(PUBLICATION_ASSET_TYPES),
+  assetId: componentPublicationEnvelopeSchema.shape.assetId,
+  cacheToken: publicationCacheTokenSchema,
+});
+
 /**
  * The body reporting that a capture was stored, carrying an opaque client cache buster.
  * Public delivery selects the current file by path and ignores this value.

@@ -13,6 +13,8 @@ const files = new Map<PublicationPath, string>();
 const failedFiles = new Map<PublicationPath, string>();
 let loading = new Map<PublicationPath, Promise<string | undefined>>();
 const queued = new Map<PublicationPath, PendingFile>();
+const readers = new Set<object>();
+let departing: object | undefined;
 
 /** Only send the publisher paths it serves. A stored game may use the site's absolute address. */
 function publication(src: string): PublicationPath | undefined {
@@ -89,16 +91,23 @@ function sendBatches() {
   }
 }
 
+function current(src: string, reader?: object) {
+  const path = publication(src);
+  if (!path) {
+    return src;
+  }
+  /* The first render of a new table can run before React has cleaned up the previous table. */
+  return !reader || readers.has(reader) ? files.get(path) : undefined;
+}
+
 /**
  * The table, the hand and the deck preload share one lookup per rendition.
  * Only renderers ask for files.
  * The game keeps its own names for comparing backs and identifying cards.
  */
 export const tableImageFiles = {
-  current: (src: string) => {
-    const path = publication(src);
-    return path ? files.get(path) : src;
-  },
+  current: (src: string) => current(src),
+  forReader: (reader: object, src: string) => current(src, reader),
   resolve: async (src: string) => {
     const path = publication(src);
     if (!path) {
@@ -129,14 +138,17 @@ export const tableImageFiles = {
   },
 };
 
-let readers = 0;
-
 function release() {
-  if (readers > 0) {
+  if (readers.size) {
     return;
   }
+  departing = undefined;
   /* A late reply for the previous game must not replace a fresh lookup. */
   loading = new Map();
+  for (const finish of queued.values()) {
+    finish(undefined);
+  }
+  queued.clear();
   failedFiles.clear();
   for (const path of files.keys()) {
     if (files.get(path) === path || !matchPublishedFile(path.split('?')[0]!)?.published.immutable) {
@@ -145,10 +157,18 @@ function release() {
   }
 }
 
-export function holdTableImageFiles() {
-  readers++;
+export function holdTableImageFiles(reader: object = {}) {
+  /* Strict Mode reinstalls the same reader. A different game can take its place in the same commit. */
+  if (departing && departing !== reader) {
+    release();
+  }
+  departing = undefined;
+  readers.add(reader);
   return () => {
-    readers--;
-    queueMicrotask(release);
+    readers.delete(reader);
+    if (!readers.size) {
+      departing = reader;
+      queueMicrotask(release);
+    }
   };
 }

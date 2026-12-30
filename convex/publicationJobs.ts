@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import { componentGeometrySchema, isComponentAssetType } from '../src/shared/asset-publishing/componentGeometry';
 import { componentPublicationEnvelopeSchema } from '../src/shared/asset-publishing/componentPublication';
 import {
+  isCurrentPublicationRequestSchema,
   parsePublicationAssetData,
   publicationCaptureReuseSchema,
   PUBLICATION_JOB_EXPIRY_MS,
@@ -306,6 +307,19 @@ export const readJobForRender = internalQuery({
       payload,
       payloadHash: renderPayloadHash(job, payload),
     };
+  },
+});
+
+/** Completion deletes the job, so a Worker that lost the reply checks the published token. */
+export const isCurrentPublication = internalQuery({
+  args: zodToConvex(isCurrentPublicationRequestSchema.omit({ schemaVersion: true })),
+  returns: v.boolean(),
+  handler: async (ctx, { assetType, assetId, cacheToken }) => {
+    const publication = await ctx.db
+      .query('publication_assets')
+      .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
+      .unique();
+    return publication?.cache_token === cacheToken;
   },
 });
 

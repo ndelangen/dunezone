@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 /* @vitest-environment edge-runtime */
-import { expect, test } from 'vite-plus/test';
+import { expect, test, vi } from 'vite-plus/test';
 
 import { DUKE_PRAD_VIDAL_TOKEN } from '../src/shared/assets/leaderToken';
 import { parseRawAsset } from '../src/shared/authoring/raw';
@@ -105,21 +105,22 @@ test('standalone leader writes require ownership and reject faction, back and in
   expect((await t.query(api.assets.page, { type: 'token-leader', slug: created.slug }))?.asset.data).toEqual(edited);
 });
 
-test('the new renderer waits for activation without inventing a fallback or back', async () => {
+test('activating the renderer queues one face per live standalone leader without another save', async () => {
   const { t, owner } = await setup(false);
   const created = await owner.mutation(api.assets.create, { type: 'token-leader', data: DUKE_PRAD_VIDAL_TOKEN });
-  expect(await t.run((ctx) => ctx.db.query('publication_jobs').collect())).toHaveLength(0);
-  await t.run(async (ctx) => {
-    const settings = await ctx.db
-      .query('admin_settings')
-      .withIndex('by_key', (q) => q.eq('key', 'publication'))
-      .unique();
-    await ctx.db.patch(settings!._id, { renderer_revisions: { 'token-leader': 1 } });
-  });
-  await owner.mutation(api.assets.update, { id: created.id, data: DUKE_PRAD_VIDAL_TOKEN });
-  const jobs = await t.run((ctx) => ctx.db.query('publication_jobs').collect());
-  expect(jobs).toHaveLength(1);
-  expect(jobs[0].asset_id).toBe(created.id);
+  const deleted = await owner.mutation(api.assets.create, { type: 'token-leader', data: DUKE_PRAD_VIDAL_TOKEN });
+  await t.run((ctx) => ctx.db.patch(deleted.id, { is_deleted: true }));
+  const jobs = () => t.run((ctx) => ctx.db.query('publication_jobs').take(2));
+  expect(await jobs()).toHaveLength(0);
+
+  vi.useFakeTimers();
+  try {
+    await t.mutation(internal.publicationAdmin.activateRevisions, { rendererRevisions: { 'token-leader': 1 } });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(await jobs()).toMatchObject([{ asset_type: 'token-leader', asset_id: created.id, status: 'pending' }]);
 });
 
 test.each(['Ecaz', 'Moritani'])('a standalone Duke is a direct %s Extra without leader membership', async (name) => {

@@ -14,6 +14,8 @@ import { ImageInspectionError, jpegProfile, pngDimensions } from './image-inspec
 import { recompressCapturedPdf, RECOMPRESSED_PDF_MAX_BYTES } from './pdf-recompress';
 import { putPublishedAsset } from './r2';
 import type { AssetBucket } from './r2';
+import { PendingImageError } from './table-publication';
+import type { StageTableImage } from './table-publication';
 
 type BrowserSession = Pick<PublisherBrowserSession, 'capture' | 'close' | 'sessionId'>;
 type PublisherClient = Pick<ConvexPublisherClient, 'complete' | 'fail'>;
@@ -22,6 +24,7 @@ export type ItemListDependencies = {
   /** Reading is optional: without it, a job Convex marks as reusable is rendered. */
   bucket: AssetBucket & Partial<Pick<PublicAssetBucket, 'get'>>;
   client: PublisherClient;
+  stageImage?: StageTableImage;
   openBrowser: () => Promise<BrowserSession>;
   /**
    * Required rather than optional: an image type cannot publish without it, and a missing encoder should be a compile error rather than a job that fails ten times in production.
@@ -122,7 +125,7 @@ async function publishableBytes(
   }
 }
 
-/** Processes one fixed Convex assignment in exactly one Browser session. */
+/** Open one browser on the first capture miss. A fully reused batch needs none. */
 export async function executeItemList(
   config: PublisherConfig,
   items: AssignedPublicationJob[],
@@ -152,10 +155,6 @@ export async function executeItemList(
   let browser: BrowserSession | undefined;
   let executionError: unknown;
   try {
-    browser = await dependencies.openBrowser();
-    result.browserOpened = true;
-    result.browserSessionId = browser.sessionId();
-
     for (const item of items) {
       if (now() >= budget.workDeadlineAt) {
         break;
@@ -165,6 +164,11 @@ export async function executeItemList(
         if (published) {
           result.reused += 1;
         } else {
+          if (!browser) {
+            browser = await dependencies.openBrowser();
+            result.browserOpened = true;
+            result.browserSessionId = browser.sessionId();
+          }
           const artifact = await browser.capture(
             item.jobId,
             item.assetType,
@@ -176,6 +180,10 @@ export async function executeItemList(
         }
 
         const cacheToken = crypto.randomUUID();
+        const staged = await dependencies.stageImage?.(
+          { assetType: item.assetType, assetId: item.assetId, cacheToken, payloadHash: published.payloadHash },
+          published.bytes
+        );
         if (isComponentAssetType(item.assetType)) {
           if (!published.componentGeometry) {
             throw new TargetRenderError('Component capture has no geometry');
@@ -185,11 +193,11 @@ export async function executeItemList(
             item,
             published.payloadHash,
             cacheToken,
-            published.bytes,
+            staged?.bytes ?? published.bytes,
             published.componentGeometry
           );
         }
-        if (item.assetType !== 'faction-leader') {
+        if (!staged && item.assetType !== 'faction-leader') {
           await putPublishedAsset(dependencies.bucket, item, published.payloadHash, cacheToken, published.bytes);
         }
         const completion = isComponentAssetType(item.assetType)
@@ -201,6 +209,7 @@ export async function executeItemList(
               published.componentGeometry
             )
           : await dependencies.client.complete(item.jobId, cacheToken, budget.requestDeadline());
+        await staged?.finish(completion === 'completed');
         if (completion === 'completed') {
           result.completed += 1;
         } else {
@@ -215,7 +224,11 @@ export async function executeItemList(
          * themselves. Both are this job's output and nobody else's; everything else is infrastructure and
          * still aborts the batch for expiry recovery.
          */
-        if (!(error instanceof TargetRenderError) && !(error instanceof ImageInspectionError)) {
+        if (!(
+          error instanceof TargetRenderError ||
+          error instanceof ImageInspectionError ||
+          error instanceof PendingImageError
+        )) {
           throw error;
         }
         const failure = await dependencies.client.fail(item.jobId, error, budget.requestDeadline());

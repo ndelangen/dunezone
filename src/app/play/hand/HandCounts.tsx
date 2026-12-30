@@ -44,12 +44,7 @@ type Row = {
   ring: string[];
 };
 
-/*
- * Each emblem is decoded once and reused by every repaint; a failed load is tried again next time.
- * A table seats at most 18 factions, so keeping the latest 32 holds a whole game's emblems without piling up across games.
- */
-const emblemLoads = new Map<string, Promise<HTMLImageElement | null>>();
-const KEPT_EMBLEMS = 32;
+type Emblems = Map<string, Promise<HTMLImageElement | null>>;
 
 async function loadEmblem(image: HTMLImageElement, source: string, failed: () => void) {
   const file = await tableImageFiles.resolve(source);
@@ -64,7 +59,7 @@ async function loadEmblem(image: HTMLImageElement, source: string, failed: () =>
   image.src = file;
 }
 
-function loadImage(href: string): Promise<HTMLImageElement | null> {
+function loadImage(emblemLoads: Emblems, href: string): Promise<HTMLImageElement | null> {
   let loading = emblemLoads.get(href);
   if (!loading) {
     const request: Promise<HTMLImageElement | null> = new Promise((resolve) => {
@@ -72,19 +67,13 @@ function loadImage(href: string): Promise<HTMLImageElement | null> {
       image.crossOrigin = 'anonymous';
       image.onload = () => resolve(image);
       const failed = () => {
-        /* Only this request's own entry: an evicted request must not drop the one that replaced it. */
-        if (emblemLoads.get(href) === request) {
-          emblemLoads.delete(href);
-        }
+        emblemLoads.delete(href);
         resolve(null);
       };
       void loadEmblem(image, href, failed);
     });
     loading = request;
     emblemLoads.set(href, loading);
-    if (emblemLoads.size > KEPT_EMBLEMS) {
-      emblemLoads.delete(emblemLoads.keys().next().value!);
-    }
   }
   return loading;
 }
@@ -214,6 +203,8 @@ function handCountRows(table: TableProjection, order: readonly string[]): Row[] 
 /** The painted counts, painted again only when what they show changes: the pieces change on every move. */
 function useHandCountTexture(rows: readonly Row[]) {
   const content = JSON.stringify(rows);
+  /* Repaints share one decode per faction. The next table may find new artwork at the same address. */
+  const [emblems] = useState<Emblems>(() => new Map());
   const [texture, setTexture] = useState<CanvasTexture | null>(null);
   useEffect(() => {
     const shown: Row[] = JSON.parse(content);
@@ -222,7 +213,8 @@ function useHandCountTexture(rows: readonly Row[]) {
     canvas.width = Math.round(WIDTH * PX);
     canvas.height = Math.round(DEPTH * PX);
     const fronts = [...new Set(shown.flatMap((row) => (row.front ? [row.front] : [])))];
-    void Promise.all([loadTableLabelFont(), ...fronts.map(loadImage)]).then(([fontLoaded, ...loaded]) => {
+    const requests = fronts.map((front) => loadImage(emblems, front));
+    void Promise.all([loadTableLabelFont(), ...requests]).then(([fontLoaded, ...loaded]) => {
       if (!live) {
         return;
       }
@@ -240,7 +232,7 @@ function useHandCountTexture(rows: readonly Row[]) {
     return () => {
       live = false;
     };
-  }, [content]);
+  }, [content, emblems]);
   useEffect(() => () => texture?.dispose(), [texture]);
   return texture;
 }

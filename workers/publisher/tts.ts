@@ -8,13 +8,14 @@ import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 import type { TtsQuery } from './tts-data';
-import { territoryFiles, withTtsFiles } from './tts-files';
+import { withTtsFiles } from './tts-files';
 import type { TtsFileSources } from './tts-files';
 import { cancelBody, readTarget, refusal, serveRead, TTS_HEADERS } from './tts-media';
 
 const LIST_SECONDS = 15 * 60;
 const PIECE_SECONDS = 60 * 60;
 const GEOMETRY_SECONDS = 86_400;
+const GEOMETRY_HEADER = 'X-TTS-Geometry';
 const MAX_GEOMETRY_BYTES = 8 * 1024 * 1024;
 
 type GeometryBucket = Pick<R2Bucket, 'head' | 'get' | 'put'>;
@@ -119,24 +120,16 @@ async function geometryResponse({ url, cache, bucket }: GeometryStore, hash: str
   );
 }
 
-async function boardManifest(store: GeometryStore, slug: string, query: TtsQuery, sources?: TtsFileSources) {
+async function boardManifest(store: GeometryStore, slug: string, query: TtsQuery) {
   const result = await (await import('./tts-board')).ttsBoard(query, slug);
   if (!result) {
-    return null;
+    return refusal(404);
   }
   const { geometry, ...board } = result;
   const response = await geometryResponse(store, geometry.hash, geometry.bytes);
   await response.body?.cancel();
-  if (!sources) {
-    return board;
-  }
-  const files = await sources.resolve([board.front]);
-  try {
-    Object.assign(files, await territoryFiles(store.bucket, geometry));
-  } catch {
-    console.warn(JSON.stringify({ event: 'tts_territory_files_failed' }));
-  }
-  return { ...board, files };
+  /* Only the edge needs the geometry key to export a cached board's models. */
+  return Response.json(board, { headers: { ...TTS_HEADERS, [GEOMETRY_HEADER]: geometry.hash } });
 }
 
 async function modelResponse(store: GeometryStore, model: RegExpExecArray) {
@@ -161,13 +154,7 @@ async function catalogueResponse(value: Promise<unknown>) {
   return data === null ? refusal(404) : Response.json(data, { headers: TTS_HEADERS });
 }
 
-function endpoint(
-  url: URL,
-  env: TtsEnv,
-  cache: PublicCache,
-  fetcher: typeof fetch,
-  sources?: TtsFileSources
-): Endpoint | null {
+function endpoint(url: URL, env: TtsEnv, cache: PublicCache, fetcher: typeof fetch): Endpoint | null {
   const board = /^\/api\/tts\/v1\/boards\/([a-z0-9-]{1,160})\.json$/.exec(url.pathname);
   const model = /^\/api\/tts\/v1\/boards\/([0-9a-f]{64})\/(0|[1-9]\d{0,2})(-skin)?\.obj$/.exec(url.pathname);
   const store = { url, cache, bucket: env.ASSET_BUCKET };
@@ -178,28 +165,62 @@ function endpoint(
   if (board) {
     return {
       seconds: LIST_SECONDS,
-      load: (signal) => catalogueResponse(boardManifest(store, board[1]!, query(signal), sources)),
+      load: (signal) => boardManifest(store, board[1]!, query(signal)),
     };
   }
   const read = route(url.pathname);
   return (
     read && {
       seconds: read.seconds,
-      load: (signal) => {
-        const data = read.load(query(signal));
-        return catalogueResponse(sources ? data.then((value) => withTtsFiles(value, store.bucket, sources)) : data);
-      },
+      load: (signal) => catalogueResponse(read.load(query(signal))),
     }
   );
 }
 
-async function loadEndpoint(endpoint: Endpoint) {
+async function loadEndpoint(endpoint: Endpoint, deadline: number) {
   try {
-    return await runWithDeadline(Date.now() + 15_000, endpoint.load);
+    return await runWithDeadline(deadline, endpoint.load);
   } catch {
     console.error(JSON.stringify({ event: 'tts_catalogue_failed' }));
     return refusal(503, { 'Retry-After': '30' });
   }
+}
+
+/* Only a snapshot produced by this route may select the geometry or the file cache key.
+ * A new edge can rebuild the same snapshot. If it has changed, Lua keeps the first page
+ * and its original URLs instead of shifting the next page into the wrong draft. */
+async function filePage(
+  base: Response,
+  store: GeometryStore,
+  sources: TtsFileSources,
+  page: number,
+  seconds: number,
+  deadline: number
+) {
+  const { url, bucket, cache } = store;
+  const bytes = await base.bytes();
+  const snapshot = await sha256Hex(bytes);
+  const pin = url.searchParams.get('snapshot');
+  if (page > 1 && pin !== null && pin !== snapshot) {
+    return refusal(409);
+  }
+  const hash = base.headers.get(GEOMETRY_HEADER);
+  const geometry = hash ? { hash, read: async () => (await geometryResponse(store, hash)).bytes() } : undefined;
+  const key = new URL(url);
+  key.search = '?files=' + page + '&snapshot=' + snapshot;
+  return publicCachedResponse(
+    cache,
+    key,
+    'tts',
+    () =>
+      withTtsFiles(JSON.parse(new TextDecoder().decode(bytes)), bucket, sources, {
+        page,
+        snapshot,
+        deadline,
+        geometry,
+      }),
+    () => seconds
+  );
 }
 
 export async function handleTtsRequest(
@@ -209,23 +230,29 @@ export async function handleTtsRequest(
   fetcher: typeof fetch = fetch,
   fileSources?: TtsFileSources
 ): Promise<Response> {
+  const deadline = Date.now() + 15_000;
   const url = new URL(request.url);
-  const page = Number(url.searchParams.get('files'));
-  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : 32;
-  const include = fileSources && url.pathname.endsWith('.json') && Number.isInteger(page) && page >= 1 && page <= last;
-  const sources = include ? { ...fileSources, page } : undefined;
-  const target = readTarget(request, endpoint(url, env, cache, fetcher, sources));
+  const target = readTarget(request, endpoint(url, env, cache, fetcher));
   if (target instanceof Response) {
     return target;
   }
-  /* Players at the same edge share the response across refreshes and HEAD requests. */
-  url.search = sources ? '?files=' + page : '';
+  /* Every file page and the old starter share one read of the public catalogue. */
+  const base = new URL(url);
+  base.search = '';
   const response = await publicCachedResponse(
     cache,
-    url,
+    base,
     'tts',
-    () => loadEndpoint(target),
+    () => loadEndpoint(target, deadline),
     () => target.seconds
   );
+  const page = Number(url.searchParams.get('files'));
+  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : 32;
+  const include = url.pathname.endsWith('.json') && Number.isInteger(page) && page >= 1 && page <= last;
+  if (fileSources && response.ok && include) {
+    const store = { url, cache, bucket: env.ASSET_BUCKET };
+    return serveRead(request, await filePage(response, store, fileSources, page, target.seconds, deadline));
+  }
+  response.headers.delete(GEOMETRY_HEADER);
   return serveRead(request, response);
 }

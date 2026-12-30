@@ -5,7 +5,7 @@ import type { PublicationCapture } from '../../src/shared/asset-publishing/publi
 import { publishedThumbnailWidth } from '../../src/shared/asset-publishing/publishedThumbnail';
 import { isTableFilePath } from '../../src/shared/tableFiles';
 import { matchUserImagePath } from '../../src/shared/user-images/contract';
-import { jpegProfile, sameDimensions } from './image-inspection';
+import { completeJpeg } from './image-inspection';
 import { sha256Hex } from './media-upload';
 import { canStore, publicCacheKey, PUBLIC_CACHE_SECONDS } from './public-cache';
 import type { PublicCache } from './public-cache';
@@ -21,7 +21,10 @@ type Print = TableImage & { source: URL };
 type Publication = Print | Board | { source: URL; format: 'webp' | 'pdf' };
 type Target = Publication | { format: 'shade'; source: URL };
 type Artwork = NonNullable<ReturnType<typeof imageAt>>;
-export type TableArtEnv = TtsImages & { ASSET_BUCKET: TableFileStore };
+export type TableArtEnv = Pick<TtsImages, 'IMAGES'> & {
+  ASSET_BUCKET: TableFileStore;
+  original: (request: Request, preferTableFile?: boolean) => Promise<Response | null>;
+};
 type Job = { target: Target; aliases: string[] };
 type Pointer = { file: string; etag: string };
 
@@ -157,10 +160,7 @@ function tableTarget(path: string, origin: string): Target | null {
 
 async function storeBoard(target: Board, response: Response, bucket: TableFileStore) {
   const bytes = await boundedBytes(response, target.capture.maxBytes);
-  if (!sameDimensions(jpegProfile(bytes), target.capture)) {
-    return null;
-  }
-  if (bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+  if (!completeJpeg(bytes, target.capture)) {
     return null;
   }
   return storeTableFile(bucket, bytes, 'jpg');
@@ -237,7 +237,8 @@ function publicRequest(source: URL, known: Pointer | null) {
 }
 
 async function resolvePublication(target: Publication, env: TableArtEnv, known: Pointer | null) {
-  const response = await env.original(publicRequest(target.source, known));
+  const fullImage = target.format === 'jpeg' || target.format === 'board';
+  const response = await env.original(publicRequest(target.source, known), fullImage);
   if (!response) {
     return null;
   }
@@ -248,6 +249,11 @@ async function resolvePublication(target: Publication, env: TableArtEnv, known: 
   if (!etag) {
     await cancelBody(response);
     return null;
+  }
+  const published = response.headers.get(FILE_PATH);
+  if (fullImage && published && isTableFilePath(published) && published.endsWith('.jpg')) {
+    await cancelBody(response);
+    return { file: published, etag };
   }
   const file = await storeSource(target, response, env);
   return file ? { file, etag } : null;
@@ -332,7 +338,8 @@ async function resolveJob(
   { target, aliases }: Job,
   env: TableArtEnv,
   cache: PublicCache,
-  result: Record<string, string>
+  result: Record<string, string>,
+  onFile?: (path: string, file: string) => void
 ) {
   const file = await resolveTarget(target, env, cache).catch(() => null);
   if (!file) {
@@ -340,11 +347,16 @@ async function resolveJob(
   }
   for (const path of aliases) {
     result[path] = file;
+    onFile?.(path, file);
   }
 }
 
-async function drain(queue: Job[], resolve: (job: Job) => Promise<void>) {
-  for (let job = queue.shift(); job; job = queue.shift()) {
+async function drain(queue: Job[], resolve: (job: Job) => Promise<void>, signal?: AbortSignal) {
+  while (!signal?.aborted) {
+    const job = queue.shift();
+    if (!job) {
+      return;
+    }
     await resolve(job);
   }
 }
@@ -353,7 +365,9 @@ export async function resolveTableArt(
   paths: readonly string[],
   env: TableArtEnv,
   cache: PublicCache,
-  origin: string
+  origin: string,
+  signal?: AbortSignal,
+  onFile?: (path: string, file: string) => void
 ): Promise<Record<string, string>> {
   /* A decoded skin alone holds four million pixels. Process large conversions one
    * at a time and overlap public reads for the small prints that dominate a deck. */
@@ -364,7 +378,7 @@ export async function resolveTableArt(
     queue.push(job);
   }
   const result: Record<string, string> = {};
-  const resolve = (job: Job) => resolveJob(job, env, cache, result);
-  await Promise.all([...Array.from({ length: 5 }, () => drain(small, resolve)), drain(large, resolve)]);
+  const resolve = (job: Job) => resolveJob(job, env, cache, result, onFile);
+  await Promise.all([...Array.from({ length: 5 }, () => drain(small, resolve, signal)), drain(large, resolve, signal)]);
   return result;
 }

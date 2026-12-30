@@ -1,5 +1,5 @@
 import type { ImageFiles } from '@ui/content/imageFiles';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import { holdTableImageFiles, tableImageFiles } from '@app/widgets/tabletop/tableImageFiles';
 
@@ -8,8 +8,8 @@ function displayedFiles(): ImageFiles {
   const listeners = new Map<string, Set<() => void>>();
   const waiting = new Set<string>();
   const shown = new Map<string, string>();
-  return {
-    current: (src) => shown.get(src) ?? tableImageFiles.current(src),
+  const images: ImageFiles = {
+    current: (src) => shown.get(src) ?? tableImageFiles.forReader(images, src),
     subscribe(src, listener) {
       const group = listeners.get(src) ?? new Set<() => void>();
       listeners.set(src, group);
@@ -42,13 +42,12 @@ function displayedFiles(): ImageFiles {
       if (current !== href || href === src) {
         return;
       }
-      const group = listeners.get(src);
-      if (group) {
-        shown.set(src, src);
-        group.forEach((notify) => notify());
-      }
+      /* A cached failure can arrive during layout, before the tile subscribes. */
+      shown.set(src, src);
+      listeners.get(src)?.forEach((notify) => notify());
     },
   };
+  return images;
 }
 
 /**
@@ -56,7 +55,7 @@ function displayedFiles(): ImageFiles {
  * On the next visit, check mutable publications again and let the browser reuse unchanged files.
  */
 export function useTableImageFiles() {
-  useEffect(holdTableImageFiles, []);
   const [images] = useState(displayedFiles);
+  useLayoutEffect(() => holdTableImageFiles(images), [images]);
   return images;
 }

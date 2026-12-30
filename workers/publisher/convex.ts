@@ -3,6 +3,7 @@ import { resolveComponentDeliveryResponseSchema } from '../../src/shared/asset-p
 import type { ComponentDeliveryResolution } from '../../src/shared/asset-publishing/componentPublication';
 import { parseTakeWorkResponse } from '../../src/shared/asset-publishing/publication';
 import type { TakeWorkResult } from '../../src/shared/asset-publishing/publication';
+import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
 import { publisherErrorMessage, publisherFailureFields } from '../../src/shared/asset-publishing/publisher-diagnostics';
 import {
   RULEBOOK_ILLUSTRATION_REQUEST_VERSION,
@@ -81,6 +82,25 @@ export class ConvexPublisherClient {
       throw new Error('Convex complete-job response is invalid');
     }
     return body.status;
+  }
+
+  async isCurrentPublication(
+    assetType: PublicationAssetType,
+    assetId: string,
+    cacheToken: string,
+    deadlineAt?: number
+  ): Promise<boolean> {
+    const body = okRecord(
+      await this.postExecutor(
+        'is-current-publication',
+        { schemaVersion: 1, assetType, assetId, cacheToken },
+        deadlineAt
+      )
+    );
+    if (typeof body.current !== 'boolean') {
+      throw new Error('Convex is-current-publication response is invalid');
+    }
+    return body.current;
   }
 
   async fail(jobId: string, error: unknown, deadlineAt?: number): Promise<'pending' | 'error' | 'missing'> {

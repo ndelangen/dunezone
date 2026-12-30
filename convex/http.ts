@@ -4,6 +4,7 @@ import { resolveComponentDeliveryRequestSchema } from '../src/shared/asset-publi
 import {
   completePublicationJobRequestSchema,
   failPublicationJobRequestSchema,
+  isCurrentPublicationRequestSchema,
   publicationRevisionRequestSchema,
   takePublicationWorkRequestSchema,
 } from '../src/shared/asset-publishing/publication';
@@ -152,6 +153,21 @@ http.route({
           assetId: body.assetId,
           assetType: body.assetType,
         }),
+    })
+  ),
+});
+
+http.route({
+  path: '/asset-publishing/executor/is-current-publication',
+  method: 'POST',
+  handler: httpAction(async (ctx, request) =>
+    handleAuthenticatedJson(request, {
+      expectedSecret: executorSecret(),
+      schema: isCurrentPublicationRequestSchema,
+      execute: async ({ schemaVersion: _schemaVersion, ...identity }) => ({
+        ok: true,
+        current: await ctx.runQuery(internal.publicationJobs.isCurrentPublication, identity),
+      }),
     })
   ),
 });

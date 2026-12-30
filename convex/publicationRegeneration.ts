@@ -13,6 +13,7 @@ import {
   STRONGHOLD_CARD_ASSET_TYPE,
   TREACHERY_CARD_ASSET_TYPE,
 } from '../src/shared/asset-publishing/publication';
+import { isPublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
 import { INITIAL_CARDBACK_PRESETS } from '../src/shared/assets/cardbackPresets';
 import { BoardAsset } from '../src/shared/boards/schema';
 import { internal } from './_generated/api';
@@ -156,6 +157,9 @@ async function scanRulesetCustomSkins(ctx: MutationCtx, cursor: string | null) {
  * Scanning is also the backfill: a type whose revision moves from absent to 1 enqueues every row that predates the capture path existing, so nothing needs a separate migration to get its first publication.
  */
 async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | null): Promise<ScanPage> {
+  if (!isPublicationAssetType(assetType)) {
+    throw new Error(`Unsupported Publication asset type: ${assetType}`);
+  }
   switch (assetType) {
     case 'cardback-preset':
       await publishCardbackPresets(ctx);
@@ -187,10 +191,7 @@ async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | nu
         await enqueueFactionSheetPublication(ctx, faction);
         return 1;
       });
-    /*
-     * Both asset types scan identically, because the branch reads `assetType` rather than a literal and every publishable Asset lives in one table under its own type.
-     * A new publishable Asset type joins this list rather than copying the body.
-     */
+    /* Each of these renderers scans live rows of its own type in the assets table. */
     case 'board':
     case TREACHERY_CARD_ASSET_TYPE:
     case SPICE_CARD_ASSET_TYPE:
@@ -202,6 +203,7 @@ async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | nu
     case STORM_CARD_ASSET_TYPE:
     case DECK_ASSET_TYPE:
     case 'token-disc':
+    case 'token-leader':
     case 'token-tech':
     case 'token-pointer':
     case 'token-plate':
@@ -215,8 +217,6 @@ async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | nu
       );
     case 'board-custom-skin':
       return await scanRulesetCustomSkins(ctx, cursor);
-    default:
-      throw new Error(`Unsupported Publication asset type: ${assetType}`);
   }
 }
 

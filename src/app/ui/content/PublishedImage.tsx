@@ -8,6 +8,7 @@ import { useMotionAllowed } from '@app/styles/motion';
 
 import { decodedFrom, joinArrival, markDecoded, requestArrivalAnimation, requestOrder } from './imageArrival';
 import { ImageFilesContext, useImageFile } from './imageFiles';
+import type { ImageFiles } from './imageFiles';
 import styles from './PublishedImage.module.css';
 
 /** How long an image in fetch range draws nothing, so one the browser already holds appears at once instead of replacing a slot. */
@@ -173,6 +174,12 @@ function inFetchRange(element: HTMLElement) {
   return rect.bottom >= -FETCH_MARGIN_PX && rect.top <= window.innerHeight + FETCH_MARGIN_PX;
 }
 
+/* A failed download can switch every tile to the original URL. Let that request finish before showing an error. */
+function retryOriginal(files: ImageFiles | null, source: string, href: string) {
+  files?.onFailed(source, href);
+  return source !== href && files?.current(source) === source;
+}
+
 function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority = false, full = false }: Props) {
   /* Only a server-rendered main image starts shown; one mounted later, by navigation or a new src, arrives like any other. */
   const serverRendered = useSyncExternalStore(subscribeToNothing, clientSnapshot, serverSnapshot);
@@ -259,8 +266,8 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     if (settled?.type === 'decoded') {
       markDecoded(src!, drawn ?? src!);
     }
-    if (settled?.type === 'failed' && src && href) {
-      files?.onFailed(drawn ?? src, href);
+    if (settled?.type === 'failed' && src && href && retryOriginal(files, drawn ?? src, href)) {
+      return;
     }
     if (settled) {
       dispatch(settled);
@@ -354,10 +361,14 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
         if (cancelled) {
           return;
         }
+        if (!image.naturalWidth && retryOriginal(files, probe, probeFile)) {
+          return;
+        }
         dispatch({ type: 'probe' });
         if (!image.naturalWidth) {
-          files?.onFailed(probe, probeFile);
-        } else if (phase === 'missing') {
+          return;
+        }
+        if (phase === 'missing') {
           probeRef.current = image;
           dispatch({ type: 'recovered' });
         } else if (phase === 'shown') {
@@ -382,7 +393,9 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
       .then(() => {
         probeRef.current = null;
         if (img.naturalWidth === 0) {
-          dispatch({ type: 'failed' });
+          if (!href || !retryOriginal(files, drawn ?? src, href)) {
+            dispatch({ type: 'failed' });
+          }
           return;
         }
         markDecoded(src, drawn ?? src);
@@ -433,8 +446,9 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
                 onLoad={onLoad}
                 onError={() => {
                   probeRef.current = null;
-                  files?.onFailed(drawn ?? src!, href);
-                  dispatch({ type: 'failed' });
+                  if (!retryOriginal(files, drawn ?? src!, href)) {
+                    dispatch({ type: 'failed' });
+                  }
                 }}
               />
             ) : null}

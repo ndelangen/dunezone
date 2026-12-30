@@ -20,6 +20,8 @@ export const RENDERER_RUNTIME_CLOSURE_PATHS = [
   'workers/publisher/browser.ts',
   'workers/publisher/component-r2.ts',
   'workers/publisher/executor.ts',
+  'workers/publisher/table-publication.ts',
+  'workers/publisher/tts-images.ts',
   'src/shared/asset-publishing/componentPublication.ts',
   'workers/publisher/capture-lifecycle.ts',
   'workers/publisher/capture-route.ts',

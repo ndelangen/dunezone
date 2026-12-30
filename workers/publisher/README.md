@@ -14,12 +14,16 @@ Turning pickup off only prevents new jobs from being leased. It does not interru
 an invocation or capture already in progress. Expired work is recovered even while
 pickup is off.
 
-For every leased job, the Worker:
+The Worker reuses matching captures and opens Chromium on the first miss. It
+checks image dimensions and PDF size before publishing.
 
-1. reads the job's embedded, validated `asset_data`;
-2. renders it with the current Renderer and validates the exact two-page PDF;
-3. replaces the asset's one stable R2 object and creates an opaque client cache buster; and
-4. completes the job in Convex.
+The Worker stages table JPEGs privately under `pending-table-images/` and asks
+Convex to accept the revision. Only then does it archive the final bytes and
+record their hash on the current image or the pinned leader's file marker.
+A conditional write protects a newer image. Rejected captures leave the old
+public file in place. If the reply or write fails, a later run checks staged
+images older than twenty minutes against the accepted token in Convex. It retries
+only the current revision. Cleanup removes only the temporary copy.
 
 Successful completion updates `publication_assets` and deletes only that job. If a
 save happened while the capture was in progress, its coalesced pending successor
@@ -185,15 +189,20 @@ file. The optional cache buster only changes the URL seen by a client.
 
 The bucket stays private and contains one current object per published asset. The
 Worker checks the current R2 ETag before reusing its query-independent internal
-cache. Browser responses use `Cache-Control: no-cache` with that ETag, so unchanged
-conditional requests receive `304` and replacements are observed at the same path.
+cache. Ordinary image responses allow one hour of browser caching. Revalidation
+with a matching ETag returns `304`.
 
 Play batches artwork lookups at `POST /published/files/resolve`. A TTS
 starter asks for the same file addresses with `?files=1` on catalogue reads.
-Larger sets return a page number for the next group. Logical paths identify the
+Larger sets return a page number and a snapshot hash. If a later page has a
+different snapshot, the starter keeps the original URLs for the remaining files.
+The Worker gives artwork up to eight seconds within the catalogue deadline and
+keeps incomplete responses out of the cache. Logical paths identify the
 pieces in saved games. The Worker hashes the final bytes after any conversion
 and serves them at `/published/files/<sha256>.<extension>` with a one-year
-immutable cache lifetime. A change to one file leaves every other address intact.
+immutable cache lifetime. OBJ downloads negotiate gzip. The file hash always
+covers the decoded bytes. The monthly media report checks previous inventories,
+saved references and the live starter against the R2 listing using read-only credentials.
 
 The deployment archives generated table files from the live release before
 replacing it and archives the new files after activation. During that handover,

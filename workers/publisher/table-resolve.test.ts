@@ -11,6 +11,7 @@ const face = '/published/cards/' + id + '/card.jpg';
 const file = '/published/files/' + 'a'.repeat(64) + '.jpg';
 const sheet = '/published/factions/' + id + '/sheet.pdf';
 const token = '/published/faction-tokens/' + id + '/token.jpg?v=1';
+const first = () => ({ page: 1, deadline: Date.now() + 15_000, snapshot: 'c'.repeat(64) });
 const post = (paths: string[]) =>
   new Request(endpoint, {
     method: 'POST',
@@ -49,18 +50,22 @@ test('the draft lists public crests and shading only. Seated kits also get trans
   const shield = vi.fn(async (path: string) => new Response(path));
   const store = memoryR2Bucket();
   const draft = { factions: [{ token, sheet }], board: { skins: [{ shading: 'skins/skin.png' }] } };
-  expect(await withTtsFiles(draft, store, { resolve, shield })).toEqual({ ...draft, files: { [token]: file } });
-  expect(resolve).toHaveBeenCalledWith([token, '/api/tts/v1/skins/skin.png']);
+  const draftPage = await withTtsFiles(draft, store, { resolve, shield }, first());
+  expect(await draftPage.json()).toEqual({ ...draft, files: { [token]: file } });
+  expect(draftPage.headers.get('Cache-Control')).toBe('no-store');
+  expect(resolve.mock.calls[0]![0]).toEqual([token, '/api/tts/v1/skins/skin.png']);
   expect(shield).not.toHaveBeenCalled();
-  const kit = { faction: { id }, token, prediction: face, shieldRevision: 'b'.repeat(64) };
-  const printed = await withTtsFiles(kit, store, { resolve, shield });
-  expect(resolve).toHaveBeenLastCalledWith([
+  const tokenBack = token.replace('/token.jpg', '.back/token.jpg');
+  const kit = { faction: { id }, token, tokenBack, prediction: face, shieldRevision: 'b'.repeat(64) };
+  const printed = await withTtsFiles(kit, store, { resolve, shield }, first());
+  expect(resolve.mock.calls[1]![0]).toEqual([
     token,
     '/api/tts/v1/images/faction-tokens/' + id + '/token.png?v=1&shape=plan',
+    tokenBack,
     face,
     '/api/tts/v1/images/cards/' + id + '/card.png?shape=plan',
   ]);
-  expect(printed).toMatchObject({
+  expect(await printed.json()).toMatchObject({
     ...kit,
     files: {
       [token]: file,
@@ -69,6 +74,16 @@ test('the draft lists public crests and shading only. Seated kits also get trans
     },
   });
   expect(store.puts).toBe(3);
+});
+
+test('a missing shield leaves the kit available and its file page uncached', async () => {
+  const resolve = async (paths: readonly string[]) => Object.fromEntries(paths.map((path) => [path, file]));
+  const shield = async (path: string) =>
+    path.endsWith('.obj') ? new Response(path) : new Response(null, { status: 503 });
+  const kit = { faction: { id }, token, shieldRevision: 'b'.repeat(64) };
+  const result = await withTtsFiles(kit, memoryR2Bucket(), { resolve, shield }, first());
+  expect(result.headers.get('Cache-Control')).toBe('no-store');
+  expect(await result.json()).toMatchObject({ ...kit, files: { [token]: file } });
 });
 
 test('large drafts keep every crest across bounded file lookups and only send the catalogue once', async () => {
@@ -80,12 +95,13 @@ test('large drafts keep every crest across bounded file lookups and only send th
   let page: number | undefined = 1;
   const all: Record<string, string> = {};
   while (page) {
-    const data = (await withTtsFiles({ factions }, store, { resolve, shield: vi.fn(), page })) as {
+    const response = await withTtsFiles({ factions }, store, { resolve, shield: vi.fn() }, { ...first(), page });
+    const data = (await response.json()) as {
       files: Record<string, string>;
       nextFilePage?: number;
       factions?: unknown;
     };
-    expect(data.factions).toBe(page === 1 ? factions : undefined);
+    expect(data.factions).toEqual(page === 1 ? factions : undefined);
     expect(Object.keys(data.files).length).toBeLessThanOrEqual(128);
     Object.assign(all, data.files);
     page = data.nextFilePage;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -6,6 +7,7 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 import { parse } from 'yaml';
 
 import packageJson from '../package.json';
+import { tableFilePath } from '../src/shared/tableFiles';
 import { rendererManifest } from '../workers/publisher/renderer-manifest.generated';
 import {
   ACTIVE_DEPLOYMENT_DEADLINE_MS,
@@ -393,11 +395,19 @@ describe('production TTS starter check', () => {
   }
   const own = edition('a'.repeat(32), true);
   const other = edition('b'.repeat(32), false);
+  const filePath = (bytes: Uint8Array) => tableFilePath(createHash('sha256').update(bytes).digest('hex'), 'jpg');
+  const kitFor = (pick: typeof own) => ({
+    faction: { id: pick.id },
+    data: { name: 'Faction' },
+    token: pick.token,
+    tokenBack: pick.tokenBack,
+  });
+  const fileKit = (pick: typeof own, file: string) => Response.json({ ...kitFor(pick), files: { [pick.token]: file } });
   function responses() {
     const starter = { Hands: { Enable: true }, ObjectStates: [hand], LuaScript: script };
     const catalogue = { rulesets: [{ ready: false }, { id: rule, ready: true }] };
     const draft = { ruleset: { id: rule }, factions: [other, { ...own, published: false }, own] };
-    const kit = { faction: { id: own.id }, data: { name: 'Faction' }, token: own.token, tokenBack: own.tokenBack };
+    const kit = kitFor(own);
     const fetcher = vi
       .fn<typeof fetch>()
       .mockImplementationOnce(async () => Response.json(starter, { headers: { 'Content-Disposition': attachment } }))
@@ -414,8 +424,14 @@ describe('production TTS starter check', () => {
     if (!pick.linked) {
       draft.factions.pop();
     }
-    Object.assign(kit, { faction: { id: pick.id }, token: pick.token, tokenBack: pick.tokenBack });
-    fetcher.mockResolvedValueOnce(pngResponse()).mockResolvedValueOnce(jpegResponse(await jpeg()));
+    Object.assign(kit, kitFor(pick));
+    const bytes = await jpeg();
+    const file = filePath(bytes);
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(fileKit(pick, file))
+      .mockResolvedValueOnce(jpegResponse(bytes));
     await expect(verify()).resolves.toBe(imagePath(pick.id, 'jpg'));
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(
       [
@@ -426,11 +442,49 @@ describe('production TTS starter check', () => {
         api + 'factions/' + pick.id + '.json',
         imagePath(pick.id, 'png'),
         imagePath(pick.id, 'jpg'),
+        api + 'factions/' + pick.id + '.json?files=1',
+        file,
       ].map((path) => APPLICATION_ORIGIN + path)
     );
     for (const [, init] of fetcher.mock.calls) {
       expect(init).toEqual({ method: 'GET', redirect: 'error', signal: expect.any(AbortSignal) });
     }
+  });
+
+  test.each(['https://other.invalid/token.jpg', own.token, tableFilePath('a'.repeat(64), 'png')])(
+    'refuses an invalid token file before requesting %s',
+    async (file) => {
+      const { fetcher, verify } = responses();
+      fetcher
+        .mockResolvedValueOnce(pngResponse())
+        .mockResolvedValueOnce(jpegResponse(await jpeg()))
+        .mockResolvedValueOnce(fileKit(own, file));
+      await expect(verify()).rejects.toThrow('hashed JPEG');
+      expect(fetcher).toHaveBeenCalledTimes(8);
+    }
+  );
+
+  test('requires a file for the exact token revision in the kit', async () => {
+    const { fetcher, verify, kit } = responses();
+    const bytes = await jpeg();
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(Response.json({ ...kit, files: { [kit.token + '-old']: filePath(bytes) } }));
+    await expect(verify()).rejects.toThrow('hashed JPEG');
+    expect(fetcher).toHaveBeenCalledTimes(8);
+  });
+
+  test('rejects a valid token JPEG when its bytes differ from the hash in the URL', async () => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(fileKit(own, tableFilePath('a'.repeat(64), 'jpg')))
+      .mockResolvedValueOnce(jpegResponse(bytes));
+    await expect(verify()).rejects.toThrow('SHA-256');
+    expect(fetcher).toHaveBeenCalledTimes(9);
   });
 
   test.each([
@@ -482,17 +536,23 @@ describe('production TTS starter check', () => {
 
   test('tries another published faction when the first token has no source JPEG', async () => {
     const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    const file = filePath(bytes);
     fetcher
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(pngResponse())
-      .mockResolvedValueOnce(jpegResponse(await jpeg()));
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(fileKit(other, file))
+      .mockResolvedValueOnce(jpegResponse(bytes));
     await expect(verify()).resolves.toBe(imagePath(other.id, 'jpg'));
     expect(fetcher.mock.calls.slice(5).map(([url, init]) => [url, init?.method])).toEqual([
       [APPLICATION_ORIGIN + imagePath(own.id, 'png'), 'GET'],
       [APPLICATION_ORIGIN + own.token.split('?')[0], 'HEAD'],
       [APPLICATION_ORIGIN + imagePath(other.id, 'png'), 'GET'],
       [APPLICATION_ORIGIN + imagePath(other.id, 'jpg'), 'GET'],
+      [APPLICATION_ORIGIN + api + 'factions/' + other.id + '.json?files=1', 'GET'],
+      [APPLICATION_ORIGIN + file, 'GET'],
     ]);
   });
 

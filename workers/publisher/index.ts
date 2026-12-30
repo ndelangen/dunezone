@@ -33,7 +33,9 @@ import { executeRulebookPdfWork } from './rulebook-pdf-executor';
 import { handleSocialImageRequest } from './social-image';
 import { resolveTableArt } from './table-art';
 import { handleTableFile } from './table-files';
+import { recoverTableImages, stageTableImage } from './table-publication';
 import { handleTableResolve } from './table-resolve';
+import type { ResolveTableArt } from './table-resolve';
 import { handleTableUpload, readBundledTableFile } from './table-upload';
 import { boundedPublisherTelemetryEvent, publisherBuildIdentity } from './telemetry';
 import { handleTtsRequest } from './tts';
@@ -179,8 +181,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
   if (socialImage) {
     return socialImage;
   }
-  const publicAssetRequest = (assetRequest: Request) =>
+  const publicAssetRequest = (assetRequest: Request, tableRead?: 'source' | 'file') =>
     handlePublicAssetRequest(assetRequest, env, ctx, {
+      tableRead,
       publicBaseUrl: env.PUBLIC_BASE_URL,
       rulebookHtmlClient: client(env, env.CONVEX_EXECUTOR_BASE_URL),
       rulebookIllustrationClient: client(env, env.CONVEX_EXECUTOR_BASE_URL),
@@ -195,18 +198,21 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     });
   }
   const cache = { storage: caches.default, release: applicationReleaseIdentity(env) };
-  const original = async (source: Request) => {
+  const original = async (source: Request, preferTableFile = false) => {
     const target = new URL(source.url);
     if (target.pathname.startsWith('/user-images/')) {
       return handleUserImageRequest(source, env, ctx);
     }
     if (target.searchParams.has('w')) {
-      return handlePublishedThumbnailRequest(source, ctx, publicAssetRequest, { images: env.IMAGES });
+      return handlePublishedThumbnailRequest(source, ctx, (image) => publicAssetRequest(image, 'source'), {
+        images: env.IMAGES,
+      });
     }
-    return publicAssetRequest(source);
+    return publicAssetRequest(source, preferTableFile ? 'file' : 'source');
   };
-  const resolve = (paths: readonly string[]) =>
-    resolveTableArt(paths, { ASSET_BUCKET: env.ASSET_BUCKET, IMAGES: env.IMAGES, original }, cache, url.origin);
+  const art = { ASSET_BUCKET: env.ASSET_BUCKET, IMAGES: env.IMAGES, original };
+  const resolve: ResolveTableArt = (paths, signal, onFile) =>
+    resolveTableArt(paths, art, cache, url.origin, signal, onFile);
   if (url.pathname === TABLE_FILE_RESOLVE_PATH) {
     return handleTableResolve(request, resolve);
   }
@@ -226,8 +232,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     }
     return await handleTtsRequest(request, env, cache, fetch, {
       resolve,
-      shield: (path) =>
-        handleTtsShield(new Request(new URL(path, url.origin)), env, cache, { readToken: publicAssetRequest, ctx }),
+      shield: (path, signal) =>
+        handleTtsShield(new Request(new URL(path, url.origin), { signal }), env, cache, {
+          readToken: publicAssetRequest,
+          ctx,
+        }),
     });
   }
   const thumbnail = await handlePublishedThumbnailRequest(request, ctx, publicAssetRequest, { images: env.IMAGES });
@@ -322,6 +331,9 @@ const publisherWorker = {
     try {
       const config = parsePublisherConfig(env);
       const publisher = client(env, config.convexExecutorBaseUrl);
+      await recoverTableImages(env.ASSET_BUCKET, publisher).catch((error: unknown) =>
+        console.error('Could not inspect pending table images', error)
+      );
       const rulebookHtmlItems = await publisher.takeRulebookArtifactWork(
         'html',
         Date.now() + EXECUTOR_REQUEST_MARGIN_MS
@@ -370,6 +382,7 @@ const publisherWorker = {
         client: publisher,
         openBrowser: async () => await openPublisherBrowser(env.BROWSER, config.captureBaseUrl),
         encodeJpeg: imagesJpegEncoder(env.IMAGES),
+        stageImage: stageTableImage(env.ASSET_BUCKET, env.IMAGES),
       });
       log({
         event: 'asset_publisher_cron',

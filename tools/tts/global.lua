@@ -24,6 +24,13 @@ local function get(path, done)
     local url, first = api .. path .. ".json", nil
     local function fetch(page)
         local target = page and url .. "?files=" .. page or url
+        local snapshot = first and first.fileSnapshot
+        if snapshot ~= nil then
+            if type(snapshot) ~= "string" or #snapshot ~= 64 or not snapshot:match("^[0-9a-f]+$") then
+                return protect(done, first, 200)
+            end
+            target = target .. "&snapshot=" .. snapshot
+        end
         WebRequest.get(target, function(request)
             local code = request.response_code or 0
             if request.is_error or code ~= 200 then
@@ -35,6 +42,7 @@ local function get(path, done)
             end
             local ok, value = pcall(JSON.decode, request.text)
             if not ok or type(value) ~= "table" then return protect(done, first, first and 200 or 502) end
+            if snapshot and value.fileSnapshot ~= snapshot then return protect(done, first, 200) end
             first = first or value
             Files.include(value.files)
             local more = value.nextFilePage

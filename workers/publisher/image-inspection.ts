@@ -11,6 +11,10 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export type ImageDimensions = { widthPx: number; heightPx: number };
 
+export function completeJpeg(bytes: Uint8Array, expected: ImageDimensions) {
+  return bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9 && sameDimensions(jpegProfile(bytes), expected);
+}
+
 export function sameDimensions(first: ImageDimensions, second: ImageDimensions) {
   return first.widthPx === second.widthPx && first.heightPx === second.heightPx;
 }
