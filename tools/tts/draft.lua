@@ -174,6 +174,7 @@ local function put(key, data, x, y, z, angle, family, entering)
     data.DragSelectable = false
     if entering then data.Locked, t.posY = true, -3 end
     local choice = family and variant(family).id
+    -- Only visible families need art. Reuse a crest when a search or page brings it back.
     local object = family and (Rack.take(family, data) or Rack.spawn(family, data)) or spawnObjectData({data=data})
     local item = {key=key, p={x,y,z}, yaw=t.rotY, object=object, choice=choice, family=family}
     objects[key] = item
@@ -185,7 +186,7 @@ local function put(key, data, x, y, z, angle, family, entering)
             end, 2)
         end
     end
-    if data.Locked then item.object.interactable = false end
+    if family or data.Locked then object.interactable = not data.Locked end
     return item
 end
 
@@ -452,7 +453,7 @@ function Draft.show(s, highlight, direction, filtering, changed)
     local plan = DraftLayout.plan(s)
     Rack.finishExits()
     local visible, removed = {}, {}
-    -- Release changed slots first so any crest can be reused by its new row.
+    -- Return displaced crests to the rack before filling the new slots.
     for key, item in pairs(objects) do
         if item.family then
             local tile = plan.byKey[key]
@@ -632,18 +633,6 @@ function Draft.create(s)
         line("supplyValue", "", Lettering.status, DraftLayout.sideX, 11.49)
     end
     Draft.show(s, nil, 1)
-    -- Bring the printed tokens for the other pages into the table once.
-    -- A keystroke only moves existing pieces and reads the local index.
-    for _, family in ipairs(s.families) do
-        if family.page ~= s.page and not objects["pool:" .. family.rows[1].id] then
-            local row = variant(family)
-            local data = Medal.crest(row, 2.78, false)
-            data.Locked, data.Hands, data.Sticky, data.Snap, data.Grid = true, false, false, false, false
-            data.DragSelectable = false
-            data.Transform.posX, data.Transform.posY, data.Transform.posZ = table.unpack(Motion.below)
-            Rack.store({choice=row.id, family=family, object=Rack.spawn(family, data)})
-        end
-    end
 end
 
 function Draft.add(s, slug)

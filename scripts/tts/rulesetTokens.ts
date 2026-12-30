@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { objAttribute } from './obj';
+
 const parts = ['base', 'cover', 'collider'] as const;
 const coverHalf = 2.53;
 const half = 2.65;
@@ -31,24 +33,29 @@ type Triple = [number, number, number];
 
 function tokenMesh(printed: boolean) {
   const vertices: string[] = [];
-  const normals: string[] = [];
-  const uv = printed ? [] : finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
+  const normals = objAttribute();
+  const uv = objAttribute();
+  const swatches = finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
   const faces: string[] = [];
   const round = (n: number) => Number(n.toFixed(6));
   function vertex([x, y, z]: Triple, [nx, ny, nz]: Triple) {
     vertices.push(`v ${round(x)} ${y} ${round(z)}`);
-    normals.push(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
+    normals.add(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
     /* TTS mirrors OBJ X on import and flips over local Z to show the back. */
     if (printed) {
-      uv.push(`vt ${round(0.5 - (Math.sign(y) * x) / (2 * coverHalf))} ${round(0.5 + z / (2 * coverHalf))}`);
+      uv.add(`vt ${round(0.5 - (Math.sign(y) * x) / (2 * coverHalf))} ${round(0.5 + z / (2 * coverHalf))}`);
     }
     return vertices.length;
   }
   function face([a, b, c]: Triple, texture = 1) {
-    const ref = (i: number) => `${i}/${printed ? i : texture}/${i}`;
+    const ref = (i: number) => `${i}/${printed ? uv.forVertex(i) : texture}/${normals.forVertex(i)}`;
     faces.push(`f ${ref(a)} ${ref(b)} ${ref(c)}`);
   }
-  return { vertex, face, source: () => [...vertices, ...uv, ...normals, ...faces, ''].join('\n') };
+  return {
+    vertex,
+    face,
+    source: () => [...vertices, ...(printed ? uv.lines() : swatches), ...normals.lines(), ...faces, ''].join('\n'),
+  };
 }
 
 type Mesh = ReturnType<typeof tokenMesh>;

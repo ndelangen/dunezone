@@ -11,6 +11,10 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export type ImageDimensions = { widthPx: number; heightPx: number };
 
+export function sameDimensions(first: ImageDimensions, second: ImageDimensions) {
+  return first.widthPx === second.widthPx && first.heightPx === second.heightPx;
+}
+
 /** Width and height straight out of IHDR, which the PNG spec requires to be the first chunk. */
 export function pngDimensions(bytes: Uint8Array): ImageDimensions {
   if (bytes.byteLength < 24 || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) {
@@ -49,10 +53,11 @@ export type JpegProfile = ImageDimensions & {
   startOfFrame: string;
 };
 
-export function jpegProfile(bytes: Uint8Array): JpegProfile {
-  if (bytes.byteLength < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    throw new ImageInspectionError('Encoded image is not a JPEG');
-  }
+function opensJpeg(bytes: Uint8Array) {
+  return bytes.byteLength >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8;
+}
+
+function firstFrame(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 2;
   while (offset + 1 < bytes.byteLength) {
@@ -80,17 +85,60 @@ export function jpegProfile(bytes: Uint8Array): JpegProfile {
       if (offset + 9 > bytes.byteLength) {
         break;
       }
-      return {
-        progressive: marker === 0xc2,
-        startOfFrame: `FF${marker.toString(16).toUpperCase().padStart(2, '0')}`,
-        heightPx: view.getUint16(offset + 5),
-        widthPx: view.getUint16(offset + 7),
-      };
+      return { marker, offset, length, view };
     }
     if (length < 2) {
       break;
     }
     offset += 2 + length;
   }
-  throw new ImageInspectionError('JPEG has no start-of-frame marker');
+  return null;
+}
+
+export function jpegProfile(bytes: Uint8Array): JpegProfile {
+  if (!opensJpeg(bytes)) {
+    throw new ImageInspectionError('Encoded image is not a JPEG');
+  }
+  const frame = firstFrame(bytes);
+  if (!frame) {
+    throw new ImageInspectionError('JPEG has no start-of-frame marker');
+  }
+  const { marker, view, offset } = frame;
+  return {
+    progressive: marker === 0xc2,
+    startOfFrame: `FF${marker.toString(16).toUpperCase().padStart(2, '0')}`,
+    heightPx: view.getUint16(offset + 5),
+    widthPx: view.getUint16(offset + 7),
+  };
+}
+
+/** Accept 8-bit YCbCr with 4:4:4 or 4:2:0 sampling. Check progression separately. */
+export function hasMatchingChroma(bytes: Uint8Array): boolean {
+  if (!opensJpeg(bytes)) {
+    return false;
+  }
+  const frame = firstFrame(bytes);
+  if (!frame || frame.length !== 17 || frame.offset + 2 + frame.length > bytes.length) {
+    return false;
+  }
+  const { offset, view } = frame;
+  if (
+    bytes[offset + 4] !== 8 ||
+    !view.getUint16(offset + 5) ||
+    !view.getUint16(offset + 7) ||
+    bytes[offset + 9] !== 3
+  ) {
+    return false;
+  }
+  for (let id = 1; id <= 3; id++) {
+    const component = offset + 10 + (id - 1) * 3;
+    const sampling = view.getUint8(component + 1);
+    if (bytes[component] !== id || view.getUint8(component + 2) > 3) {
+      return false;
+    }
+    if (sampling !== 0x11 && (id !== 1 || sampling !== 0x22)) {
+      return false;
+    }
+  }
+  return true;
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import sharp from 'sharp';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { parse } from 'yaml';
 
@@ -371,15 +372,23 @@ describe('production TTS starter check', () => {
     'base64'
   );
   const pngResponse = () => new Response(png, { headers: { 'Content-Type': 'image/png' } });
-  const imagePath = (id: string) => api + 'images/faction-tokens/' + id + '/token.png?v=current';
+  const jpeg = (width = 600, height = 600, progressive = true) =>
+    sharp({ create: { width, height, channels: 3, background: '#d59b40' } })
+      .jpeg({ progressive })
+      .toBuffer();
+  const jpegResponse = (bytes: Uint8Array) =>
+    new Response(new Uint8Array(bytes), { headers: { 'Content-Type': 'image/jpeg' } });
+  const revision = (id: string) => '?v=print%2B' + id.slice(0, 4);
+  const imagePath = (id: string, format: 'png' | 'jpg') =>
+    api + 'images/faction-tokens/' + id + '/token.' + format + revision(id);
   function edition(id: string, linked: boolean) {
     const root = '/published/faction-tokens/' + id;
     return {
       id,
       linked,
       published: true,
-      token: root + '/token.jpg?v=current',
-      tokenBack: root + '.back/token.jpg?v=current',
+      token: root + '/token.jpg' + revision(id),
+      tokenBack: root + '.back/token.jpg' + revision(id),
     };
   }
   const own = edition('a'.repeat(32), true);
@@ -406,8 +415,8 @@ describe('production TTS starter check', () => {
       draft.factions.pop();
     }
     Object.assign(kit, { faction: { id: pick.id }, token: pick.token, tokenBack: pick.tokenBack });
-    fetcher.mockResolvedValueOnce(pngResponse());
-    await expect(verify()).resolves.toBe(imagePath(pick.id));
+    fetcher.mockResolvedValueOnce(pngResponse()).mockResolvedValueOnce(jpegResponse(await jpeg()));
+    await expect(verify()).resolves.toBe(imagePath(pick.id, 'jpg'));
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(
       [
         '/downloads/dune-zone.json',
@@ -415,7 +424,8 @@ describe('production TTS starter check', () => {
         api + 'catalogue.json',
         api + 'rulesets/' + rule + '.json',
         api + 'factions/' + pick.id + '.json',
-        imagePath(pick.id),
+        imagePath(pick.id, 'png'),
+        imagePath(pick.id, 'jpg'),
       ].map((path) => APPLICATION_ORIGIN + path)
     );
     for (const [, init] of fetcher.mock.calls) {
@@ -475,12 +485,14 @@ describe('production TTS starter check', () => {
     fetcher
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
-      .mockResolvedValueOnce(pngResponse());
-    await expect(verify()).resolves.toBe(imagePath(other.id));
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(await jpeg()));
+    await expect(verify()).resolves.toBe(imagePath(other.id, 'jpg'));
     expect(fetcher.mock.calls.slice(5).map(([url, init]) => [url, init?.method])).toEqual([
-      [APPLICATION_ORIGIN + imagePath(own.id), 'GET'],
+      [APPLICATION_ORIGIN + imagePath(own.id, 'png'), 'GET'],
       [APPLICATION_ORIGIN + own.token.split('?')[0], 'HEAD'],
-      [APPLICATION_ORIGIN + imagePath(other.id), 'GET'],
+      [APPLICATION_ORIGIN + imagePath(other.id, 'png'), 'GET'],
+      [APPLICATION_ORIGIN + imagePath(other.id, 'jpg'), 'GET'],
     ]);
   });
 
@@ -492,10 +504,50 @@ describe('production TTS starter check', () => {
     expect(fetcher).toHaveBeenCalledTimes(11);
   });
 
-  test('fails a missing PNG for an available JPEG', async () => {
+  test.each(['png', 'jpg'] as const)('fails a missing %s for a published token', async (format) => {
     const { fetcher, verify } = responses();
+    if (format === 'jpg') {
+      fetcher.mockResolvedValueOnce(pngResponse());
+    }
     fetcher.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(new Response(null));
-    await expect(verify()).rejects.toThrow('missing for a published JPEG');
+    await expect(verify()).rejects.toThrow(imagePath(own.id, format) + ' is missing for a published JPEG');
+  });
+
+  test('rejects a TTS token whose chroma channels use different sampling factors', async () => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    const frame = bytes.indexOf(Buffer.from('ffc2', 'hex'));
+    expect(frame).toBeGreaterThan(0);
+    /* Leave Cb at 1 by 1 and change only Cr to 2 by 1 in the frame header. */
+    expect(bytes[frame + 14]).toBe(0x11);
+    bytes[frame + 17] = 0x21;
+    fetcher.mockResolvedValueOnce(pngResponse()).mockResolvedValueOnce(jpegResponse(bytes));
+    await expect(verify()).rejects.toThrow('matching chroma sampling factors');
+  });
+
+  test.each([
+    ['image/jpeg', () => pngResponse()],
+    ['not a JPEG', () => jpegResponse(png)],
+    ['progressive', async () => jpegResponse(await jpeg(600, 600, false))],
+    ['600 by 600', async () => jpegResponse(await jpeg(600, 384))],
+    ['600 by 600', async () => jpegResponse(await jpeg(384, 600))],
+    ['600 by 600', async () => jpegResponse(await jpeg(384, 384))],
+    ['incomplete', async () => jpegResponse((await jpeg()).subarray(0, -2))],
+    ['HTTP 503', () => new Response(null, { status: 503 })],
+  ] as const)('rejects unusable token JPEGs (%s)', async (error, makeResponse) => {
+    const { fetcher, verify } = responses();
+    fetcher.mockResolvedValueOnce(pngResponse()).mockResolvedValueOnce(await makeResponse());
+    await expect(verify()).rejects.toThrow(error);
+  });
+
+  test('rejects a JPEG with a valid frame header and end marker but no scan', async () => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    const startOfScan = bytes.indexOf(Buffer.from('ffda', 'hex'));
+    expect(startOfScan).toBeGreaterThan(0);
+    const broken = Buffer.concat([bytes.subarray(0, startOfScan), bytes.subarray(-2)]);
+    fetcher.mockResolvedValueOnce(pngResponse()).mockResolvedValueOnce(jpegResponse(broken));
+    await expect(verify()).rejects.toThrow(imagePath(own.id, 'jpg') + ' could not be decoded');
   });
 
   test.each([

@@ -19,7 +19,7 @@ import {
   userImageTokenCheckAnswerSchema,
 } from '../../src/shared/user-images/contract';
 import type { UserImageIngestKind } from '../../src/shared/user-images/contract';
-import { ImageInspectionError, jpegProfile } from './image-inspection';
+import { ImageInspectionError, jpegProfile, pngDimensions } from './image-inspection';
 
 /**
  * Ingest and delivery for user-supplied images: ruleset and rulebook covers, profile avatars and board skin textures.
@@ -241,14 +241,42 @@ async function encodeFullRendition(
   return full;
 }
 
-/** Ruleset catalogue images also carry a thumbnail, whose narrow edge may require baseline JPEG. */
+async function resizeCoverThumbnail(images: ImagesBinding, source: Uint8Array) {
+  const edge = USER_IMAGE_THUMB_EDGE_PX;
+  const result = await images
+    .input(new Response(source).body!)
+    .transform({ width: edge, height: edge, fit: 'scale-down' })
+    .output({ format: 'image/png', background: '#ffffff', anim: false });
+  /* Allow eight bytes per pixel for 16-bit RGBA, plus room for scanline filters and PNG chunks. */
+  const png = await readWithLimit(result.image(), edge * edge * 9);
+  if (!png) {
+    return null;
+  }
+  const size = pngDimensions(png);
+  if ([size.widthPx, size.heightPx].some((side) => side < 1 || side > edge)) {
+    return null;
+  }
+  return { png, size };
+}
+
+/** The catalogue and TTS use the same progressive thumbnail, even for panoramic covers. */
 async function encodeCoverRenditions(
   images: ImagesBinding,
   source: Uint8Array
 ): Promise<{ full: EncodedRendition; thumb: EncodedRendition }> {
   const full = await encodeFullRendition(images, source, USER_IMAGE_MAX_EDGE_PX);
-  const thumb = await encodeRendition(images, source, { edgePx: USER_IMAGE_THUMB_EDGE_PX, fit: 'scale-down' });
-  return { full, thumb };
+  const resized = await resizeCoverThumbnail(images, source).catch((error: unknown) => {
+    if (error instanceof ImageInspectionError) {
+      return null;
+    }
+    throw error;
+  });
+  if (!resized) {
+    throw new IngestRefusal('The cover thumbnail could not be resized');
+  }
+  const { encodePieceJpeg } = await import('./piece-jpeg');
+  const bytes = await encodePieceJpeg(resized.png, { ...resized.size, jpegQuality: USER_IMAGE_JPEG_QUALITY });
+  return { full, thumb: { ...resized.size, bytes } };
 }
 
 /**

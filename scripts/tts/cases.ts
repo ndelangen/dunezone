@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { texturedMesh } from './obj';
+
 type Ring = readonly [radius: number, height: number, flute?: number];
 
 /**
@@ -28,10 +30,10 @@ export function caseSymbol(obj: string, depth: number) {
 }
 
 type Projection = { u: number; v: number; scale: number };
-type CaseMesh = { vertices: string[]; uv: string[]; segments: number };
+type CaseMesh = ReturnType<typeof texturedMesh> & { segments: number };
 
-function appendRing({ vertices, uv, segments }: CaseMesh, [radius, height, flute = 0]: Ring, print: Projection) {
-  const first = vertices.length + 1;
+function appendRing({ vertex, nextVertex, segments }: CaseMesh, [radius, height, flute = 0]: Ring, print: Projection) {
+  const first = nextVertex();
   const count = radius ? segments : 1;
   const round = (value: number) => Number(value.toFixed(6));
   for (let i = 0; i < count; i++) {
@@ -39,8 +41,10 @@ function appendRing({ vertices, uv, segments }: CaseMesh, [radius, height, flute
     const r = radius - (i % 2) * flute;
     const x = r * Math.cos(angle);
     const z = r * Math.sin(angle);
-    vertices.push(`v ${round(x)} ${height} ${round(z)}`);
-    uv.push(`vt ${round(print.u - x * print.scale)} ${round(print.v + z * print.scale)}`);
+    vertex({
+      point: `v ${round(x)} ${height} ${round(z)}`,
+      texture: `vt ${round(print.u - x * print.scale)} ${round(print.v + z * print.scale)}`,
+    });
   }
   return (i: number) => first + (i % count);
 }
@@ -50,9 +54,7 @@ function appendRing({ vertices, uv, segments }: CaseMesh, [radius, height, flute
  * Each pair of rings has a separate strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
  */
 export function turn(profile: Ring[], segments: number) {
-  const mesh: CaseMesh = { vertices: [], uv: [], segments };
-  const faces: string[] = [];
-  const face = (a: number, b: number, c: number) => faces.push(`f ${a}/${a} ${b}/${b} ${c}/${c}`);
+  const mesh = { ...texturedMesh(), segments };
   /**
    * The importer mirrors X.
    * The lid uses the whole print, the wall a narrow strip at its edge.
@@ -66,14 +68,14 @@ export function turn(profile: Ring[], segments: number) {
     const to = appendRing(mesh, b, print);
     for (let i = 0; i < segments; i++) {
       if (b[0]) {
-        face(from(i), to(i), to(i + 1));
+        mesh.face([from(i), to(i), to(i + 1)]);
       }
       if (a[0]) {
-        face(from(i), to(i + 1), from(i + 1));
+        mesh.face([from(i), to(i + 1), from(i + 1)]);
       }
     }
   }
-  return [...mesh.vertices, ...mesh.uv, ...faces, ''].join('\n');
+  return mesh.source();
 }
 
 export function generateCases(objRoot: string) {

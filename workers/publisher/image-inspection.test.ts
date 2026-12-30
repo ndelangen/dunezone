@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { ImageInspectionError, jpegProfile, pngDimensions } from './image-inspection';
+import { hasMatchingChroma, ImageInspectionError, jpegProfile, pngDimensions } from './image-inspection';
 import { pngBytes } from './test-helpers';
 
 function segment(marker: number, payload: number[]): number[] {
@@ -33,6 +33,53 @@ function realisticJpeg(marker: number, widthPx: number, heightPx: number): Uint8
     0xda,
   ]);
 }
+
+function colourFrame(y: number, cb = 0x11, cr = 0x11) {
+  return segment(0xc0, [8, 0, 64, 0, 64, 3, 1, y, 0, 2, cb, 1, 3, cr, 1]);
+}
+
+describe('hasMatchingChroma', () => {
+  test('uses the first frame outside APP data for baseline and progressive images', () => {
+    const app = segment(0xe1, colourFrame(0x21));
+    const frame = colourFrame(0x22);
+    expect(hasMatchingChroma(new Uint8Array([0xff, 0xd8, ...app, ...frame]))).toBe(true);
+    const progressive = colourFrame(0x11);
+    progressive[1] = 0xc2;
+    expect(hasMatchingChroma(new Uint8Array([0xff, 0xd8, ...progressive]))).toBe(true);
+  });
+
+  test('reads dimensions from a partial frame but needs the full component table for sampling', () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, ...colourFrame(0x22)]);
+    expect(jpegProfile(jpeg.subarray(0, 11))).toMatchObject({ widthPx: 64, heightPx: 64 });
+    for (let end = 0; end < jpeg.length; end++) {
+      expect(hasMatchingChroma(jpeg.subarray(0, end))).toBe(false);
+    }
+  });
+
+  test('rejects asymmetric sampling, grayscale and malformed components', () => {
+    for (const frame of [
+      colourFrame(0x21),
+      colourFrame(0x12),
+      colourFrame(0x22, 0x11, 0x22),
+      startOfFrame(0xc0, 64, 64),
+    ]) {
+      expect(hasMatchingChroma(new Uint8Array([0xff, 0xd8, ...frame]))).toBe(false);
+    }
+    for (const [index, value] of [
+      [3, 16],
+      [4, 12],
+      [9, 2],
+      [10, 82],
+      [13, 1],
+      [16, 4],
+      [18, 5],
+    ] as const) {
+      const frame = colourFrame(0x11);
+      frame[index] = value;
+      expect(hasMatchingChroma(new Uint8Array([0xff, 0xd8, ...frame]))).toBe(false);
+    }
+  });
+});
 
 describe('image inspection', () => {
   test('finds a progressive start-of-frame past the segments that precede it', () => {

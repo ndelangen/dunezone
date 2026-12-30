@@ -214,6 +214,19 @@ class LeaderSkillTest(unittest.TestCase):
         self.assertEqual(deck.getQuantity(), 3)
         self.assertEqual(len(self.skills()), 2)
 
+    def test_an_untagged_skill_can_use_either_print_format(self):
+        self.deck(count=1)
+        self.begin()
+        card, = self.skills()
+        card.data.GMNotes = None
+        sheet, = card.data.CustomDeck.values()
+        self.assertTrue(sheet.FaceURL.endswith("/mentats0/card.jpg?v=two"))
+        self.assertTrue(self.game.isSkill(card.data))
+        sheet.FaceURL = sheet.FaceURL.replace("card.jpg", "card.png")
+        self.assertTrue(self.game.isSkill(card.data))
+        sheet.FaceURL = sheet.FaceURL.replace("card.png", "card.png.old")
+        self.assertFalse(self.game.isSkill(card.data))
+
     def test_legacy_save_recognises_split_cards_and_refuses_mixed_stacks(self):
         self.deck()
         self.deck("mixed", mixed=True)

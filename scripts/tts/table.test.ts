@@ -4,6 +4,8 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 import { Triangle, Vector3 } from 'three';
+import type { Mesh } from 'three';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { expect, test } from 'vite-plus/test';
 
 import { generateTables, tableDimensions, tableObj } from './table';
@@ -45,6 +47,27 @@ function checkRecessedBead(vertices: Vector3[]) {
   expect(dips).toHaveLength(2);
   expect(dips[0]!.z - dips[1]!.z).toBeLessThan(0.13);
 }
+
+test('the 16-seat table shares normals while the top and underside face opposite ways', () => {
+  const source = tableObj(16);
+  const positions = source.match(/^v /gm)!;
+  const normals = source.match(/^vn .+$/gm)!;
+  expect(new Set(normals).size).toBe(normals.length);
+  expect(normals.length).toBeLessThan(positions.length / 2);
+
+  const table = new OBJLoader().parse(source).children[0] as Mesh;
+  const normal = table.geometry.getAttribute('normal');
+  const vertex = table.geometry.getAttribute('position');
+  expect(normal.count).toBe(vertex.count);
+  const alignment = new Set<number>();
+  for (let i = 0; i < vertex.count; i++) {
+    const y = vertex.getY(i);
+    if (Math.abs(y) === 1.25) {
+      alignment.add(normal.getY(i) * Math.sign(y));
+    }
+  }
+  expect([...alignment]).toEqual([1]);
+});
 
 test('one opaque texture keeps the top charcoal and picks out the recessed bronze bead', async () => {
   const root = await mkdtemp(join(tmpdir(), 'tts-table-'));

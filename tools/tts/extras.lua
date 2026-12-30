@@ -35,8 +35,8 @@ local function skillCard(card, parent)
         local first, only = next(sheets)
         if first and not next(sheets, first) then sheet = only end
     end
-    local address = (sheet and sheet.FaceURL or ""):match("^[^?]+") or ""
-    return address:match("/leader%-skill%-cards/[%w_%.%-]+/card%.png$") ~= nil
+    local address = Pieces.jpgPath(sheet and sheet.FaceURL)
+    return address:match("/leader%-skill%-cards/[%w_%.%-]+/card%.jpg$") ~= nil
 end
 
 function Extras.isSkill(data, inCase)

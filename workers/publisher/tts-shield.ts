@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { publishedHref, publishedR2Key } from '../../src/shared/asset-publishing/publicationTargets';
 import { LEADERS } from '../../src/shared/assetIds';
 import { readBoundedJson, runWithDeadline } from './http';
-import { pngDimensions } from './image-inspection';
+import { pngDimensions, sameDimensions } from './image-inspection';
 import { mediaFetcher } from './media-legacy';
 import type { LegacyMediaEnv } from './media-legacy';
 import { canStore, PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { PUBLISHER_CACHE_TOKEN_METADATA_KEY } from './r2';
 import { handleTtsRequest } from './tts';
-import { cancelBody, readTarget, refusal, sameDimensions, serveRead, TTS_HEADERS } from './tts-media';
+import { cancelBody, readTarget, refusal, serveRead, TTS_HEADERS } from './tts-media';
 
 /*
  * The cut and hinge coordinates refer to the 1600 × 801 shield print. Fold each wing around

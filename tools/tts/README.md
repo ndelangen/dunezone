@@ -603,6 +603,17 @@ caches the catalogue, rulesets, rulebook lists and board manifests for 15 minute
 faction kits and assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
 shields in R2 by revision. Published artwork can change at its original URL.
 
+The draft loads crests as they appear and reuses them when a search brings them
+back. New cards, tokens and ruleset thumbnails use the same progressive JPEG
+on the web and in TTS. Cards keep their 900 × 1263 pixels and tokens keep
+their 600 × 600 pixels.
+
+The TTS image route passes compatible JPEGs through unchanged. On the Mac
+client, some older images with different sampling factors for the two colour
+channels loaded as blank pieces. The Worker repairs those images on demand
+and caches the result without overwriting the original. Older saves can still
+request PNGs. Battle previews use PNG for transparent corners.
+
 For a renamed extra, the Worker checks the public record of former addresses.
 A single card that belongs to no deck gets the published back for its card type.
 An unavailable deck back still leaves the card out of play.

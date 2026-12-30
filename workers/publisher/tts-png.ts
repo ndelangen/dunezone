@@ -3,8 +3,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { PNG } from 'pdf-lib/es/utils/png';
 
 import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicationTargets';
-import { pngDimensions } from './image-inspection';
-import { sameDimensions } from './tts-media';
+import { pngDimensions, sameDimensions } from './image-inspection';
 
 /* PNG types 0 and 6 encode 8-bit grey and RGBA respectively. Each row starts with its filter byte. */
 export function encodePngRows(rows: Uint8Array, width: number, height: number, type: 0 | 6) {

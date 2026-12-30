@@ -298,7 +298,7 @@ describe('single-Renderer Publication execution', () => {
         now: () => NOW,
       })
     ).resolves.toMatchObject({ completed: 1, encodedImages: 1, recompressedImages: 0 });
-    expect(encodeJpeg).toHaveBeenCalledWith(expect.any(Uint8Array), 88);
+    expect(encodeJpeg).toHaveBeenCalledWith(expect.any(Uint8Array), cardJob.assetType);
     expect(put).toHaveBeenCalledWith('cards/aaaaaaaaaaaaaaaa/card.jpg', encoded, expect.anything());
   });
 

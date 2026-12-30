@@ -114,9 +114,11 @@ class DraftTokens:
         self.assertGreater(first.getPosition().y, 0)
         self.assertLess(first.getScale().x, r1)
         self.assertEqual(last.getScale().x, r2)
-        self.assertEqual(self.token_guids(), initial)
+        both_pages = self.token_guids()
+        self.assertEqual(len(both_pages), 72)
+        self.assertLessEqual(initial.items(), both_pages.items())
         game.flip(game.find("dz:draft:prev"))
-        self.assertEqual(self.token_guids(), initial)
+        self.assertEqual(self.token_guids(), both_pages)
         self.assertEqual((first.getScale().x, last.getScale().x), (r1, r2))
         for crest in self.pieces():
             self.assertGreater(crest.getPosition().y, 0)
@@ -243,8 +245,8 @@ class DraftTokens:
         self.assertEqual(len(self.parked()), 20)
         self.assertNotIn("parked", game.onSave())
         self.load(self.state())
-        self.assertEqual(len(self.parked()), 20)
-        self.assertEqual(len(self.token_guids()), 72)
+        self.assertFalse(self.parked())
+        self.assertEqual(len(self.token_guids()), 52)
 
     def test_variant_arrows_reuse_both_faces_and_png_selection_rim(self):
         self.rows[71].pop("emblemObj")
@@ -269,12 +271,14 @@ class DraftTokens:
     def test_large_catalogue_bounds_parked_models(self):
         self.rows[:] = catalogue(225)
         self.load_all()
-        initial = self.token_guids()
-        self.assertEqual(len(initial), 225)
-        for _ in range(9):
+        seen = {}
+        for page in range(10):
+            visible = {tile.data.CustomImage.ImageURL: tile.getGUID() for tile in self.pieces()}
+            seen.update(visible)
+            self.assertEqual(len(seen), min(52 * (page + 1), 225))
+            self.assertEqual(self.token_guids(), seen)
+            self.assertEqual(len(self.parked()), len(seen) - len(visible))
             self.game.flip(self.game.find(NEXT_ARROW))
-            self.assertLessEqual(len(self.parked()), 225)
-            self.assertEqual(self.token_guids(), initial)
 
     def test_eighty_variant_turns_keep_one_physical_token_per_family(self):
         for families in (1, 72):
@@ -291,7 +295,8 @@ class DraftTokens:
         for _ in range(80):
             self.game.turn(self.pieces()[0], 15)
         self.assertEqual(len(self.pieces()[0].getStates()), 80)
-        self.assertEqual(len(self.parked()) + len(self.pieces("pool")) + len(self.pieces()), families)
+        self.assertEqual(len(self.pieces()), 1)
+        self.assertFalse(self.parked() or self.pieces("pool"))
 
     def test_state_menu_rebinds_the_same_family_through_search_and_reload(self):
         game = self.game
@@ -347,12 +352,12 @@ class DraftTokens:
         silver = self.pieces()[0]
         self.assertNotEqual(silver.getGUID(), original.getGUID())
         self.assertEqual(silver.data.Name, "Custom_Tile")
-        self.assertTrue(silver.data.CustomImage.ImageURL.endswith(f"/{'a' * 32}/token.png?v=silver"))
+        self.assertTrue(silver.data.CustomImage.ImageURL.endswith(f"/{'a' * 32}/token.jpg?v=silver"))
         self.assertEqual(silver.data.Nickname, HOUSE_71_DRIFT_MOON)
         self.assertIn("silver-thread", silver.data.Description)
         self.game.turn(silver, 15)
         self.assertEqual(self.pieces()[0].getGUID(), original.getGUID())
-        self.assertTrue(original.data.CustomImage.ImageURL.endswith(f"/{71:032d}/token.png?v=dawn"))
+        self.assertTrue(original.data.CustomImage.ImageURL.endswith(f"/{71:032d}/token.jpg?v=dawn"))
         self.game.turn(self.pieces()[0], 15)
         self.assertEqual(self.pieces()[0].getGUID(), silver.getGUID())
 

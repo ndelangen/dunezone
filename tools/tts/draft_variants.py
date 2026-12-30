@@ -161,11 +161,11 @@ class DraftVariants:
             captions = [c.data.Text.Text for c in self.captions() if c.getPosition().y > 0]
             self.assertCountEqual(captions, ["House 70\nDawn", "House 71\nDawn"])
 
-    def test_live_search_moves_preloaded_tokens_before_the_next_frame(self):
+    def test_live_search_only_spawns_new_matches_then_reuses_them_before_the_next_frame(self):
         self.load_all()
         game = self.game
-        initial = self.token_guids()
-        self.assertEqual(len(initial), 72)
+        loaded = self.token_guids()
+        self.assertEqual(len(loaded), 52)
         self.execute("""
             local spawn, get, head = spawnObjectData, WebRequest.get, WebRequest.head
             local field = find("dz:draft:search")
@@ -185,12 +185,14 @@ class DraftVariants:
             self.search(text, editing=True)
             self.assertEqual(self.state()["search"], text)
             self.assertEqual(len(self.pieces()), count)
-            self.assertEqual(self.token_guids(), initial)
+            for tile in self.pieces():
+                loaded.setdefault(tile.data.CustomImage.ImageURL, tile.getGUID())
+            self.assertEqual(self.token_guids(), loaded)
             self.check_live_results(text, count)
         self.assertEqual(game.edits, 0, "Typing must not move the cursor by rewriting the field")
         game.flush()
-        self.assertEqual((game.models, game.requests), (0, 0))
-        self.assertEqual(self.token_guids(), initial)
+        self.assertEqual((game.models, game.requests), (len(loaded) - 52, 0))
+        self.assertEqual(self.token_guids(), loaded)
 
     def test_hidden_pool_variant_returns_to_the_selected_row(self):
         game = self.game
@@ -199,6 +201,7 @@ class DraftVariants:
         old = game.find(HOUSE_60_DAWN)
         choices = self.draft_rows()
         pool = "dz:draft:pool:" + f"{71:032d}"
+        self.search("House 04")
         self.search("House 6")
         self.check_pool(2)
         self.assertEqual(old.getGUID(), game.find(HOUSE_60_DAWN).getGUID())
@@ -229,7 +232,9 @@ class DraftVariants:
         self.assertEqual(before["page"], 2)
         self.load(before)
         self.check_pool(12)
-        self.assertEqual(len(self.token_guids()), 72)
+        self.assertEqual(len(self.pieces()), 20)
+        self.assertEqual(len(self.token_guids()), 32)
+        self.assertFalse(self.parked())
         self.assertEqual(self.state(), before)
         self.assertEqual(self.positions(), positions)
         self.assertEqual(game.find(SEARCH_FIELD).input.value, "fleet")
