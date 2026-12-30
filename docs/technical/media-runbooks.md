@@ -87,6 +87,19 @@ Cloudflare cache first; the next deploy's HEAD then misses and uploads it. The r
 the bucket listing, which carries no checksum, so it cannot see a same-size overwrite; only the Worker writes
 variants, and it refuses to overwrite one.
 
+## The monthly table file inventory expired
+
+The Media report keeps each successful `table-file-inventory` for 90 days. If the last one is missing,
+the job still checks R2 against the live release, the sample saves and any cached deployment records.
+It then fails so the gap stays visible. Check the report and the last successful run. Investigate any
+missing files before rebuilding. A file that disappeared from R2 and was listed only in the expired
+inventory cannot be detected from the remaining records.
+
+To establish a new baseline, run
+`gh workflow run media-gc-report.yml --ref main -f rebuild_table_inventory=true`.
+This saves a new inventory in GitHub Actions only if the checks pass. It leaves R2 and earlier runs
+untouched. If the previous inventory is available, the job always compares it, even with this option.
+
 ## The machine with the upload token is unavailable
 
 Every new original enters R2 through `MEDIA_UPLOAD_TOKEN`, which only Norbert's Mac holds

@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: "17 4 1 * *"
   workflow_dispatch:
+    inputs:
+      rebuild_table_inventory:
+        description: Rebuild a missing or expired inventory from R2 after reviewing the gap
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -67,6 +72,7 @@ jobs:
           restore-keys: media-verified-
 
       - name: Read the last successful inventory
+        id: baseline
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,8 +90,9 @@ jobs:
             previous="$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=table-file-inventory" --jq '
               [.artifacts[] | select(.expired == false)] | max_by(.created_at) | .id // empty')"
             if [[ -z "$previous" ]]; then
-              echo "::error::The inventory from successful table audit $run is missing or expired. Restore it before comparing R2."
-              exit 1
+              echo "missing=$run" >> "$GITHUB_OUTPUT"
+              echo "::warning::Run $run has no available inventory. This audit cannot check paths known only to that inventory."
+              exit 0
             fi
             gh api "repos/$REPO/actions/artifacts/$previous/zip" > "$RUNNER_TEMP/previous.zip"
             unzip -p "$RUNNER_TEMP/previous.zip" table-files.json > "$RUNNER_TEMP/previous.json"
@@ -100,6 +107,19 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
         run: bun run scripts/audit-table-files.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Require approval to replace a missing inventory
+        if: steps.baseline.outputs.missing != ''
+        shell: bash
+        env:
+          REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_table_inventory }}
+          MISSING_RUN: ${{ steps.baseline.outputs.missing }}
+        run: |
+          if [[ "$REBUILD" != "true" ]]; then
+            echo "::error::The inventory from run $MISSING_RUN is missing or expired. Review the audit before rebuilding it. See docs/technical/media-runbooks.md."
+            exit 1
+          fi
+          echo "Rebuilt from R2 without the inventory from run $MISSING_RUN. Files known only to that inventory could not be checked." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save the inventory for the next audit
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
