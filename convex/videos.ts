@@ -550,14 +550,14 @@ export const clearOlderFlags = internalMutation({
  * `seen` is the flag version the admin's page showed, so flags that changed since are never answered unseen.
  */
 export const keep = mutation({
-  args: { videoId: v.id('videos'), seen: v.optional(v.number()) },
+  args: { videoId: v.id('videos'), seen: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireAdminUserId(ctx);
     const video = await ctx.db.get('videos', args.videoId);
     if (video) {
       const version = video.flag_version ?? 0;
-      if (args.seen !== undefined && args.seen !== version) {
+      if (args.seen !== version) {
         refuse('This video was flagged again since you looked. Check its flags, then answer.');
       }
       const round = video.flag_round ?? 0;

@@ -100,8 +100,8 @@ test('a flag marks the video, counts once per person, alerts once, and an admin 
     expect(queue.flagged.map((entry) => entry.reasons.toSorted())).toEqual([['Not about Dune', 'Offensive']]);
     expect(queue.fresh).toEqual([]);
 
-    await expect(viewer.mutation(api.videos.keep, { videoId })).rejects.toThrow();
-    await admin.mutation(api.videos.keep, { videoId });
+    await expect(viewer.mutation(api.videos.keep, { videoId, seen: queue.flagged[0].seen })).rejects.toThrow();
+    await admin.mutation(api.videos.keep, { videoId, seen: queue.flagged[0].seen });
     expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('reviewed');
     expect(await viewer.query(api.videos.viewerFlagged, { sourceId: 'teFtMnO17_s' })).toBe(false);
   } finally {
@@ -278,7 +278,7 @@ test('an admin keeping a video clears more flags than one batch holds', async ()
       }
       await ctx.db.patch(videoId, { open_flags: 1001 });
     });
-    await admin.mutation(api.videos.keep, { videoId });
+    await admin.mutation(api.videos.keep, { videoId, seen: 0 });
     expect(await t.run(async (ctx) => (await ctx.db.query('video_flags').collect()).length)).toBe(1);
     /* A flag made in the same instant as the admin's answer, before the rest is cleared, is a new one and stays. */
     await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
@@ -302,7 +302,7 @@ test('a video nobody has reviewed waits in the admin queue until it is kept', as
   const { admin, videoId } = await posted();
   const waiting = await admin.query(api.videos.reviewQueue, {});
   expect(waiting.fresh.map((entry) => entry.video.id)).toEqual([videoId]);
-  await admin.mutation(api.videos.keep, { videoId });
+  await admin.mutation(api.videos.keep, { videoId, seen: 0 });
   expect((await admin.query(api.videos.reviewQueue, {})).fresh).toEqual([]);
 });
 
