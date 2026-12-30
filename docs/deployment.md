@@ -54,6 +54,12 @@ before the page can run. Files outside `/public/` keep their unhashed names and 
 The file lives with the Worker, not under `public/`, so Storybook's copy of the public files never
 carries it and its own `_headers` (the CSP) stays the only one in `storybook-static`.
 
+Server-rendered pages and every Static Assets response also send
+`Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no `preload`) and
+`Referrer-Policy: strict-origin-when-cross-origin`. HSTS covers the whole host once a browser has
+seen it on any response, and it cannot be recalled: a browser that stored it refuses plain HTTP to
+dune.zone for a year, so never serve the site over HTTP only.
+
 The Worker sends `X-Robots-Tag: noindex` on bundled JavaScript, CSS, web fonts and the header's
 poster and video. Static Assets applies the same rule to the older header URLs, the fonts under
 `/font/` and the bidding listener's engine and model files. Crawlers can still fetch these files to
