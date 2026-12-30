@@ -946,7 +946,7 @@ export default defineSchema({
     .index('by_source_id', ['source_id'])
     .index('by_category_created', ['category', 'created_at'])
     .index('by_created', ['created_at'])
-    .index('by_reviewed_created', ['reviewed_at', 'created_at'])
+    .index('by_reviewed_flags_created', ['reviewed_at', 'open_flags', 'created_at'])
     .index('by_open_flags', ['open_flags'])
     .index('by_posted_by_created', ['posted_by', 'created_at']),
   /** One viewer's flag on a video, kept until an admin answers it. */
@@ -959,7 +959,7 @@ export default defineSchema({
     round: v.optional(v.number()),
   })
     .index('by_video_flagged_by', ['video_id', 'flagged_by'])
-    .index('by_video_reason', ['video_id', 'reason'])
+    .index('by_video_reason_round', ['video_id', 'reason', 'round'])
     .index('by_flagged_by', ['flagged_by']),
   /** A detail a viewer suggested for a video: it shows at once, marked, until an admin accepts or declines it. */
   video_suggestions: defineTable({

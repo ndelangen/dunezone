@@ -351,7 +351,31 @@ async function moveVideos(ctx: MutationCtx, operation: Doc<'account_merge_operat
   return rows.length;
 }
 
-/* A flag is one per person per video: where the target already flagged the video, the source's flag is dropped and the count follows. */
+/*
+ * Folds the source's flag into the target's own flag on the same video.
+ * Only a flag from the video's current round counts toward `open_flags`; an older one was answered and only waits to be cleared.
+ * So an answered flag makes way for a live one without touching the count, and two live ones become one.
+ */
+async function foldVideoFlag(ctx: MutationCtx, row: Doc<'video_flags'>, twin: Doc<'video_flags'>, target: Id<'users'>) {
+  const video = await ctx.db.get('videos', row.video_id);
+  const round = video?.flag_round ?? 0;
+  const live = (flag: Doc<'video_flags'>) => (flag.round ?? 0) >= round;
+  if (!live(row)) {
+    await ctx.db.delete(row._id);
+    return;
+  }
+  if (!live(twin)) {
+    await ctx.db.delete(twin._id);
+    await ctx.db.patch(row._id, { flagged_by: target });
+    return;
+  }
+  await ctx.db.delete(row._id);
+  if (video) {
+    await ctx.db.patch(video._id, { open_flags: Math.max(0, video.open_flags - 1) });
+  }
+}
+
+/* A flag is one per person per video: where the target already flagged the video, the two are folded into one. */
 async function moveVideoFlags(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const target = operation.target_user_id;
@@ -368,11 +392,7 @@ async function moveVideoFlags(ctx: MutationCtx, operation: Doc<'account_merge_op
       await ctx.db.patch(row._id, { flagged_by: target });
       continue;
     }
-    await ctx.db.delete(row._id);
-    const video = await ctx.db.get('videos', row.video_id);
-    if (video) {
-      await ctx.db.patch(video._id, { open_flags: Math.max(0, video.open_flags - 1) });
-    }
+    await foldVideoFlag(ctx, row, twin, target);
   }
   return rows.length;
 }

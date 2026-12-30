@@ -1,4 +1,4 @@
-import { DAY, HOUR, RateLimiter } from '@convex-dev/rate-limiter';
+import { DAY, HOUR, MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 
 import {
@@ -40,6 +40,9 @@ const limiter = new RateLimiter(components.rateLimiter, {
   videoPost: { kind: 'fixed window', rate: 10, period: DAY },
   videoSuggestion: { kind: 'fixed window', rate: 40, period: DAY },
   videoLookup: { kind: 'token bucket', rate: 60, period: HOUR, capacity: 20 },
+  videoFlag: { kind: 'token bucket', rate: 30, period: DAY, capacity: 10 },
+  /* One later try of the flag email at a time, for the whole site: see `videoAlerts.flagged`. */
+  videoAlertRetry: { kind: 'token bucket', rate: 1, period: 10 * MINUTE, capacity: 1 },
 });
 
 const categoryValidator = v.union(...VIDEO_CATEGORIES.map((category) => v.literal(category)));
@@ -203,7 +206,7 @@ export const viewerFlagged = viewerQuery({
       .query('video_flags')
       .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id).eq('flagged_by', userId))
       .first();
-    return flag !== null;
+    return flag !== null && (flag.round ?? 0) >= (video.flag_round ?? 0);
   },
 });
 
@@ -311,15 +314,23 @@ export const flag = mutation({
       .query('video_flags')
       .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id).eq('flagged_by', userId))
       .first();
-    if (mine) {
+    const round = video.flag_round ?? 0;
+    if (mine && (mine.round ?? 0) >= round) {
       return null;
+    }
+    if (!(await limiter.limit(ctx, 'videoFlag', { key: userId })).ok) {
+      refuse('You have flagged a lot of videos. Try again later.');
+    }
+    /* A flag of theirs that an admin already answered, and that still waits to be cleared, makes way for the new one. */
+    if (mine) {
+      await ctx.db.delete(mine._id);
     }
     await ctx.db.insert('video_flags', {
       video_id: video._id,
       flagged_by: userId,
       reason: args.reason,
       created_at: Date.now(),
-      round: video.flag_round ?? 0,
+      round,
     });
     await ctx.db.patch(video._id, { open_flags: video.open_flags + 1 });
     if (video.open_flags === 0) {
@@ -408,13 +419,17 @@ export const suggest = mutation({
   },
 });
 
-/* Which reasons a video was flagged for: one small read per reason, so the answer is whole however many flags there are. */
-async function flagReasons(ctx: QueryCtx, videoId: Id<'videos'>): Promise<string[]> {
+/*
+ * Which reasons a video is flagged for now: one small read per reason, so the answer is whole however many flags there are.
+ * A flag an admin already answered, still waiting to be cleared, gives no reason.
+ */
+async function flagReasons(ctx: QueryCtx, video: Doc<'videos'>): Promise<string[]> {
+  const round = video.flag_round ?? 0;
   const found = await Promise.all(
     VIDEO_FLAG_REASONS.map((reason) =>
       ctx.db
         .query('video_flags')
-        .withIndex('by_video_reason', (q) => q.eq('video_id', videoId).eq('reason', reason))
+        .withIndex('by_video_reason_round', (q) => q.eq('video_id', video._id).eq('reason', reason).gte('round', round))
         .first()
     )
   );
@@ -452,7 +467,7 @@ export const reviewQueue = adminQuery({
         .take(QUEUE_SIZE),
       ctx.db
         .query('videos')
-        .withIndex('by_reviewed_created', (q) => q.eq('reviewed_at', undefined))
+        .withIndex('by_reviewed_flags_created', (q) => q.eq('reviewed_at', undefined).eq('open_flags', 0))
         .order('desc')
         .take(QUEUE_SIZE),
       ctx.db.query('video_suggestions').withIndex('by_created').take(QUEUE_SIZE),
@@ -462,14 +477,12 @@ export const reviewQueue = adminQuery({
         return {
           video: card(video),
           postedBy: await poster(video.posted_by),
-          reasons: await flagReasons(ctx, video._id),
+          reasons: await flagReasons(ctx, video),
         };
       })
     );
     const fresh = await Promise.all(
-      freshRows
-        .filter((video) => video.open_flags === 0)
-        .map(async (video) => ({ video: card(video), postedBy: await poster(video.posted_by) }))
+      freshRows.map(async (video) => ({ video: card(video), postedBy: await poster(video.posted_by) }))
     );
     const suggestions = await Promise.all(
       suggestionRows.map(async (row) => {
@@ -600,6 +613,13 @@ export const anyFlagged = internalQuery({
 });
 
 /** The gate before the backend asks YouTube about a link: a signed-in, unbanned account within its lookup budget. */
+/** Says whether a later try of the flag email may be scheduled: one at a time, however many flags asked. */
+export const admitAlertRetry = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => (await limiter.limit(ctx, 'videoAlertRetry')).ok,
+});
+
 export const admitLookup = internalMutation({
   args: {},
   returns: v.boolean(),

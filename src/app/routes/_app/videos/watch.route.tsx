@@ -175,7 +175,11 @@ function Theatre({ page, signedIn }: Readonly<{ page: VideoPage; signedIn: boole
           <div className={styles.column}>
             <Stack gap="lg">
               <ReviewNotice page={page} />
-              {edits.refusal ? <Notice tone="caution">{edits.refusal}</Notice> : null}
+              {edits.refusal ? (
+                <Notice tone="caution" live>
+                  {edits.refusal}
+                </Notice>
+              ) : null}
               <About page={page} edits={edits} signedIn={signedIn} />
             </Stack>
           </div>

@@ -26,7 +26,7 @@ import { VideoRow } from './videoParts';
 
 /*
  * The admin's page for everything the community posted that no admin has looked at yet.
- * Flags first, since those are what an admin is emailed about, then new videos, then suggested tags and language corrections.
+ * Flags first, since those are the most pressing, then new videos, then suggested tags and language corrections.
  * Everything listed is already live; deciding only takes the mark off, or takes the thing off the site.
  */
 
@@ -41,6 +41,8 @@ type Entry = Readonly<{
   note: ReactNode;
   by: string;
   keep: () => void;
+  /** Why the entry's actions wait, while an answer about it is on its way. */
+  waiting?: string;
   /** Taking the thing off: a video is removed for good, so that asks to be held; a suggestion is only declined. */
   drop: ReactNode;
 }>;
@@ -112,6 +114,8 @@ function Queues() {
   const removal = (video: Video) => (
     <HoldAction label="Remove video" verb="remove" pending={remove.isPending} onConfirm={() => removeVideo(video.id)} />
   );
+  /* Accept and Decline wait while an answer is on its way, so a second press cannot contradict the first. */
+  const waiting = answer.isPending ? 'Sending your answer' : undefined;
   const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons }) => ({
     id: video.id,
     video,
@@ -154,8 +158,14 @@ function Queues() {
     ),
     by: `Suggested by ${by(suggestion.suggestedBy)}`,
     keep: () => answerSuggestion(suggestion.id, true),
+    waiting,
     drop: (
-      <LabeledAction intent="negative" icon={<X size={16} />} onClick={() => answerSuggestion(suggestion.id, false)}>
+      <LabeledAction
+        intent="negative"
+        icon={<X size={16} />}
+        disabledReason={waiting}
+        onClick={() => answerSuggestion(suggestion.id, false)}
+      >
         Decline
       </LabeledAction>
     ),
@@ -165,7 +175,7 @@ function Queues() {
       {refusal ? <FormError title="That did not go through">{refusal}</FormError> : null}
       <Queue
         title="Flagged"
-        help={'A viewer flagged these, and you were emailed.\nThe video stays up, marked as flagged, until you decide.'}
+        help={'A viewer flagged these.\nThe video stays up, marked as flagged, until you decide.'}
         entries={flagged}
         keep="Keep it"
         done="No flags left."
@@ -214,7 +224,12 @@ function Queue({
                 </Text>
               </Stack>
               <Group gap="sm" className={styles.entryActions}>
-                <LabeledAction intent="positive" icon={<Check size={16} />} onClick={entry.keep}>
+                <LabeledAction
+                  intent="positive"
+                  icon={<Check size={16} />}
+                  disabledReason={entry.waiting}
+                  onClick={entry.keep}
+                >
                   {keep}
                 </LabeledAction>
                 {entry.drop}

@@ -688,8 +688,8 @@ The same audit checks the publisher's exact `GAME_SERVICE` target and the game W
 `workers/game/wrangler.jsonc`. It compares the bound namespace ID with Cloudflare's complete namespace
 inventory, requiring one `GameRoom` namespace owned by `dunezone-game` with `use_sqlite: true`. It
 requires the `ALERT_EMAIL` `send_email` binding, which ships with every deploy, and allows
-`ALERT_EMAIL_TO` and `VIDEO_ALERT_SECRET_SHA256` as game secrets, which may be missing because they are set by hand. It rejects
-any other game secret, and schedules, Custom Domains, routes, workers.dev or preview ingress. The
+`ALERT_EMAIL_TO`, `VIDEO_ALERT_SECRET_SHA256` and the three `BUG_REPORT_GITHUB_*` secrets as game
+secrets, which may be missing because they are set by hand. It rejects any other game secret, and schedules, Custom Domains, routes, workers.dev or preview ingress. The
 deploy runs the same game audit in its `Require active game Worker before binding publisher` step.
 Namespace inventory uses Workers Scripts Read; no storage contents or secret values are read. A successful
 configuration/health check proves deployment wiring, not multiplayer behavior; Stage B's real

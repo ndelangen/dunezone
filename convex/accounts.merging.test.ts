@@ -636,3 +636,40 @@ test('a merge hands the merged account’s factions to the kept account, even wh
   await t.finishAllScheduledFunctions(() => vi.runAllTimers());
   expect(await t.run(async (ctx) => (await ctx.db.get(familyId))?.owner_id)).toBe(target.userId);
 });
+
+test("a merge keeps a live video flag over the kept account's answered one, and the count with it", async () => {
+  const t = setup();
+  roomAcknowledgesCutoffs(t);
+  const source = await account(t, 'source', 'discord');
+  const target = await account(t, 'target', 'google', true);
+  const videoId = await t.run(async (ctx) => {
+    const now = Date.now();
+    const videoId = await ctx.db.insert('videos', {
+      source: 'youtube',
+      source_id: 'teFtMnO17_s',
+      title: 'A flagged video',
+      channel: 'A channel',
+      category: 'play',
+      language: 'English',
+      rulesets: [],
+      factions: [],
+      posted_by: target.userId,
+      created_at: now,
+      open_flags: 1,
+      flag_round: 1,
+    });
+    const flag = { video_id: videoId, reason: 'Offensive', created_at: now };
+    /* The kept account's flag was answered and only waits to be cleared; the merged account's is the open one. */
+    await ctx.db.insert('video_flags', { ...flag, flagged_by: target.userId, round: 0 });
+    await ctx.db.insert('video_flags', { ...flag, flagged_by: source.userId, round: 1 });
+    return videoId;
+  });
+  const admin = t.withIdentity({ subject: `${target.userId}|${target.sessionId}` });
+  await admin.mutation(api.accounts.merge, { sourceUserId: source.userId, targetUserId: target.userId });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  await t.run(async (ctx) => {
+    const flags = await ctx.db.query('video_flags').collect();
+    expect(flags.map((flag) => [flag.flagged_by, flag.round])).toEqual([[target.userId, 1]]);
+    await expect(ctx.db.get('videos', videoId)).resolves.toMatchObject({ open_flags: 1 });
+  });
+});

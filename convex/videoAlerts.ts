@@ -54,7 +54,8 @@ export const flagged = internalAction({
       return null;
     }
     const sent = await knock(site, secret, attempt);
-    if (!sent && attempt + 1 < MAX_ATTEMPTS) {
+    /* Flags that arrive together share one later try, so they end in one more email rather than one each. */
+    if (!sent && attempt + 1 < MAX_ATTEMPTS && (await ctx.runMutation(internal.videos.admitAlertRetry, {}))) {
       await ctx.scheduler.runAfter(RETRY_MS, internal.videoAlerts.flagged, { attempt: attempt + 1 });
     }
     return null;

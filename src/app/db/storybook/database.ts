@@ -139,7 +139,7 @@ function seedVideos(baseline: StorybookDatabase) {
       open_flags: video.review === 'flagged' ? 1 : 0,
     });
     const flags = video.review === 'flagged' ? ['Wrong category or details'] : [];
-    baseline.video_flags.push(...flags.map((reason) => ({ ...mine, flagged_by: ref(VIEWER_KEY), reason })));
+    baseline.video_flags.push(...flags.map((reason) => ({ ...mine, flagged_by: ref(VIEWER_KEY), reason, round: 0 })));
     baseline.video_suggestions.push(
       ...suggestedDetails(video).map((detail) => ({ ...mine, ...detail, suggested_by: ref(VIEWER_KEY) }))
     );

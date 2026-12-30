@@ -118,7 +118,7 @@ const seeAll = (category: (typeof CATEGORIES)[number], total: number, more = fal
     size="sm"
   >
     {total === 1
-      ? `The 1 ${category.one.toLowerCase()}`
+      ? `The only ${category.one.toLowerCase()}`
       : `All ${total}${more ? '+' : ''} ${category.label.toLowerCase()}`}{' '}
     <ArrowRight size={14} aria-hidden />
   </Anchor>

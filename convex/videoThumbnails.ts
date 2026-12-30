@@ -17,10 +17,6 @@ export const copy = internalAction({
   args: { videoId: v.id('videos') },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const sourceId: string | null = await ctx.runQuery(internal.videos.thumbnailSource, { videoId: args.videoId });
-    if (sourceId === null) {
-      return null;
-    }
     let baseUrl: string;
     try {
       baseUrl = ingestBaseUrl();
@@ -29,6 +25,14 @@ export const copy = internalAction({
       return null;
     }
     for (const size of SIZES) {
+      /*
+       * Asked again before every size.
+       * A video removed meanwhile needs no picture, and one whose picture did arrive, though the answer was lost on the way back, keeps it.
+       */
+      const sourceId: string | null = await ctx.runQuery(internal.videos.thumbnailSource, { videoId: args.videoId });
+      if (sourceId === null) {
+        return null;
+      }
       const source = `https://i.ytimg.com/vi/${sourceId}/${size}.jpg`;
       const { token } = await ctx.runMutation(internal.ingestTokens.mint, {
         capability: { kind: 'video_thumbnail', video_id: args.videoId },

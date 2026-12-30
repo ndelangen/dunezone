@@ -57,14 +57,14 @@ function answered(answer: Answer, youtubeId: string): Lookup {
 }
 
 /*
- * Looks a YouTube link up once it reads as one.
+ * Looks a YouTube link up once it reads as one and the poster is signed in, since the lookup is theirs to spend.
  * The answer is kept with the id it answers, so a later link never shows an earlier one's title.
  */
-function useLookup(link: VideoLink | null): Lookup {
+function useLookup(link: VideoLink | null, signedIn: boolean): Lookup {
   const [answer, setAnswer] = useState<Answer>(null);
   const youtubeId = link?.source === 'youtube' ? link.sourceId : null;
   useEffect(() => {
-    if (youtubeId === null) {
+    if (youtubeId === null || !signedIn) {
       return;
     }
     let current = true;
@@ -75,7 +75,7 @@ function useLookup(link: VideoLink | null): Lookup {
     return () => {
       current = false;
     };
-  }, [youtubeId]);
+  }, [youtubeId, signedIn]);
   if (youtubeId !== null) {
     return answered(answer, youtubeId);
   }
@@ -147,7 +147,7 @@ function postArgs(draft: Draft, named: Found, language: string) {
     category: draft.category,
     language,
     recordedOn: draft.recordedOn === '' ? null : draft.recordedOn,
-    minutes: typeof draft.minutes === 'number' ? draft.minutes : null,
+    minutes: draft.minutes === '' ? null : Number(draft.minutes),
     rulesets: draft.ruleset ? [draft.ruleset] : [],
     factions: draft.factions,
     summary: draft.summary,
@@ -358,7 +358,7 @@ function SuggestPage() {
   const set = (change: Partial<Draft>) => tell({ type: 'edited', change });
 
   const parsed = parseVideoLink(draft.link);
-  const lookup = useLookup(parsed);
+  const lookup = useLookup(parsed, signedIn);
   const named = lookup.state === 'found' ? lookup.found : { title: draft.title.trim(), channel: draft.channel.trim() };
   const language = draft.language ?? guessVideoLanguage(`${named.title} ${named.channel}`);
 

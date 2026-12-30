@@ -90,6 +90,7 @@ test('a flag marks the video, counts once per person, alerts once, and an admin 
     await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
     await poster.mutation(api.videos.flag, { videoId, reason: 'Not about Dune' });
     expect(await viewer.query(api.videos.viewerFlagged, { sourceId: 'teFtMnO17_s' })).toBe(true);
+    expect(await t.run((ctx) => ctx.db.query('video_flags').collect())).toHaveLength(2);
     expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('flagged');
     const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
     expect(scheduled.filter((job) => job.name.includes('videoAlerts'))).toHaveLength(1);
@@ -263,7 +264,7 @@ test('a language suggestion replaces the open one even when the video has all th
 test('an admin keeping a video clears more flags than one batch holds', async () => {
   vi.useFakeTimers();
   try {
-    const { t, viewer, admin, videoId } = await posted();
+    const { t, viewer, poster, admin, videoId } = await posted();
     await t.run(async (ctx) => {
       const video = (await ctx.db.get('videos', videoId))!;
       for (let nth = 0; nth < 1001; nth += 1) {
@@ -280,9 +281,16 @@ test('an admin keeping a video clears more flags than one batch holds', async ()
     expect(await t.run(async (ctx) => (await ctx.db.query('video_flags').collect()).length)).toBe(1);
     /* A flag made in the same instant as the admin's answer, before the rest is cleared, is a new one and stays. */
     await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
+    /* So is one from somebody whose answered flag still waits to be cleared. */
+    expect(await poster.query(api.videos.viewerFlagged, { sourceId: 'teFtMnO17_s' })).toBe(false);
+    await poster.mutation(api.videos.flag, { videoId, reason: 'Not about Dune' });
+    expect((await admin.query(api.videos.reviewQueue, {})).flagged[0]?.reasons).toEqual([
+      'Not about Dune',
+      'Offensive',
+    ]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const left = await t.run(async (ctx) => await ctx.db.query('video_flags').collect());
-    expect(left.map((row) => row.round)).toEqual([1]);
+    expect(left.map((row) => row.round)).toEqual([1, 1]);
     expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('flagged');
   } finally {
     vi.useRealTimers();
@@ -295,4 +303,27 @@ test('a video nobody has reviewed waits in the admin queue until it is kept', as
   expect(waiting.fresh.map((entry) => entry.video.id)).toEqual([videoId]);
   await admin.mutation(api.videos.keep, { videoId });
   expect((await admin.query(api.videos.reviewQueue, {})).fresh).toEqual([]);
+});
+
+test('one account can flag only so many videos in a row', async () => {
+  const { t, viewer, videoId } = await posted();
+  const others = await t.run(async (ctx) => {
+    const video = (await ctx.db.get('videos', videoId))!;
+    const { _id, _creationTime, ...copy } = video;
+    const ids = [];
+    for (let nth = 0; nth < 10; nth += 1) {
+      ids.push(await ctx.db.insert('videos', { ...copy, source_id: `copy-${nth}` }));
+    }
+    return ids;
+  });
+  for (const other of others) {
+    await viewer.mutation(api.videos.flag, { videoId: other, reason: 'Offensive' });
+  }
+  await expect(viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' })).rejects.toThrow(/Try again later/);
+});
+
+test('flags that arrive together share one later try of the email', async () => {
+  const { t } = await posted();
+  expect(await t.mutation(internal.videos.admitAlertRetry, {})).toBe(true);
+  expect(await t.mutation(internal.videos.admitAlertRetry, {})).toBe(false);
 });
