@@ -99,9 +99,9 @@ function Queues() {
   }
   /* Every action starts by forgetting the last refusal, so one that then works leaves no stale message. */
   const onError = (error: Error) => setRefusal(videoRefusal(error));
-  const keepVideo = (videoId: Video['id']) => {
+  const keepVideo = (videoId: Video['id'], flags: number) => {
     setRefusal(null);
-    keep.mutate({ videoId }, { onError });
+    keep.mutate({ videoId, flags }, { onError });
   };
   const removeVideo = (videoId: Video['id']) => {
     setRefusal(null);
@@ -126,7 +126,7 @@ function Queues() {
       onConfirm={() => removeVideo(video.id)}
     />
   );
-  const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons }) => ({
+  const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons, flags }) => ({
     id: video.id,
     video,
     note: (
@@ -138,7 +138,7 @@ function Queues() {
       </>
     ),
     by: `Posted by ${by(postedBy)}`,
-    keep: () => keepVideo(video.id),
+    keep: () => keepVideo(video.id, flags),
     waiting,
     drop: removal(video),
   }));
@@ -151,7 +151,7 @@ function Queues() {
       </StatusBadge>
     ),
     by: `Posted by ${by(postedBy)}`,
-    keep: () => keepVideo(video.id),
+    keep: () => keepVideo(video.id, 0),
     waiting,
     drop: removal(video),
   }));

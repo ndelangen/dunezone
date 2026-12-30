@@ -10,6 +10,7 @@ import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
 import { EmptyResults } from '@ui/block/EmptyResults';
+import { FormError } from '@ui/block/FormError';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
@@ -175,11 +176,7 @@ function Theatre({ page, signedIn }: Readonly<{ page: VideoPage; signedIn: boole
           <div className={styles.column}>
             <Stack gap="lg">
               <ReviewNotice page={page} />
-              {edits.refusal ? (
-                <Notice tone="caution" live>
-                  {edits.refusal}
-                </Notice>
-              ) : null}
+              {edits.refusal ? <FormError title="That did not go through">{edits.refusal}</FormError> : null}
               <About page={page} edits={edits} signedIn={signedIn} />
             </Stack>
           </div>

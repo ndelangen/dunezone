@@ -444,7 +444,14 @@ const queueVideoValidator = v.object({ video: videoCardValidator, postedBy: post
 export const reviewQueue = adminQuery({
   args: {},
   returns: v.object({
-    flagged: v.array(v.object({ video: videoCardValidator, postedBy: posterValidator, reasons: v.array(v.string()) })),
+    flagged: v.array(
+      v.object({
+        video: videoCardValidator,
+        postedBy: posterValidator,
+        reasons: v.array(v.string()),
+        flags: v.number(),
+      })
+    ),
     fresh: v.array(queueVideoValidator),
     suggestions: v.array(
       v.object({
@@ -480,6 +487,7 @@ export const reviewQueue = adminQuery({
           video: card(video),
           postedBy: await poster(video.posted_by),
           reasons: await flagReasons(ctx, video),
+          flags: video.open_flags,
         };
       })
     );
@@ -533,14 +541,20 @@ export const clearOlderFlags = internalMutation({
   },
 });
 
-/** An admin keeps a video: it counts as reviewed and its flags are answered. */
+/**
+ * An admin keeps a video: it counts as reviewed and its flags are answered.
+ * `flags` is how many flags the admin's page showed, so a flag that arrived since is never answered unseen.
+ */
 export const keep = mutation({
-  args: { videoId: v.id('videos') },
+  args: { videoId: v.id('videos'), flags: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireAdminUserId(ctx);
     const video = await ctx.db.get('videos', args.videoId);
     if (video) {
+      if (args.flags !== undefined && args.flags !== video.open_flags) {
+        refuse('This video was flagged again since you looked. Check its flags, then answer.');
+      }
       const round = video.flag_round ?? 0;
       await clearFlags(ctx, video._id, round);
       await ctx.db.patch(video._id, {

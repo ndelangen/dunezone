@@ -306,6 +306,17 @@ test('a video nobody has reviewed waits in the admin queue until it is kept', as
   expect((await admin.query(api.videos.reviewQueue, {})).fresh).toEqual([]);
 });
 
+test('keeping a video is refused when a flag arrived after the admin looked', async () => {
+  const { admin, viewer, videoId } = await posted();
+  await expect(admin.mutation(api.videos.keep, { videoId, flags: 0 })).resolves.toBeNull();
+  await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
+  await expect(admin.mutation(api.videos.keep, { videoId, flags: 0 })).rejects.toThrow(/flagged again/);
+  const [entry] = (await admin.query(api.videos.reviewQueue, {})).flagged;
+  expect(entry.flags).toBe(1);
+  await admin.mutation(api.videos.keep, { videoId, flags: entry.flags });
+  expect((await admin.query(api.videos.reviewQueue, {})).flagged).toEqual([]);
+});
+
 test('one account can flag only so many videos in a row', async () => {
   const { t, viewer, videoId } = await posted();
   const others = await t.run(async (ctx) => {
