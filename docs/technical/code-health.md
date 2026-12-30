@@ -16,26 +16,41 @@ when none qualify. GitHub's path filters only check the first 300 files, so we l
 The job summary shows new findings. A red job means the scan failed. Findings leave the job
 green. Neither result blocks a merge.
 
-The [import and workflow reviews](../../.github/workflows/advisory-review.yml) compare the
-proposed merge with its first parent. dependency-cruiser flags new runtime cycles and direct or indirect paths
-from the kit to the database or from shared and server code to the browser app. zizmor
-checks GitHub workflows and local actions offline. Each tool lists up to 25 new findings
-in the job summary. Both have read-only access. Findings leave the job green. A red job
-means the review failed to run or finish. Check the log before relying on its summary.
+The [advisory reviews](../../.github/workflows/advisory-review.yml) compare the proposed merge
+with its first parent. Each tool lists up to 25 new findings in the GitHub Actions job summary.
+The job has read-only access. It posts no PR comments, applies no fixes and never gates a merge.
+Findings leave the job green. A red job means a scan failed to run or finish.
+
+- dependency-cruiser flags new runtime cycles and direct or indirect paths from the kit to the
+  database or from shared and server code to the browser app.
+- zizmor checks GitHub workflows and local actions offline.
+- Stylelint checks authored CSS under `src` for [invalid properties and values](../../.github/stylelint.json)
+  and shorthand declarations that override earlier properties. It skips generated stylesheets.
+- Lychee checks relative file links and heading anchors in Markdown offline. It scans both complete
+  trees so deleting a target shows up even when the document linking to it stays the same.
+  External websites and site routes such as `/admin` stay out of the report.
 
 To update zizmor, copy the version and SHA-256 digest of the x86-64 Linux wheel from
 [PyPI](https://pypi.org/project/zizmor/#files) into [zizmor.txt](../../.github/requirements/zizmor.txt).
 Check that a new workflow finding still shows its filename and line number. The report
-reads the scanner's JSON fields directly. Bun locks dependency-cruiser with the rest of
-the development tools.
+reads the scanner's JSON fields directly. Bun locks dependency-cruiser and Stylelint with the
+other development tools. When updating Lychee, pin the Linux x86-64 archive and its SHA-256
+digest from the [release](https://github.com/lycheeverse/lychee/releases) together in the workflow.
 
 Vortex and PR Quorum post review comments. Their GitHub Apps can read code and post checks
 without permission to push commits. Keep Vortex findings neutral and leave Auto patch and
 Auto land off for this repository.
 
-[cubic](../../cubic.yaml) and [MergeHarbor](../../.mergeharbor.yml) review pull requests
-automatically. They leave descriptions intact and cannot approve or block merges under
-these settings. Authors and reviewers decide when to resolve threads.
+[MergeHarbor](../../.mergeharbor.yml) reviews pull requests when they open or reopen.
+It skips drafts until the author marks them ready. It posts up to three findings inline
+and lists the rest in the summary. Test gap estimates can miss tests that exercise a
+function through its callers, so we keep those estimates on the dashboard. If a summary
+is missing, check the dashboard for errors. To request a fresh review after a failure
+or a later push, comment `@mergeharbor review` on the PR.
+
+[cubic](../../cubic.yaml) also reviews pull requests automatically. Both tools leave
+descriptions intact and cannot approve or block merges under these settings. Authors
+and reviewers decide when to resolve threads.
 [CodeAnt](../../.codeant/quality_gates_conditions.json) has its quality gate disabled.
 These settings take effect on `main` for apps connected to this repository.
 

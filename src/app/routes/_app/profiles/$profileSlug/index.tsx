@@ -57,7 +57,7 @@ export const Route = createFileRoute('/_app/profiles/$profileSlug/')({
     }
     return { profilePage };
   },
-  errorComponent: detailError({ noun: 'profile', isMissing: isPublicPageNotFound, back: backToProfiles }),
+  errorComponent: detailError({ noun: 'profile', isMissing: isPublicPageNotFound, back: backToProfiles, recent: true }),
   head: ({ loaderData, params, match }) =>
     publicPageHead({
       name: loaderData?.profilePage.profile.username ?? 'Profile',
@@ -221,7 +221,7 @@ function ProfileDetailPage() {
   const navigate = useNavigate();
 
   if (!page) {
-    return <RouteNotFound title="Profile" back={backToProfiles} noun="profile" />;
+    return <RouteNotFound title="Profile" back={backToProfiles} noun="profile" recent />;
   }
 
   const isSelf = currentProfile.data?._id === page.profile._id;

@@ -21,6 +21,7 @@ import type {
   RulebookRenderPageV1,
   RulebookRenderSourceV1,
 } from '@shared/rulebooks/renderDocument';
+import { isEncodedTextLocator } from '@shared/rulebooks/textLocator';
 import { z } from 'zod';
 
 type PagePathEntry = { kind: 'page'; id: string };
@@ -62,7 +63,6 @@ export type RulebookTextLocatorResolution =
       anchorId: string;
     };
 
-const MAX_ENCODED_LOCATOR_LENGTH = 4096;
 const MAX_SELECTED_TEXT_BYTES = 768;
 const MAX_CONTEXT_BYTES = 96;
 const TEXT_FRAGMENT_EDGE_LENGTH = 80;
@@ -123,7 +123,7 @@ export function parseRulebookTextLocator(encoded: string | undefined): RulebookT
   if (!encoded) {
     return { status: 'missing' };
   }
-  if (encoded.length > MAX_ENCODED_LOCATOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(encoded)) {
+  if (!isEncodedTextLocator(encoded)) {
     return {
       status: 'invalid',
       message: 'The selected-text link is malformed or too large.',

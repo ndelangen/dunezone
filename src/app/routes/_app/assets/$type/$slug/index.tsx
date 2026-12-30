@@ -682,7 +682,7 @@ function AssetDetailPage() {
   if (!page) {
     return (
       <AssetDetailMessage>
-        <NotFoundState noun="asset" renamed />
+        <NotFoundState noun="asset" renamed recent />
       </AssetDetailMessage>
     );
   }

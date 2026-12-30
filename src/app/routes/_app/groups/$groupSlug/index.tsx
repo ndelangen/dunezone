@@ -72,7 +72,7 @@ export const Route = createFileRoute('/_app/groups/$groupSlug/')({
     }
     return { groupDetail };
   },
-  errorComponent: detailError({ noun: 'group', isMissing: isPublicPageNotFound, back: backToProfiles }),
+  errorComponent: detailError({ noun: 'group', isMissing: isPublicPageNotFound, back: backToProfiles, recent: true }),
   head: ({ loaderData, params, match }) =>
     publicPageHead({
       name: loaderData?.groupDetail.group.name ?? 'Group',

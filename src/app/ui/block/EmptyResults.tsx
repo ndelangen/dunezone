@@ -48,6 +48,9 @@ export function EmptyResults({ title, children, capped = false, action }: EmptyR
   );
 }
 
+/** Past-the-end 404s stay cached for a minute, so a page that new entries just created can still miss. */
+const recentPageHint = (noun: string) => `If new ${noun} were added in the last minute, wait a moment and refresh.`;
+
 export interface PastTheEndProps {
   /** How many pages the list has now. */
   pageCount: number;
@@ -55,10 +58,15 @@ export interface PastTheEndProps {
   noun: string;
   /** The props that make a link to one page, as `CataloguePager` takes them. */
   pageLinkProps: (page: number) => PageLinkProps;
+  /** A server 404 that the edge keeps for a minute: says to refresh, in case new entries just made the page. */
+  recent?: boolean;
 }
 
-/** A page past the end, from an old link or a list that shrank: where the list ends, and a link there. */
-export function PastTheEnd({ pageCount, noun, pageLinkProps }: PastTheEndProps) {
+/**
+ * A page past the end, from an old link or a list that shrank: where the list ends, and a link there.
+ * A route's 404 passes `recent`, since the edge keeps it for a minute and new entries may have made the page since.
+ */
+export function PastTheEnd({ pageCount, noun, pageLinkProps, recent = false }: PastTheEndProps) {
   const { component: Root, ...linkProps } = pageLinkProps(pageCount);
   return (
     <EmptyResults
@@ -69,7 +77,12 @@ export function PastTheEnd({ pageCount, noun, pageLinkProps }: PastTheEndProps) 
         </LabeledAction>
       }
     >
-      {pageCount === 1 ? `The ${noun} fit on one page.` : `The ${noun} end on page ${pageCount}.`}
+      {[
+        pageCount === 1 ? `The ${noun} fit on one page.` : `The ${noun} end on page ${pageCount}.`,
+        recent ? recentPageHint(noun) : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}
     </EmptyResults>
   );
 }

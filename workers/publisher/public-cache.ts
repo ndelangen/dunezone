@@ -1,5 +1,5 @@
 /** The edge may evict sooner; browsers always revisit the Worker and then subscribe to live data. */
-export const PUBLIC_CACHE_SECONDS = { html: 300, artwork: 3600, png: 86_400, fallback: 300 } as const;
+export const PUBLIC_CACHE_SECONDS = { html: 300, missingHtml: 60, artwork: 3600, png: 86_400, fallback: 300 } as const;
 
 export type PublicCache = {
   storage: Pick<Cache, 'match' | 'put' | 'delete'>;
@@ -20,10 +20,13 @@ export async function publicCacheKey(
   return new Request(`${url.origin}/__public-cache/${encodeURIComponent(cache.release)}/${kind}/${key}`);
 }
 
-/** Only explicit public successes can be stored, before any delivery headers are stripped. */
-export function canStore(response: Response): boolean {
+/**
+ * Only explicit public successes can be stored, before any delivery headers are stripped.
+ * A caller that opts in may also store a 404, for the shorter lifetime it chooses.
+ */
+export function canStore(response: Response, options: { missing?: boolean } = {}): boolean {
   return (
-    response.status === 200 &&
+    (response.status === 200 || (options.missing === true && response.status === 404)) &&
     !response.headers.has('Set-Cookie') &&
     !/\b(private|no-store|no-cache)\b/i.test(response.headers.get('Cache-Control') ?? '') &&
     !response.headers.has('Vary')
@@ -35,7 +38,8 @@ export async function publicCachedResponse(
   url: URL,
   kind: 'html' | 'png' | 'artwork' | 'sitemap' | 'tts',
   generate: () => Promise<Response>,
-  lifetime: (response: Response) => number
+  lifetime: (response: Response) => number,
+  options: { missing?: boolean } = {}
 ): Promise<Response> {
   const key = cache ? await publicCacheKey(url, cache, kind) : undefined;
   let state = cache ? 'miss' : 'bypass';
@@ -50,7 +54,7 @@ export async function publicCachedResponse(
     }
   }
   const response = await generate();
-  if (cache && key && canStore(response)) {
+  if (cache && key && canStore(response, options)) {
     const stored = new Response(response.clone().body, response);
     stored.headers.set('Cache-Control', `public, max-age=${lifetime(response)}`);
     try {
