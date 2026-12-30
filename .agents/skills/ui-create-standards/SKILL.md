@@ -146,14 +146,15 @@ real route against production-derived data; see *Page stories* in
 Run these before showing UI to a person, in Storybook or anywhere else:
 
 ```bash
-bunx vp lint --deny-warnings <the files you wrote>
+bun run lint   # the whole tree, in seconds
 bun run check:css-orphans && bun run check:css-vars && bun run check:breakpoints && bun run check:hover-motion
 ```
 
 A finding on new UI is never "prototype polish": fix it first. Passing is not proof either. Several
-kit rules skip `*.stories.tsx` and `*.stories.fixture.tsx`, so keep the UI in a component file that
-the story renders, and no rule catches a hand-made pill or, outside Play, a raw `<button>`. Compare
-the result with the table in [Take the inventory](#take-the-inventory).
+kit rules skip `*.stories.tsx`, `*.stories.fixture.tsx` and everything under `src/app/ui`, so keep a
+design variant in a component file beside its route or widget, and let the story render it. No rule
+catches a hand-made pill or, outside Play, a raw `<button>`. Compare the result with the table in
+[Take the inventory](#take-the-inventory).
 
 ### Before the PR
 

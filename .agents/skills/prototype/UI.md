@@ -1,4 +1,4 @@
-# UI Prototype
+# UI prototype
 
 Generate **several radically different UI variations**. The user flips between variants in the browser, picks one (or steals bits from each), then throws the rest away.
 
@@ -39,7 +39,7 @@ A prototype skips tests and real data, not the design system. Read [`ui-create-s
 
 - **Every control, tag, field caption, empty line and filter comes from the kit**, or from Mantine under the theme where the kit has none. Never draw your own.
 - **A part the kit lacks is named, not slipped in.** Say which part is new, and why nothing in the kit fits, when you show the prototype.
-- **Write each variant in its own component file**, and let the story only render it. Several kit lint rules skip `*.stories.tsx` and `*.stories.fixture.tsx`, so a variant written inside a story passes lint with hand-made controls in it.
+- **Write each variant in its own component file, beside the route or widget it prototypes**, and let the story only render it. Several kit lint rules skip story files and everything under `src/app/ui`, so a variant written in either place passes lint with hand-made controls in it.
 - **Run the [guards for showing UI](../ui-create-standards/SKILL.md#before-anyone-sees-it) before anyone sees it**, and fix what they report.
 - **Close with the parts ledger** that [UI design decisions](../../../docs/technical/ui-design-decisions.md) asks for: one line per accepted part, naming the kit component it is.
 
@@ -97,7 +97,7 @@ A small fixed-position bar at the bottom-centre of the screen with three pieces:
 Behaviour:
 
 - Clicking an arrow updates the URL search param (use the framework's router, e.g. `router.replace` on Next, `navigate` on React Router, etc) so the variant is shareable and reload-stable.
-- Keyboard: `←` and `→` arrow keys also cycle. Don't intercept arrow keys when an `<input>`, `<textarea>`, or `[contenteditable]` is focused.
+- Keyboard: `←` and `→` arrow keys also cycle. Don't intercept arrow keys when an `<input>`, `<textarea>`, `<select>`, `[contenteditable]` or any other control that uses them is focused.
 - Visually distinct from the page (e.g. high-contrast pill, subtle shadow) so it's obviously not part of the design being evaluated.
 - Hidden in production builds: gate on `process.env.NODE_ENV !== 'production'` or an equivalent check, so a stray prototype merge can't ship the bar to users.
 
