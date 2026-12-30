@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
 
 import { internal } from './_generated/api';
-import { type ActionCtx, internalAction } from './_generated/server';
+import type { ActionCtx } from './_generated/server';
+import { internalAction } from './_generated/server';
 
 /* The route on the game Worker that emails the admin inbox; see `handleVideoAlert` in workers/game/alerts.ts. */
 const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
