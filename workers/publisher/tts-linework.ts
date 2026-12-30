@@ -71,6 +71,13 @@ function startDash(pattern: number[], offset: number, first: Point) {
 
 type Dash = ReturnType<typeof startDash>;
 
+function finishStroke(dash: Dash) {
+  /* A gap retains only its starting point. */
+  if (dash.points.length > 1) {
+    dash.strokes.push(dash.points);
+  }
+}
+
 function extendDash(dash: Dash, pattern: number[], point: Point) {
   if (dash.index % 2 === 0) {
     dash.points.push(point);
@@ -78,9 +85,7 @@ function extendDash(dash: Dash, pattern: number[], point: Point) {
   if (dash.left >= 1e-6) {
     return;
   }
-  if (dash.points.length > 1) {
-    dash.strokes.push(dash.points);
-  }
+  finishStroke(dash);
   dash.points = [point];
   dash.index = (dash.index + 1) % pattern.length;
   dash.left = pattern[dash.index];
@@ -105,18 +110,18 @@ function dashed(ring: Point[], pattern: number[], offset: number) {
   for (let i = 1; i < ring.length; i++) {
     dashEdge(dash, pattern, ring[i - 1], ring[i]);
   }
-  if (dash.index % 2 === 0 && dash.points.length > 1) {
-    dash.strokes.push(dash.points);
-  }
+  finishStroke(dash);
   return dash.strokes;
 }
 
-function dashPattern(inset?: AppearanceContour) {
-  const lengths = inset?.strokeDasharray?.trim().split(/[ ,]+/).map(Number);
-  if (!lengths || lengths.length % 2 !== 0) {
-    return [6.6, 3.3];
+const defaultDashes = [6.6, 3.3];
+
+function dashPattern(value: string) {
+  const lengths = value.trim().split(/[ ,]+/).map(Number);
+  if (lengths.length % 2 !== 0) {
+    return defaultDashes;
   }
-  return lengths.every((length) => length >= 0.1 && Number.isFinite(length)) ? lengths : [6.6, 3.3];
+  return lengths.every((length) => length >= 0.1 && Number.isFinite(length)) ? lengths : defaultDashes;
 }
 
 function insetTracks(board: Board, face: Face, p: Properties, inset?: AppearanceContour) {
@@ -129,47 +134,61 @@ function insetTracks(board: Board, face: Face, p: Properties, inset?: Appearance
 
 type ProjectPoint = (point: Point) => Point;
 
-function dashedTracks(tracks: Point[][], inset?: AppearanceContour) {
-  const pattern = dashPattern(inset);
-  const offset = Number(inset?.strokeDashoffset) || 0;
+function localTracks(tracks: Point[][], project: ProjectPoint) {
+  return tracks.map((ring) => ring.map(project));
+}
+
+function dashedTracks(tracks: Point[][], inset: Partial<AppearanceContour>) {
+  const pattern = dashPattern(inset.strokeDasharray ?? '');
+  const offset = Number(inset.strokeDashoffset) || 0;
   return tracks.flatMap((ring) => dashed(ring, pattern, offset));
 }
 
-function insetDetail(p: Properties, inset: AppearanceContour | undefined, tracks: Point[][], local: ProjectPoint) {
-  const { strokeWidth = 1.1, stroke } = inset ?? {};
-  if (p.insetLine === 'none' || stroke === 'none') {
+function insetDetail(p: Properties, inset: Partial<AppearanceContour>, tracks: Point[][], local: ProjectPoint) {
+  if (p.insetLine === 'none' || inset.stroke === 'none') {
     return;
   }
   const strokes = p.insetLine === 'dashed' ? dashedTracks(tracks, inset) : tracks;
   return {
-    tracks: strokes.map((ring) => ring.map(local)),
-    width: round(strokeWidth * inches),
-    color: stroke || insetInk[p.type],
+    tracks: localTracks(strokes, local),
+    width: round((inset.strokeWidth ?? 1.1) * inches),
+    color: inset.stroke || insetInk[p.type],
   };
 }
 
-export function terrainDetail(board: Board, face: Face) {
-  const p = board.properties[face.key];
+function strongholdBand(p: Properties, tracks: Point[][], local: ProjectPoint) {
+  if (p.type !== 'stronghold') {
+    return;
+  }
+  const band = p.appearance?.find((contour) => contour.role === 'band');
+  return { tracks: localTracks(tracks, local), color: band?.fill || '#67371C' };
+}
+
+function localCoordinates(face: Face): ProjectPoint {
   const center = terrainPlacement(face.rings);
-  const local = ([x, y]: Point): Point => [round(inches * x - 15 - center.x), round(15 - inches * y - center.z)];
-  const inset = p.appearance?.find((c) => c.role === 'inset');
-  const band = p.appearance?.find((c) => c.role === 'band');
-  const tracks = insetTracks(board, face, p, inset);
-  const decals = p.decals.map(({ artwork, x, y, scale, rotation, outline }) => ({
+  return ([x, y]) => [round(inches * x - 15 - center.x), round(15 - inches * y - center.z)];
+}
+
+function decalDetails(decals: Properties['decals'], project: ProjectPoint) {
+  return decals.map(({ artwork, x, y, scale, rotation, outline }) => ({
     model: artwork.replace('/vector/', '/obj/').replace(/\.svg$/, '.obj'),
-    center: local([x, y]),
+    center: project([x, y]),
     size: round(scale * inches),
     rotation,
     outline,
   }));
+}
+
+export function terrainDetail(board: Board, face: Face) {
+  const p = board.properties[face.key];
+  const local = localCoordinates(face);
+  const inset = p.appearance?.find((contour) => contour.role === 'inset');
+  const tracks = insetTracks(board, face, p, inset);
   return {
-    boundaries: face.rings.map((ring) => ring.map(local)),
+    boundaries: localTracks(face.rings, local),
     width: round((p.border?.width ?? 2.2) * inches),
-    band:
-      p.type === 'stronghold'
-        ? { tracks: tracks.map((ring) => ring.map(local)), color: band?.fill || '#67371C' }
-        : undefined,
-    inset: insetDetail(p, inset, tracks, local),
-    decals,
+    band: strongholdBand(p, tracks, local),
+    inset: insetDetail(p, inset ?? {}, tracks, local),
+    decals: decalDetails(p.decals, local),
   };
 }

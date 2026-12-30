@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { Box3, Raycaster, Vector3 } from 'three';
 import type { Mesh } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { expect, test } from 'vite-plus/test';
+import { assert, beforeAll, expect, test } from 'vite-plus/test';
 
 import { generateBattleCallout } from './battleCallout';
 
-function models() {
+function loadModels() {
   const root = mkdtempSync(join(tmpdir(), 'tts-battle-'));
   try {
     expect(generateBattleCallout(root)).toBe(11);
@@ -35,21 +35,33 @@ function models() {
   }
 }
 
+let models: ReturnType<typeof loadModels>;
+
+beforeAll(() => {
+  models = loadModels();
+});
+
 /* Probe in CSS pixels from the middle of the piece, after TTS mirrors X. */
 function pick(mesh: Mesh, x: number, y: number, side = 1) {
   const ray = new Raycaster(new Vector3(-x * 0.024, side, -y * 0.024), new Vector3(0, -side, 0));
   return ray.intersectObject(mesh)[0];
 }
 
+function hit(mesh: Mesh, x: number, y: number, side = 1) {
+  const point = pick(mesh, x, y, side);
+  assert.isDefined(point, `Missing face at (${x}, ${y}) on side ${side}`);
+  return point;
+}
+
 test('the 500px panel has the CalloutSurface capsule, concave shoulders and one-pixel tab overlap', () => {
-  const { panel } = models();
+  const { panel } = models;
   const bounds = new Box3().setFromObject(panel);
   expect(bounds.min.x).toBeCloseTo(-6);
   expect(bounds.max.x).toBeCloseTo(6);
   expect(bounds.min.z).toBeCloseTo(-3.576);
   expect(bounds.max.z).toBeCloseTo(2.688);
   for (const sign of [-1, 1]) {
-    expect(pick(panel, 0, 0, sign)?.point.y).toBeCloseTo(sign * 0.02);
+    expect(hit(panel, 0, 0, sign).point.y).toBeCloseTo(sign * 0.02);
     for (const y of [-1, 1]) {
       expect(pick(panel, sign * (250 - 112 * 0.27), y * 112 * 0.73)).toBeUndefined();
       expect(pick(panel, sign * (250 - 112 * 0.31), y * 112 * 0.69)).toBeDefined();
@@ -64,7 +76,7 @@ test('the 500px panel has the CalloutSurface capsule, concave shoulders and one-
 });
 
 test('the projection has open rims and a smooth outward face between them', () => {
-  const { geometry } = models().projection;
+  const { geometry } = models.projection;
   const positions = geometry.getAttribute('position');
   const normals = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
@@ -87,52 +99,55 @@ test('the projection has open rims and a smooth outward face between them', () =
 });
 
 test('the claim disc and its collider reach the bevel', () => {
-  const { claim, collider } = models();
+  const { claim, collider } = models;
   for (const mesh of [claim, collider]) {
     const size = new Box3().setFromObject(mesh).getSize(new Vector3());
     expect(size.x).toBeCloseTo(4.32);
     expect(size.z).toBeCloseTo(4.32);
-    expect(pick(mesh, 89.6, 0)?.normal?.x).toBeLessThan(0);
+    expect(hit(mesh, 89.6, 0).normal!.x).toBeLessThan(0);
     expect(pick(mesh, 64, 64)).toBeUndefined();
     for (const side of [-1, 1]) {
-      expect(pick(mesh, 0, 0, side)?.point.y).toBeCloseTo(side * 0.04);
+      expect(hit(mesh, 0, 0, side).point.y).toBeCloseTo(side * 0.04);
     }
   }
   expect(collider.geometry.getAttribute('position').count / 3).toBeLessThan(255);
 });
 
 test('the claim disc shows upright artwork on both faces', () => {
-  const { claim } = models();
+  const { claim } = models;
   for (const side of [-1, 1]) {
-    const hit = pick(claim, side * 45, -45, side);
-    expect(hit?.uv?.x).toBeCloseTo(0.75);
-    expect(hit?.uv?.y).toBeCloseTo(0.75);
+    const { uv } = hit(claim, side * 45, -45, side);
+    assert.isDefined(uv);
+    expect(uv.x).toBeCloseTo(0.75);
+    expect(uv.y).toBeCloseTo(0.75);
   }
 });
 
-test('the two flat pointer halves meet exactly from the origin to +Z and show on both faces', () => {
-  const { pointerLeft, pointerRight } = models();
-  for (const [mesh, x] of [
-    [pointerLeft, -1],
-    [pointerRight, 1],
-  ] as const) {
+const pointerFaces = [
+  { part: 'pointerLeft', x: -1, side: 1, start: 0 },
+  { part: 'pointerLeft', x: -1, side: -1, start: 3 },
+  { part: 'pointerRight', x: 1, side: 1, start: 0 },
+  { part: 'pointerRight', x: 1, side: -1, start: 3 },
+] as const;
+
+test.each(pointerFaces)(
+  '$part meets the other half from the origin to +Z on side $side',
+  ({ part, x, side, start }) => {
+    const mesh = models[part];
     const positions = mesh.geometry.getAttribute('position');
     expect(positions.count).toBe(6);
-    for (const side of [1, -1]) {
-      const start = side === 1 ? 0 : 3;
-      const vertices = [start, start + 1, start + 2].map((i) => new Vector3().fromBufferAttribute(positions, i));
-      expect(vertices).toEqual(expect.arrayContaining([new Vector3(), new Vector3(0, 0, 1), new Vector3(-x, 0, 0)]));
-      const ray = new Raycaster(new Vector3(-x * 0.25, side, 0.25), new Vector3(0, -side, 0));
-      const hits = ray.intersectObject(mesh);
-      expect(hits).toHaveLength(1);
-      expect(hits[0]?.face?.normal.y).toBe(side);
-      expect(hits[0]?.normal?.y).toBe(side);
-    }
+    const vertices = [start, start + 1, start + 2].map((i) => new Vector3().fromBufferAttribute(positions, i));
+    expect(vertices).toEqual(expect.arrayContaining([new Vector3(), new Vector3(0, 0, 1), new Vector3(-x, 0, 0)]));
+    const ray = new Raycaster(new Vector3(-x * 0.25, side, 0.25), new Vector3(0, -side, 0));
+    const hits = ray.intersectObject(mesh);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.face!.normal.y).toBe(side);
+    expect(hits[0]!.normal!.y).toBe(side);
   }
-});
+);
 
 test('the pointer collider is a closed 0.01 inch cube centred on the shared origin', () => {
-  const { pointCollider } = models();
+  const { pointCollider } = models;
   expect(pointCollider.geometry.getAttribute('position').count / 3).toBe(12);
   const bounds = new Box3().setFromObject(pointCollider);
   expect(bounds.getCenter(new Vector3())).toEqual(new Vector3());
@@ -142,26 +157,31 @@ test('the pointer collider is a closed 0.01 inch cube centred on the shared orig
       const start = new Vector3();
       start[axis] = sign;
       const ray = new Raycaster(start, start.clone().negate());
-      expect(ray.intersectObject(pointCollider)[0]?.face?.normal[axis]).toBe(sign);
+      const [face] = ray.intersectObject(pointCollider);
+      assert.isDefined(face);
+      expect(face.face!.normal[axis]).toBe(sign);
     }
   }
 });
 
-test('the split actions meet at their small corners after import and use their own mesh for picking', () => {
-  const { left, right, cancel, choice } = models();
-  for (const [mesh, width] of [
-    [left, 86],
-    [right, 86],
-    [cancel, 176],
-    [choice, 106],
-  ] as const) {
+test.each([
+  { part: 'left', width: 86, largeLeft: true, largeRight: false },
+  { part: 'right', width: 86, largeLeft: false, largeRight: true },
+  { part: 'cancel', width: 176, largeLeft: true, largeRight: true },
+  { part: 'choice', width: 106, largeLeft: false, largeRight: false },
+] as const)(
+  '$part has the correct corners after import and uses its own mesh for picking',
+  ({ part, width, largeLeft, largeRight }) => {
+    const mesh = models[part];
     const size = new Box3().setFromObject(mesh).getSize(new Vector3());
     expect(size.x).toBeCloseTo(width * 0.024);
     expect(size.z).toBeCloseTo(32 * 0.024);
     expect(size.y).toBeCloseTo(0.08);
     expect(mesh.geometry.getAttribute('position').count / 3).toBeLessThan(255);
-    for (const sign of [-1, 1]) {
-      const large = mesh === cancel || mesh === (sign === -1 ? left : right);
+    for (const [sign, large] of [
+      [-1, largeLeft],
+      [1, largeRight],
+    ] as const) {
       const x = sign * (width / 2 - 2);
       expect(pick(mesh, x, -14)).toBeDefined();
       expect(pick(mesh, sign * (width / 2 - 0.5), -15.5)).toBeUndefined();
@@ -169,4 +189,4 @@ test('the split actions meet at their small corners after import and use their o
       expect(pick(mesh, sign * (width / 2 - 6), 10)).toBeDefined();
     }
   }
-});
+);

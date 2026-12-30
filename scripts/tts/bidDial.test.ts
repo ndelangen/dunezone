@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { Mesh, Vector3 } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { beforeAll, expect, test } from 'vite-plus/test';
+import { assert, beforeAll, expect, test } from 'vite-plus/test';
 
 import { generateBidDial, pointer, timerArcs } from './bidDial';
 import { stationDistance } from './rim';
@@ -28,9 +28,8 @@ beforeAll(async () => {
     const texture = await sharp(join(dir, 'metal.png')).raw().toBuffer({ resolveWithObject: true });
     paletteWidth = texture.info.width;
     palette = texture.data;
-    if (texture.info.height !== 64 || texture.data.length === 0) {
-      throw new Error('Missing metal swatches');
-    }
+    assert.equal(texture.info.height, 64);
+    assert.isAbove(texture.data.length, 0);
     for (const part of parts) {
       const source = readFileSync(join(dir, part + '.obj'), 'utf8');
       const [model] = new OBJLoader().parse(source).children;
@@ -44,35 +43,40 @@ beforeAll(async () => {
   }
 });
 
-test('both hands tuck under the bezel and carry the lower brass band through the joint', () => {
-  function bounds(part: string) {
-    const geometry = meshes.get(part)!.geometry;
-    const positions = geometry.getAttribute('position');
-    const uv = geometry.getAttribute('uv');
-    const band = new Set<number>();
-    const radii = [];
-    const heights = [];
-    const shoulder = [];
-    for (let i = 0; i < positions.count; i++) {
-      radii.push(Math.hypot(positions.getX(i), positions.getZ(i)));
-      heights.push(positions.getY(i));
-      const lowerLip = Math.abs(radii[i]! - 407) < 0.001 && heights[i]! < -10;
-      if (lowerLip && metalAt(uv.getX(i)) === 0xd6_b2_74) {
-        band.add(heights[i]!);
-      }
-      if (radii[i]! < 400) {
-        shoulder.push(positions.getY(i));
-      }
-    }
+function dialVertices(part: string) {
+  const geometry = meshes.get(part)!.geometry;
+  const positions = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  return Array.from({ length: positions.count }, (_, i) => {
+    const x = positions.getX(i);
+    const z = positions.getZ(i);
     return {
-      band,
-      inner: Math.min(...radii),
-      outer: Math.max(...radii),
-      shoulder: Math.min(...shoulder),
-      bottom: Math.min(...heights),
-      top: Math.max(...heights),
+      radius: Math.hypot(x, z),
+      height: positions.getY(i),
+      angle: (Math.atan2(x, z) * 180) / Math.PI,
+      color: metalAt(uv.getX(i)),
     };
-  }
+  });
+}
+
+function bounds(part: string) {
+  const vertices = dialVertices(part);
+  const radii = vertices.map((v) => v.radius);
+  const heights = vertices.map((v) => v.height);
+  const lowerLip = vertices.filter((v) => Math.abs(v.radius - 407) < 0.001 && v.height < -10);
+  const band = lowerLip.filter((v) => v.color === 0xd6_b2_74);
+  const shoulder = vertices.filter((v) => v.radius < 400);
+  return {
+    band: new Set(band.map((v) => v.height)),
+    inner: Math.min(...radii),
+    outer: Math.max(...radii),
+    shoulder: Math.min(...shoulder.map((v) => v.height)),
+    bottom: Math.min(...heights),
+    top: Math.max(...heights),
+  };
+}
+
+test('both hands tuck under the bezel and carry the lower brass band through the joint', () => {
   const body = bounds('case');
   expect(body).toMatchObject({ bottom: -32, top: 11 });
   expect(body.outer).toBeCloseTo(407);
@@ -118,26 +122,11 @@ test('the red warning covers the upper lip, bevel and vertical side of the case'
 });
 
 test.each(timerParts)('$part ends at half of its $degrees degree span on either side of +Z', ({ part, degrees }) => {
-  const mesh = meshes.get(part)!.geometry;
-  const position = mesh.getAttribute('position');
-  const uv = mesh.getAttribute('uv');
-  const ends = [new Set<string>(), new Set<string>()] as const;
-  const topColors = new Set<number>();
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    const angle = (Math.atan2(x, z) * 180) / Math.PI;
-    const y = position.getY(i);
-    if (Math.abs(angle) > degrees / 2 + 0.00001) {
-      throw new Error('Timer segment extends past its end cap');
-    }
-    if (Math.abs(Math.abs(angle) - degrees / 2) < 0.00001) {
-      ends[angle < 0 ? 0 : 1].add(Math.hypot(x, z).toFixed(2) + ',' + y.toFixed(2));
-    }
-    if (y === 16.5) {
-      topColors.add(metalAt(uv.getX(i)));
-    }
-  }
+  const vertices = dialVertices(part);
+  const half = degrees / 2;
+  expect(Math.max(...vertices.map((vertex) => Math.abs(vertex.angle)))).toBeLessThanOrEqual(half + 0.00001);
+  const top = vertices.filter((vertex) => vertex.height === 16.5);
+  const topColors = new Set(top.map((vertex) => vertex.color));
   const cap = new Set([
     '358.00,9.55',
     '358.00,14.50',
@@ -148,8 +137,11 @@ test.each(timerParts)('$part ends at half of its $degrees degree span on either 
     '373.00,9.55',
     '365.50,13.00',
   ]);
-  expect(ends[0]).toEqual(cap);
-  expect(ends[1]).toEqual(cap);
+  for (const end of [-half, half]) {
+    const verticesAtEnd = vertices.filter((vertex) => Math.abs(vertex.angle - end) < 0.00001);
+    const points = verticesAtEnd.map(({ radius, height }) => radius.toFixed(2) + ',' + height.toFixed(2));
+    expect(new Set(points)).toEqual(cap);
+  }
   expect(topColors.has(0xff_ce_69)).toBe(true);
   expect(topColors.has(0xff_e5_a1)).toBe(true);
 });
@@ -168,43 +160,58 @@ function recordTriangleEdges(edges: Set<string>, [a, b, c]: [Vector3, Vector3, V
   }
 }
 
-function checkMetal(uv: ReturnType<Mesh['geometry']['getAttribute']>, i: number) {
-  const u = uv.getX(i);
-  if (!(u > 0 && u < 1 && uv.getY(i) === 0.5)) {
-    throw new Error('Invalid metal UV at vertex ' + i);
-  }
-  if (Math.abs(((u * paletteWidth) % 64) - 32) > 0.001) {
-    throw new Error('Off-centre metal sample');
-  }
-  for (const j of [i + 1, i + 2]) {
-    if (uv.getX(j) !== u || uv.getY(j) !== 0.5) {
-      throw new Error('Mixed metals at vertex ' + i);
+type Attribute = ReturnType<Mesh['geometry']['getAttribute']>;
+
+function checkTriangleSample(uv: Attribute, start: number) {
+  const u = uv.getX(start);
+  for (const i of [start, start + 1, start + 2]) {
+    if (uv.getX(i) !== u || uv.getY(i) !== 0.5) {
+      throw new Error('Mixed metal samples at vertex ' + i);
     }
   }
+  return u;
 }
 
-test.each(parts)('%s has a closed surface with outward winding and valid metal samples', (part) => {
+test.each(parts)('%s uses one centred metal swatch on each triangle', (part) => {
   const geometry = meshes.get(part)!.geometry;
-  const positions = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
+  expect(uv.count).toBe(geometry.getAttribute('position').count);
+  const samples = new Set<number>();
+  for (let i = 0; i < uv.count; i += 3) {
+    samples.add(checkTriangleSample(uv, i));
+  }
+  for (const u of samples) {
+    expect(u).toBeGreaterThan(0);
+    expect(u).toBeLessThan(1);
+    expect(Math.abs(((u * paletteWidth) % 64) - 32)).toBeLessThanOrEqual(0.001);
+  }
+});
+
+function signedVolume([a, b, c]: [Vector3, Vector3, Vector3], start: number) {
+  const normal = b.clone().sub(a).cross(c.clone().sub(a));
+  if (!(normal.lengthSq() > 0)) {
+    throw new Error('Degenerate dial triangle at vertex ' + start);
+  }
+  return a.dot(normal) / 6;
+}
+
+function reversedEdge(edge: string) {
+  return edge.split('>').reverse().join('>');
+}
+
+test.each(parts)('%s has a closed surface with outward winding', (part) => {
+  const positions = meshes.get(part)!.geometry.getAttribute('position');
   const edges = new Set<string>();
   let volume = 0;
   for (let i = 0; i < positions.count; i += 3) {
-    const a = new Vector3().fromBufferAttribute(positions, i);
-    const b = new Vector3().fromBufferAttribute(positions, i + 1);
-    const c = new Vector3().fromBufferAttribute(positions, i + 2);
-    const normal = b.clone().sub(a).cross(c.clone().sub(a));
-    if (!(normal.lengthSq() > 0)) {
-      throw new Error('Degenerate dial triangle at vertex ' + i);
-    }
-    volume += a.dot(normal) / 6;
-    recordTriangleEdges(edges, [a, b, c]);
-    checkMetal(uv, i);
+    const triangle: [Vector3, Vector3, Vector3] = [
+      new Vector3().fromBufferAttribute(positions, i),
+      new Vector3().fromBufferAttribute(positions, i + 1),
+      new Vector3().fromBufferAttribute(positions, i + 2),
+    ];
+    volume += signedVolume(triangle, i);
+    recordTriangleEdges(edges, triangle);
   }
   expect(volume).toBeGreaterThan(0);
-  for (const edge of edges) {
-    if (!edges.has(edge.split('>').reverse().join('>'))) {
-      throw new Error('Open edge ' + edge);
-    }
-  }
+  expect([...edges].filter((edge) => !edges.has(reversedEdge(edge)))).toEqual([]);
 });
