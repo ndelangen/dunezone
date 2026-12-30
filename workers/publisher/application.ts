@@ -181,6 +181,8 @@ export async function handleApplicationRequest(
   headers.delete('Set-Cookie');
   headers.set('X-Frame-Options', 'SAMEORIGIN');
   headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Strict-Transport-Security', 'max-age=31536000');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Cache-Control', 'no-store');
   headers.set('X-Application-Release', applicationReleaseIdentity(env));
   if (request.method === 'HEAD') {
