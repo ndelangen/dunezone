@@ -1,0 +1,115 @@
+name: Import and workflow reviews
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisory-review-${{ github.event.pull_request.number }}-${{ github.event.pull_request.draft }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Import and workflow advice
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            convex
+            workers
+            .github/workflows
+            .github/actions
+            .github/requirements
+            patches
+            tools/svg-authoring
+      - name: Compare the proposed merge with its first parent
+        id: trees
+        run: |
+          mkdir -p "$RUNNER_TEMP/reviews"/{base,proposed}
+          for tree in base proposed; do
+            ref=HEAD
+            if [[ "$tree" == base ]]; then ref=HEAD^1; fi
+            git archive "$ref" src convex workers tsconfig.json package.json .github/actions .github/workflows |
+              tar -xf - -C "$RUNNER_TEMP/reviews/$tree"
+          done
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Review GitHub workflows and local actions with zizmor
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r .github/requirements/zizmor.txt
+          cd "$RUNNER_TEMP/reviews"
+          for tree in base proposed; do
+            (cd "$tree" && zizmor --offline --strict-collection --no-config --format json-v1 --no-exit-codes .github) > "$tree.json"
+          done
+          # Ignore line shifts, but report additional occurrences in the same job.
+          jq -sr '
+            def findings: [.[] | select(.ignored == false) | . as $audit |
+              .locations[] | select(.symbolic.kind == "Primary") |
+              {id: $audit.ident, file: .symbolic.key.Local.given_path, feature: .concrete.feature,
+               path: [.symbolic.route.route[]? | .Key // empty],
+               line: (.concrete.location.start_point.row + 1), message: .symbolic.annotation}];
+            (.[0] | findings | map(del(.line))) as $before |
+            [.[1] | findings | group_by(del(.line))[] |
+              (.[0] | del(.line)) as $key |
+              ($before | map(select(. == $key)) | length) as $count |
+              sort_by(.line)[$count:][]] |
+            "## zizmor", "", "New workflow findings · \(length)", (if length > 25 then "Showing the first 25." else empty end), "",
+            (if length > 0 then "<pre>",
+              (.[:25][] | "\(.file):\(.line)  \(.id)  \(.message)" | gsub("[[:cntrl:]]"; " ") | .[:600] | @html),
+              "</pre>" else empty end)
+          ' base.json proposed.json >> "$GITHUB_STEP_SUMMARY"
+      # A failed workflow scan still leaves the two source trees available for import review.
+      - uses: ./.github/actions/setup
+        id: dependencies
+        if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
+      - name: Review runtime imports with dependency-cruiser
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH"
+          cd "$RUNNER_TEMP/reviews"
+          cat > rules.json <<'RULES'
+          {
+            "forbidden": [
+              {"name":"cycle","severity":"warn","from":{},"to":{"circular":true}},
+              {"name":"kit-to-db","severity":"warn","from":{"path":"^src/app/ui/"},"to":{"path":"^src/app/db/","reachable":true}},
+              {"name":"server-or-shared-to-app","severity":"warn","from":{"path":"^(src/shared|workers|convex)/"},"to":{"path":"^src/app/","reachable":true}}
+            ],
+            "options": {
+              "tsConfig":{"fileName":"tsconfig.json"},
+              "includeOnly":"^(src|workers|convex)/",
+              "exclude":"(\\.(test|spec|stories|stories\\.fixture)\\.|/_generated/|/routeTree\\.gen\\.|\\.d\\.ts$)"
+            }
+          }
+          RULES
+          for tree in base proposed; do
+            (cd "$tree" && depcruise -c ../rules.json -T json src convex workers) > "$tree.json"
+          done
+          # Removing an import can make the scanner show a different route that already
+          # existed. Report a route only when at least one of its imports is new.
+          jq -sr '
+            (reduce .[0].modules[] as $m ({};
+              .[$m.source] = INDEX($m.dependencies[] | select(.couldNotResolve == false); .resolved))) as $graph |
+            [.[1].summary.violations[] |
+              [.from, (.cycle // .via // [])[].name] as $nodes |
+              (if $nodes | length > 1 then $nodes else [.from, .to] end) as $path |
+              select(any(range(1; $path | length); . as $i | $graph[$path[$i - 1]][$path[$i]] == null)) |
+              {rule: .rule.name, path: $path}] |
+            "## dependency-cruiser", "", "New import paths · \(length)", (if length > 25 then "Showing the first 25." else empty end), "",
+            (if length > 0 then "<pre>",
+              (.[:25][] | .rule + "  " + (.path | join(" -> "))
+               | gsub("[[:cntrl:]]"; " ") | .[:1200] | @html),
+              "</pre>" else empty end)
+          ' base.json proposed.json >> "$GITHUB_STEP_SUMMARY"
