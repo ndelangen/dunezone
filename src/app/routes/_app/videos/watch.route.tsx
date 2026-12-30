@@ -208,7 +208,8 @@ const factionFigure = (name: string) => <FactionTokens factions={[name]} />;
 
 /**
  * One line of tags, all from the kit: the settled ones as a chip list, and each suggested one as a pending badge that says on hover that an admin will review it.
- * `figures` draws a settled faction's token beside its name; a suggested one stays a plain pending badge until an admin accepts it.
+ * `figures` draws a settled faction's token beside its name.
+ * A suggested one stays a plain pending badge until an admin accepts it.
  */
 function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[]; figures?: boolean; empty: string }>) {
   const settled = tags.filter((tag) => !tag.pending);
