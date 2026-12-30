@@ -390,11 +390,33 @@ describe('the workers.dev address', () => {
     }
   );
 
+  test.each(['/play', '/play/create', '/play/sandy-worm-42?seat=2'])(
+    'sends Play page %s to the site too, for GET and HEAD',
+    async (address) => {
+      for (const method of ['GET', 'HEAD']) {
+        const response = await handleApplicationRequest(
+          new Request(`https://faction-sheet-asset-publisher.example.workers.dev${address}`, { method }),
+          env,
+          vi.fn()
+        );
+        expect(response?.status).toBe(301);
+        expect(response?.headers.get('Location')).toBe(`https://dune.zone${address}`);
+      }
+    }
+  );
+
   test('leaves the capture pages and other paths to their owners', async () => {
     const render = vi.fn();
     expect(
       await handleApplicationRequest(
         new Request('https://faction-sheet-asset-publisher.example.workers.dev/__asset-publisher/health'),
+        env,
+        render
+      )
+    ).toBeNull();
+    expect(
+      await handleApplicationRequest(
+        new Request('https://faction-sheet-asset-publisher.example.workers.dev/play/lobby.webp'),
         env,
         render
       )

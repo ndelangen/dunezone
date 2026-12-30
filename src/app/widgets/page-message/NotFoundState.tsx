@@ -23,10 +23,10 @@ export function notFoundSentence(noun: string, renamed = false, recent = false):
 }
 
 /** The one wording for a thing that is not there, for a page that draws its own frame (the asset editors). */
-export function NotFoundState({ noun, renamed = false }: NotFoundStateProps) {
+export function NotFoundState({ noun, renamed = false, recent = false }: NotFoundStateProps) {
   return (
     <PageState kind="absent" title={`${capitalised(noun)} not found`}>
-      {notFoundSentence(noun, renamed)}
+      {notFoundSentence(noun, renamed, recent)}
     </PageState>
   );
 }

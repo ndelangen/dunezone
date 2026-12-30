@@ -6,7 +6,7 @@ import {
 } from '../../src/shared/recordlessPublicPages';
 import { isEncodedTextLocator } from '../../src/shared/rulebooks/textLocator';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
-import { handlePlayDocumentRequest } from './play-document';
+import { handlePlayDocumentRequest, isPlayDocumentPath } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 
@@ -210,18 +210,19 @@ export async function handleApplicationRequest(
   if (prerenderedFile && applicationPage(prerenderedFile) === 'public') {
     return Response.redirect(new URL(prerenderedFile + url.search, url).href, 301);
   }
-  /* Play's pages stay browser-only; the shell they are served from gains link-preview tags. */
-  const play = await handlePlayDocumentRequest(request, env.ASSETS);
-  if (play) {
-    return play;
-  }
   const page = applicationPage(url.pathname);
   /*
    * The publisher's workers.dev address keeps the capture pages and health check, but its pages belong to the site.
    * Cloudflare's zone rules, such as rate limiting, never see that address, so it sends visitors to the site instead of rendering.
+   * Play's pages go too: their game connections are only accepted on the site's own address.
    */
-  if (page && url.hostname.endsWith('.workers.dev')) {
+  if ((page || isPlayDocumentPath(url.pathname)) && url.hostname.endsWith('.workers.dev')) {
     return Response.redirect(new URL(url.pathname + url.search, PUBLIC_SITE_ORIGIN).href, 301);
+  }
+  /* Play's pages stay browser-only; the shell they are served from gains link-preview tags. */
+  const play = await handlePlayDocumentRequest(request, env.ASSETS);
+  if (play) {
+    return play;
   }
   if (page === 'browser' && env.ASSETS) {
     return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
