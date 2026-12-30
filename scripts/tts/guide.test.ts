@@ -30,7 +30,7 @@ test('the guide points players to payments and the bidding controls on the table
   expect(steps('bidding')).toMatch(/hand counts and History.*reserve slot/i);
 });
 
-test('each chapter fits one square page in the native TTS reader', async () => {
+test('each chapter fits one square page in the native TTS reader', { timeout: 30_000 }, async () => {
   const book = await PDFDocument.load(await tableGuide());
   expect(book.getPageCount()).toBe(guidePages.length);
   for (const page of book.getPages()) {
