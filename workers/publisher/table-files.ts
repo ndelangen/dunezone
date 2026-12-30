@@ -10,6 +10,9 @@ type TableFileBucket = Pick<R2Bucket, 'get' | 'head'>;
 type TableFileServing = MediaServing & { fallback?: () => Promise<Uint8Array | null> };
 type TableFile = { key: string; hash: string; contentType: string };
 type TableFileData = { size: number; body?: BodyInit };
+type ModelEncoding = 'gzip' | 'identity';
+
+const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 const CONTENT_TYPES: Record<TableFileExtension, string> = {
   jpg: 'image/jpeg',
@@ -65,19 +68,44 @@ export async function storeTableFile(
   return path;
 }
 
-function tableFileHeaders(file: TableFile) {
+/* Cloudflare can replace Accept-Encoding on the request it forwards to the Worker. */
+function modelEncoding(request: Request): ModelEncoding | null {
+  const original = request.cf?.clientAcceptEncoding;
+  const accept = typeof original === 'string' ? original : (request.headers.get('Accept-Encoding') ?? '');
+  const weights = new Map<string, number>();
+  for (const part of accept.toLowerCase().split(',')) {
+    const match = /^(gzip|identity|\*)\s*(?:;\s*q\s*=\s*([01](?:\.\d{0,3})?))?$/.exec(part.trim());
+    const weight = Number(match?.[2] ?? 1);
+    if (match && weight <= 1) {
+      weights.set(match[1], weight);
+    }
+  }
+  const wildcard = weights.get('*');
+  const gzip = weights.get('gzip') ?? wildcard ?? 0;
+  const identity = weights.get('identity') ?? wildcard ?? 1;
+  if (gzip > 0 && gzip >= identity) {
+    return 'gzip';
+  }
+  return identity === 0 ? null : 'identity';
+}
+
+function tableFileHeaders(file: TableFile, encoding?: ModelEncoding) {
+  const gzip = encoding === 'gzip';
   return {
     ...TTS_HEADERS,
     'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': gzip ? IMMUTABLE + ', no-transform' : IMMUTABLE,
     'Content-Type': file.contentType,
-    ETag: `"${file.hash}"`,
+    ...(encoding && { Vary: 'Accept-Encoding' }),
+    ...(gzip && { 'Content-Encoding': 'gzip' }),
+    ETag: gzip ? `W/"${file.hash}-gzip"` : `"${file.hash}"`,
   };
 }
 
 function matchesEtag(request: Request, etag: string) {
+  const expected = etag.replace(/^W\//, '');
   const tags = (request.headers.get('If-None-Match') ?? '').split(',').map((tag) => tag.trim());
-  return tags.some((tag) => tag === '*' || tag.replace(/^W\//, '') === etag);
+  return tags.some((tag) => tag === '*' || tag.replace(/^W\//, '') === expected);
 }
 
 /* A fresh deployment can serve a bundled file while the publisher fills R2. */
@@ -92,8 +120,14 @@ async function bundledFile(file: TableFile, serving: TableFileServing): Promise<
   return { size: bytes.byteLength, body: bytes };
 }
 
-async function serveFile(request: Request, file: TableFile, bucket: TableFileBucket, serving: TableFileServing) {
-  const hit = await cachedResponse(request, serving);
+async function serveFile(
+  request: Request,
+  file: TableFile,
+  bucket: TableFileBucket,
+  serving: TableFileServing,
+  encoding?: ModelEncoding
+) {
+  const hit = await cachedResponse(request, serving, encoding);
   if (hit) {
     return hit;
   }
@@ -103,10 +137,22 @@ async function serveFile(request: Request, file: TableFile, bucket: TableFileBuc
   if (object instanceof Response) {
     return object;
   }
-  const response = new Response(head ? null : object.body, {
-    headers: { ...tableFileHeaders(file), 'Content-Length': String(object.size) },
+  const body = head ? null : object.body;
+  if (encoding === 'gzip') {
+    /*
+     * Cache opaque bytes so the Cache API never decodes or recompresses a model.
+     * The original size is invalid for the gzip stream, whose length is unknown until it ends.
+     */
+    const stream = new Response(body).body?.pipeThrough(new CompressionStream('gzip'));
+    const compressed = new Response(stream, {
+      headers: { 'Cache-Control': IMMUTABLE, 'Content-Type': 'application/gzip' },
+    });
+    return remembered(request, compressed, serving, encoding);
+  }
+  const response = new Response(body, {
+    headers: { ...tableFileHeaders(file, encoding), 'Content-Length': String(object.size) },
   });
-  return remembered(request, response, serving);
+  return remembered(request, response, serving, encoding);
 }
 
 export async function handleTableFile(
@@ -118,11 +164,20 @@ export async function handleTableFile(
   if (file instanceof Response) {
     return file;
   }
-  const headers = tableFileHeaders(file);
-  /* Even an exact ETag match must refer to a file that exists. */
-  if (matchesEtag(request, headers.ETag)) {
-    const head = await serveFile(new Request(request.url, { method: 'HEAD' }), file, bucket, serving);
-    return head.ok ? new Response(null, { status: 304, headers }) : head;
+  const encoding = file.contentType === 'model/obj' ? modelEncoding(request) : undefined;
+  if (encoding === null) {
+    return refusal(406, { Vary: 'Accept-Encoding' });
   }
-  return serveFile(request, file, bucket, serving);
+  const headers = tableFileHeaders(file, encoding);
+  /* Even an exact ETag match must refer to a file that exists. */
+  const validate = matchesEtag(request, headers.ETag);
+  const read = validate ? new Request(request.url, { method: 'HEAD' }) : request;
+  const response = await serveFile(read, file, bucket, serving, encoding);
+  if (!response.ok) {
+    return response;
+  }
+  if (validate || encoding === 'gzip') {
+    return new Response(response.body, { status: validate ? 304 : 200, headers, encodeBody: 'manual' });
+  }
+  return response;
 }

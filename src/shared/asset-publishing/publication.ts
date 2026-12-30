@@ -57,7 +57,7 @@ export const RULEBOOK_FIRST_PAGE_ASSET_TYPE = 'rulebook-first-page' as const;
 export const ROUND_TOKEN_ASSET_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'] as const;
 /**
  * How many times one job may fail before it stops being retried.
- * `recordFailure` in convex/publicationJobs.ts counts the attempt and parks the job at `error` on the tenth, where it stays until something enqueues that asset again.
+ * `releaseCapture` in convex/publicationJobs.ts parks the job at `error` on the tenth failure, where it stays until something enqueues that asset again.
  * A lapsed lease counts as one of these, so a Worker that keeps crashing mid-capture spends the same budget as one that keeps returning bytes the assertions reject.
  */
 export const PUBLICATION_MAX_ATTEMPTS = 10;
@@ -277,17 +277,25 @@ const publicationJobRequestSchema = z.strictObject({
   jobId: z.string().min(1).max(128),
 });
 
-/**
- * The take-work request body, which carries nothing but its version: the server picks the jobs, the Worker does not ask for particular ones.
- * This and the two job schemas below are authenticated with the executor secret;
- * `publicationRevisionRequestSchema` uses the activation secret instead, and the two are not interchangeable.
- */
+/** These bounds keep the list of ASCII object keys within the executor's 16 KiB request limit. */
+export const MAX_PENDING_IMAGES = 64;
+export const MAX_PENDING_IMAGE_KEY_LENGTH = 200;
+
+/** The Worker lists faces whose previous capture still awaits recovery. Convex chooses the jobs. */
 export const takePublicationWorkRequestSchema = z.strictObject({
   schemaVersion: z.literal(1),
+  pendingImages: z.array(z.string().min(1).max(MAX_PENDING_IMAGE_KEY_LENGTH)).max(MAX_PENDING_IMAGES).optional(),
 });
 
 /** Stored URL cache busters are bounded metadata, including legacy signed values. */
 export const publicationCacheTokenSchema = z.string().min(1).max(256);
+
+export const isCurrentPublicationRequestSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  assetType: z.enum(PUBLICATION_ASSET_TYPES),
+  assetId: componentPublicationEnvelopeSchema.shape.assetId,
+  cacheToken: publicationCacheTokenSchema,
+});
 
 /**
  * The body reporting that a capture was stored, carrying an opaque client cache buster.
@@ -304,14 +312,11 @@ export const completePublicationJobRequestSchema = publicationJobRequestSchema.e
     .optional(),
 });
 
-/**
- * The body reporting that one job failed, carrying the reason that is stored on the row and shown to an operator.
- * A Worker sends this for a failure that belongs to a single job;
- * a failure of the run itself is reported by sending nothing and letting the leases lapse.
- * The message is bounded at 2000 characters because it is written to the row unmodified.
- */
+/** A Worker reports one job here. If the run itself fails, its leases expire instead. */
 export const failPublicationJobRequestSchema = publicationJobRequestSchema.extend({
   error: z.string().trim().min(1).max(2000),
+  /** An image already in R2 can block a capture. Only that capture's lease may be released without a failed attempt. */
+  pendingImageLease: z.number().int().positive().optional(),
 });
 
 /**

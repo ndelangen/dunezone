@@ -4,6 +4,7 @@ import { resolveComponentDeliveryRequestSchema } from '../src/shared/asset-publi
 import {
   completePublicationJobRequestSchema,
   failPublicationJobRequestSchema,
+  isCurrentPublicationRequestSchema,
   publicationRevisionRequestSchema,
   takePublicationWorkRequestSchema,
 } from '../src/shared/asset-publishing/publication';
@@ -121,7 +122,7 @@ http.route({
       execute: async (body) => ({
         ok: true,
         schemaVersion: body.schemaVersion,
-        ...(await ctx.runMutation(internal.publicationJobs.takeWork, {})),
+        ...(await ctx.runMutation(internal.publicationJobs.takeWork, { pendingImages: body.pendingImages })),
       }),
     });
   }),
@@ -152,6 +153,21 @@ http.route({
           assetId: body.assetId,
           assetType: body.assetType,
         }),
+    })
+  ),
+});
+
+http.route({
+  path: '/asset-publishing/executor/is-current-publication',
+  method: 'POST',
+  handler: httpAction((ctx, request) =>
+    handleAuthenticatedJson(request, {
+      expectedSecret: executorSecret(),
+      schema: isCurrentPublicationRequestSchema,
+      execute: async ({ schemaVersion: _schemaVersion, ...identity }) => ({
+        ok: true,
+        current: await ctx.runQuery(internal.publicationJobs.isCurrentPublication, identity),
+      }),
     })
   ),
 });
@@ -188,6 +204,7 @@ http.route({
         ...(await ctx.runMutation(internal.publicationJobs.failJob, {
           jobId: await normalizeJobId(ctx, body.jobId),
           error: body.error,
+          pendingImageLease: body.pendingImageLease,
         })),
       }),
     });

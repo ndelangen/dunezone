@@ -1,19 +1,11 @@
 import { v } from 'convex/values';
 
-import {
-  DECK_ASSET_TYPE,
-  FACTION_SHEET_ASSET_TYPE,
-  RULEBOOK_FIRST_PAGE_ASSET_TYPE,
-  CUSTOM_CARD_ASSET_TYPE,
-  LEADER_SKILL_ASSET_TYPE,
-  NEXUS_CARD_ASSET_TYPE,
-  HOMEWORLD_CARD_ASSET_TYPE,
-  STORM_CARD_ASSET_TYPE,
-  SPICE_CARD_ASSET_TYPE,
-  STRONGHOLD_CARD_ASSET_TYPE,
-  TREACHERY_CARD_ASSET_TYPE,
-} from '../src/shared/asset-publishing/publication';
+import { FACTION_SHEET_ASSET_TYPE, RULEBOOK_FIRST_PAGE_ASSET_TYPE } from '../src/shared/asset-publishing/publication';
+import { isPublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
+import type { PublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
 import { INITIAL_CARDBACK_PRESETS } from '../src/shared/assets/cardbackPresets';
+import { isAssetType } from '../src/shared/assets/types';
+import type { AssetType } from '../src/shared/assets/types';
 import { BoardAsset } from '../src/shared/boards/schema';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
@@ -27,8 +19,10 @@ import {
   enqueueFactionSheetPublication,
   enqueueFactionTokenPublication,
   enqueueFactionFacePublications,
+  isFactionFaceAssetType,
   publicationScanBatchSize,
 } from './lib/publication';
+import type { FactionFaceAssetType } from './lib/publication';
 import { enqueueRulebookFirstPagePublication } from './lib/rulebookPublication';
 import type { MutationCtx } from './types';
 
@@ -68,7 +62,7 @@ async function scanFactions(
 
 async function scanAssets(
   ctx: MutationCtx,
-  assetType: string,
+  assetType: AssetType,
   cursor: string | null,
   enqueue: (ctx: MutationCtx, asset: Doc<'assets'>) => Promise<unknown> = enqueueAssetPublication
 ) {
@@ -149,75 +143,51 @@ async function scanRulesetCustomSkins(ctx: MutationCtx, cursor: string | null) {
   return scanResult(page, enqueued);
 }
 
-/**
- * One page of the type's live rows, enqueued.
- *
- * Each branch owns its table and its index, because "every live thing of this type" is a different query per type and there is no shared row shape to abstract over.
- * Scanning is also the backfill: a type whose revision moves from absent to 1 enqueues every row that predates the capture path existing, so nothing needs a separate migration to get its first publication.
- */
-async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | null): Promise<ScanPage> {
-  switch (assetType) {
-    case 'cardback-preset':
-      await publishCardbackPresets(ctx);
-      return {
-        scanned: INITIAL_CARDBACK_PRESETS.length,
-        enqueued: INITIAL_CARDBACK_PRESETS.length,
-        isDone: true,
-        continueCursor: '',
-      };
-    case 'faction-token':
-      return await scanFactions(ctx, cursor, REGENERATION_BATCH_SIZE, async (ctx, faction) => {
-        await enqueueFactionTokenPublication(ctx, faction);
-        return 1;
-      });
-    case 'faction-leader':
-      return await scanFactions(ctx, cursor, 1, enqueueFactionLeaderPublications);
-    case 'faction-troop':
-    case 'faction-alliance':
-      return await scanFactions(ctx, cursor, REGENERATION_BATCH_SIZE, (ctx, faction) =>
-        enqueueFactionFacePublications(ctx, assetType, faction)
-      );
-    /* A traitor page holds one faction like a Leader page, since each supporting leader is a job. */
-    case 'faction-traitor':
-      return await scanFactions(ctx, cursor, 1, (ctx, faction) =>
-        enqueueFactionFacePublications(ctx, assetType, faction)
-      );
-    case FACTION_SHEET_ASSET_TYPE:
-      return await scanFactions(ctx, cursor, REGENERATION_BATCH_SIZE, async (ctx, faction) => {
-        await enqueueFactionSheetPublication(ctx, faction);
-        return 1;
-      });
-    /*
-     * Both asset types scan identically, because the branch reads `assetType` rather than a literal and every publishable Asset lives in one table under its own type.
-     * A new publishable Asset type joins this list rather than copying the body.
-     */
-    case 'board':
-    case TREACHERY_CARD_ASSET_TYPE:
-    case SPICE_CARD_ASSET_TYPE:
-    case STRONGHOLD_CARD_ASSET_TYPE:
-    case CUSTOM_CARD_ASSET_TYPE:
-    case LEADER_SKILL_ASSET_TYPE:
-    case NEXUS_CARD_ASSET_TYPE:
-    case HOMEWORLD_CARD_ASSET_TYPE:
-    case STORM_CARD_ASSET_TYPE:
-    case DECK_ASSET_TYPE:
-    case 'token-disc':
-    case 'token-tech':
-    case 'token-pointer':
-    case 'token-plate':
-      return await scanAssets(ctx, assetType, cursor);
-    case RULEBOOK_FIRST_PAGE_ASSET_TYPE:
-      return await scanRulebookFirstPages(ctx, cursor);
-    case 'board-skin':
-      /* Activation is the backfill: every live board gets the skin images its outline lacks. */
-      return await scanAssets(ctx, 'board', cursor, (ctx, asset) =>
-        enqueueBoardSkins(ctx, BoardAsset.parse(asset.data).board)
-      );
-    case 'board-custom-skin':
-      return await scanRulesetCustomSkins(ctx, cursor);
-    default:
-      throw new Error(`Unsupported Publication asset type: ${assetType}`);
+/** Every renderer outside the Asset and faction face registries needs its own scan. */
+type SeparateScanType = Exclude<PublicationAssetType, AssetType | FactionFaceAssetType>;
+const separateScans: Record<SeparateScanType, (ctx: MutationCtx, cursor: string | null) => Promise<ScanPage>> = {
+  'cardback-preset': async (ctx) => {
+    await publishCardbackPresets(ctx);
+    return {
+      scanned: INITIAL_CARDBACK_PRESETS.length,
+      enqueued: INITIAL_CARDBACK_PRESETS.length,
+      isDone: true,
+      continueCursor: '',
+    };
+  },
+  'faction-token': (ctx, cursor) =>
+    scanFactions(ctx, cursor, REGENERATION_BATCH_SIZE, async (ctx, faction) => {
+      await enqueueFactionTokenPublication(ctx, faction);
+      return 1;
+    }),
+  'faction-leader': (ctx, cursor) => scanFactions(ctx, cursor, 1, enqueueFactionLeaderPublications),
+  [FACTION_SHEET_ASSET_TYPE]: (ctx, cursor) =>
+    scanFactions(ctx, cursor, REGENERATION_BATCH_SIZE, async (ctx, faction) => {
+      await enqueueFactionSheetPublication(ctx, faction);
+      return 1;
+    }),
+  [RULEBOOK_FIRST_PAGE_ASSET_TYPE]: scanRulebookFirstPages,
+  'board-skin': (ctx, cursor) =>
+    scanAssets(ctx, 'board', cursor, (ctx, asset) => enqueueBoardSkins(ctx, BoardAsset.parse(asset.data).board)),
+  'board-custom-skin': scanRulesetCustomSkins,
+};
+
+/** The first activation also backfills rows saved before their renderer existed. */
+function scanPage(ctx: MutationCtx, assetType: string, cursor: string | null): Promise<ScanPage> {
+  if (!isPublicationAssetType(assetType)) {
+    throw new Error(`Unsupported Publication asset type: ${assetType}`);
   }
+  if (isAssetType(assetType)) {
+    return scanAssets(ctx, assetType, cursor);
+  }
+  if (isFactionFaceAssetType(assetType)) {
+    /* Each supporting leader gets a Traitor card, so one faction can fill a page. */
+    const batchSize = assetType === 'faction-traitor' ? 1 : REGENERATION_BATCH_SIZE;
+    return scanFactions(ctx, cursor, batchSize, (ctx, faction) =>
+      enqueueFactionFacePublications(ctx, assetType, faction)
+    );
+  }
+  return separateScans[assetType](ctx, cursor);
 }
 
 export const scan = internalMutation({

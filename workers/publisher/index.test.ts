@@ -55,7 +55,7 @@ function publisherEnv(): Env {
     PLAY_INGRESS_RATE_LIMIT: { limit: vi.fn(async () => ({ success: true })) },
     BIDDING_CREATION_RATE_LIMIT: { limit: vi.fn(async () => ({ success: true })) },
     BROWSER: {},
-    ASSET_BUCKET: {},
+    ASSET_BUCKET: { list: vi.fn().mockResolvedValue({ objects: [], truncated: false }) },
   } as unknown as Env;
 }
 
@@ -366,6 +366,22 @@ describe('publisher Worker Publication flow', () => {
     });
   });
 
+  test('a failed image inventory postpones pickup without leasing any new captures', async () => {
+    const env = publisherEnv();
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      requests.push(new URL(requestUrl(input)).pathname);
+      return Promise.resolve(Response.json({ ok: true, schemaVersion: 1, items: [] }));
+    });
+    vi.spyOn(env.ASSET_BUCKET, 'list').mockRejectedValueOnce(new Error('inventory unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(
+      publisherWorker.scheduled({ scheduledTime: NOW, cron: '*/5 * * * *', noRetry: vi.fn() }, env)
+    ).rejects.toThrow('inventory unavailable');
+    expect(requests).not.toContain('/asset-publishing/executor/take-work');
+    expect(browserMocks.open).not.toHaveBeenCalled();
+  });
+
   test('cron exits without opening a browser when work pickup is disabled', async () => {
     vi.stubGlobal(
       'fetch',
@@ -433,6 +449,7 @@ describe('publisher Worker Publication flow', () => {
       sessionId: () => 'browser-session-one',
     });
     const bucket = {
+      list: vi.fn().mockResolvedValue({ objects: [], truncated: false }),
       put: vi.fn(async () => fakeR2Object({ etag: 'etag-one', size: 3, uploaded: new Date(NOW) })),
     };
     vi.spyOn(console, 'log').mockImplementation(() => undefined);

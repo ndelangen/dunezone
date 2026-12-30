@@ -9,12 +9,14 @@ import { readComponentEnvelope } from './component-r2';
 import type { PublicAssetBucket, PublicAssetCache } from './delivery';
 import { deliveryReporter } from './delivery-diagnostics';
 import { PublisherHttpError } from './http';
+import { leaderFileKey } from './table-publication';
 
 type ComponentDeliveryClient = {
   resolveComponentDelivery(assetId: string, assetType?: ComponentAssetType): Promise<ComponentDeliveryResolution>;
 };
 
 type ComponentDeliveryDependencies = {
+  preferTableFile?: boolean;
   bucket: PublicAssetBucket;
   client: ComponentDeliveryClient;
   cache?: PublicAssetCache;
@@ -54,6 +56,35 @@ function unavailable(status: number, message: string) {
   return new Response(message, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
+function matchesRevision(request: Request, etag: string) {
+  const conditional = request.headers.get('If-None-Match');
+  return conditional?.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === etag);
+}
+
+async function leaderFileResponse(
+  request: Request,
+  { preferTableFile, bucket }: ComponentDeliveryDependencies,
+  { assetType, assetId, revision }: { assetType: ComponentAssetType; assetId: string; revision: string }
+) {
+  if (!preferTableFile || assetType !== 'faction-leader') {
+    return null;
+  }
+  const file = await bucket.head(leaderFileKey(assetId, revision));
+  if (!file?.customMetadata?.tableFile) {
+    return null;
+  }
+  const etag = `"${revision}"`;
+  return new Response(null, {
+    status: matchesRevision(request, etag) ? 304 : 200,
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'public, max-age=3600',
+      ETag: etag,
+      'X-Table-File': file.customMetadata.tableFile,
+    },
+  });
+}
+
 /** Resolve source availability before conditional delivery. Retained or cached bytes cannot revive a source Convex reports missing; a published Leader stays found after its source is gone. */
 export async function handleComponentRequest(
   request: Request,
@@ -91,6 +122,10 @@ export async function handleComponentRequest(
     const revision = parsedRevision.data ?? resolution.revision;
     operation = 'read_component_envelope';
     startedAt = Date.now();
+    const file = await leaderFileResponse(request, dependencies, { assetType, assetId, revision });
+    if (file) {
+      return file;
+    }
     const envelope = await readComponentEnvelope(dependencies.bucket, assetId, revision, assetType);
     if (!envelope) {
       report({ operation, startedAt, result: 'unavailable', reason: 'missing_envelope' });
@@ -106,8 +141,7 @@ export async function handleComponentRequest(
       'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',
     });
-    const conditional = request.headers.get('If-None-Match');
-    if (conditional?.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === etag)) {
+    if (matchesRevision(request, etag)) {
       return new Response(null, { status: 304, headers });
     }
     const bytes = Buffer.from(envelope.image.base64, 'base64');

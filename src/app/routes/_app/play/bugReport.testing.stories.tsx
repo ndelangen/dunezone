@@ -47,10 +47,10 @@ export const SendsBugReportDiagnostics = meta.story({
     console.info(logMessage);
     await userEvent.type(page.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
     const revision = 42;
-    const phase = TABLE_PHASES.length;
+    /* Refresh the report on turn 2. Storm would replace it with Phase when both side panels are pinned. */
+    const phase = TABLE_PHASES.length + TABLE_PHASES.findIndex(({ id }) => id === 'revival');
     session.transport.deliver(session.transport.view({ ...playingSnapshot(), revision, phase }));
     await expect(await page.findByText('Turn 2 of 10', { exact: true })).toBeVisible();
-    /* The new view re-renders the table under the open Panel; wait for its button rather than catching it mid-render on a slow machine. */
     await userEvent.click(await page.findByRole('button', { name: 'Send public report' }, WAIT));
     await expect(await page.findByText('Report sent.', {}, WAIT)).toBeVisible();
 

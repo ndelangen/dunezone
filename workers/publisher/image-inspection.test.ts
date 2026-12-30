@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { hasMatchingChroma, ImageInspectionError, jpegProfile, pngDimensions } from './image-inspection';
+import { completeJpeg, hasMatchingChroma, ImageInspectionError, jpegProfile, pngDimensions } from './image-inspection';
 import { pngBytes } from './test-helpers';
 
 function segment(marker: number, payload: number[]): number[] {
@@ -37,6 +37,40 @@ function realisticJpeg(marker: number, widthPx: number, heightPx: number): Uint8
 function colourFrame(y: number, cb = 0x11, cr = 0x11) {
   return segment(0xc0, [8, 0, 64, 0, 64, 3, 1, y, 0, 2, cb, 1, 3, cr, 1]);
 }
+
+describe('completeJpeg', () => {
+  const size = { widthPx: 64, heightPx: 64 };
+  const scan = segment(0xda, [1, 1, 0, 0, 63, 0]);
+  const jpeg = (payload: number[]) =>
+    new Uint8Array([0xff, 0xd8, ...startOfFrame(0xc0, 64, 64), ...payload, 0xff, 0xd9]);
+
+  test('a frame must lead to a scan with data outside any metadata segments', () => {
+    for (const payload of [
+      [],
+      segment(0xe1, [...scan, 0x42]),
+      [0xff, 0xda],
+      [...scan],
+      [...scan, 0xff, 0xff],
+      [...scan, 0xff, 0xd0],
+      [...scan, 0xff, 0xd9, 0x42],
+      [...segment(0xda, [2, 1, 0, 0, 63, 0]), 0x42],
+      [...segment(0xda, [1, 7, 0, 0, 63, 0]), 0x42],
+    ]) {
+      expect(completeJpeg(jpeg(payload), size)).toBe(false);
+    }
+  });
+
+  test('allows stuffed bytes and restart markers in a scan while checking dimensions', () => {
+    const bytes = jpeg([...segment(0xc4, [0xff, 0xda]), ...scan, 0xff, 0, 0xff, 0xd0, 0x42]);
+    expect(completeJpeg(bytes, size)).toBe(true);
+    expect(completeJpeg(bytes, { ...size, widthPx: 63 })).toBe(false);
+  });
+
+  test('allows fill bytes before the end of the image and restart markers', () => {
+    expect(completeJpeg(jpeg([...scan, 0x42, 0xff]), size)).toBe(true);
+    expect(completeJpeg(jpeg([...scan, 0x42, 0xff, 0xff, 0xff, 0xd0, 0x12, 0xff, 0xff]), size)).toBe(true);
+  });
+});
 
 describe('hasMatchingChroma', () => {
   test('uses the first frame outside APP data for baseline and progressive images', () => {

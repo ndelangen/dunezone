@@ -4,7 +4,11 @@ import { TABLE_FILE_BATCH_SIZE } from '../../src/shared/tableFiles';
 import { readBoundedJson } from './http';
 import { TTS_HEADERS } from './tts-media';
 
-export type ResolveTableArt = (paths: readonly string[]) => Promise<Record<string, string>>;
+export type ResolveTableArt = (
+  paths: readonly string[],
+  signal?: AbortSignal,
+  onFile?: (path: string, file: string) => void
+) => Promise<Record<string, string>>;
 
 const batch = z
   .object({

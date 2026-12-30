@@ -14,10 +14,11 @@ export type AssetBucket = {
 
 export async function putPublishedAsset(
   bucket: AssetBucket,
-  job: AssignedPublicationJob,
+  job: Pick<AssignedPublicationJob, 'assetId' | 'assetType'>,
   payloadHash: string,
   cacheToken: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  table?: { file: string; onlyIf: R2Conditional }
 ): Promise<{ key: string; etag: string }> {
   if (!isPublicationAssetType(job.assetType)) {
     throw new Error(`Unsupported Publication asset type: ${job.assetType as string}`);
@@ -30,11 +31,13 @@ export async function putPublishedAsset(
   }
   const key = publishedR2Key(job.assetType, job.assetId);
   const written = await bucket.put(key, bytes, {
+    ...(table ? { onlyIf: table.onlyIf } : {}),
     httpMetadata: { contentType: PUBLICATION_TARGETS[job.assetType].contentType },
     customMetadata: {
       assetId: job.assetId,
       assetType: job.assetType,
       payloadHash,
+      ...(table ? { tableFile: table.file } : {}),
       [PUBLISHER_CACHE_TOKEN_METADATA_KEY]: cacheToken,
     },
   });

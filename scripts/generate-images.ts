@@ -94,7 +94,7 @@ function assertLockCoversOriginals(): void {
   }
 }
 
-function storedBytes(variant: PlannedVariant): Uint8Array | null {
+function storedBytes(variant: PlannedVariant): Buffer | null {
   const file = path.join(storeRoot, variant.name);
   if (!existsSync(file) || !existsSync(`${file}.sha256`)) {
     return null;
@@ -124,10 +124,15 @@ async function lockedOriginal(key: string): Promise<Buffer> {
   return bytes;
 }
 
-async function encode(original: Buffer, variant: PlannedVariant, originalWidth: number): Promise<Buffer> {
-  const { recipe } = variant;
+/* Category and tier name the output. Sharp only sees a resize when the target is narrower. */
+function encodingFor({ key, recipe }: PlannedVariant) {
+  const { category: _category, tier: _tier, width, ...options } = recipe;
+  return { ...options, width: width && width < lock[key].width ? width : null };
+}
+
+async function encode(original: Buffer, recipe: ReturnType<typeof encodingFor>): Promise<Buffer> {
   let pipeline = sharp(original);
-  if (recipe.width && recipe.width < originalWidth) {
+  if (recipe.width) {
     pipeline = pipeline.resize(recipe.width, null, { kernel: recipe.kernel });
   }
   if (recipe.grayscale) {
@@ -239,18 +244,44 @@ async function fillFromPublished(plan: PlannedVariant[]): Promise<{ packed: numb
   return { packed: packed.size, fetched: results.filter(Boolean).length };
 }
 
-/** Encodes whatever the store lacks for one original and returns how many variants that took. */
-async function fillOriginal(key: string, variants: PlannedVariant[]): Promise<number> {
-  const missing = variants.filter((variant) => !storedBytes(variant));
-  if (missing.length === 0) {
-    return 0;
+/** Each original gets one worker, even when several catalogue keys name the same bytes. */
+function byOriginal(plan: PlannedVariant[]) {
+  const originals = new Map<string, PlannedVariant[]>();
+  for (const variant of new Map(plan.map((v) => [v.name, v])).values()) {
+    const hash = lock[variant.key].sha256;
+    originals.set(hash, [...(originals.get(hash) ?? []), variant]);
   }
-  assertEncodable(key, lock[key]);
-  const original = await lockedOriginal(key);
-  for (const variant of missing) {
-    store(variant, await encode(original, variant, lock[key].width));
+  return [...originals.values()];
+}
+
+/** Reuse a verified sibling or encode once for every name that needs the same pixels. */
+async function fillOriginal(variants: PlannedVariant[]): Promise<number> {
+  const available = new Map<string, Buffer>();
+  const missing = [];
+  for (const variant of variants) {
+    const recipe = encodingFor(variant);
+    const id = JSON.stringify(recipe);
+    const bytes = storedBytes(variant);
+    if (bytes) {
+      available.set(id, bytes);
+    } else {
+      assertEncodable(variant.key, lock[variant.key]);
+      missing.push({ variant, recipe, id });
+    }
   }
-  return missing.length;
+  let original: Buffer | undefined;
+  let encoded = 0;
+  for (const { variant, recipe, id } of missing) {
+    let bytes = available.get(id);
+    if (!bytes) {
+      original ??= await lockedOriginal(variant.key);
+      bytes = await encode(original, recipe);
+      available.set(id, bytes);
+      encoded++;
+    }
+    store(variant, bytes);
+  }
+  return encoded;
 }
 
 /** Runs `work` over every item with at most `limit` in flight. */
@@ -304,8 +335,7 @@ if (ifStale && generatedImagesCurrent(repoRoot, digest)) {
 }
 assertLockCoversOriginals();
 const keys = Object.keys(lock).sort((left, right) => left.localeCompare(right));
-const plans = new Map(keys.map((key) => [key, planVariants(key, lock[key], sharp.versions)]));
-const plan = [...plans.values()].flat();
+const plan = keys.flatMap((key) => planVariants(key, lock[key], sharp.versions));
 mkdirSync(storeRoot, { recursive: true });
 const { packed, fetched } = await fillFromPublished(plan);
 
@@ -322,7 +352,7 @@ function pruneStore(plan: PlannedVariant[]): number {
   return stale.length;
 }
 
-const encoded = await pool(keys, availableParallelism(), (key) => fillOriginal(key, plans.get(key)!));
+const encoded = await pool(byOriginal(plan), availableParallelism(), fillOriginal);
 materialize(plan);
 const pruned = prune ? pruneStore(plan) : 0;
 mkdirSync(path.dirname(imageStampPath(repoRoot)), { recursive: true });

@@ -3,6 +3,7 @@ import { resolveComponentDeliveryResponseSchema } from '../../src/shared/asset-p
 import type { ComponentDeliveryResolution } from '../../src/shared/asset-publishing/componentPublication';
 import { parseTakeWorkResponse } from '../../src/shared/asset-publishing/publication';
 import type { TakeWorkResult } from '../../src/shared/asset-publishing/publication';
+import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
 import { publisherErrorMessage, publisherFailureFields } from '../../src/shared/asset-publishing/publisher-diagnostics';
 import {
   RULEBOOK_ILLUSTRATION_REQUEST_VERSION,
@@ -53,8 +54,9 @@ export class ConvexPublisherClient {
     }
   ) {}
 
-  async takeWork(deadlineAt?: number): Promise<TakeWorkResult> {
-    return parseTakeWorkResponse(await this.postExecutor('take-work', { schemaVersion: 1 }, deadlineAt));
+  async takeWork(deadlineAt?: number, pendingImages?: string[]): Promise<TakeWorkResult> {
+    const body = { schemaVersion: 1, ...(pendingImages?.length ? { pendingImages } : {}) };
+    return parseTakeWorkResponse(await this.postExecutor('take-work', body, deadlineAt));
   }
 
   async complete(
@@ -83,9 +85,37 @@ export class ConvexPublisherClient {
     return body.status;
   }
 
-  async fail(jobId: string, error: unknown, deadlineAt?: number): Promise<'pending' | 'error' | 'missing'> {
+  async isCurrentPublication(
+    assetType: PublicationAssetType,
+    assetId: string,
+    cacheToken: string,
+    deadlineAt?: number
+  ): Promise<boolean> {
     const body = okRecord(
-      await this.postExecutor('fail-job', { schemaVersion: 1, jobId, error: truncatedError(error) }, deadlineAt)
+      await this.postExecutor(
+        'is-current-publication',
+        { schemaVersion: 1, assetType, assetId, cacheToken },
+        deadlineAt
+      )
+    );
+    if (typeof body.current !== 'boolean') {
+      throw new TypeError('Convex is-current-publication response is invalid');
+    }
+    return body.current;
+  }
+
+  async fail(
+    jobId: string,
+    error: unknown,
+    deadlineAt?: number,
+    pendingImageLease?: number
+  ): Promise<'pending' | 'error' | 'missing'> {
+    const body = okRecord(
+      await this.postExecutor(
+        'fail-job',
+        { schemaVersion: 1, jobId, error: truncatedError(error), pendingImageLease },
+        deadlineAt
+      )
     );
     if (body.status !== 'pending' && body.status !== 'error' && body.status !== 'missing') {
       throw new Error('Convex fail-job response is invalid');

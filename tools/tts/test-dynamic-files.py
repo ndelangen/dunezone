@@ -118,6 +118,35 @@ class TableFilesTest(unittest.TestCase):
         book = self.game.find("dz:welcome:book:1")
         self.assertEqual(book.data.ChildObjects[1].CustomMesh.DiffuseURL, SITE + file("b"))
 
+    def test_followup_pages_use_the_first_catalogue_snapshot_or_keep_the_original_links(self):
+        self.load()
+        for scenario in ("changed", "expired", "same"):
+            with self.subTest(scenario=scenario):
+                self.check_followup_page(scenario)
+
+    def check_followup_page(self, scenario):
+        base = SITE + API + "rulesets/r.json?files="
+        snapshot = "1" * 64
+        requests, results = [], []
+        path = "/published/cards/" + scenario + "/card.jpg"
+
+        def read(url, done):
+            requests.append(url)
+            if len(requests) == 1:
+                data = dict(title="First", nextFilePage=2, fileSnapshot=snapshot)
+            elif scenario == "expired":
+                return done(self.lua.table(response_code=409))
+            else:
+                data = dict(files={path: file("b")}, fileSnapshot=snapshot if scenario == "same" else "2" * 64)
+            done(self.lua.table(response_code=200, text=json.dumps(data)))
+
+        self.game.WebRequest.get = read
+        self.modules.get("rulesets/r", lambda data, code: results.append((data.title, code)))
+        self.assertEqual(requests, [base + "1", base + "2&snapshot=" + snapshot])
+        self.assertEqual(results, [("First", 200)])
+        expected = file("b") if scenario == "same" else path.replace("/published/", API + "images/")
+        self.assertEqual(self.modules.pieces.image(path), SITE + expected)
+
     def test_cover_uses_an_original_or_repaired_file_and_rejects_bad_addresses(self):
         covers = ["/user-images/" + digit * 64 + ".jpg" for digit in "12345"]
         rows = [dict(id=str(i), slug=f"rule-{i}", name=f"Rule {i}", ready=True, cover=cover)

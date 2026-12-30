@@ -11,10 +11,13 @@ on:
   schedule:
     - cron: "17 4 1 * *"
   workflow_dispatch:
+    inputs:
+      rebuild_table_inventory:
+        description: Rebuild a missing or expired inventory from R2 after reviewing the gap
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 concurrency:
   group: media-gc-report
@@ -30,6 +33,9 @@ jobs:
   report:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,3 +49,82 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
+
+  table-files:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+
+      # A deployment may record files from a release that came and went between monthly reports.
+      - name: Restore file paths recorded by earlier deploys
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/media-verified
+          key: media-verified-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: media-verified-
+
+      - name: Read the last successful inventory
+        id: baseline
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # The media report predates this job. Only a successful table audit establishes a baseline.
+          runs="$(gh api "repos/$REPO/actions/workflows/media-gc-report.yml/runs?branch=main&per_page=100" --paginate --jq '
+            .workflow_runs[] | select(.head_repository.id == .repository.id) | .id')"
+          for run in $runs; do
+            audit="$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=all&per_page=100" --paginate --jq '
+              .jobs[] | select(.name == "table-files" and .conclusion == "success") | .id')"
+            if [[ -z "$audit" ]]; then
+              continue
+            fi
+            previous="$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=table-file-inventory" --jq '
+              [.artifacts[] | select(.expired == false)] | max_by(.created_at) | .id // empty')"
+            if [[ -z "$previous" ]]; then
+              echo "missing=$run" >> "$GITHUB_OUTPUT"
+              echo "::warning::Run $run has no available inventory. This audit cannot check paths known only to that inventory."
+              exit 0
+            fi
+            gh api "repos/$REPO/actions/artifacts/$previous/zip" > "$RUNNER_TEMP/previous.zip"
+            unzip -p "$RUNNER_TEMP/previous.zip" table-files.json > "$RUNNER_TEMP/previous.json"
+            exit 0
+          done
+          echo "::notice::This is the first table file inventory."
+
+      # The KISS and GF9 fixture holds only public file paths and verified download lengths from both sample saves.
+      - name: Check issued table files against R2
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
+        run: bun run scripts/audit-table-files.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Require approval to replace a missing inventory
+        if: steps.baseline.outputs.missing != ''
+        shell: bash
+        env:
+          REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_table_inventory }}
+          MISSING_RUN: ${{ steps.baseline.outputs.missing }}
+        run: |
+          if [[ "$REBUILD" != "true" ]]; then
+            echo "::error::The inventory from run $MISSING_RUN is missing or expired. Review the audit before rebuilding it. See docs/technical/media-runbooks.md."
+            exit 1
+          fi
+          echo "Rebuilt from R2 without the inventory from run $MISSING_RUN. Files known only to that inventory could not be checked." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the inventory for the next audit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: table-file-inventory
+          path: ${{ runner.temp }}/table-files.json
+          retention-days: 90
+          if-no-files-found: error

@@ -75,7 +75,7 @@ describe('Capture reuse in the publisher', () => {
     );
     const { execution, complete, capture } = run(bucket, job('faction-troop'));
 
-    await expect(execution).resolves.toMatchObject({ reused: 1, rendered: 0, completed: 1 });
+    await expect(execution).resolves.toMatchObject({ reused: 1, rendered: 0, completed: 1, browserOpened: false });
     expect(capture).not.toHaveBeenCalled();
     const copy = bucket.objects.get(publishedR2Key('faction-troop', `${CHILD_FACTION}.${TROOP}`));
     expect(copy?.bytes).toEqual(image);
@@ -115,7 +115,7 @@ describe('Capture reuse in the publisher', () => {
     );
     const { execution, complete, capture } = run(bucket, job('faction-leader'));
 
-    await expect(execution).resolves.toMatchObject({ reused: 1, rendered: 0, completed: 1 });
+    await expect(execution).resolves.toMatchObject({ reused: 1, rendered: 0, completed: 1, browserOpened: false });
     expect(capture).not.toHaveBeenCalled();
     const [[jobId, revision, , payloadHash, completedGeometry]] = complete.mock.calls as unknown as [
       [string, string, number, string, unknown],

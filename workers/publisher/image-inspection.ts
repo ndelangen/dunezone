@@ -1,9 +1,4 @@
-/**
- * Header-only readers for the two image formats the capture path handles.
- *
- * Both exist so the pipeline can assert what it produced instead of trusting it.
- * Nothing here decodes pixels: the PNG reader stops after IHDR and the JPEG reader stops at the first start-of-frame, which is all that is needed to know the size and whether the scan structure is progressive.
- */
+/** Inspect capture headers and JPEG scan boundaries without decoding pixels. */
 
 export class ImageInspectionError extends Error {}
 
@@ -85,7 +80,14 @@ function firstFrame(bytes: Uint8Array) {
       if (offset + 9 > bytes.byteLength) {
         break;
       }
-      return { marker, offset, length, view };
+      return {
+        marker,
+        offset,
+        length,
+        view,
+        heightPx: view.getUint16(offset + 5),
+        widthPx: view.getUint16(offset + 7),
+      };
     }
     if (length < 2) {
       break;
@@ -103,13 +105,116 @@ export function jpegProfile(bytes: Uint8Array): JpegProfile {
   if (!frame) {
     throw new ImageInspectionError('JPEG has no start-of-frame marker');
   }
-  const { marker, view, offset } = frame;
+  const { marker, heightPx, widthPx } = frame;
   return {
     progressive: marker === 0xc2,
     startOfFrame: `FF${marker.toString(16).toUpperCase().padStart(2, '0')}`,
-    heightPx: view.getUint16(offset + 5),
-    widthPx: view.getUint16(offset + 7),
+    heightPx,
+    widthPx,
   };
+}
+
+/* Each scan names one to four frame components, each with a table selector. */
+function validScanHeader(bytes: Uint8Array, offset: number, length: number, components: Set<number>) {
+  const count = bytes[offset + 4];
+  if (!count || count > 4 || length !== 6 + 2 * count) {
+    return false;
+  }
+  const remaining = new Set(components);
+  for (let i = 0; i < count; i++) {
+    if (!remaining.delete(bytes[offset + 5 + 2 * i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* A marker can have extra FF bytes before its prefix, including the final EOI. */
+function skipMarkerFill(bytes: Uint8Array, start: number) {
+  let offset = start;
+  while (bytes[offset] === 0xff && bytes[offset + 1] === 0xff) {
+    offset++;
+  }
+  return offset;
+}
+
+/* FF00 encodes a literal FF. Restart markers also belong to the scan. */
+function nextScanMarker(bytes: Uint8Array, start: number) {
+  let marker = bytes.indexOf(0xff, start);
+  if (marker === start && bytes[marker + 1] !== 0) {
+    return -1;
+  }
+  while (marker >= 0) {
+    marker = skipMarkerFill(bytes, marker);
+    const code = bytes[marker + 1];
+    if (code !== 0 && !isStandaloneMarker(code)) {
+      return marker;
+    }
+    marker = bytes.indexOf(0xff, marker + 2);
+  }
+  return -1;
+}
+
+function readSegment(bytes: Uint8Array, view: DataView, start: number) {
+  const offset = skipMarkerFill(bytes, start);
+  if (bytes[offset] !== 0xff || offset + 4 > bytes.length - 2) {
+    return null;
+  }
+  const marker = bytes[offset + 1];
+  if (marker === 0xd9 || marker === 0xd8 || isStartOfFrame(marker)) {
+    return null;
+  }
+  const length = view.getUint16(offset + 2);
+  const end = offset + 2 + length;
+  if (length < 2 || end > bytes.length - 2) {
+    return null;
+  }
+  return { marker, offset, length, end };
+}
+
+function hasCompleteScans(bytes: Uint8Array, view: DataView, start: number, components: Set<number>) {
+  let offset = start;
+  let scanned = false;
+  while (offset < bytes.length - 2) {
+    const segment = readSegment(bytes, view, offset);
+    if (!segment) {
+      return false;
+    }
+    if (segment.marker !== 0xda) {
+      offset = segment.end;
+      continue;
+    }
+    if (!validScanHeader(bytes, segment.offset, segment.length, components)) {
+      return false;
+    }
+    offset = nextScanMarker(bytes, segment.end);
+    if (offset <= segment.end) {
+      return false;
+    }
+    scanned = true;
+  }
+  return scanned;
+}
+
+/** A size probe can stop at the frame. Publishing also requires a scan with data before EOI. */
+export function completeJpeg(bytes: Uint8Array, expected: ImageDimensions) {
+  if (!opensJpeg(bytes) || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+    return false;
+  }
+  const frame = firstFrame(bytes);
+  if (!frame || !sameDimensions(frame, expected)) {
+    return false;
+  }
+  const count = bytes[frame.offset + 9];
+  const offset = frame.offset + 2 + frame.length;
+  if (!count || frame.length !== 8 + 3 * count || offset >= bytes.length - 2) {
+    return false;
+  }
+  const components = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    components.add(bytes[frame.offset + 10 + 3 * i]);
+  }
+  return components.size === count && hasCompleteScans(bytes, frame.view, offset, components);
 }
 
 /** Accept 8-bit YCbCr with 4:4:4 or 4:2:0 sampling. Check progression separately. */

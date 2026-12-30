@@ -56,7 +56,7 @@ describe('Convex Publication work parsing', () => {
 });
 
 describe('Convex Publication client', () => {
-  test('uses only the take, complete, and fail job endpoints', async () => {
+  test('uses only the take, complete, and fail endpoints for ordinary jobs', async () => {
     const requests: Array<{ operation: string; body: Record<string, unknown> }> = [];
     const cacheToken = `v1.${'a'.repeat(22)}.${'b'.repeat(43)}`;
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -101,6 +101,62 @@ describe('Convex Publication client', () => {
         body: { schemaVersion: 1, jobId: 'job-1', error: 'invalid output' },
       },
     ]);
+  });
+
+  test('checks the exact face with the executor credential and rejects an ambiguous response', async () => {
+    const executorBaseUrl = 'https://convex.example.com/asset-publishing/executor';
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ok: true, current: true }))
+      .mockResolvedValueOnce(Response.json({ ok: true, current: false }))
+      .mockResolvedValueOnce(Response.json({ ok: true, current: 'false' }));
+    const client = new ConvexPublisherClient({ executorBaseUrl, executorToken: 'executor-secret', fetcher });
+    const assetId = `${'k1'.repeat(12)}.back`;
+    const check = () => client.isCurrentPublication('faction-token', assetId, 'candidate');
+    await expect(check()).resolves.toBe(true);
+    const [url, options] = fetcher.mock.calls[0];
+    expect(url).toBe(`${executorBaseUrl}/is-current-publication`);
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer executor-secret');
+    expect(JSON.parse(options?.body as string)).toEqual({
+      schemaVersion: 1,
+      assetType: 'faction-token',
+      assetId,
+      cacheToken: 'candidate',
+    });
+    await expect(check()).resolves.toBe(false);
+    await expect(check()).rejects.toThrow('invalid');
+  });
+
+  test('sends pending image keys only while recovery holds a face', async () => {
+    const empty = { ok: true, schemaVersion: 1, status: 'empty', reason: 'no_pending_work', recovered: 0, items: [] };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(Response.json(empty)));
+    const client = new ConvexPublisherClient({
+      executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',
+      executorToken: 'executor-secret',
+      fetcher,
+    });
+    const pendingImages = ['round-tokens/1234567890abcdef.back/token.jpg'];
+    await client.takeWork(undefined, pendingImages);
+    await client.takeWork(undefined, []);
+    const bodies = fetcher.mock.calls.map(([, options]) => JSON.parse(options?.body as string));
+    expect(bodies).toEqual([{ schemaVersion: 1, pendingImages }, { schemaVersion: 1 }]);
+  });
+
+  test('includes the lease expiry when releasing an image collision', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ ok: true, status: 'pending' }));
+    const client = new ConvexPublisherClient({
+      executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',
+      executorToken: 'executor-secret',
+      fetcher,
+    });
+    const { jobId, expiresAt } = assignedJob();
+    await expect(client.fail(jobId, 'Image pending', undefined, expiresAt)).resolves.toBe('pending');
+    expect(JSON.parse(fetcher.mock.calls[0][1]?.body as string)).toEqual({
+      schemaVersion: 1,
+      jobId,
+      error: 'Image pending',
+      pendingImageLease: expiresAt,
+    });
   });
 
   test('sends the Rulebook artifact routes the request bodies recorded before the formats shared one client', async () => {

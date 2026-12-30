@@ -59,6 +59,16 @@ export const RELEASES: Release[] = [
     title: 'Play Dune Zone in Tabletop Simulator',
     changes: [
       {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'Switching games now refreshes faction emblems and card artwork.',
+      },
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'Tabletop Simulator downloads smaller models and can start setup while artwork is still loading.',
+      },
+      {
         kind: 'new',
         area: 'Site',
         text: 'Videos: post YouTube and Twitch videos of Dune being taught, analysed and played, and browse them by kind.',

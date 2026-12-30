@@ -10,8 +10,9 @@ import type { ReportDeliveryFailure } from './delivery-diagnostics';
 import { handleRulebookHtmlRequest } from './rulebook-html-delivery';
 import { handleRulebookIllustrationRequest } from './rulebook-illustration-delivery';
 import { handleRulebookPdfRequest } from './rulebook-pdf-delivery';
+import { pendingImageKey } from './table-publication';
 
-// HTTP precondition/range evaluation (private): decisions are applied, not re-exported.
+/* HTTP precondition/range evaluation (private): decisions are applied, not re-exported. */
 type AssetRepresentation = {
   exists: boolean;
   etag?: string;
@@ -348,6 +349,7 @@ export type PublicAssetBucket = {
 };
 
 type DeliveryDependencies = {
+  tableRead?: 'file' | 'source';
   illustrationAssets?: Pick<Fetcher, 'fetch'>;
   rulebookIllustrationClient?: Pick<ConvexPublisherClient, 'resolveRulebookAnnotatedIllustration'>;
   componentClient?: Pick<ConvexPublisherClient, 'resolveComponentDelivery'>;
@@ -451,7 +453,7 @@ async function cancelReadableBody(body: ReadableStream | null | undefined): Prom
   try {
     await body.cancel();
   } catch {
-    // The response metadata remains usable when a local stream is already closed.
+    /* The response metadata remains usable when a local stream is already closed. */
   }
 }
 
@@ -553,6 +555,23 @@ export function factionSheetPublicPath(factionId: string): string {
   return publishedPath('faction_sheet', factionId);
 }
 
+/*
+ * Convex may have announced a revision that has not reached its stable URL yet.
+ * A derived PNG or thumbnail must wait too, or a save could pin the old bytes.
+ */
+async function publicationPending(
+  bucket: PublicAssetBucket,
+  key: string,
+  hint: string | null,
+  tableRead: DeliveryDependencies['tableRead']
+) {
+  if (!tableRead && hint?.length !== 36) {
+    return false;
+  }
+  const pending = await bucket.head(pendingImageKey(key));
+  return Boolean(pending && (tableRead || pending.customMetadata?.cacheToken === hint));
+}
+
 export async function handlePublicAssetRequest(
   request: Request,
   env: Pick<Env, 'ASSET_BUCKET'>,
@@ -618,6 +637,7 @@ export async function handlePublicAssetRequest(
           {
             bucket: env.ASSET_BUCKET as PublicAssetBucket,
             client: dependencies.componentClient,
+            preferTableFile: dependencies.tableRead === 'file',
             cache: dependencies.cache ?? (typeof caches === 'undefined' ? undefined : caches.default),
           },
           assetType
@@ -629,6 +649,12 @@ export async function handlePublicAssetRequest(
   const headStartedAt = Date.now();
   let metadata: R2Object | null;
   try {
+    if (
+      published.contentType === 'image/jpeg' &&
+      (await publicationPending(bucket, key, url.searchParams.get('v'), dependencies.tableRead))
+    ) {
+      return errorResponse(503, 'Publication in progress', { 'Retry-After': '2' });
+    }
     metadata = await bucket.head(key);
   } catch (error) {
     report({ operation: 'r2_head', result: 'unavailable', reason: 'exception', startedAt: headStartedAt, error });
@@ -652,6 +678,10 @@ export async function handlePublicAssetRequest(
     return errorResponse(503, 'Asset Temporarily Unavailable');
   }
 
+  if (dependencies.tableRead === 'file' && metadata.customMetadata?.tableFile) {
+    headers.set('X-Table-File', metadata.customMetadata.tableFile);
+    return new Response(null, { headers });
+  }
   const cache = dependencies.cache ?? caches.default;
   const canonicalCacheRequest = cacheRequest(request, stablePath);
   const cacheStartedAt = Date.now();

@@ -1,15 +1,21 @@
 import type { Point } from '../../src/shared/boards/schema';
+import { runWithDeadline } from './http';
 import { storeTableFile } from './table-files';
 import type { TableFileStore } from './table-files';
 import type { ResolveTableArt } from './table-resolve';
-import { cancelBody } from './tts-media';
+import { cancelBody, TTS_HEADERS } from './tts-media';
 
 /* Leave room for cold image reads, conversion, and storage within one Worker invocation. */
 const TTS_FILE_PAGE_SIZE = 96;
 export type TtsFileSources = {
-  page?: number;
   resolve: ResolveTableArt;
-  shield: (path: string) => Promise<Response>;
+  shield: (path: string, signal: AbortSignal) => Promise<Response>;
+};
+type FilePage = {
+  page: number;
+  snapshot: string;
+  deadline: number;
+  geometry?: { hash: string; read: () => Promise<Uint8Array> };
 };
 type FileMap = Record<string, string>;
 type Catalogue = Record<string, unknown>;
@@ -23,7 +29,8 @@ function needsPlanPreview(data: Catalogue, path: string) {
   if (!data.faction) {
     return false;
   }
-  return path === data.prediction || /^\/published\/faction-(?:troops|tokens)\//.test(path);
+  /* Token backs never appear on a dial. The renderer only rounds the crest. */
+  return path === data.prediction || path === data.token || path.startsWith('/published/faction-troops/');
 }
 
 function publishedImages(data: Catalogue, path: string) {
@@ -70,11 +77,18 @@ function shieldPaths(data: Catalogue) {
   return ['shield.obj', 'shield-foot.obj', 'shields/' + faction.id + '.png?v=' + data.shieldRevision];
 }
 
-async function shieldFiles(bucket: TableFileStore, sources: TtsFileSources, data: Catalogue, files: FileMap) {
-  for (const name of shieldPaths(data)) {
+async function shieldFiles(
+  bucket: TableFileStore,
+  sources: TtsFileSources,
+  models: string[],
+  files: FileMap,
+  signal: AbortSignal
+) {
+  for (const name of models) {
+    signal.throwIfAborted();
     const path = '/api/tts/v1/' + name;
-    const result = await sources.shield(path);
-    if (!result.ok) {
+    const result = await sources.shield(path, signal);
+    if (!result.ok || signal.aborted) {
       await cancelBody(result);
       continue;
     }
@@ -91,33 +105,68 @@ function artworkPage(data: Catalogue, page: number) {
   };
 }
 
-/** Keep all references in the catalogue stable. Only newly built tables opt into the additional map. */
-export async function withTtsFiles(value: unknown, bucket: TableFileStore, sources: TtsFileSources) {
-  if (!isObject(value) || Array.isArray(value)) {
-    return value;
-  }
-  const page = sources.page ?? 1;
+/* Setup needs the catalogue even when some files take too long to prepare. Preserve every
+ * completed download for this table and let the next host retry an incomplete page. */
+export async function withTtsFiles(
+  value: Catalogue,
+  bucket: TableFileStore,
+  sources: TtsFileSources,
+  { page, snapshot, deadline, geometry }: FilePage
+) {
   const data = page === 1 ? value : {};
-  const { paths, more } = artworkPage(value, page);
+  const { paths, more } = artworkPage(geometry ? { front: value.front } : value, page);
+  const models = shieldPaths(data);
   const files: FileMap = {};
+  const start = Date.now();
+  const fileDeadline = Math.min(deadline, start + 8000);
+  let complete = false;
+  let timedOut = false;
   try {
-    Object.assign(files, await sources.resolve(paths));
-    await shieldFiles(bucket, sources, data, files);
+    await runWithDeadline(fileDeadline, async (signal) => {
+      const printed = await sources.resolve(paths, signal, (path, file) => {
+        files[path] = file;
+      });
+      signal.throwIfAborted();
+      Object.assign(files, printed);
+      await shieldFiles(bucket, sources, models, files, signal);
+      if (geometry) {
+        signal.throwIfAborted();
+        await territoryFiles(bucket, geometry, files, signal);
+      }
+    });
+    complete = paths.every((path) => files[path]) && models.every((name) => files['/api/tts/v1/' + name]);
   } catch {
-    /* A failed lookup must leave the original URLs usable for this game. */
-    console.warn(JSON.stringify({ event: 'tts_file_resolution_failed' }));
+    timedOut = Date.now() >= fileDeadline;
+    console.warn(
+      JSON.stringify({
+        event: 'tts_file_resolution_failed',
+        reason: timedOut ? 'deadline' : 'error',
+        page,
+        elapsedMs: Date.now() - start,
+        resolved: Object.keys(files).length,
+      })
+    );
   }
-  return { ...data, files, ...(more ? { nextFilePage: page + 1 } : {}) };
+  const headers = complete ? TTS_HEADERS : { ...TTS_HEADERS, 'Cache-Control': 'no-store' };
+  /* A failed lookup can leave later pages usable. Stop at the deadline so setup can finish. */
+  const nextFilePage = more && !timedOut ? page + 1 : undefined;
+  const fileSnapshot = page > 1 || nextFilePage ? snapshot : undefined;
+  return Response.json({ ...data, files, nextFilePage, fileSnapshot }, { headers });
 }
 
 /** A redraw can change one territory. Keep the others addressable by their own exported OBJ bytes. */
-export async function territoryFiles(bucket: TableFileStore, geometry: { hash: string; bytes: Uint8Array }) {
+async function territoryFiles(
+  bucket: TableFileStore,
+  geometry: NonNullable<FilePage['geometry']>,
+  files: FileMap,
+  signal: AbortSignal
+) {
   const { terrainObj } = await import('./tts-terrain');
-  const shapes = JSON.parse(new TextDecoder().decode(geometry.bytes)) as Point[][][];
-  const files: FileMap = {};
+  const shapes = JSON.parse(new TextDecoder().decode(await geometry.read())) as Point[][][];
   const encoder = new TextEncoder();
   const base = '/api/tts/v1/boards/' + geometry.hash + '/';
   for (let index = 0; index < shapes.length; index += 3) {
+    signal.throwIfAborted();
     await Promise.all(
       shapes.slice(index, index + 3).flatMap((rings, offset) =>
         [false, true].map(async (skin) => {
@@ -127,5 +176,4 @@ export async function territoryFiles(bucket: TableFileStore, geometry: { hash: s
       )
     );
   }
-  return files;
 }

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +8,7 @@ import sharp from 'sharp';
 
 import { PUBLICATION_MAX_PICKUP } from '../src/shared/asset-publishing/publication';
 import { compareCodeUnits } from '../src/shared/compareText';
+import { parseTableFilePath } from '../src/shared/tableFiles';
 import { hasMatchingChroma, jpegProfile, pngDimensions } from '../workers/publisher/image-inspection';
 import { PUBLISHER_RENDERER_CONTRACT } from '../workers/publisher/renderer-contract';
 import { rendererManifest } from '../workers/publisher/renderer-manifest.generated';
@@ -136,7 +138,7 @@ async function readTtsResponse(response: Response, path: string, limit: number) 
 
 const TTS_API = '/api/tts/v1/';
 const TTS_PUBLIC_ID = /^[a-z0-9]{32}$/;
-type TtsRequest = (path: string, method?: string) => Promise<Response>;
+type TtsRequest = (path: string, method?: string, timeout?: AbortSignal) => Promise<Response>;
 type TtsJson = (path: string) => Promise<JsonObject>;
 
 function verifyStarterSave(downloaded: Buffer, expectedStarter: Uint8Array) {
@@ -168,6 +170,7 @@ function verifyTokenFaces(kit: JsonObject, id: string, draftToken: unknown) {
   invariant(publishedFace(draftToken, token + '/token.jpg'), message);
   invariant(publishedFace(kit.token, token + '/token.jpg'), message);
   invariant(publishedFace(kit.tokenBack, token + '.back/token.jpg'), message);
+  return kit.token;
 }
 
 async function playableRuleset(json: TtsJson) {
@@ -198,7 +201,7 @@ async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
   const revision = candidate.token.slice(front.length);
   const root = TTS_API + 'images/faction-tokens/' + candidate.id + '/token';
   const jpg = root + '.jpg' + revision;
-  /* Older saves request the PNG. New tables use a progressive JPEG of the same print. */
+  /* Older saves request either the PNG or the progressive JPEG. */
   for (const [url, verify] of [
     [root + '.png' + revision, verifyTokenPng],
     [jpg, verifyTokenJpeg],
@@ -210,7 +213,50 @@ async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
     }
     await verify(response, url);
   }
-  return jpg;
+  return { jpg, id: candidate.id, token: candidate.token };
+}
+
+/* Leave time for the other candidates if a cold edge stalls past the eight-second artwork deadline. */
+async function tokenFileKit(request: TtsRequest, id: string) {
+  const path = `${TTS_API}factions/${id}.json?files=1`;
+  const timeout = AbortSignal.timeout(10_000);
+  try {
+    const response = await request(path, 'GET', timeout);
+    if ([408, 503, 504].includes(response.status)) {
+      await response.body?.cancel();
+      return null;
+    }
+    const bytes = await readTtsResponse(response, path, MAX_TTS_BYTES);
+    return object(JSON.parse(bytes.toString('utf8')), path);
+  } catch (error) {
+    if (timeout.aborted) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function checkTokenFile(request: TtsRequest, id: string, draftToken: string) {
+  const kit = await tokenFileKit(request, id);
+  if (!kit) {
+    return 'unavailable' as const;
+  }
+  /* The kit can have a newer revision than the draft and can omit unfinished files. */
+  const token = verifyTokenFaces(kit, id, draftToken);
+  if (kit.files === undefined) {
+    return 'missing' as const;
+  }
+  const file = object(kit.files, 'TTS token files')[token];
+  if (file === undefined) {
+    return 'missing' as const;
+  }
+  const message = 'The TTS kit must include a hashed JPEG for its token';
+  invariant(typeof file === 'string', message);
+  const parsed = parseTableFilePath(file);
+  invariant(parsed?.extension === 'jpg', message);
+  const bytes = await verifyTokenJpeg(await request(file), file);
+  invariant(createHash('sha256').update(bytes).digest('hex') === parsed.hash, `${file} differs from its SHA-256`);
+  return 'verified' as const;
 }
 
 async function missingTokenImage(request: TtsRequest, front: string, url: string) {
@@ -247,6 +293,7 @@ async function verifyTokenJpeg(response: Response, jpg: string) {
   } catch (cause) {
     throw new Error(`${jpg} could not be decoded`, { cause });
   }
+  return bytes;
 }
 
 export async function verifyTtsStarter(
@@ -254,8 +301,12 @@ export async function verifyTtsStarter(
   fetcher: typeof fetch = fetch
 ): Promise<string | null> {
   const signal = AbortSignal.timeout(45_000);
-  const request = (path: string, method = 'GET') =>
-    fetcher(APPLICATION_ORIGIN + path, { method, redirect: 'error', signal });
+  const request: TtsRequest = (path, method, timeout) =>
+    fetcher(APPLICATION_ORIGIN + path, {
+      method: method ?? 'GET',
+      redirect: 'error',
+      signal: timeout ? AbortSignal.any([signal, timeout]) : signal,
+    });
   const read = async (path: string, limit: number) => readTtsResponse(await request(path), path, limit);
   const json = async (path: string) => object(JSON.parse((await read(path, MAX_TTS_BYTES)).toString('utf8')), path);
   verifyStarterSave(await read(TTS_DOWNLOAD, MAX_TTS_BYTES), expectedStarter);
@@ -263,12 +314,23 @@ export async function verifyTtsStarter(
   invariant(/^v -?\d/m.test(mesh) && /^f \d/m.test(mesh), 'The ruleset collider needs OBJ vertices and faces');
 
   /* Check up to three token fronts because some factions still need artwork. */
+  const outcomes = new Set<string>();
   for (const candidate of await draftTokens(json)) {
-    const jpg = await checkTokenImages(request, candidate);
-    if (jpg) {
-      return jpg;
+    const images = await checkTokenImages(request, candidate);
+    if (!images) {
+      continue;
     }
+    const outcome = await checkTokenFile(request, images.id, images.token);
+    if (outcome === 'verified') {
+      return images.jpg;
+    }
+    outcomes.add(outcome);
   }
+  invariant(
+    !outcomes.has('unavailable'),
+    'TTS file verification was inconclusive because a faction kit was unavailable'
+  );
+  invariant(!outcomes.has('missing'), 'None of the sampled TTS kits supplied a hashed JPEG for its published token');
   return null;
 }
 
