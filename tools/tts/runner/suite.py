@@ -1,12 +1,9 @@
 """Discover scenarios without running test code in the controlling process."""
 
-import ast
-from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-import runpy
 import signal
 import subprocess
 import sys
@@ -16,6 +13,7 @@ import traceback
 from typing import Optional
 
 from .session import Table, compare
+from .typescript import collect, play
 
 
 @dataclass(frozen=True)
@@ -34,78 +32,36 @@ class Run:
     engine: str
     directory: Path
     save: Optional[Path]
-    debug: bool = False
+    debug: Optional[str] = None
+    coverage: bool = False
 
 
 def scenario_files(paths):
     files = set()
     for path in paths:
         if path.is_dir():
-            files.update(path.rglob("*.scenario.py"))
+            files.update(path.rglob("*.scenario.ts"))
         else:
             files.add(path)
     return sorted(files)
 
 
-def is_scenario(node):
-    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return False
-    if not node.name.startswith("test_"):
-        return False
-    if isinstance(node, ast.AsyncFunctionDef):
-        raise ValueError("Scenario functions must be synchronous.")
-    return True
-
-
-def test_names(path):
-    tree = ast.parse(path.read_bytes(), filename=str(path))
-    names = [node.name for node in tree.body if is_scenario(node)]
-    if not names or len(set(names)) != len(names):
-        raise ValueError("Expected distinct top-level functions named test_*(table).")
-    return names
-
-
 def discover(paths, pattern):
-    for path in scenario_files(paths):
-        try:
-            names = test_names(path)
-        except (OSError, SyntaxError, ValueError) as exc:
-            if pattern in str(path):
-                yield Scenario(path, "collection", str(exc))
+    files = scenario_files(paths)
+    for path, group in zip(files, collect(files)):
+        if group.get("error"):
+            if pattern in str(path) or not pattern:
+                yield Scenario(path, "collection", group["error"])
             continue
-        cases = (Scenario(path, name) for name in names)
-        yield from (case for case in cases if pattern in str(case))
-
-
-@contextmanager
-def scenario_imports(folder):
-    """Keep local imports behind installed modules and isolate live cases."""
-    before = sys.path[:]
-    known = set(sys.modules)
-    sys.path.append(str(folder))
-    try:
-        yield
-    finally:
-        try:
-            # Namespace package paths are recomputed when sys.path changes.
-            local = []
-            for key in set(sys.modules) - known:
-                module = sys.modules.get(key)
-                file = getattr(module, "__file__", None)
-                paths = (file,) if file else getattr(module, "__path__", ())
-                if any(Path(p).resolve().is_relative_to(folder) for p in paths):
-                    local.append(key)
-            for key in local:
-                sys.modules.pop(key, None)
-        finally:
-            sys.path[:] = before
+        for name in group["names"]:
+            case = Scenario(path, name)
+            if pattern in str(case):
+                yield case
 
 
 def execute(backend, run):
     run.directory.mkdir(parents=True, exist_ok=True)
-    with scenario_imports(run.scenario.path.resolve().parent), (run.directory / "trace.jsonl").open(
-        "w", encoding="utf-8"
-    ) as trace:
+    with (run.directory / "trace.jsonl").open("w", encoding="utf-8") as trace:
         def emit(event, **fields):
             print(json.dumps({"event": event, **fields}, allow_nan=False), file=trace, flush=True)
 
@@ -117,7 +73,7 @@ def exercise(table, run):
     result = {"checks": table.checks, "images": table.images, "actions": table.action_counts}
     try:
         table.emit("start", file=path, test=run.scenario.name, engine=run.engine)
-        runpy.run_path(path)[run.scenario.name](table)
+        play(table, run)
         if run.engine == "tts" and table.loaded:
             table.backend.advance(0)
         if not table.checks:
@@ -126,10 +82,11 @@ def exercise(table, run):
     except (Exception, SystemExit):
         result["error"] = traceback.format_exc()
         table.emit("error", message=result["error"])
-        if run.debug:
+        if run.debug == "pdb":
             import pdb
             print(result["error"], file=sys.stderr)
-            pdb.post_mortem(sys.exc_info()[2])
+            error = sys.exc_info()[1]
+            pdb.post_mortem((error.__cause__ or error).__traceback__)
     return result
 
 
@@ -175,6 +132,8 @@ def simulate(run, timeout):
     command = [sys.executable, "-B", str(Path(__file__).parents[1] / "run_scenarios.py"),
                "--worker", str(run.scenario.path.resolve()), run.scenario.name, str(run.directory),
                str(run.save.resolve()) if run.save else ""]
+    if run.coverage:
+        command.append("--coverage")
     log = run.directory / "console.txt"
     with log.open("wb") as stream:
         try:
@@ -194,14 +153,18 @@ def offline(run):
     from .simulation import Simulation
     backend = Simulation()
     try:
-        return execute(backend, run)
+        backend.coverage = run.coverage
+        result = execute(backend, run)
+        if run.coverage:
+            result["hits"] = backend.coverage_hits()
+        return result
     finally:
         backend.close()
 
 
-def worker(path, name, directory, save):
+def worker(path, name, directory, save, coverage=None):
     scenario = Scenario(Path(path), name)
-    run = Run(scenario, "sim", Path(directory), Path(save) if save else None)
+    run = Run(scenario, "sim", Path(directory), Path(save) if save else None, coverage=bool(coverage))
     result = json.dumps(offline(run), allow_nan=False)
     (run.directory / "result.json").write_text(result, encoding="utf-8")
 
@@ -210,7 +173,7 @@ def run_engines(scenario, directory, args, live):
     engines = ["sim", "tts"] if args.engine == "compare" else [args.engine]
     for engine in engines:
         print(f"Running {scenario} [{engine}]", flush=True)
-        test = Run(scenario, engine, directory / engine, args.save, args.debug)
+        test = Run(scenario, engine, directory / engine, args.save, args.debug, args.coverage)
         result = simulate(test, args.timeout) if engine == "sim" else execute(live, test)
         yield engine, {**result, "path": str(test.directory.relative_to(args.output))}
 
@@ -268,4 +231,14 @@ def run_suite(args):
                 live.close()
             except Exception:
                 results.append(suite_error("restore table"))
-    return report(args.output, args.engine, results, time.monotonic() - started)
+    coverage = None
+    if args.coverage:
+        from .lua_coverage import write_coverage
+        maps = [case["runs"]["sim"].pop("hits") for case in results
+                if "hits" in case["runs"].get("sim", {})]
+        try:
+            # A failed collection must replace any prior run's hit counts too.
+            coverage = write_coverage(args.output, maps)
+        except Exception:
+            results.append(suite_error("Lua coverage"))
+    return report(args.output, args.engine, results, time.monotonic() - started, coverage)

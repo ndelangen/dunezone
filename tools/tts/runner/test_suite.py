@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
 from runner.session import compare, matches
-from runner.suite import scenario_imports, stop_windows_tree
+from runner.suite import stop_windows_tree
 
 
 class SuiteTest(unittest.TestCase):
@@ -28,34 +28,39 @@ class SuiteTest(unittest.TestCase):
         }))
 
     def scenario(self, file, body):
-        (self.root / (file + ".scenario.py")).write_text(body)
+        api = Path(__file__).resolve().with_name("api.ts")
+        source = f"import {{ scenario }} from {json.dumps(api.as_posix())};\n{body}"
+        (self.root / (file + ".scenario.ts")).write_text(source, encoding="utf-8")
 
     def cli(self, exit_code, *extra):
         command = [sys.executable, "-B", str(Path(__file__).resolve().parents[1] / "run_scenarios.py"),
                    ".", "--save", self.save.name, "--output", str(self.output), *extra]
-        p = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=30, check=False)
+        p = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=90, check=False)
         self.assertEqual(p.returncode, exit_code, p.stdout + p.stderr)
         self.assertIn("passed", p.stdout)
         return json.loads((self.output / "report.json").read_text())
 
     def test_multiple_cases_continue_after_lua_error_and_expectation_mismatch(self):
         self.scenario("first", """
-def test_wrong(table):
-    table.load()
-    table.step("First move")
-    table.expect("n", 4, frames=4)
+export const test_wrong = scenario((table) => {
+  table.load();
+  table.step('First move');
+  table.expect('n', 4, { frames: 4 });
+});
 
-def test_fault(table):
-    table.load()
-    table.run("Wait.frames(function() error('late failure') end, 3)")
-    table.advance(3)
+export const test_fault = scenario((table) => {
+  table.load();
+  table.run("Wait.frames(function() error('late failure') end, 3)");
+  table.advance(3);
+});
 """)
         self.scenario("last", """
-def test_clean(table):
-    table.load()
-    table.expect("n", 1)
-    table.expect("n", 2, frames=3)
-    table.screenshot("A < B & C / D\\x02")
+export const test_clean = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+  table.expect('n', 2, { frames: 3 });
+  table.screenshot('A < B & C / D\\x02');
+});
 """)
         report = self.cli(1)
         self.assertEqual((report["passed"], report["failed"]), (1, 2))
@@ -83,58 +88,81 @@ def test_clean(table):
         self.assertEqual(self.cli(0, "--filter", "test_clean")["passed"], 1)
 
     def test_hung_script_is_stopped_and_does_not_consume_a_stale_pass(self):
-        self.scenario("driver", "def test_loop(table):\n    table.load()\n    table.expect('n', 1)\n")
+        self.scenario("driver", """
+export const test_loop = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+});
+""")
         self.cli(0)
-        self.scenario("driver", "def test_loop(table):\n    table.load()\n    table.run('while true do end')\n")
+        self.scenario("driver", """
+export const test_loop = scenario((table) => {
+  table.load();
+  table.run('while true do end');
+});
+""")
         report = self.cli(1, "--timeout", "1")
         self.assertIn("timed out", report["cases"][0]["error"])
 
     @unittest.skipUnless(os.name == "posix", "Check process group cleanup on Unix")
     def test_timeout_also_stops_child_processes(self):
         import fcntl
-        self.scenario("compile", """
-import subprocess
-import sys
-def test_compile(table):
-    child = '''import fcntl, time
-with open("compiler", "w") as lock:
+        child = """import fcntl, sys, time
+with open(sys.argv[1], "w") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     lock.write("started")
     lock.flush()
-    time.sleep(20)
-'''
-    subprocess.run([sys.executable, "-c", child], check=True)
+    time.sleep(30)
+"""
+        lock_path = self.root / "compiler"
+        self.scenario("compile", f"""
+import {{ execFileSync }} from 'node:child_process';
+
+export const test_compile = scenario(() => {{
+  execFileSync({json.dumps(sys.executable)}, ['-c', {json.dumps(child)}, {json.dumps(str(lock_path))}]);
+}});
 """)
-        report = self.cli(1, "--timeout", "3")
+        report = self.cli(1, "--timeout", "5")
         self.assertIn("timed out", report["cases"][0]["error"])
-        with (self.root / "compiler").open() as lock:
+        with lock_path.open() as lock:
             self.assertEqual(lock.read(), "started")
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_sibling_fixtures_are_local_to_each_scenario(self):
-        before = sys.path[:]
         for i in range(2):
             folder = self.root / str(i)
             folder.mkdir()
-            (folder / "test_local_fixture.py").write_text(f"value = {i}")
-            (folder / "fixture_namespace").mkdir()
-            (folder / "fixture_namespace" / "item.py").write_text(f"number = {i}")
-            with scenario_imports(folder.resolve()):
-                self.assertEqual(__import__("test_local_fixture").value, i)
-                from fixture_namespace import item
-                self.assertEqual(item.number, i)
-        self.assertEqual(sys.path, before)
+            (folder / "fixture.ts").write_text(f"export const value = {i};")
+            self.scenario(f"{i}/local", f"""
+import {{ value }} from './fixture.ts';
+
+export const test_local = scenario((table) => {{
+  table.load();
+  table.expect('{i}', value);
+}});
+""")
+        self.assertEqual(self.cli(0)["passed"], 2)
 
     def test_discovery_errors_and_empty_tests_never_pass(self):
         self.assertEqual(self.cli(1)["failed"], 1)
-        self.scenario("broken", "def failure(")
-        self.scenario("empty", "def test_empty(table): pass")
-        self.scenario("unknown", """def test_invalid(table): table.load({"Table":"Table_Round"})""")
+        self.scenario("broken", "export const test_broken = scenario(")
+        self.scenario("empty", "export const test_empty = scenario(() => {});")
+        self.scenario("unknown", """
+export const test_invalid = scenario((table) => {
+  table.load({ Table: 'Table_Round' });
+});
+""")
         report = self.cli(1)
         self.assertEqual(report["failed"], 3)
+        self.assertIn("error TS", report["cases"][0]["error"])
         self.assertIn("no expectations", report["cases"][1]["error"])
         self.assertIn("Unknown TTS table", report["cases"][2]["error"])
-        self.scenario("valid", "def test_valid(table):\n    table.load()\n    table.expect('{}', [])")
+        self.scenario("valid", """
+export const test_valid = scenario((table) => {
+  table.load();
+  table.expect('{}', []);
+});
+""")
         self.assertEqual(self.cli(0, "--filter", "test_valid")["passed"], 1)
         self.assertEqual(self.cli(1, "--filter", "broken")["failed"], 1)
 
@@ -157,40 +185,139 @@ with open("compiler", "w") as lock:
             stop_windows_tree(worker)
             worker.kill.assert_called_once()
 
-    def test_rejects_boolean_tolerances(self):
-        self.scenario("invalid", """
-def test_approx(table):
-    table.approx(1, True)
-
-def test_checkpoint(table):
-    table.load()
-    table.checkpoint("value", "1", tolerance=False)
+    def test_rejects_invalid_actions_targets_and_tolerances_before_execution(self):
+        self.scenario("action", """
+export const test_action = scenario((table) => {
+  const [player] = table.seat('Red');
+  player.teleport(table.piece({ name: 'Die' }));
+});
+""")
+        self.scenario("target", """
+export const test_target = scenario((table) => {
+  const [player] = table.seat('Red');
+  player.drag(table.piece({ name: 'Die' }), [1, 2]);
+});
+""")
+        self.scenario("tolerance", """
+export const test_tolerance = scenario((table) => {
+  table.expect('1', 1, { tolerance: true });
+  table.checkpoint('value', '1', false);
+});
 """)
         report = self.cli(1)
-        self.assertEqual(report["failed"], 2)
+        self.assertEqual(report["failed"], 3)
+        action, target, tolerance = report["cases"]
         for case in report["cases"]:
-            self.assertIn("tolerance must be a number", case["error"])
+            self.assertEqual(case["runs"], {})
+            self.assertIn("error TS", case["error"])
+        self.assertIn("teleport", action["error"])
+        self.assertIn("Target", target["error"])
+        self.assertEqual(tolerance["error"].count("error TS"), 2)
+        self.assertIn("boolean", tolerance["error"])
 
     def test_numeric_tolerance_is_explicit_and_saved(self):
         self.scenario("position", """
-def test_offset(table):
-    table.load()
-    table.expect('1.001', table.approx(1, 0.01))
+export const test_offset = scenario((table) => {
+  table.load();
+  table.expect('1.001', 1, { tolerance: 0.01 });
+});
 """)
         observed = self.cli(0)["cases"][0]["runs"]["sim"]["checks"][0]
         self.assertEqual(observed, {"label": "1.001", "value": 1.001, "tolerance": 0.01})
 
+    def test_collection_error_replaces_previous_coverage(self):
+        self.scenario("first", """
+export const test_first = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+});
+""")
+        self.cli(0, "--coverage")
+        counts = self.output / "coverage.lcov"
+        self.assertIn("DA:", counts.read_text())
+        self.cli(1, "--coverage", "--filter", "missing")
+        self.assertEqual(counts.read_text(), "")
+        self.assertIn("0 distinct Lua lines", (self.output / "coverage.md").read_text())
+
+    def test_literal_dynamic_imports_are_type_checked(self):
+        (self.root / "bad.ts").write_text("export const value: string = 1;")
+        self.scenario("imported", """
+const { value } = await import('./bad.ts');
+export const test_bad = scenario((table) => {
+  table.load();
+  table.expect('n', value);
+});
+""")
+        case = self.cli(1)["cases"][0]
+        self.assertIn("error TS2322", case["error"])
+        self.assertEqual(case["runs"], {})
+
     def test_numeric_keys_cannot_collide_in_a_checkpoint(self):
         self.scenario("mixed", """
-def test_mixed(table):
-    table.load()
-    table.checkpoint("keys", "{row={[0]='a',['0']='b'}}")
+export const test_mixed = scenario((table) => {
+  table.load();
+  table.checkpoint('keys', "{row={[0]='a',['0']='b'}}");
+});
 """)
         self.assertIn("string keys", self.cli(1)["cases"][0]["error"])
 
+    def test_mixed_lua_keys_fail_before_crossing_into_typescript(self):
+        self.scenario("reads", """
+export const test_run = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+  table.run("return {row={[0]='a',['0']='b'}}");
+});
+export const test_read = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+  table.read("{row={[0]='a',['0']='b'}}", {parse: (value) => value});
+});
+""")
+        report = self.cli(1)
+        self.assertEqual(report["failed"], 2)
+        for case in report["cases"]:
+            self.assertIn("string keys", case["error"])
+
     def test_async_scenarios_cannot_be_silently_skipped(self):
-        self.scenario("async", "def test_one(table): pass\nasync def test_two(table): pass")
-        self.assertIn("synchronous", self.cli(1)["cases"][0]["error"])
+        self.scenario("async", """
+export const test_one = scenario(() => {});
+export const test_two = scenario(async (table) => {
+  table.load();
+  table.expect('n', 1);
+});
+""")
+        case = self.cli(1)["cases"][0]
+        self.assertEqual(case["runs"], {})
+        self.assertIn("Promise", case["error"])
+
+    def test_javascript_exception_after_an_expectation_fails_the_case(self):
+        self.scenario("exception", """
+export const test_exception = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+  throw new Error('failure after the first move');
+});
+""")
+        case = self.cli(1)["cases"][0]
+        self.assertIn("failure after the first move", case["error"])
+        self.assertIn("exception.scenario.ts", case["error"])
+
+    def test_catching_a_failed_expectation_in_javascript_still_fails_the_case(self):
+        self.scenario("caught", """
+export const test_caught = scenario((table) => {
+  table.load();
+  table.expect('n', 1);
+  try {
+    table.expect('n', 9);
+  } catch {
+    console.log('Caught the mismatch');
+  }
+});
+""")
+        case = self.cli(1)["cases"][0]
+        self.assertIn("Expected 9", case["error"])
+        self.assertIn("Received 1", case["error"])
 
     def test_debugger_requires_an_interactive_terminal(self):
         cli = Path(__file__).resolve().parents[1] / "run_scenarios.py"

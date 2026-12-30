@@ -1,0 +1,147 @@
+"""Run one TypeScript scenario against a shared table in the current worker."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import traceback
+
+from .session import check_keys
+
+
+def command(script, *args):
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("The scenario runner needs Node 24. Install the version in .nvmrc.")
+    return [node, str(Path(__file__).with_name(script)), *args]
+
+
+def collect(paths):
+    if not paths:
+        return []
+    child = subprocess.run(command("collect.ts", *map(str, paths)), stdout=subprocess.PIPE,
+                           encoding="utf-8", check=True, timeout=90)
+    return json.loads(child.stdout)
+
+
+def identity(player):
+    return {"name": player.name, "color": player.color}
+
+
+def player_at(table, color):
+    if table.players:
+        return table.player(color)
+    player = table.local_player
+    if color != player.color:
+        raise ValueError(f"No player seated as {color!r}.")
+    return player
+
+
+def player_action(table, color, action, *args):
+    player = player_at(table, color)
+    if action == "hand":
+        return [piece.guid for piece in player.hand()]
+    if action not in {"pick_up", "drop", "drag", "flip", "rotate", "click", "click_ui", "number",
+                      "expect_hand", "hand_size"}:
+        raise ValueError(f"Unknown player action {action}")
+    targets = [table.piece(**arg) if isinstance(arg, dict) else arg for arg in args]
+    return getattr(player, action)(*targets)
+
+
+def piece_action(table, selector, action, *args):
+    piece = table.piece(**selector)
+    if action == "guid":
+        return piece.guid
+    if action == "expect_position":
+        return piece.expect_position(args[0], args[1], tolerance=args[2])
+    if action == "expect_held_by":
+        return piece.expect_held_by(player_at(table, args[0]) if args[0] else None, args[1])
+    if action not in {"expect_count", "expect_name", "expect_quantity", "expect_description",
+                      "expect_face_down"}:
+        raise ValueError(f"Unknown piece action {action}")
+    return getattr(piece, action)(*args)
+
+
+def load(table, save, responses):
+    table.setup = None
+    if responses is not None:
+        if table.engine != "sim":
+            raise ValueError("Offline responses are available only in the simulator.")
+
+        def fixtures(lua):
+            lua.globals().fetch = lambda key: json.dumps(responses[key])
+
+        table.setup = fixtures
+    table.load(save)
+
+
+def dispatch(table, action, *args):
+    if action == "seat":
+        return [identity(p) for p in table.seat(*args[0], **args[1])]
+    if action == "local_player":
+        return identity(table.local_player)
+    if action == "player":
+        return player_action(table, *args)
+    if action == "piece":
+        return piece_action(table, *args)
+    if action == "load":
+        return load(table, *args)
+    if action == "expect":
+        expression, expected, options = args
+        if "tolerance" in options:
+            expected = table.approx(expected, options["tolerance"])
+        return table.expect(expression, expected, options.get("frames", 0), label=options.get("label"))
+    if action == "checkpoint":
+        return table.checkpoint(args[0], args[1], tolerance=args[2])
+    if action == "screenshot":
+        return table.screenshot(*args).name
+    if action in {"step", "run", "eval", "ui_ids", "reload", "advance", "settle"}:
+        return getattr(table, action)(*args)
+    raise ValueError(f"Unknown table action {action}")
+
+
+def exchange(child, table):
+    finished = False
+    failure = None
+    for line in child.stdout:
+        action, *args = json.loads(line)
+        if finished:
+            raise RuntimeError("A scenario sent commands after finishing.")
+        if action == "failed":
+            raise RuntimeError(args[0]) from failure
+        if action == "passed":
+            finished = True
+            continue
+        if failure is None:
+            try:
+                result = dispatch(table, action, *args)
+                check_keys(result)
+                reply = json.dumps({"value": result}, allow_nan=False)
+            except Exception as exc:
+                failure = exc
+        if failure is not None:
+            reply = json.dumps({"error": "".join(traceback.format_exception_only(type(failure), failure))})
+        print(reply, file=child.stdin, flush=True)
+    if failure is not None:
+        raise failure
+    if child.wait() or not finished:
+        raise RuntimeError("TypeScript exited before completing the scenario. Check the console log.")
+
+
+def play(table, run):
+    env = dict(os.environ, TTS_PYTHON=sys.executable)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(Path(__file__).parents[1]), env.get("PYTHONPATH"))))
+    args = command("driver.ts", str(run.scenario.path.resolve()), run.scenario.name, run.engine)
+    if run.debug == "inspect":
+        args.insert(1, "--inspect-brk=127.0.0.1:0")
+    if run.save:
+        args.append(str(run.save.resolve()))
+    with subprocess.Popen(args, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          encoding="utf-8") as child:
+        try:
+            exchange(child, table)
+        finally:
+            if child.poll() is None:
+                child.kill()

@@ -527,11 +527,14 @@ jobs:
         if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
         working-directory: tools/tts
         run: python -m unittest discover -s runner -p 'test_*.py'
+      - name: Type-check the TTS runner and scenarios
+        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        run: node ./node_modules/@typescript/native/bin/tsc --noEmit -p tools/tts/tsconfig.json
       - name: Run TTS scenarios
         if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
         run: |
           bun run tts:build > "$RUNNER_TEMP/tts-starter.json"
-          python tools/tts/run_scenarios.py tools/tts/scenarios --save "$RUNNER_TEMP/tts-starter.json"
+          python tools/tts/run_scenarios.py tools/tts/scenarios --save "$RUNNER_TEMP/tts-starter.json" --coverage
       - name: Summarize TTS scenarios
         if: ${{ !cancelled() && hashFiles('test-results/tts-scenarios/summary.md') != '' }}
         run: cat test-results/tts-scenarios/summary.md >> "$GITHUB_STEP_SUMMARY"

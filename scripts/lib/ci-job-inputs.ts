@@ -104,12 +104,13 @@ export const JOB_INPUTS = {
   /* Builds the whole application for the publisher's assets, so everything counts but what no build or publisher check reads. */
   publisher_release: {
     include: ['**'],
-    /* The publisher builds the TTS starter from TypeScript and Lua. Its Python simulations run in the unit job. */
+    /* The publisher builds the TTS starter. The test job runs the simulator and TypeScript scenarios. */
     exclude: [
       ...NOT_THE_BUILD,
       'tools/svg-authoring/**',
       'tools/tts/*.py',
       'tools/tts/requirements-ci.txt',
+      'tools/tts/tsconfig.json',
       'tools/tts/runner/**',
       'tools/tts/scenarios/**',
       'workers/game/**/*.test.*',

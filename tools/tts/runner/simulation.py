@@ -8,6 +8,7 @@ from lupa.lua52 import LuaRuntime
 
 from test import TABLE, to_python
 from .actors import COLORS
+from .lua_coverage import merge_hits, source_name
 
 
 def xml_node(node):
@@ -43,6 +44,8 @@ class Simulation:
         self._world = None
         self.setup = None
         self.roster = []
+        self.coverage = False
+        self._previous_hits = {}
 
     def load(self, save: dict):
         """Start a new world. A scenario can install fixtures in setup(lua)."""
@@ -67,7 +70,9 @@ class Simulation:
         def xml(raw):
             return lua.table_from(xml_nodes(raw), recursive=True)
 
-        self._world = runtime_chunk(lua, "simulation.lua")(people, actions, xml, xml_string)
+        self._world = runtime_chunk(lua, "simulation.lua")(
+            people, actions, xml, xml_string, source_name if self.coverage else None
+        )
         if self.roster:
             self._world.seat(lua.table_from(self.roster, recursive=True))
         if self.setup:
@@ -117,5 +122,13 @@ class Simulation:
             save["ObjectStates"] = []
         return save
 
+    def coverage_hits(self):
+        """Return a detached snapshot, including callbacks that raised Lua errors."""
+        hits = self._world.hits if self._world is not None else None
+        current = {name.removeprefix("@"): dict(lines.items()) for name, lines in hits.items()} if hits else {}
+        return merge_hits((self._previous_hits, current))
+
     def close(self):
+        if self._world is not None and self._world.hits is not None:
+            self._previous_hits = self.coverage_hits()
         self._world = self.lua = None

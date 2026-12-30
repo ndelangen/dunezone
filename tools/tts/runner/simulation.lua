@@ -1,8 +1,32 @@
--- Only trusted fixtures belong here. The runner itself executes Python test files.
-local players, buildActions, parseXml, writeXml = ...
+-- Load trusted saves only. The runner executes scenario code directly.
+local players, buildActions, parseXml, writeXml, sourceName = ...
 local compile = load
-io, os, package, python, debug, require, loadfile, dofile, load = nil
 local world, scripts, api = {}, {}, {}
+if sourceName then
+    local inspect, hook = debug.getinfo, debug.sethook
+    local hits = {}
+    world.hits = hits
+    local function record(_, line)
+        local lines = hits[inspect(2, "S").source]
+        if lines then lines[line] = (lines[line] or 0) + 1 end
+    end
+    -- Lua 5.2 stores hooks per thread. Both constructors can create a
+    -- suspended script that resumes after its originating callback ends.
+    local create, wrap = coroutine.create, coroutine.wrap
+    coroutine.create = function(fn)
+        local thread = create(fn)
+        hook(thread, record, "l")
+        return thread
+    end
+    coroutine.wrap = function(fn)
+        return wrap(function(...)
+            hook(record, "l")
+            return fn(...)
+        end)
+    end
+    hook(record, "l")
+end
+io, os, package, python, debug, require, loadfile, dofile, load = nil
 local save, loading, reserved = nil, false, {}
 Global = {UI=UI}
 self = Global
@@ -179,7 +203,10 @@ local function script(owner, data, env, name)
     end
     owner.script_state = data.LuaScriptState or ""
     if data.LuaScript and data.LuaScript ~= "" then
-        local chunk = assert(compile(data.LuaScript, "@" .. name .. ".lua", "t", env))
+        local path = sourceName and sourceName(name, data.LuaScript, owner == Global) or name .. ".lua"
+        local source = "@" .. path
+        local chunk = assert(compile(data.LuaScript, source, "t", env))
+        if sourceName then world.hits[source] = world.hits[source] or {} end
         chunk()
     end
 end

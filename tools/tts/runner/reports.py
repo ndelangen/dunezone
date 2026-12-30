@@ -69,6 +69,9 @@ def write_markdown(target, data, summary):
             print(f"FAIL {name}\n{excerpt}", file=sys.stderr)
         for key, run in case["runs"].items():
             details.extend(artifact_links(target, name, key, run))
+    if data.get("coverage"):
+        md.extend(["", data["coverage"]])
+        details.extend(["", "[Lua line hits](coverage.md) · [LCOV](coverage.lcov)"])
     overview = "\n".join(md + failures) + "\n"
     (target / "report.md").write_text(overview + "\n".join(details) + "\n", encoding="utf-8")
     (target / "summary.md").write_text(
@@ -76,12 +79,14 @@ def write_markdown(target, data, summary):
         encoding="utf-8")
 
 
-def report(target: Path, engine, cases, seconds):
+def report(target: Path, engine, cases, seconds, coverage=None):
     failed = sum("error" in case for case in cases)
     passed = len(cases) - failed
     summary = f"{passed} passed, {failed} failed in {seconds:.2f}s"
     data = {"engine": engine, "passed": passed, "failed": failed,
             "seconds": round(seconds, 3), "cases": cases}
+    if coverage:
+        data["coverage"] = coverage
     (target / "report.json").write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     write_junit(target, data)
     write_markdown(target, data, summary)
