@@ -57,8 +57,9 @@ carries it and its own `_headers` (the CSP) stays the only one in `storybook-sta
 Server-rendered pages and every Static Assets response also send
 `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no `preload`) and
 `Referrer-Policy: strict-origin-when-cross-origin`. HSTS covers the whole host once a browser has
-seen it on any response, and it cannot be recalled: a browser that stored it refuses plain HTTP to
-dune.zone for a year, so never serve the site over HTTP only.
+seen it on any response. A browser that stored it refuses plain HTTP to dune.zone for a year. Sending
+`max-age=0` over HTTPS withdraws it, but only for each browser as it next visits, so never serve
+the site over HTTP only.
 
 The Worker sends `X-Robots-Tag: noindex` on bundled JavaScript, CSS, web fonts and the header's
 poster and video. Static Assets applies the same rule to the older header URLs, the fonts under
