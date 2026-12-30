@@ -76,14 +76,18 @@ export function loadFaceTexture(key: string, onLoad: (texture: Texture) => void,
   const card = key.endsWith(TABLE_CARD);
   const href = card ? key.slice(0, -TABLE_CARD.length) : key;
   void tableImageFiles.resolve(href).then((file) => {
-    const failed = () => {
-      tableImageFiles.failed(href, file);
-      onError();
-    };
     const loaded = (texture: Texture) => {
       /* Hosted verification identifies the card by its logical address even when scaling fails. */
       texture.userData.publishedHref = href;
       onLoad(texture);
+    };
+    const failed = () => {
+      tableImageFiles.failed({ source: href, file });
+      if (file === href) {
+        onError();
+      } else {
+        new TextureLoader().load(href, loaded, undefined, onError);
+      }
     };
     const original = () => new TextureLoader().load(file, loaded, undefined, failed);
     if (!card || !scalesInPlace()) {

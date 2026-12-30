@@ -163,6 +163,27 @@ test('the card preload and a table texture ask for the same full file without th
   expect(image).toHaveBeenCalledExactlyOnceWith(file('7'));
 });
 
+test('a table texture tries the original image exactly once after a failed download', async () => {
+  const path = published('u');
+  const hash = file('9');
+  const failed = vi.fn();
+  const texture = vi.spyOn(TextureLoader.prototype, 'load').mockReturnValue(new Texture<HTMLImageElement>());
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ files: { [path]: hash } }))
+  );
+  loadFaceTexture(path, vi.fn(), failed);
+  await tableImageFiles.resolve(path);
+  await Promise.resolve();
+  expect(texture.mock.calls[0][0]).toBe(hash);
+  texture.mock.calls[0][3]?.(new Error('unavailable'));
+  expect(texture.mock.calls[1][0]).toBe(path);
+  expect(failed).not.toHaveBeenCalled();
+  texture.mock.calls[1][3]?.(new Error('unavailable'));
+  expect(failed).toHaveBeenCalledOnce();
+  expect(texture).toHaveBeenCalledTimes(2);
+});
+
 test('a later visit rechecks mutable artwork and a failed transfer releases its cached file', async () => {
   const path = published('h');
   const fetches = vi
@@ -175,7 +196,7 @@ test('a later visit rechecks mutable artwork and a failed transfer releases its 
   expect(await tableImageFiles.resolve(path)).toBe(file('1'));
   open.result.current.onFailed(path, file('1'));
   expect(await tableImageFiles.resolve(path)).toBe(file('2'));
-  tableImageFiles.failed(path, file('1'));
+  tableImageFiles.failed({ source: path, file: file('1') });
   expect(await tableImageFiles.resolve(path)).toBe(file('2'));
   open.unmount();
   await Promise.resolve();
@@ -191,7 +212,7 @@ test('a retry can still show the original artwork when the same download keeps f
     vi.fn(async () => Response.json({ files: { [path]: bad } }))
   );
   expect(await tableImageFiles.resolve(path)).toBe(bad);
-  tableImageFiles.failed(path, bad);
+  tableImageFiles.failed({ source: path, file: bad });
   expect(await tableImageFiles.resolve(path)).toBe(path);
   expect(await tableImageFiles.resolve(path)).toBe(path);
   table();

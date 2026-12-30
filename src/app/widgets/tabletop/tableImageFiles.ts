@@ -1,16 +1,21 @@
 import { matchPublishedFile } from '@shared/asset-publishing/publicationTargets';
 import { isTableFilePath, TABLE_FILE_PREFIX, TABLE_FILE_BATCH_SIZE, TABLE_FILE_RESOLVE_PATH } from '@shared/tableFiles';
 
+type PublicationPath = `/published/${string}`;
+type Download = { source: string; file: string };
+type FileCache = Map<PublicationPath, string>;
+type PendingFile = (file: string | undefined) => void;
+
 /* A page may visit several games. Bound the number of logical names retained between visits. */
 const MAX_FILES = 2048;
-const files = new Map<string, string>();
+const files = new Map<PublicationPath, string>();
 /* If a retried lookup still names a broken file, keep the original address for this visit. */
-const failedFiles = new Map<string, string>();
-let loading = new Map<string, Promise<string | undefined>>();
-const queued = new Map<string, (file: string | undefined) => void>();
+const failedFiles = new Map<PublicationPath, string>();
+let loading = new Map<PublicationPath, Promise<string | undefined>>();
+const queued = new Map<PublicationPath, PendingFile>();
 
 /** Only send the publisher paths it serves. A stored game may use the site's absolute address. */
-function publication(src: string): string | undefined {
+function publication(src: string): PublicationPath | undefined {
   if (!src.includes('/published/')) {
     return;
   }
@@ -26,12 +31,12 @@ function publication(src: string): string | undefined {
   }
   if (url.pathname.startsWith('/published/') && !url.pathname.startsWith(TABLE_FILE_PREFIX)) {
     const path = url.pathname + url.search;
-    return path.length <= 512 ? path : undefined;
+    return path.length <= 512 ? (path as PublicationPath) : undefined;
   }
 }
 
 /* A missing file, or an older server without the resolver, leaves the logical URL usable on this attempt. */
-async function resolveBatch(paths: string[]) {
+async function resolveBatch(paths: PublicationPath[]) {
   try {
     const response = await fetch(TABLE_FILE_RESOLVE_PATH, {
       method: 'POST',
@@ -49,14 +54,14 @@ async function resolveBatch(paths: string[]) {
   }
 }
 
-function remember(entries: Map<string, string>, path: string, href: string) {
-  entries.set(path, href);
+function remember(entries: FileCache, download: { path: PublicationPath; file: string }) {
+  entries.set(download.path, download.file);
   if (entries.size > MAX_FILES) {
     entries.delete(entries.keys().next().value!);
   }
 }
 
-function acceptFile(path: string, file: unknown) {
+function acceptFile(path: PublicationPath, file: unknown) {
   loading.delete(path);
   const previousFailure = failedFiles.get(path);
   failedFiles.delete(path);
@@ -64,11 +69,11 @@ function acceptFile(path: string, file: unknown) {
     return;
   }
   const href = file === previousFailure ? path : file;
-  remember(files, path, href);
+  remember(files, { path, file: href });
   return href;
 }
 
-async function flush(entries: [string, (file: string | undefined) => void][]) {
+async function flush(entries: [PublicationPath, PendingFile][]) {
   const requests = loading;
   const resolved = await resolveBatch(entries.map(([path]) => path));
   for (const [path, finish] of entries) {
@@ -115,11 +120,11 @@ export const tableImageFiles = {
     }
     return (await pending) ?? src;
   },
-  failed(src: string, href: string) {
-    const path = publication(src);
-    if (path && files.get(path) === href) {
+  failed({ source, file }: Download) {
+    const path = publication(source);
+    if (path && files.get(path) === file) {
       files.delete(path);
-      remember(failedFiles, path, href);
+      remember(failedFiles, { path, file });
     }
   },
 };

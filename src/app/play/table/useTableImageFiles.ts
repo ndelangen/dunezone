@@ -38,7 +38,7 @@ function displayedFiles(): ImageFiles {
     },
     onFailed(src, href) {
       const current = shown.get(src) ?? tableImageFiles.current(src);
-      tableImageFiles.failed(src, href);
+      tableImageFiles.failed({ source: src, file: href });
       if (current !== href || href === src) {
         return;
       }

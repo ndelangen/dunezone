@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { PLANET } from '../../src/shared/assetIds';
+import { compareCodeUnits } from '../../src/shared/compareText';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { bundledTableFileExtension, tableFilePath } from '../../src/shared/tableFiles';
 
@@ -17,7 +18,7 @@ function bundleSources(root: string) {
   const models = readdirSync(path.join(root, 'obj'), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.(obj|png|pdf|jpg)$/.test(entry.name))
     .map((entry) => '/' + path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
-  return [...models, ...tableRasterFiles].sort();
+  return [...models, ...tableRasterFiles].sort(compareCodeUnits);
 }
 
 /** Both the Lua save and the deploy name the final files by the bytes players download. */

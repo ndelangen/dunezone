@@ -94,7 +94,11 @@ function readAs<T extends Texture>(texture: T, colour: boolean): T {
 async function publishedSkin({ path, colour }: SkinSource, signal: AbortSignal): Promise<SkinTexture | null> {
   const file = await tableImageFiles.resolve(path);
   signal.throwIfAborted();
-  const response = await fetch(file, { signal });
+  let response = await fetch(file, { signal });
+  if (!response.ok && file !== path) {
+    tableImageFiles.failed({ source: path, file });
+    response = await fetch(path, { signal });
+  }
   if (!response.ok) {
     return null;
   }

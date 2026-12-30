@@ -51,6 +51,19 @@ type Row = {
 const emblemLoads = new Map<string, Promise<HTMLImageElement | null>>();
 const KEPT_EMBLEMS = 32;
 
+async function loadEmblem(image: HTMLImageElement, source: string, failed: () => void) {
+  const file = await tableImageFiles.resolve(source);
+  image.onerror = failed;
+  if (file !== source) {
+    image.onerror = () => {
+      tableImageFiles.failed({ source, file });
+      image.onerror = failed;
+      image.src = source;
+    };
+  }
+  image.src = file;
+}
+
 function loadImage(href: string): Promise<HTMLImageElement | null> {
   let loading = emblemLoads.get(href);
   if (!loading) {
@@ -58,16 +71,14 @@ function loadImage(href: string): Promise<HTMLImageElement | null> {
       const image = new Image();
       image.crossOrigin = 'anonymous';
       image.onload = () => resolve(image);
-      image.onerror = () => {
+      const failed = () => {
         /* Only this request's own entry: an evicted request must not drop the one that replaced it. */
         if (emblemLoads.get(href) === request) {
           emblemLoads.delete(href);
         }
         resolve(null);
       };
-      void tableImageFiles.resolve(href).then((file) => {
-        image.src = file;
-      });
+      void loadEmblem(image, href, failed);
     });
     loading = request;
     emblemLoads.set(href, loading);
