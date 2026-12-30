@@ -408,6 +408,19 @@ export const suggest = mutation({
   },
 });
 
+/* Which reasons a video was flagged for: one small read per reason, so the answer is whole however many flags there are. */
+async function flagReasons(ctx: QueryCtx, videoId: Id<'videos'>): Promise<string[]> {
+  const found = await Promise.all(
+    VIDEO_FLAG_REASONS.map((reason) =>
+      ctx.db
+        .query('video_flags')
+        .withIndex('by_video_reason', (q) => q.eq('video_id', videoId).eq('reason', reason))
+        .first()
+    )
+  );
+  return VIDEO_FLAG_REASONS.filter((_, nth) => found[nth] !== null);
+}
+
 const queueVideoValidator = v.object({ video: videoCardValidator, postedBy: posterValidator });
 
 /** The admin's page: flagged videos with their reasons, videos nobody has reviewed, and suggested details. */
@@ -446,14 +459,10 @@ export const reviewQueue = adminQuery({
     ]);
     const flagged = await Promise.all(
       flaggedRows.map(async (video) => {
-        const flags = await ctx.db
-          .query('video_flags')
-          .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id))
-          .take(QUEUE_SIZE);
         return {
           video: card(video),
           postedBy: await poster(video.posted_by),
-          reasons: [...new Set(flags.map((row) => row.reason))],
+          reasons: await flagReasons(ctx, video._id),
         };
       })
     );

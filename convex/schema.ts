@@ -959,6 +959,7 @@ export default defineSchema({
     round: v.optional(v.number()),
   })
     .index('by_video_flagged_by', ['video_id', 'flagged_by'])
+    .index('by_video_reason', ['video_id', 'reason'])
     .index('by_flagged_by', ['flagged_by']),
   /** A detail a viewer suggested for a video: it shows at once, marked, until an admin accepts or declines it. */
   video_suggestions: defineTable({
