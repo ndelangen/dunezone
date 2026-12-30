@@ -145,8 +145,8 @@ test('a Play tile resolves the measured thumbnail before drawing it and an ordin
 
 test('a failed Play thumbnail tries its published URL immediately before waiting to retry', async () => {
   const path = published('n');
-  const copy = path + '?w=160';
-  const fetches = vi.fn(async () => Response.json({ files: { [copy]: file('1') } }));
+  const copy = `${path}?w=160`;
+  const fetches = vi.fn().mockResolvedValueOnce(Response.json({ files: { [copy]: file('1') } }));
   vi.stubGlobal('fetch', fetches);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 60, 90));
   const view = render(
@@ -154,14 +154,12 @@ test('a failed Play thumbnail tries its published URL immediately before waiting
       <PublishedImage src={path} name="Shield" aspect={1.4} />
     </PlayImages>
   );
-  const image = () => view.container.querySelector('img');
-  await act(async () => {
-    await tableImageFiles.resolve(copy);
-  });
-  expect(image()?.getAttribute('src')).toBe(file('1'));
-  fireEvent.error(image()!);
-  expect(image()?.getAttribute('src')).toBe(copy);
-  fireEvent.error(image()!);
+  const image = await view.findByRole('img', { name: 'Shield' });
+  expect(image.getAttribute('src')).toBe(file('1'));
+  fireEvent.error(image);
+  const original = view.getByRole('img', { name: 'Shield' });
+  expect(original.getAttribute('src')).toBe(copy);
+  fireEvent.error(original);
   expect(view.getByRole('img', { name: 'Shield: preview unavailable' })).toBeTruthy();
   expect(fetches).toHaveBeenCalledOnce();
 });
@@ -187,10 +185,9 @@ test('switching directly between games rechecks the same publication before show
   expect(image()).toBe(file('1'));
   view.rerender(game('second'));
   expect(image()).toBeUndefined();
-  await act(async () => {
-    next.resolve(Response.json({ files: { [path]: file('2') } }));
-  });
-  expect(image()).toBe(file('2'));
+  next.resolve(Response.json({ files: { [path]: file('2') } }));
+  const second = await view.findByRole('img', { name: 'Shield' });
+  expect(second.getAttribute('src')).toBe(file('2'));
   expect(fetches).toHaveBeenCalledTimes(2);
 });
 
@@ -220,11 +217,9 @@ test('a quick game switch replaces the texture shared by two pieces', async () =
     </StrictMode>
   );
   const view = render(game('first'));
-  await act(async () => {});
-  expect(view.getAllByText(file('1'))).toHaveLength(2);
+  expect(await view.findAllByText(file('1'))).toHaveLength(2);
   view.rerender(game('second'));
-  await act(async () => {});
-  expect(view.getAllByText(file('2'))).toHaveLength(2);
+  expect(await view.findAllByText(file('2'))).toHaveLength(2);
   expect(loads).toHaveBeenCalledTimes(2);
   expect(fetches).toHaveBeenCalledTimes(2);
 });
@@ -232,10 +227,7 @@ test('a quick game switch replaces the texture shared by two pieces', async () =
 test('a cached download failure tries the original even before the tile subscribes', async () => {
   const path = published('v');
   const bad = file('7');
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => Response.json({ files: { [path]: bad } }))
-  );
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ files: { [path]: bad } })));
   vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
     return this.getAttribute('src') === bad;
   });
@@ -251,7 +243,7 @@ test('a cached download failure tries the original even before the tile subscrib
 
 test('a switch settles unsent lookups before the new game queues the same path', async () => {
   const path = published('s');
-  const fetches = vi.fn(async () => Response.json({ files: { [path]: file('3') } }));
+  const fetches = vi.fn().mockResolvedValueOnce(Response.json({ files: { [path]: file('3') } }));
   vi.stubGlobal('fetch', fetches);
   const leave = holdTableImageFiles();
   const old = tableImageFiles.resolve(path);

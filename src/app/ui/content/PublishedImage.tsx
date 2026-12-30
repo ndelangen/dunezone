@@ -381,6 +381,14 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     };
   }, [files, phase, probe, probeFile, src]);
 
+  const onError = () => {
+    probeRef.current = null;
+    const source = drawn ?? src;
+    if (!source || !href || !retryOriginal(files, source, href)) {
+      dispatch({ type: 'failed' });
+    }
+  };
+
   const onLoad = () => {
     const img = imgRef.current;
     if (!img || !src) {
@@ -391,13 +399,11 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
       .decode()
       .catch(() => undefined)
       .then(() => {
-        probeRef.current = null;
         if (img.naturalWidth === 0) {
-          if (!href || !retryOriginal(files, drawn ?? src, href)) {
-            dispatch({ type: 'failed' });
-          }
+          onError();
           return;
         }
+        probeRef.current = null;
         markDecoded(src, drawn ?? src);
         dispatch({ type: 'decoded' });
         /* An image that drew a slot waits its turn; one that drew nothing is already shown, and the reveal changes nothing. */
@@ -444,12 +450,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
                 fetchPriority={priority ? 'high' : undefined}
                 draggable={false}
                 onLoad={onLoad}
-                onError={() => {
-                  probeRef.current = null;
-                  if (!retryOriginal(files, drawn ?? src!, href)) {
-                    dispatch({ type: 'failed' });
-                  }
-                }}
+                onError={onError}
               />
             ) : null}
           </div>

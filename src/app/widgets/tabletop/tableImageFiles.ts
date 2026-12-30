@@ -4,7 +4,7 @@ import { isTableFilePath, TABLE_FILE_PREFIX, TABLE_FILE_BATCH_SIZE, TABLE_FILE_R
 type PublicationPath = `/published/${string}`;
 type Download = { source: string; file: string };
 type FileCache = Map<PublicationPath, string>;
-type PendingFile = (file: string | undefined) => void;
+type PendingFile = (file?: string) => void;
 
 /* A page may visit several games. Bound the number of logical names retained between visits. */
 const MAX_FILES = 2048;
@@ -146,7 +146,7 @@ function release() {
   /* A late reply for the previous game must not replace a fresh lookup. */
   loading = new Map();
   for (const finish of queued.values()) {
-    finish(undefined);
+    finish();
   }
   queued.clear();
   failedFiles.clear();

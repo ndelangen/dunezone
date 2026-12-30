@@ -129,55 +129,61 @@ test.each([
   }
 );
 
+async function checkModelHeaders(read: (method: string, tag?: string) => Promise<Response>, gzip: boolean) {
+  const tag = gzip ? GZIP_TAG : `"${MODEL_HASH}"`;
+  const head = await read('HEAD');
+  expect(head.status).toBe(200);
+  expect(head.body).toBeNull();
+  expect(head.headers.get('Content-Length')).toBe(gzip ? null : String(MODEL.length));
+  expect(head.headers.get('Content-Type')).toBe('model/obj');
+  expect(head.headers.get('Content-Encoding')).toBe(gzip ? 'gzip' : null);
+  expect(head.headers.get('ETag')).toBe(tag);
+  for (const method of ['GET', 'HEAD']) {
+    const valid = await read(method, `"old", ${tag}`);
+    expect(valid.status).toBe(304);
+    expect(valid.body).toBeNull();
+    expect(valid.headers.get('ETag')).toBe(tag);
+    expect(valid.headers.get('Vary')).toBe('Accept-Encoding');
+  }
+  return head;
+}
+
 test('models keep gzip and identity separate on cold and cached GET, HEAD and conditional requests', async () => {
   const bucket = memoryR2Bucket();
   const cache = memoryCache();
   await storeTableFile(bucket, MODEL, 'obj');
   const get = vi.spyOn(bucket, 'get');
-  for (const location of ['bucket', 'edge']) {
-    if (location === 'edge') {
-      bucket.objects.clear();
+  async function checkModel(location: 'bucket' | 'edge', gzip: boolean) {
+    const read = (method: string, tag?: string) =>
+      handleTableFile(
+        new Request(`${MODEL_URL}?test=${location}`, {
+          method,
+          headers: { 'Accept-Encoding': gzip ? 'gzip' : 'identity', ...(tag && { 'If-None-Match': tag }) },
+        }),
+        bucket,
+        cache.serving
+      );
+    const head = await checkModelHeaders(read, gzip);
+    expect(get).not.toHaveBeenCalled();
+    const response = await read('GET', gzip ? `"${MODEL_HASH}"` : GZIP_TAG);
+    expect(response.status).toBe(200);
+    expect(Object.fromEntries(response.headers)).toEqual(Object.fromEntries(head.headers));
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (gzip) {
+      expect(bytes.length).toBeLessThan(MODEL.length);
     }
-    for (const gzip of [true, false]) {
-      const read = (method: string, tag?: string) =>
-        handleTableFile(
-          new Request(MODEL_URL + '?test=' + location, {
-            method,
-            headers: { 'Accept-Encoding': gzip ? 'gzip' : 'identity', ...(tag && { 'If-None-Match': tag }) },
-          }),
-          bucket,
-          cache.serving
-        );
-      const tag = gzip ? GZIP_TAG : `"${MODEL_HASH}"`;
-      const head = await read('HEAD');
-      expect(head.status).toBe(200);
-      expect(head.body).toBeNull();
-      expect(head.headers.get('Content-Length')).toBe(gzip ? null : String(MODEL.length));
-      expect(head.headers.get('Content-Type')).toBe('model/obj');
-      expect(head.headers.get('Content-Encoding')).toBe(gzip ? 'gzip' : null);
-      expect(head.headers.get('ETag')).toBe(tag);
-      for (const method of ['GET', 'HEAD']) {
-        const valid = await read(method, '"old", ' + tag);
-        expect(valid.status).toBe(304);
-        expect(valid.body).toBeNull();
-        expect(valid.headers.get('ETag')).toBe(tag);
-        expect(valid.headers.get('Vary')).toBe('Accept-Encoding');
-      }
-      expect(get).not.toHaveBeenCalled();
-      const response = await read('GET', gzip ? `"${MODEL_HASH}"` : GZIP_TAG);
-      expect(response.status).toBe(200);
-      expect(Object.fromEntries(response.headers)).toEqual(Object.fromEntries(head.headers));
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (gzip) {
-        expect(bytes.length).toBeLessThan(MODEL.length);
-      }
-      expect(gzip ? new Uint8Array(gunzipSync(bytes)) : bytes).toEqual(MODEL);
-      expect(get).toHaveBeenCalledTimes(location === 'bucket' ? 1 : 0);
-      get.mockClear();
-      await cache.settle();
-    }
-    expect(cache.stored.size).toBe(2);
+    expect(gzip ? new Uint8Array(gunzipSync(bytes)) : bytes).toEqual(MODEL);
+    expect(get).toHaveBeenCalledTimes(location === 'bucket' ? 1 : 0);
+    get.mockClear();
+    await cache.settle();
   }
+  await checkModel('bucket', true);
+  await checkModel('bucket', false);
+  expect(cache.stored.size).toBe(2);
+  bucket.objects.clear();
+  await checkModel('edge', true);
+  await checkModel('edge', false);
+  expect(cache.stored.size).toBe(2);
 });
 
 test('gzip checks the original bundle hash before serving a model or validating a saved copy', async () => {

@@ -218,7 +218,7 @@ async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
 
 /* Leave time for the other candidates if a cold edge stalls past the eight-second artwork deadline. */
 async function tokenFileKit(request: TtsRequest, id: string) {
-  const path = TTS_API + 'factions/' + id + '.json?files=1';
+  const path = `${TTS_API}factions/${id}.json?files=1`;
   const timeout = AbortSignal.timeout(10_000);
   try {
     const response = await request(path, 'GET', timeout);

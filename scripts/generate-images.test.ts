@@ -52,7 +52,7 @@ test('one encode fills equivalent tiers and preserves every named variant and le
     for (const [key, entry] of Object.entries(lock)) {
       for (const { name, legacyPath, recipe } of planVariants(key, entry, sharp.versions)) {
         const bytes = readFileSync(path.join(store, name));
-        expect(JSON.parse(readFileSync(path.join(store, name + '.sha256'), 'utf8'))).toEqual(checksumRecord(bytes));
+        expect(JSON.parse(readFileSync(path.join(store, `${name}.sha256`), 'utf8'))).toEqual(checksumRecord(bytes));
         expect(readFileSync(path.join(root, 'public', legacyPath))).toEqual(bytes);
         if (recipe.tier !== 'canonical') {
           expect(readFileSync(path.join(root, 'public/m', name))).toEqual(bytes);

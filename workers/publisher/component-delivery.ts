@@ -100,7 +100,7 @@ export async function handleComponentRequest(
           headers: {
             'Content-Type': 'image/jpeg',
             'Cache-Control': 'public, max-age=3600',
-            ETag: '"' + revision + '"',
+            ETag: `"${revision}"`,
             'X-Table-File': file.customMetadata.tableFile,
           },
         });

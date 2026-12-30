@@ -33,12 +33,12 @@ const page = z.object({
       custom_metadata: z.object({ sha256: z.string().optional() }).nullish(),
     })
   ),
-  result_info: z.object({ cursor: z.string().nullish(), is_truncated: z.boolean().optional() }).optional(),
+  result_info: z.object({ cursor: z.string().nullish(), is_truncated: z.boolean().optional() }).default({}),
 });
 
 type Credentials = { accountId: string; token: string };
 type Known = Map<string, number | undefined>;
-type Stored = { bytes: number; sha256?: string };
+type Stored = { bytes: number; matchesHash: boolean };
 
 async function readPage(credentials: Credentials, cursor: string) {
   const url = new URL(
@@ -66,8 +66,8 @@ async function readPage(credentials: Credentials, cursor: string) {
 }
 
 function nextCursor(info: z.infer<typeof page>['result_info'], seen: Set<string>) {
-  const cursor = info?.cursor ?? '';
-  if (info?.is_truncated && !cursor) {
+  const cursor = info.cursor ?? '';
+  if (info.is_truncated && !cursor) {
     throw new Error('R2 truncated the listing without a cursor');
   }
   if (seen.has(cursor)) {
@@ -77,12 +77,21 @@ function nextCursor(info: z.infer<typeof page>['result_info'], seen: Set<string>
   return cursor;
 }
 
+function archivedFile(key: string) {
+  const path = `${TABLE_FILE_PREFIX}${key.slice(prefix.length)}`;
+  const file = parseTableFilePath(path);
+  if (!file) {
+    throw new Error(`R2 listed an invalid table file key ${key}`);
+  }
+  return { path, hash: file.hash };
+}
+
 function addObject(stored: Map<string, Stored>, object: z.infer<typeof page>['result'][number]) {
-  const path = tablePath.parse(TABLE_FILE_PREFIX + object.key.slice(prefix.length));
+  const { path, hash } = archivedFile(object.key);
   if (stored.has(path)) {
     throw new Error(`R2 listed ${path} twice`);
   }
-  stored.set(path, { bytes: object.size, sha256: object.custom_metadata?.sha256 });
+  stored.set(path, { bytes: object.size, matchesHash: object.custom_metadata?.sha256 === hash });
 }
 
 async function listArchive(credentials: Credentials) {
@@ -124,17 +133,21 @@ function readReference(file: string): Known {
   return new Map(Object.entries(inventory.parse(record)));
 }
 
-/* A starter embeds just the file names. Tables and catalogue replies carry full paths. Never execute saved Lua. */
-function issuedPaths(file: string): Known {
-  const data = readJson(file);
-  const paths: string[] = JSON.stringify(data).match(/\/published\/files\/[0-9a-f]{64}\.[a-z]+/g) ?? [];
+/* The starter embeds file names in a JSON literal. Read it without executing saved Lua. */
+function starterPaths(data: unknown) {
   const script = z.object({ LuaScript: z.string() }).safeParse(data);
   const names = script.data?.LuaScript.match(/local tableFiles = JSON\.decode\(\[====\[(.+?)\]====\]\)/)?.[1];
-  if (names) {
-    const files = z.record(z.string(), z.string()).parse(JSON.parse(names));
-    paths.push(...Object.values(files).map((name) => TABLE_FILE_PREFIX + name));
+  if (!names) {
+    return [];
   }
-  return pathsOnly(paths);
+  const files = z.record(z.string(), z.string()).parse(JSON.parse(names));
+  return Object.values(files).map((name) => `${TABLE_FILE_PREFIX}${name}`);
+}
+
+function issuedPaths(file: string): Known {
+  const data = readJson(file);
+  const paths = JSON.stringify(data).match(/\/published\/files\/[0-9a-f]{64}\.[a-z]+/g) ?? [];
+  return pathsOnly([...paths, ...starterPaths(data)]);
 }
 
 function include(known: Known, files: Known, source: string) {
@@ -156,7 +169,7 @@ function checkMetadata(stored: Map<string, Stored>) {
   let totalBytes = 0;
   for (const [path, object] of stored) {
     totalBytes += object.bytes;
-    if (object.sha256 !== parseTableFilePath(path)!.hash) {
+    if (!object.matchesHash) {
       problems.push(`Missing or incorrect SHA-256 metadata for ${path}`);
     }
     if (!object.bytes) {
@@ -190,11 +203,15 @@ async function references(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { live: { type: 'boolean' }, issued: { type: 'string', multiple: true }, snapshot: { type: 'string' } },
+    options: {
+      live: { type: 'boolean' },
+      issued: { type: 'string', multiple: true, default: [] },
+      snapshot: { type: 'string' },
+    },
   });
   const known: Known = new Map();
   const sources = positionals.map((file) => include(known, readReference(file), file));
-  for (const file of values.issued ?? []) {
+  for (const file of values.issued) {
     sources.push(include(known, issuedPaths(file), file));
   }
   if (values.live) {
@@ -206,14 +223,18 @@ async function references(args: string[]) {
   return { known, sources, snapshot: values.snapshot };
 }
 
+/* Include dynamic artwork absent from the static release index. Never replace an earlier baseline. */
+function writeInventory(snapshot: string, stored: Map<string, Stored>) {
+  const files = Object.fromEntries([...stored].map(([path, object]) => [path, object.bytes]));
+  writeFileSync(snapshot, `${JSON.stringify(files, null, 2)}\n`, { flag: 'wx' });
+}
+
 export async function auditTableFiles(args: string[], credentials: Credentials) {
   const { known, sources, snapshot } = await references(args);
   const stored = await listArchive(credentials);
   const report = checkArchive(known, stored);
   if (snapshot && !report.problems.length) {
-    /* Include dynamic artwork absent from the static release index. Never replace an earlier baseline. */
-    const files = Object.fromEntries([...stored].map(([path, object]) => [path, object.bytes]));
-    writeFileSync(snapshot, JSON.stringify(files, null, 2) + '\n', { flag: 'wx' });
+    writeInventory(snapshot, stored);
   }
   return { bucket, sources, ...report };
 }

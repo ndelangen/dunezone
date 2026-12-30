@@ -62,8 +62,8 @@ describe('Publication pickup during image recovery', () => {
   const path = '/asset-publishing/executor/take-work';
 
   test('charges one expired lease, holds that face and lets the other face through', async () => {
-    const t = applicationTest();
-    const front = await t.run(async (ctx) => {
+    const app = applicationTest();
+    const front = await app.run(async (ctx) => {
       await ctx.db.insert('admin_settings', {
         key: 'publication',
         publication_pickup_enabled: true,
@@ -71,29 +71,29 @@ describe('Publication pickup during image recovery', () => {
         updated_at: 1,
       });
       const job = { asset_type: 'token-disc', asset_data: {}, created_at: 1, updated_at: 1, attempt_counter: 0 };
-      const id = await ctx.db.insert('publication_jobs', {
+      const frontId = await ctx.db.insert('publication_jobs', {
         ...job,
         asset_id: assetId,
         status: 'in_progress',
         expires_at: Date.now() - 1,
       });
       await ctx.db.insert('publication_jobs', { ...job, asset_id: `${assetId}.back`, status: 'pending' });
-      return id;
+      return frontId;
     });
     const pickup = async (pendingImages?: string[]) =>
-      (await t.fetch(path, post({ schemaVersion: 1, pendingImages }, executorSecret))).json();
+      (await app.fetch(path, post({ schemaVersion: 1, pendingImages }, executorSecret))).json();
     const held = [publishedR2Key('token-disc', assetId)];
     expect(await pickup(held)).toMatchObject({ recovered: 1, items: [{ assetId: `${assetId}.back` }] });
     expect(await pickup(held)).toMatchObject({ recovered: 0, items: [] });
-    expect(await t.run((ctx) => ctx.db.get(front))).toMatchObject({ status: 'pending', attempt_counter: 1 });
+    expect(await app.run((ctx) => ctx.db.get(front))).toMatchObject({ status: 'pending', attempt_counter: 1 });
     expect(await pickup()).toMatchObject({ recovered: 0, items: [{ jobId: front }] });
-    expect(await t.run((ctx) => ctx.db.get(front))).toMatchObject({ status: 'in_progress', attempt_counter: 1 });
+    expect(await app.run((ctx) => ctx.db.get(front))).toMatchObject({ status: 'in_progress', attempt_counter: 1 });
   });
 
   test('bounds the number and length of image keys within the executor request limit', async () => {
-    const t = applicationTest();
+    const app = applicationTest();
     const pickup = (pendingImages: string[]) =>
-      t.fetch(path, post({ schemaVersion: 1, pendingImages }, executorSecret));
+      app.fetch(path, post({ schemaVersion: 1, pendingImages }, executorSecret));
     expect((await pickup(Array(64).fill('a'.repeat(200)))).status).toBe(200);
     expect((await pickup(Array(65).fill('a'))).status).toBe(400);
     expect((await pickup(['a'.repeat(201)])).status).toBe(400);
@@ -105,15 +105,15 @@ describe('Publication recovery', () => {
   const identity = { schemaVersion: 1, assetType: 'faction_sheet', assetId, cacheToken: legacyToken };
 
   test('confirms only the accepted token for the exact asset after the job is gone', async () => {
-    const { t, jobId } = await publicationFixture();
+    const { t: app, jobId } = await publicationFixture();
     const cacheToken = 'new-token';
-    const completed = await t.fetch(
+    const completed = await app.fetch(
       '/asset-publishing/executor/complete-job',
       post({ schemaVersion: 1, jobId, cacheToken }, executorSecret)
     );
     expect(await completed.json()).toMatchObject({ status: 'completed' });
     const accepted = { ...identity, cacheToken };
-    const response = await t.fetch(path, post(accepted, executorSecret));
+    const response = await app.fetch(path, post(accepted, executorSecret));
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(await response.json()).toEqual({ ok: true, current: true });
 
@@ -122,15 +122,15 @@ describe('Publication recovery', () => {
       { ...accepted, assetType: 'faction-token' },
       { ...accepted, assetId: 'z'.repeat(24) },
     ]) {
-      const stale = await t.fetch(path, post(other, executorSecret));
+      const stale = await app.fetch(path, post(other, executorSecret));
       expect(await stale.json()).toEqual({ ok: true, current: false });
     }
   });
 
   test('confirms the accepted revision of a faction leader after completion deletes its job', async () => {
-    const t = applicationTest();
-    const owner = await factionAuthor(t, 'Faction author');
-    await t.run((ctx) =>
+    const app = applicationTest();
+    const owner = await factionAuthor(app, 'Faction author');
+    await app.run((ctx) =>
       ctx.db.insert('admin_settings', {
         key: 'publication',
         publication_pickup_enabled: true,
@@ -140,31 +140,31 @@ describe('Publication recovery', () => {
     );
     const faction = await owner.mutation(api.factions.create, { data: assetPublishingFaction, group_id: null });
     const leaderId = `${faction._id}.${faction.data.factionLeader.memberId}`;
-    const { items } = await t.mutation(internal.publicationJobs.takeWork, {});
+    const { items } = await app.mutation(internal.publicationJobs.takeWork, {});
     const { jobId } = items.find((item) => item.assetType === 'faction-leader' && item.assetId === leaderId)!;
-    const snapshot = await t.query(internal.publicationJobs.readJobForRender, { jobId });
+    const snapshot = await app.query(internal.publicationJobs.readJobForRender, { jobId });
     const cacheToken = crypto.randomUUID();
-    const completed = await t.fetch(
+    const completed = await app.fetch(
       '/asset-publishing/executor/complete-job',
       post({ schemaVersion: 1, jobId, cacheToken, payloadHash: snapshot!.payloadHash }, executorSecret)
     );
     expect(await completed.json()).toMatchObject({ status: 'completed' });
-    expect(await t.run((ctx) => ctx.db.get(jobId))).toBeNull();
+    expect(await app.run((ctx) => ctx.db.get(jobId))).toBeNull();
 
     const leader = { schemaVersion: 1, assetType: 'faction-leader', assetId: leaderId };
-    const accepted = await t.fetch(path, post({ ...leader, cacheToken }, executorSecret));
+    const accepted = await app.fetch(path, post({ ...leader, cacheToken }, executorSecret));
     expect(await accepted.json()).toEqual({ ok: true, current: true });
-    const other = await t.fetch(path, post({ ...leader, cacheToken: crypto.randomUUID() }, executorSecret));
+    const other = await app.fetch(path, post({ ...leader, cacheToken: crypto.randomUUID() }, executorSecret));
     expect(await other.json()).toEqual({ ok: true, current: false });
   });
 
   test('requires executor credentials and a complete identity', async () => {
-    const t = applicationTest();
+    const app = applicationTest();
     for (const secret of [undefined, activationSecret, 'wrong-secret']) {
-      expect((await t.fetch(path, post(identity, secret))).status).toBe(404);
+      expect((await app.fetch(path, post(identity, secret))).status).toBe(404);
     }
     for (const invalid of [{ assetType: 'unknown' }, { assetId: '' }, { cacheToken: '' }, { schemaVersion: 2 }]) {
-      expect((await t.fetch(path, post({ ...identity, ...invalid }, executorSecret))).status).toBe(400);
+      expect((await app.fetch(path, post({ ...identity, ...invalid }, executorSecret))).status).toBe(400);
     }
   });
 });

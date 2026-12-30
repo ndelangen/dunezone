@@ -160,7 +160,7 @@ http.route({
 http.route({
   path: '/asset-publishing/executor/is-current-publication',
   method: 'POST',
-  handler: httpAction(async (ctx, request) =>
+  handler: httpAction((ctx, request) =>
     handleAuthenticatedJson(request, {
       expectedSecret: executorSecret(),
       schema: isCurrentPublicationRequestSchema,

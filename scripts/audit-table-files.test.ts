@@ -28,7 +28,7 @@ function temporary(data?: unknown) {
 
 function object(file: string, size: number) {
   const name = path.basename(file);
-  return { key: 'table-files/' + name, size, custom_metadata: { sha256: name.split('.')[0] } };
+  return { key: `table-files/${name}`, size, custom_metadata: { sha256: name.split('.')[0] } };
 }
 
 function responses(...payloads: unknown[]) {
@@ -64,7 +64,7 @@ test('the first live audit lists R2 directly and preserves dynamic files for sub
   expect(JSON.parse(readFileSync(snapshot, 'utf8'))).toEqual({ [live]: 120, [dynamic]: 90 });
   expect(fetcher).toHaveBeenCalledTimes(3);
   const [[manifest, init], ...requests] = fetcher.mock.calls;
-  expect(manifest).toBe(base + '/obj/table-files.json');
+  expect(manifest).toBe(`${base}/obj/table-files.json`);
   expect(new Headers(init?.headers).has('Authorization')).toBe(false);
   for (const [url, options] of requests) {
     const target = new URL(new Request(url).url);
@@ -74,7 +74,7 @@ test('the first live audit lists R2 directly and preserves dynamic files for sub
     );
     expect(target.searchParams.get('prefix')).toBe('table-files/');
     expect(options).toMatchObject({ method: 'GET', redirect: 'error' });
-    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer ' + credentials.token);
+    expect(new Headers(options?.headers).get('Authorization')).toBe(`Bearer ${credentials.token}`);
   }
   expect(new URL(new Request(requests[1][0]).url).searchParams.get('cursor')).toBe('next+/=');
 
@@ -87,9 +87,9 @@ test('a later release preserves known lengths across deployments, game saves and
   const manifest = temporary({ [old]: '/obj/board/old.obj' });
   const deployCache = temporary({ schemaVersion: 1, origin: base, entries: [live, old] });
   const earlier = temporary({ [old]: 81, [dynamic]: 90 });
-  const save = temporary({ ObjectStates: [{ CustomImage: { ImageURL: base + dynamic } }] });
+  const save = temporary({ ObjectStates: [{ CustomImage: { ImageURL: `${base}${dynamic}` } }] });
   const names = JSON.stringify({ '/obj/board/old.obj': path.basename(old) });
-  const starter = temporary({ LuaScript: 'local tableFiles = JSON.decode([====[' + names + ']====])' });
+  const starter = temporary({ LuaScript: `local tableFiles = JSON.decode([====[${names}]====])` });
   const bad = { ...object(live, 120), custom_metadata: { sha256: 'a'.repeat(64) } };
   const output = temporary();
   responses(current, { success: true, result: [object(old, 80), bad] });
@@ -140,6 +140,7 @@ test.each([
   { name: 'rejected', pages: [new Response(null, { status: 403 })] },
   { name: 'unsuccessful', pages: [{ success: false, result: [] }] },
   { name: 'malformed', pages: [{ success: true, result: [{ key: 'other/one.jpg', size: 1 }] }] },
+  { name: 'misnamed', pages: [{ success: true, result: [{ key: 'table-files/invalid.jpg', size: 1 }] }] },
   { name: 'duplicated', pages: [{ success: true, result: [object(live, 120), object(live, 120)] }] },
   { name: 'truncated', pages: [{ success: true, result: [], result_info: { is_truncated: true } }] },
   { name: 'cyclic', pages: Array(2).fill({ success: true, result: [], result_info: { cursor: 'next' } }) },

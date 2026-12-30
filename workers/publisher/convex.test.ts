@@ -111,7 +111,7 @@ describe('Convex Publication client', () => {
       .mockResolvedValueOnce(Response.json({ ok: true, current: false }))
       .mockResolvedValueOnce(Response.json({ ok: true, current: 'false' }));
     const client = new ConvexPublisherClient({ executorBaseUrl, executorToken: 'executor-secret', fetcher });
-    const assetId = 'k1'.repeat(12) + '.back';
+    const assetId = `${'k1'.repeat(12)}.back`;
     const check = () => client.isCurrentPublication('faction-token', assetId, 'candidate');
     await expect(check()).resolves.toBe(true);
     const [url, options] = fetcher.mock.calls[0];

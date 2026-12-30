@@ -402,6 +402,7 @@ describe('production TTS starter check', () => {
     token: pick.token,
     tokenBack: pick.tokenBack,
   });
+  const fileKitPath = (pick: typeof own) => `${api}factions/${pick.id}.json?files=1`;
   const fileKit = (pick: typeof own, file: string) => Response.json({ ...kitFor(pick), files: { [pick.token]: file } });
   function responses() {
     const starter = { Hands: { Enable: true }, ObjectStates: [hand], LuaScript: script };
@@ -442,7 +443,7 @@ describe('production TTS starter check', () => {
         api + 'factions/' + pick.id + '.json',
         imagePath(pick.id, 'png'),
         imagePath(pick.id, 'jpg'),
-        api + 'factions/' + pick.id + '.json?files=1',
+        fileKitPath(pick),
         file,
       ].map((path) => APPLICATION_ORIGIN + path)
     );
@@ -471,7 +472,7 @@ describe('production TTS starter check', () => {
     fetcher
       .mockResolvedValueOnce(pngResponse())
       .mockResolvedValueOnce(jpegResponse(bytes))
-      .mockResolvedValueOnce(Response.json({ ...kit, files: { [kit.token + '-old']: filePath(bytes) } }));
+      .mockResolvedValueOnce(Response.json({ ...kit, files: { [`${kit.token}-old`]: filePath(bytes) } }));
     await expect(verify()).rejects.toThrow('hashed JPEG');
     expect(fetcher).toHaveBeenCalledTimes(8);
   });
@@ -496,10 +497,10 @@ describe('production TTS starter check', () => {
       .mockResolvedValueOnce(jpegResponse(bytes));
     await expect(verify()).resolves.toBe(imagePath(other.id, 'jpg'));
     expect(fetcher.mock.calls.slice(7).map(([url]) => url)).toEqual([
-      APPLICATION_ORIGIN + api + 'factions/' + own.id + '.json?files=1',
+      APPLICATION_ORIGIN + fileKitPath(own),
       APPLICATION_ORIGIN + imagePath(other.id, 'png'),
       APPLICATION_ORIGIN + imagePath(other.id, 'jpg'),
-      APPLICATION_ORIGIN + api + 'factions/' + other.id + '.json?files=1',
+      APPLICATION_ORIGIN + fileKitPath(other),
       APPLICATION_ORIGIN + file,
     ]);
   });
@@ -672,7 +673,7 @@ describe('production TTS starter check', () => {
       [APPLICATION_ORIGIN + own.token.split('?')[0], 'HEAD'],
       [APPLICATION_ORIGIN + imagePath(other.id, 'png'), 'GET'],
       [APPLICATION_ORIGIN + imagePath(other.id, 'jpg'), 'GET'],
-      [APPLICATION_ORIGIN + api + 'factions/' + other.id + '.json?files=1', 'GET'],
+      [APPLICATION_ORIGIN + fileKitPath(other), 'GET'],
       [APPLICATION_ORIGIN + file, 'GET'],
     ]);
   });

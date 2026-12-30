@@ -2,7 +2,7 @@
 
 import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { factionTokenStackKey } from '@shared/play/factionToken';
-import { act, cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import type { TableProjection } from '@app/db/tabletop/TableSession';
@@ -28,8 +28,8 @@ function Game({ front }: { front: string }) {
 
 test('the hand counts load a republished emblem when another game uses the same faction', async () => {
   const front = publishedHref('faction-token', 'a'.repeat(32));
-  const first = '/published/files/' + '1'.repeat(64) + '.jpg';
-  const second = '/published/files/' + '2'.repeat(64) + '.jpg';
+  const first = `/published/files/${'1'.repeat(64)}.jpg`;
+  const second = `/published/files/${'2'.repeat(64)}.jpg`;
   vi.stubGlobal(
     'fetch',
     vi
@@ -44,10 +44,9 @@ test('the hand counts load a republished emblem when another game uses the same 
     this.dispatchEvent(new Event('load'));
   });
   const view = render(<Game front={front} />);
-  await act(async () => {});
+  await waitFor(() => expect(images).toHaveBeenCalledExactlyOnceWith(first));
   view.unmount();
   await Promise.resolve();
   render(<Game front={front} />);
-  await act(async () => {});
-  expect(images.mock.calls.flat()).toEqual([first, second]);
+  await waitFor(() => expect(images.mock.calls.flat()).toEqual([first, second]));
 });

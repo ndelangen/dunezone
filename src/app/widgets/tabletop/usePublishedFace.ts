@@ -34,7 +34,7 @@ function forTable(table: object) {
 export function usePublishedFace(href: string | undefined): Texture | undefined {
   const table = useContext(ImageFilesContext) ?? standalone;
   const subscribe = useCallback(
-    (onChange: () => void) => (href ? forTable(table)(href, onChange) : () => {}),
+    (onChange: () => void) => (href ? forTable(table)(href, onChange) : () => undefined),
     [href, table]
   );
   const snapshot = useCallback(() => (href ? textures.get(table)?.peek(href) : undefined), [href, table]);
