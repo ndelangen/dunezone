@@ -52,6 +52,19 @@ function hit(mesh: Mesh, sign: number, x: number, z: number) {
   return ray.intersectObject(mesh)[0];
 }
 
+test('both paper faces keep the printed artwork upright after a flip', () => {
+  for (const sign of [-1, 1]) {
+    for (const [x, z, u, v] of [
+      [1.125, 0.45, 0.25, 0.6],
+      [-0.9, 0.9, 0.7, 0.7],
+    ] as const) {
+      const print = hit(face, sign, x, z)!.uv!;
+      expect(print.x).toBeCloseTo(u, 4);
+      expect(print.y).toBeCloseTo(v, 4);
+    }
+  }
+});
+
 test('the token print runs continuously around both sides, recessed below the paper', () => {
   const plate = new Box3().setFromObject(face);
   const print = new Box3().setFromObject(token);
