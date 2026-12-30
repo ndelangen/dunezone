@@ -1,0 +1,19 @@
+version: 1
+review:
+  trigger: pushes
+  review_drafts: false
+  tier: standard
+  summary:
+    update_description: false
+  fix:
+    links: "off"
+    fix_all: false
+    auto_resolve: false
+    resolve_threads: false
+  status_check:
+    enabled: false
+  auto_approve:
+    enabled: false
+  merge_gate:
+    enabled: false
+    mode: advisory

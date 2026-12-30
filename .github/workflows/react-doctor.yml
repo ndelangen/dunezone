@@ -1,0 +1,42 @@
+name: React Doctor
+
+on:
+  pull_request:
+    paths:
+      - "src/**/*.ts"
+      - "src/**/*.tsx"
+      - "tools/svg-authoring/**/*.ts"
+      - "tools/svg-authoring/**/*.tsx"
+      - ".github/workflows/react-doctor.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: react-doctor-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: React Doctor advisory review
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Find the PR's merge base without downloading every revision of the artwork.
+          filter: blob:none
+          fetch-depth: 0
+          persist-credentials: false
+      # The action writes its report to the job summary even with PR comments off.
+      - uses: millionco/react-doctor@695e46eee203a5d1855020191aa7e9c010a1250e # v2.4.0
+        env:
+          REACT_DOCTOR_NO_TELEMETRY: "1"
+          npm_config_ignore_scripts: "true"
+        with:
+          version: "0.9.23"
+          scope: changed
+          blocking: none
+          comment: false
+          review-comments: false
+          commit-status: false

@@ -1,8 +1,23 @@
 # Automatic code-health reports
 
 The extra checks run through GitHub and CI. They need no manual review request or agent instruction.
-All five tools use free offerings, and the workflows use standard GitHub-hosted runners for this
+The tools use free offerings, and the workflows use standard GitHub-hosted runners for this
 public repository. Axe-core is excluded.
+
+## Advisory pull request reviews
+
+Keep review tools outside the required checks. They can report findings on a pull request.
+Leave automatic fixes and approvals off. When a free allowance runs out, reviews can wait for
+the next reset. A skipped review tells us nothing about the change.
+
+The [React Doctor workflow](../../.github/workflows/react-doctor.yml) reports new findings in
+the job summary for TypeScript changes under `src` and `tools/svg-authoring`. It has read access
+to repository contents. Findings do not fail the job.
+
+[cubic](../../cubic.yaml) and [MergeHarbor](../../.mergeharbor.yml) leave the pull request
+description, review conversations and merge decision to the people working on the change.
+[CodeAnt](../../.codeant/quality_gates_conditions.json) has its quality gate disabled.
+These settings apply when the corresponding GitHub App has access to this repository.
 
 ## Source and test reports
 
