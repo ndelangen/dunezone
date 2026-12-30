@@ -960,6 +960,7 @@ export default defineSchema({
   })
     .index('by_video_flagged_by', ['video_id', 'flagged_by'])
     .index('by_video_reason_round', ['video_id', 'reason', 'round'])
+    .index('by_video_round', ['video_id', 'round'])
     .index('by_flagged_by', ['flagged_by']),
   /** A detail a viewer suggested for a video: it shows at once, marked, until an admin accepts or declines it. */
   video_suggestions: defineTable({

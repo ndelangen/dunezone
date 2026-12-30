@@ -114,8 +114,9 @@ function Queues() {
   const removal = (video: Video) => (
     <HoldAction label="Remove video" verb="remove" pending={remove.isPending} onConfirm={() => removeVideo(video.id)} />
   );
-  /* Accept and Decline wait while an answer is on its way, so a second press cannot contradict the first. */
+  /* The actions wait while an answer is on its way, so a second press cannot repeat or contradict the first. */
   const waiting = answer.isPending ? 'Sending your answer' : undefined;
+  const keeping = keep.isPending ? 'Sending your answer' : undefined;
   const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons }) => ({
     id: video.id,
     video,
@@ -129,6 +130,7 @@ function Queues() {
     ),
     by: `Posted by ${by(postedBy)}`,
     keep: () => keepVideo(video.id),
+    waiting: keeping,
     drop: removal(video),
   }));
   const fresh: Entry[] = data.fresh.map(({ video, postedBy }) => ({
@@ -141,6 +143,7 @@ function Queues() {
     ),
     by: `Posted by ${by(postedBy)}`,
     keep: () => keepVideo(video.id),
+    waiting: keeping,
     drop: removal(video),
   }));
   const suggestions: Entry[] = data.suggestions.map((suggestion) => ({

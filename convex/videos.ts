@@ -508,19 +508,16 @@ export const reviewQueue = adminQuery({
  * A flag made after the admin's answer belongs to a later round, so the next run leaves it alone.
  */
 async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>, round: number) {
-  let cleared = 0;
-  for await (const row of ctx.db
+  /* Read through the round, so later flags are never touched, however many there are. */
+  const rows = await ctx.db
     .query('video_flags')
-    .withIndex('by_video_flagged_by', (q) => q.eq('video_id', videoId))) {
-    if ((row.round ?? 0) > round) {
-      continue;
-    }
+    .withIndex('by_video_round', (q) => q.eq('video_id', videoId).lte('round', round))
+    .take(FLAG_BATCH);
+  for (const row of rows) {
     await ctx.db.delete(row._id);
-    cleared += 1;
-    if (cleared >= FLAG_BATCH) {
-      await ctx.scheduler.runAfter(0, internal.videos.clearOlderFlags, { videoId, round });
-      return;
-    }
+  }
+  if (rows.length === FLAG_BATCH) {
+    await ctx.scheduler.runAfter(0, internal.videos.clearOlderFlags, { videoId, round });
   }
 }
 
