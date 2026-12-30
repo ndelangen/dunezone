@@ -5,6 +5,8 @@ review:
   tier: standard
   summary:
     update_description: false
+  comments:
+    include_fix_prompt: false
   fix:
     links: "off"
     fix_all: false
@@ -16,4 +18,3 @@ review:
     enabled: false
   merge_gate:
     enabled: false
-    mode: advisory
