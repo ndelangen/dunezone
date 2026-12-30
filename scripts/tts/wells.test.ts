@@ -28,7 +28,7 @@ test('a card lies in the recess clear of the bed and the next card', async () =>
     const tray = new OBJLoader().parse(readFileSync(join(root, 'wells/tray.obj'), 'utf8'));
     tray.scale.setScalar(0.01);
     const bounds = new Box3().setFromObject(tray);
-    expect(19.03 + bounds.min.x).toBeGreaterThan(17.84); // storm rail
+    expect(19.03 + bounds.min.x).toBeGreaterThan(17.84); /* storm rail */
     expect(bounds.max.x - bounds.min.x).toBeLessThan(2.33);
     expect(bounds.max.z - bounds.min.z).toBeLessThan(3.34);
     const hit = (x: number, z: number) => {
@@ -44,7 +44,10 @@ test('a card lies in the recess clear of the bed and the next card', async () =>
       }
     }
     expect(hit(1.02, 0).point.y).toBeGreaterThan(bed);
-    // Both textures leave the recess dark. Only the lot lights the second band.
+    /**
+     * Both textures leave the recess dark.
+     * Only the lot lights the second band.
+     */
     const swatch = async (name: string) => {
       const { data, info } = await sharp(join(root, 'wells', name + '.png'))
         .raw()

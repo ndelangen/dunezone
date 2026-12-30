@@ -165,7 +165,7 @@ function nextPageSize(current: number, status: DraftPage['pageStatus']) {
     }
     return Math.floor(current / 2);
   }
-  // Grow back after a dense stretch without forcing the next page to split all over again.
+  /* Grow back after a dense stretch without forcing the next page to split all over again. */
   return status === 'SplitRecommended' ? current : Math.min(DRAFT_CATALOGUE_PAGE_SIZE, current * 2);
 }
 
@@ -190,7 +190,10 @@ async function draftVariants(query: TtsQuery, ruleset: RulesetSupply['ruleset'])
         paginationOpts: { cursor, numItems, maximumBytesRead: DRAFT_CATALOGUE_PAGE_BYTES },
       })
     );
-    // A byte-limited page can be incomplete. Retry from its start before accepting any rows.
+    /**
+     * A byte-limited page can be incomplete.
+     * Retry from its start before accepting any rows.
+     */
     numItems = nextPageSize(numItems, result.pageStatus);
     if (result.pageStatus === 'SplitRequired') {
       continue;
@@ -356,7 +359,7 @@ function shieldRevision(token: Definition['token'], { name, hero }: NonNullable<
   if (!token || !hero) {
     return null;
   }
-  // Bump when the shield layout, Desdemona font or output recipe changes.
+  /* Bump when the shield layout, Desdemona font or output recipe changes. */
   const inputs = [
     'desdemona-shield-v1',
     token,

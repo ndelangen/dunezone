@@ -48,7 +48,7 @@ describe('publisher Static Assets assembly', () => {
     const { app, publisher, headers } = fixture();
     const relative = 'downloads/dune-zone.json';
     const download = path.join(publisher, relative);
-    // A previous local session must never become part of the player download.
+    /* A previous local session must never become part of the player download. */
     mkdirSync(path.join(app, 'downloads'));
     writeFileSync(path.join(app, relative), '{"LuaScriptState":"private game"}');
     writeFileSync(headers, readFileSync(path.resolve(import.meta.dirname, '../workers/publisher/_headers')));

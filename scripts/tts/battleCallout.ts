@@ -4,7 +4,10 @@ import { join } from 'node:path';
 const pixel = 0.024;
 type Point = { x: number; z: number; nx: number; nz: number };
 
-// Draw in the website's coordinates. TTS mirrors OBJ X, and page Y runs towards negative Z.
+/**
+ * Draw in the website's coordinates.
+ * TTS mirrors OBJ X, and page Y runs towards negative Z.
+ */
 function arc(points: Point[], x: number, y: number, r: number, start: number, end: number, steps: number) {
   const outward = end > start ? 1 : -1;
   for (let i = 0; i <= steps; i++) {
@@ -15,8 +18,10 @@ function arc(points: Point[], x: number, y: number, r: number, start: number, en
   }
 }
 
-// CalloutSurface centres the 188 × 38 action row under a 500 × 224 capsule
-// with a one-pixel overlap. Its two 12px shoulders curve inwards.
+/**
+ * CalloutSurface centres the 188 × 38 action row under a 500 × 224 capsule with a one-pixel overlap.
+ * Its two 12px shoulders curve inwards.
+ */
 function panel() {
   const points: Point[] = [];
   arc(points, 138, 0, 112, -90, 90, 48);
@@ -28,7 +33,7 @@ function panel() {
   return points;
 }
 
-// BattleControls.module.css rounds only the outer lower corners of the split row.
+/* BattleControls.module.css rounds only the outer lower corners of the split row. */
 function action(width: number, bottomLeft: number, bottomRight: number) {
   const points: Point[] = [];
   const half = width / 2;
@@ -46,7 +51,10 @@ function disc(steps: number) {
   return points;
 }
 
-// Both halves run from the origin to +Z. Positive OBJ X lands on the left in TTS.
+/**
+ * Both halves run from the origin to +Z.
+ * Positive OBJ X lands on the left in TTS.
+ */
 function pointer(x: 1 | -1) {
   const [a, b] = x === 1 ? [2, 3] : [3, 2];
   return `v 0 0 0
@@ -117,7 +125,7 @@ function solid(points: Point[], height: number, token = false) {
   function vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
     vertices.push(`v ${round(x)} ${round(y)} ${round(z)}`);
     normals.push(`vn ${round(nx)} ${ny} ${round(nz)}`);
-    // Keep token art upright on either face when a player flips their disc.
+    /* Keep token art upright on either face when a player flips their disc. */
     const u = 0.5 - (Math.sign(y) * x) / (180 * pixel);
     const v = 0.5 + z / (180 * pixel);
     uv.push(token ? `vt ${round(u)} ${round(v)}` : 'vt 0.5 0.5');
@@ -145,7 +153,10 @@ function solid(points: Point[], height: number, token = false) {
 
   const top = height / 2;
   const bevel = height * 0.24;
-  // The normals turn through the bevel. Leave both broad faces flat for Lua tinting.
+  /**
+   * The normals turn through the bevel.
+   * Leave both broad faces flat for Lua tinting.
+   */
   const profile = [
     [top, bevel, 1],
     [top - bevel, 0, 0],

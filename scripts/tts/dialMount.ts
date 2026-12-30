@@ -11,8 +11,10 @@ const floor = 0.05;
 const face = 0.073;
 const brass = 0.081;
 
-// Two semicircles joined by the straight sides of the plate. A single
-// socket has no straight sides and needs only one vertex at each join.
+/**
+ * Two semicircles joined by the straight sides of the plate.
+ * A single socket has no straight sides and needs only one vertex at each join.
+ */
 function capsule(radius: number, reach: number, steps: number, z = 0) {
   const points: Loop = [];
   for (const sign of [1, -1]) {
@@ -24,7 +26,7 @@ function capsule(radius: number, reach: number, steps: number, z = 0) {
   return points;
 }
 
-// Major marks extend farther across the brass ring at each third tick.
+/* Major marks extend farther across the brass ring at each third tick. */
 function ticks(z: number) {
   return Array.from({ length: 24 }, (_, i) => {
     const angle = (i * Math.PI) / 12;
@@ -68,7 +70,7 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
     }
   }
 
-  // Give each change of slope its own normals so the bevels catch the light.
+  /* Give each change of slope its own normals so the bevels catch the light. */
   function bevel(path: (r: number) => Loop, profile: Section[]) {
     for (let step = 1; step < profile.length; step++) {
       const [r, y] = profile[step - 1]!;
@@ -84,7 +86,7 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
   }
 
   if (part === 'collider') {
-    // A convex pickup surface ends at the floor of every socket.
+    /* A convex pickup surface ends at the floor of every socket. */
     cap(edge(0.73), 0, [], true);
     bevel(edge, [
       [0.73, 0],

@@ -6,7 +6,7 @@ const coverHalf = 2.53;
 const half = 2.65;
 const corner = 0.4;
 
-// Each band samples the centre of one swatch in the table's rail.png.
+/* Each band samples the centre of one swatch in the table's rail.png. */
 const finishes = ['charcoal', 'groove', 'bronze', 'satin'] as const;
 type Band = [inset: number, height: number, angle: number, finish?: (typeof finishes)[number]];
 const rim: Band[] = [
@@ -39,7 +39,7 @@ function model(part: (typeof parts)[number]) {
   function vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
     vertices.push(`v ${round(x)} ${y} ${round(z)}`);
     normals.push(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
-    // TTS mirrors OBJ X on import and flips over local Z to show the back.
+    /* TTS mirrors OBJ X on import and flips over local Z to show the back. */
     if (printed) {
       uv.push(`vt ${round(0.5 - (Math.sign(y) * x) / (2 * coverHalf))} ${round(0.5 + z / (2 * coverHalf))}`);
     }
@@ -49,7 +49,10 @@ function model(part: (typeof parts)[number]) {
     const ref = (i: number) => `${i}/${printed ? i : texture}/${i}`;
     faces.push(`f ${ref(a)} ${ref(b)} ${ref(c)}`);
   }
-  // All rings share four arc centres. The straight rails meet each arc tangentially.
+  /**
+   * All rings share four arc centres.
+   * The straight rails meet each arc tangentially.
+   */
   const count = 4 * (steps + 1);
   function ring(inset: number, y: number, angle: number) {
     const first = vertices.length + 1;
@@ -92,7 +95,10 @@ function model(part: (typeof parts)[number]) {
     }
   }
 
-  // Each strip takes its finish from the second ring. Reverse that order on the back.
+  /**
+   * Each strip takes its finish from the second ring.
+   * Reverse that order on the back.
+   */
   const back = bands.map<Band>(([inset, y, angle], i) => [inset, -y, 180 - angle, bands[i + 1]?.[3]]);
   const profile = [...bands, ...back.toReversed()];
   let previous = 0;

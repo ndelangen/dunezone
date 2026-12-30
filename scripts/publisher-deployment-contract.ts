@@ -173,7 +173,10 @@ export async function verifyTtsStarter(
   invariant(typeof id === 'string' && publicId.test(id), 'Missing playable TTS ruleset');
   const { ruleset, factions } = await json(api + 'rulesets/' + id + '.json');
   invariant(object(ruleset, 'TTS ruleset').id === id && Array.isArray(factions), 'Missing TTS draft');
-  // Readiness checks the board and decks. A ruleset can use editions outside its own list.
+  /**
+   * Readiness checks the board and decks.
+   * A ruleset can use editions outside its own list.
+   */
   const published = factions.filter((row) => row?.published === true && typeof row.linked === 'boolean');
   const pick = published.find((row) => row.linked === true) ?? published[0];
   invariant(typeof pick?.id === 'string' && publicId.test(pick.id), 'Missing published TTS faction');
@@ -188,7 +191,10 @@ export async function verifyTtsStarter(
     'The TTS faction kit must match the draft and include both token faces'
   );
 
-  // Published editions may still be waiting for artwork. Try at most three fronts.
+  /**
+   * Published editions may still be waiting for artwork.
+   * Try at most three fronts.
+   */
   const candidates = [pick, ...published.filter((row) => row.id !== pick.id)].slice(0, 3);
   for (const candidate of candidates) {
     invariant(typeof candidate.id === 'string' && publicId.test(candidate.id), 'Invalid TTS faction ID');

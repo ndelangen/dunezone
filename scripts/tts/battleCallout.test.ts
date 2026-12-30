@@ -35,7 +35,7 @@ function models() {
   }
 }
 
-// Probe in CSS pixels from the middle of the piece, after TTS mirrors X.
+/* Probe in CSS pixels from the middle of the piece, after TTS mirrors X. */
 function pick(mesh: Mesh, x: number, y: number, side = 1) {
   const ray = new Raycaster(new Vector3(-x * 0.024, side, -y * 0.024), new Vector3(0, -side, 0));
   return ray.intersectObject(mesh)[0];

@@ -47,7 +47,7 @@ test('prediction emblems keep their full outline, including the CHOAM substitute
     for (const name of ['generic/choam', 'emblem/atreides', 'generic/x']) {
       expect(await generate(name)).toBe(1);
       const { width } = await bounds(join(root, name.replace('/', '-') + '.png'), 520);
-      // 230 pixels of ink, six pixels of paper on each side, printed at double size.
+      /* 230 pixels of ink, six pixels of paper on each side, printed at double size. */
       expect(width).toBeGreaterThanOrEqual(483);
     }
   } finally {

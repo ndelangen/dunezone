@@ -112,7 +112,7 @@ function planShape(target: ImageTarget): PlanShape | null {
   return target.path.endsWith('/card.jpg') ? 'card' : null;
 }
 
-// A publication token may contain characters that need encoding in a cache header.
+/* A publication token may contain characters that need encoding in a cache header. */
 function publicationHint(hint: string, crest: boolean) {
   const pattern = crest ? /^[\w.%~-]{1,256}$/ : /^[a-zA-Z0-9._~:-]{1,256}$/;
   const encoded = crest ? encodeURIComponent(hint) : hint;
@@ -133,7 +133,7 @@ function imageRevision(params: URLSearchParams, target: ImageTarget): ImageRevis
 function sourceUrl(url: URL, path: string, version: ImageRevision, shape?: PlanShape) {
   const { pinned } = version;
   const original = new URL(path, url.origin);
-  // A pin selects the exact image even during the leader lookup's 60-second cache lifetime.
+  /* A pin selects the exact image even during the leader lookup's 60-second cache lifetime. */
   if (pinned) {
     original.searchParams.set('componentRevision', version.revision);
   }
@@ -186,7 +186,7 @@ async function readJpeg(source: Response, { shape, cover }: ImageSpec) {
   }
   const jpeg = await source.bytes();
   const original = jpegProfile(jpeg);
-  // Full-size user images share the thumbnail namespace.
+  /* Full-size user images share the thumbnail namespace. */
   if (cover && ![original.widthPx, original.heightPx].every(thumbnailEdge)) {
     return null;
   }
@@ -194,7 +194,7 @@ async function readJpeg(source: Response, { shape, cover }: ImageSpec) {
 }
 
 async function renderPng(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape?: PlanShape) {
-  // Setting quality for PNG allows palette reduction.
+  /* Setting quality for PNG allows palette reduction. */
   const result = await images.input(new Response(jpeg).body!).output({ format: 'image/png' });
   const output = new Response(result.image());
   if (!shape) {

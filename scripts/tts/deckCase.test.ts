@@ -30,8 +30,10 @@ test('the deck case leaves the rail and adjacent card wells clear', () => {
       const ray = new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0));
       return ray.intersectObject(mesh)[0];
     };
-    // The emblem lies at 0.58. The raised lip protects it, and the flat
-    // picking surface covers the whole top even across the recessed centre.
+    /**
+     * The emblem lies at 0.58.
+     * The raised lip protects it, and the flat picking surface covers the whole top even across the recessed centre.
+     */
     expect(pick(body, 0, 0)?.point.y).toBeLessThan(0.58);
     expect(pick(body, 1, 0)?.point.y).toBeGreaterThan(0.58);
     expect(pick(body, 1, 0)?.uv?.x).toBe(0.875);

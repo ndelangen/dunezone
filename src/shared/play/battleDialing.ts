@@ -37,7 +37,7 @@ function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: num
   const { amounts, bySpice, limit } = choices;
   const cost = quantity * face.supportCost;
   const gain = quantity * (face.supportedStrength - face.strength);
-  // Snapshot the previous choices so even free troops count only once per batch.
+  /* Snapshot the previous choices so even free troops count only once per batch. */
   const previous = amounts.map((spent) => bySpice[spent]!);
   for (const from of previous) {
     const spice = from.spice + cost;
@@ -59,7 +59,10 @@ function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: num
 
 /** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */
 export function supportAllocations(groups: readonly SupportGroup[], limit: number) {
-  // Only visit reachable amounts. A homebrew face may cost far more than one spice.
+  /**
+   * Only visit reachable amounts.
+   * A homebrew face may cost far more than one spice.
+   */
   const choices: SupportChoices = {
     limit,
     highest: 0,

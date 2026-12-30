@@ -35,7 +35,7 @@ function openings(spans: Span[], face: Face, y: number) {
 function labelSize(name: string) {
   const words = name.trim().split(/\s+/);
   const longest = Math.max(...words.map((word) => word.length));
-  // A one-character suffix fits on the preceding line, even in a narrow stronghold.
+  /* A one-character suffix fits on the preceding line, even in a narrow stronghold. */
   const lines = Math.min(3, words.length - Number(words.length > 2 && words.at(-1)!.length === 1));
   const target = Math.min(50, Math.max(19, 5 * longest));
   return {
@@ -96,7 +96,7 @@ export function labelAnchor(board: Board, face: Face, sectors: [Point, Point][])
   }
   const pad = p.insetLine === 'none' ? 1.9 : 2.6;
   let best: Candidate = { score: -Infinity, anchor: face.center, width: 0 };
-  // Try smaller lettering only while it can improve the best score.
+  /* Try smaller lettering only while it can improve the best score. */
   for (const scale of [1, 0.93, 0.84, 0.76, 0.68, 0.6, 0.52]) {
     const target = size.target * scale;
     if (best.score >= widthScore(Infinity, target)) {
@@ -108,7 +108,7 @@ export function labelAnchor(board: Board, face: Face, sectors: [Point, Point][])
       const strip: Span = [y - half, y + half];
       const row = { center: face.center, y, target, margin: pad * scale, widthLimit };
       const spans = blockedSpans(face.rings, p.decals, strip);
-      // Let a label cross a sector only when the uninterrupted alternatives score worse.
+      /* Let a label cross a sector only when the uninterrupted alternatives score worse. */
       best = bestOpening(best, openings(spans, face, y), row, size.target * 0.55);
       for (const [a, b] of sectors) {
         block(spans, a, b, strip);

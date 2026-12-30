@@ -28,8 +28,10 @@ export function generateMedals(objRoot: string) {
   );
   writeFileSync(join(directory, 'face.obj'), face);
 
-  // The stack rests on one flat collider. The emblem sits below that plane,
-  // and a fine brass band rises just outside the widest troop.
+  /**
+   * The stack rests on one flat collider.
+   * The emblem sits below that plane, and a fine brass band rises just outside the widest troop.
+   */
   const reserve = turn(
     [
       [0, -0.125],
@@ -43,7 +45,7 @@ export function generateMedals(objRoot: string) {
     ],
     96
   );
-  // Hundredths, like the other decorative meshes with a buried collider.
+  /* Hundredths, like the other decorative meshes with a buried collider. */
   const inlay = turn(
     [
       [94.5, 10.8],

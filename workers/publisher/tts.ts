@@ -189,7 +189,7 @@ export async function handleTtsRequest(
   if (target instanceof Response) {
     return target;
   }
-  // Players at the same edge share the response across refreshes and HEAD requests.
+  /* Players at the same edge share the response across refreshes and HEAD requests. */
   url.search = '';
   const response = await publicCachedResponse(
     cache,

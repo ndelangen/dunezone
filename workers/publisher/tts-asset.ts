@@ -48,8 +48,10 @@ function placedMarker({ asset_id: id, x, y, layerId }: z.infer<typeof placement>
   if (mine) {
     return { kind: 'mine', id, spot, ...singleTerritory(mine) };
   }
-  // A Discovery needs both the destination tint and the token layer.
-  // Homebrew cards can repeat any map token above the amount as decoration.
+  /**
+   * A Discovery needs both the destination tint and the token layer.
+   * Homebrew cards can repeat any map token above the amount as decoration.
+   */
   if (discovery && layerId?.startsWith('discovery-')) {
     return { kind: 'discovery', id, spot, ...singleTerritory(discovery) };
   }
@@ -78,13 +80,19 @@ function markedBlow(
   if (!placed.length) {
     return destinations.mine ? undefined : blow;
   }
-  // A mine's number limits collection. It only supplies loose spice if the card places spice too.
+  /**
+   * A mine's number limits collection.
+   * It only supplies loose spice if the card places spice too.
+   */
   const tokens = placed.map((token) => placedMarker(token, destinations));
   const replaceSpice = destinations.mine && placed.length === placements.length;
   return { ...blow, tokens, ...(replaceSpice && { replaceSpice: true }) };
 }
 
-// Only the order crosses into the table. The printed subtitle stays on the face.
+/**
+ * Only the order crosses into the table.
+ * The printed subtitle stays on the face.
+ */
 function battlePriority(data: unknown) {
   const subtitle = z.object({ subName: z.string() }).safeParse(data);
   if (!subtitle.success) {
@@ -272,7 +280,10 @@ export async function ttsAsset(query: TtsQuery, type: string, slug: string) {
     return null;
   }
   const { cardDeck, ...piece } = result;
-  // Only an explicit null means no deck owns this card. Preserve missing or broken authored backs.
+  /**
+   * Only an explicit null means no deck owns this card.
+   * Preserve missing or broken authored backs.
+   */
   if (cardDeck !== null || !piece.front) {
     return piece;
   }

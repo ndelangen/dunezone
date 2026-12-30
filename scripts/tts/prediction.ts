@@ -9,10 +9,15 @@ import sharp from 'sharp';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { VECTOR_VIEWBOX_SIZE } from '../../src/shared/vectorRules';
 
-// Match predictionFace.ts. TTS combines these marks locally so an image URL
-// never has to contain both the faction and the turn.
+/**
+ * Match predictionFace.ts.
+ * TTS combines these marks locally so an image URL never has to contain both the faction and the turn.
+ */
 const emblemSize = 230;
-// Some legacy paths extend past their viewBox. Leave room for the full outline.
+/**
+ * Some legacy paths extend past their viewBox.
+ * Leave room for the full outline.
+ */
 const emblemPadding = 15;
 const digitSize = 170;
 const outline = 6;
@@ -47,7 +52,7 @@ export async function predictionDigits(directory: string) {
   mkdirSync(directory, { recursive: true });
   const data = readFileSync(new URL('../../public/font/advokat-modern.woff', import.meta.url));
   for (const digit of '0123456789') {
-    // Advokat's digits sit eight pixels above the centre of its line box.
+    /* Advokat's digits sit eight pixels above the centre of its line box. */
     const style = {
       display: 'flex',
       alignItems: 'center',

@@ -13,7 +13,7 @@ const markerFront = z.object({ front: markerFace });
 const markerSize = z.object({ physicalSize: PhysicalSize });
 
 export function markerDetails(data: unknown) {
-  // An older print may have a valid size even when its artwork has changed.
+  /* An older print may have a valid size even when its artwork has changed. */
   const front = markerFront.safeParse(data).data?.front;
   const physicalSize = markerSize.safeParse(data).data?.physicalSize;
   return {

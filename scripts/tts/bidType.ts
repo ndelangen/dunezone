@@ -5,8 +5,10 @@ import { createElement } from 'react';
 import satori from 'satori';
 import sharp from 'sharp';
 
-// Object XML in TTS has a single built-in typeface. Ship individual letters
-// for variable names and prices, and a single stamp per fixed control.
+/**
+ * Object XML in TTS has a single built-in typeface.
+ * Ship individual letters for variable names and prices, and a single stamp per fixed control.
+ */
 const sets = [
   {
     name: 'title',
@@ -45,9 +47,10 @@ const sets = [
   },
 ];
 
-// Copperplate has a short hyphen and no minus sign. Continue the straight
-// part of its plus crossbar through the stem, keeping both serifs and the
-// original canvas so TTS centres and scales the signs identically.
+/**
+ * Copperplate has a short hyphen and no minus sign.
+ * Continue the straight part of its plus crossbar through the stem, keeping both serifs and the original canvas so TTS centres and scales the signs identically.
+ */
 async function crossbar(plus: Buffer) {
   const { data, info } = await sharp(plus).raw().toBuffer({ resolveWithObject: true });
   const stride = info.width * info.channels;

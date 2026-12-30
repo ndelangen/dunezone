@@ -57,8 +57,11 @@ function surface(radius: number, angle: number) {
   return ray(radius, angle).intersectObject(pad)[0];
 }
 
-// Measure perpendicular to the left end of the Tanks. The tile is on
-// the positive side of that line. A shot through the seam must miss both.
+/**
+ * Measure perpendicular to the left end of the Tanks.
+ * The tile is on the positive side of that line.
+ * A shot through the seam must miss both.
+ */
 function across(radius: number, offset: number) {
   return ray(radius, -tanksPad.halfAngle, -offset);
 }
@@ -68,7 +71,7 @@ test('the Tanks, revival tile and adjoining cases share one corner radius and br
   const { inner, outer, halfAngle } = tanksPad;
   const middle = (inner + outer) / 2;
   const seam = halfAngle + Math.asin(0.06 / middle);
-  // Sign points from the radial edge into the piece.
+  /* Sign points from the radial edge into the piece. */
   for (const [part, axis, sign, edge, low, high] of [
     [pad, -halfAngle, 1, 0, inner, outer],
     [tile, -halfAngle, -1, -0.12, inner, outer],
@@ -138,7 +141,7 @@ test('three token cases fit along the outside edge of the deck case', () => {
   const pieces = [pad, ...cases.flatMap((entry) => [entry.body, entry.collider])];
   const start = halfAngle + Math.asin(0.06 / middle);
   const end = start + 3 * drawStep;
-  expect(end - start).toBeLessThan(0.244); // The former deck case alone spanned this angle.
+  expect(end - start).toBeLessThan(0.244); /* The former deck case alone spanned this angle. */
   for (const [index, { angle, radius, body, collider: pickup }] of cases.entries()) {
     const edges = index === 0 ? [inner + 0.075, middle - 0.135] : [middle + 0.135, outer - 0.075];
     for (const edge of edges) {
@@ -179,13 +182,13 @@ test('the gap between rows stays clear across all three token cases', () => {
 
 test('the containers clear the crest collars, player stations and first storm well even with convex picking', () => {
   const lastEdge = tanksPad.decksAngle + 1.5 * tanksPad.drawStep;
-  // Nearest corner of the storm tray, measured from its inner and lower edges.
+  /* Nearest corner of the storm tray, measured from its inner and lower edges. */
   expect((19.03 - 1.12) * Math.cos(lastEdge) - (3.34 + 1.55) * Math.sin(lastEdge)).toBeGreaterThan(0.5);
   for (const { radius: r, body, collider: pickup } of cases) {
     const mesh = pickup.children[0] as Mesh;
     expect(mesh.geometry.getAttribute('position').count / 3).toBeLessThan(255);
     mesh.geometry.computeBoundingBox();
-    // The local Z maximum is the nearest point of the convex chord to the ring.
+    /* The local Z maximum is the nearest point of the convex chord to the ring. */
     const clearance = r === tanksPad.decksRadius ? 16.5 + 1.46 : (tanksPad.inner + tanksPad.outer) / 2;
     expect(r - mesh.geometry.boundingBox!.max.z).toBeGreaterThan(clearance);
     for (const piece of [body, pickup]) {

@@ -106,7 +106,7 @@ test('the raised brass arrow points from storm sector zero toward sector sevente
     model.scale.x = -1;
     model.rotation.y = (100 * Math.PI) / 180;
     model.updateMatrixWorld();
-    // At the east edge of the board the storm advances toward +Z.
+    /* At the east edge of the board the storm advances toward +Z. */
     const angle = (3 * Math.PI) / 180;
     const at = (out: number, advance: number) => {
       const r = 15.66 + out;
@@ -117,7 +117,7 @@ test('the raised brass arrow points from storm sector zero toward sector sevente
       );
     };
     for (const side of [-1, 1]) {
-      // The SVG has a split tip and broad swept wings.
+      /* The SVG has a split tip and broad swept wings. */
       for (const point of [at(side * 0.06, 0.22), at(side * 0.16, -0.22)]) {
         expect(point?.object.parent?.name).toMatch(/-brass$/);
         expect(point?.point.y).toBeGreaterThan(rimHeight / 100);
@@ -141,8 +141,10 @@ test('a station has a recessed bed and a raised edge around the crest', () => {
 });
 
 test('only the recessed bed faces the camera inside the collar, including along the rail cut', () => {
-  // Crossing the bed with a long rail triangle used to leave flickering
-  // fragments along its inner edge. Check every direction on both sides.
+  /**
+   * Crossing the bed with a long rail triangle used to leave flickering fragments along its inner edge.
+   * Check every direction on both sides.
+   */
   const heights = new Set<number>();
   for (let i = 0; i < 360; i++) {
     const a = ((i + 0.37) * Math.PI) / 180;

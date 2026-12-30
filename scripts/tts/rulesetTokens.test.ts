@@ -51,7 +51,7 @@ test('the rounded square rests on either rim and can be picked near the corners'
 test('the cover sits below the rim and reads upright after the TTS import and flip', () => {
   const { base, cover } = token();
   for (const side of [-1, 1]) {
-    // The upper-right quadrant after TTS mirrors X and flips about Z.
+    /* The upper-right quadrant after TTS mirrors X and flips about Z. */
     const x = -side * 1.265;
     const hit = pick(cover, side, x, 1.265);
     expect(hit?.uv?.x).toBeCloseTo(0.75);

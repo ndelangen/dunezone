@@ -10,7 +10,7 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { TABLE_TANKS_LABEL } from '../../src/shared/play/tableFurnitureLayout';
 import { playUiColors } from '../../src/shared/uiPalette';
 
-// The crests reach 17.8 inches and the nearest station starts at 21.73.
+/* The crests reach 17.8 inches and the nearest station starts at 21.73. */
 const inner = 18,
   outer = 21.3,
   halfAngle = 0.61;
@@ -22,8 +22,10 @@ function radius({ inner, outer }: { inner: number; outer: number }) {
   return (inner + outer) / 2;
 }
 const middle = radius(tray);
-// The deck and token rows split the depth of the Tanks. Three token
-// wedges together span the angle of the deck case.
+/**
+ * The deck and token rows split the depth of the Tanks.
+ * Three token wedges together span the angle of the deck case.
+ */
 const span = 0.113;
 const tiles = {
   revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap, inner, outer, railSteps: 6 },
@@ -51,8 +53,10 @@ function polar(radius: number, angle: number) {
   return new Vector2(radius * Math.sin(angle), -radius * Math.cos(angle));
 }
 
-// The tile continues both curved rails. Move its radial ends inwards by
-// the gap, keeping the facing edges parallel even at different radii.
+/**
+ * The tile continues both curved rails.
+ * Move its radial ends inwards by the gap, keeping the facing edges parallel even at different radii.
+ */
 function outline(inset: number, part: Part, collider: boolean) {
   const tile = part !== 'tray';
   const profile = tile ? tiles[part] : tray;
@@ -71,7 +75,7 @@ function outline(inset: number, part: Part, collider: boolean) {
       points.push(p);
     }
   }
-  // The corner centres stay fixed as the outline steps across the bevel.
+  /* The corner centres stay fixed as the outline steps across the bevel. */
   const origin = new Vector2();
   const railSteps = collider ? 1 : profile.railSteps;
   const roundSteps = collider ? 5 : 40;
@@ -87,13 +91,17 @@ function outline(inset: number, part: Part, collider: boolean) {
   );
 }
 
-// Inset and height in inches, ordered like the seven swatches on the card
-// trays. The removable tile has a thicker floor under the relief.
+/**
+ * Inset and height in inches, ordered like the seven swatches on the card trays.
+ * The removable tile has a thicker floor under the relief.
+ */
 function pad(part: Part, collider = false) {
   const tile = part !== 'tray';
   const floor = tile ? 0.018 : 0.004;
-  // TTS closes the inside curve with a straight chord for convex picking.
-  // Inset the wider case enough to clear the collar at radius 17.96.
+  /**
+   * TTS closes the inside curve with a straight chord for convex picking.
+   * Inset the wider case enough to clear the collar at radius 17.96.
+   */
   const clearance = part === 'decks' ? 0.08 : 0.018;
   const profile = collider
     ? ([
@@ -114,7 +122,7 @@ function pad(part: Part, collider = false) {
   function face(a: number, b: number, c: number, swatch: number) {
     faces.push(`f ${a + 1}/${swatch} ${b + 1}/${swatch} ${c + 1}/${swatch}`);
   }
-  // TTS uses hundredths for the fixed scenery and inches for the loose tile.
+  /* TTS uses hundredths for the fixed scenery and inches for the loose tile. */
   const scale = tile ? 1 : 100;
   const pivot = tile ? tanksPad.revivalHeight : 0;
   profile.forEach(([inset, height], band) => {
@@ -145,8 +153,10 @@ function pad(part: Part, collider = false) {
   return [...vertices, ...uv, ...faces, ''].join('\n');
 }
 
-// Use the same lettering as Play's TableLabel, centred on the clear strip
-// behind the leaders. TTS mirrors OBJ X, and page Y runs toward negative Z.
+/**
+ * Use the same lettering as Play's TableLabel, centred on the clear strip behind the leaders.
+ * TTS mirrors OBJ X, and page Y runs toward negative Z.
+ */
 async function title() {
   const font = new URL('../../src/app/widgets/tabletop/assets/desdemona-black-regular.woff', import.meta.url);
   const svg = await satori(createElement('div', { style: { fontSize: 100 } }, TABLE_TANKS_LABEL), {
@@ -160,8 +170,10 @@ async function title() {
   const position = letters.getAttribute('position');
   const indices = letters.getIndex()!;
   const lines: string[] = [];
-  // Follow the outer brass rail so the end letters have the same clearance
-  // as the middle. The mesh origin stays on the centre of the text.
+  /**
+   * Follow the outer brass rail so the end letters have the same clearance as the middle.
+   * The mesh origin stays on the centre of the text.
+   */
   const baseline = tanksPad.title * 100;
   for (let i = 0; i < position.count; i++) {
     const angle = (-position.getX(i) * scale) / baseline;

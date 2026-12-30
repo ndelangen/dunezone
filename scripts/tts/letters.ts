@@ -22,7 +22,10 @@ function letterPath(path: ShapePath) {
   return 'nodeName' in node && node.nodeName === 'path';
 }
 
-// Coordinates are hundredths of an em. Keep strokes outside the original letter.
+/**
+ * Coordinates are hundredths of an em.
+ * Keep strokes outside the original letter.
+ */
 function appendMesh({ vertices, faces }: Glyph, buffer: BufferGeometry, ink: Ink) {
   const position = buffer.getAttribute('position');
   const indices = buffer.index;
@@ -74,7 +77,10 @@ function glyph(svg: string) {
 
 async function writeMaterials(directory: string) {
   mkdirSync(directory, { recursive: true });
-  // A glyph has no playable surface. Keep its tiny collision volume below the board.
+  /**
+   * A glyph has no playable surface.
+   * Keep its tiny collision volume below the board.
+   */
   writeFileSync(
     join(directory, 'collider.obj'),
     'v 0 -255 0\nv 1 -255 0\nv 0 -255 1\nv 0 -254 0\nf 1 2 3\nf 1 4 2\nf 1 3 4\nf 2 4 3\n'

@@ -8,7 +8,7 @@ import satori from 'satori';
 import { ShapeUtils, Vector2 } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
-// Coordinates in BattleWheelFace.svg, relative to the centre of the leader well.
+/* Coordinates in BattleWheelFace.svg, relative to the centre of the leader well. */
 const radius = 30.24;
 const centreX = 90.96 + Math.sqrt(radius ** 2 - 12.96 ** 2);
 const unit = 4.5 / 170;
@@ -47,7 +47,10 @@ function decal(svg: string, scale: number, left: number, top: number, height: nu
         const z = (85 - 109 - p.y) * unit;
         vertices.push(`v ${x.toFixed(7)} ${height * side} ${z.toFixed(7)}`);
       }
-      // TTS mirrors X on import. The back turns about Z when the plan opens.
+      /**
+       * TTS mirrors X on import.
+       * The back turns about Z when the plan opens.
+       */
       for (const [a, b, c] of triangles) {
         faces.push(`f ${first + a!}/1 ${first + c!}/1 ${first + b!}/1`);
       }
@@ -63,10 +66,13 @@ export async function emptyLeader(directory: string): Promise<number> {
   Object.assign(globalThis, { DOMParser });
   mkdirSync(directory, { recursive: true });
   const hero = readFileSync(new URL('../../media/vector/decal/cheap-hero.svg', import.meta.url), 'utf8');
-  // Play anchors a 50px square at the lower right. The SVG viewBox is 99 by 98.
+  /**
+   * Play anchors a 50px square at the lower right.
+   * The SVG viewBox is 99 by 98.
+   */
   const scale = 50 / 99;
   writeFileSync(join(directory, 'cheap-hero.obj'), decal(hero, scale, radius - 50, radius - 50 + scale / 2, 0.09));
-  // Size the line at 25x to keep Satori's pixel rounding below the bevel width.
+  /* Size the line at 25x to keep Satori's pixel rounding below the bevel width. */
   const label = await satori(
     createElement(
       'div',

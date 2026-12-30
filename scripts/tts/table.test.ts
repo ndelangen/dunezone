@@ -49,8 +49,9 @@ test('one opaque texture keeps the top charcoal and picks out the recessed bronz
       expect(green).toBeGreaterThan(blue!);
     }
 
-    // At the end of the straight hand rail the bead rises out of its groove
-    // then dips back beneath the outer lip, entirely below the playing plane.
+    /**
+     * At the end of the straight hand rail the bead rises out of its groove then dips back beneath the outer lip, entirely below the playing plane.
+     */
     const edge = vertices.filter((v) => v.x === 8.7 && v.z <= -37.9 && v.y > 1.1).sort((a, b) => b.z - a.z);
     const dips = edge.filter((v, i) => i > 0 && i < edge.length - 1 && v.y < edge[i - 1]!.y && v.y < edge[i + 1]!.y);
     expect(dips).toHaveLength(2);
@@ -84,7 +85,10 @@ for (const count of Array.from({ length: 15 }, (_, index) => index + 2)) {
       }
       expect(faces.every((f) => f.getArea() > 0)).toBe(true);
 
-      // Lua places the origin at -0.75. Everything playable rests at y = 0.5.
+      /**
+       * Lua places the origin at -0.75.
+       * Everything playable rests at y = 0.5.
+       */
       const floor = faces.filter((f) => f.a.y === 1.25 && f.b.y === 1.25 && f.c.y === 1.25);
       expect(floor.every((f) => f.getNormal(new Vector3()).y > 0)).toBe(true);
       function supported(angle: number, x: number, depth: number) {
@@ -100,7 +104,7 @@ for (const count of Array.from({ length: 15 }, (_, index) => index + 2)) {
       for (let i = 0; i < count; i++) {
         const angle = (2 * Math.PI * i) / count;
         for (const side of [-1, 1]) {
-          // Both long edges of the private space reach the start of the curved rail.
+          /* Both long edges of the private space reach the start of the curved rail. */
           for (const offset of [-5.7, 0, 5.35]) {
             expect(supported(angle, side * (width - 0.1 * scale), radius + offset * scale)).toBe(true);
           }

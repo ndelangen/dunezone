@@ -17,8 +17,10 @@ const brass = rgb(0.977, 0.788, 0.473);
 const trim = rgb(0.749, 0.526, 0.246);
 const size = 800;
 
-// PDF's four-operand curve repeats the starting point. Convert the fonts'
-// quadratic outlines to exact cubics so that fine serifs keep their shape.
+/**
+ * PDF's four-operand curve repeats the starting point.
+ * Convert the fonts' quadratic outlines to exact cubics so that fine serifs keep their shape.
+ */
 function outline(d: string) {
   return svgpath(d)
     .abs()

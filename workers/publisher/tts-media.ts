@@ -8,7 +8,7 @@ export function refusal(status: number, extra: Record<string, string> = {}) {
   return new Response(null, { status, headers });
 }
 
-// An unknown URL always returns 404, even when the caller uses a write method.
+/* An unknown URL always returns 404, even when the caller uses a write method. */
 export function readTarget<T>(request: Request, target: T | null): T | Response {
   if (!target) {
     return refusal(404);

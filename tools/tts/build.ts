@@ -51,7 +51,10 @@ const host = {
   Transform: { posX: 0, posY: 5.25, posZ: -39.1, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1.8 },
 };
 
-// The wheel uses the generated texture. Its source revision also exists in a clean checkout.
+/**
+ * The wheel uses the generated texture.
+ * Its source revision also exists in a clean checkout.
+ */
 const mediaVersion = digestOf([
   ...OBJ_INPUTS.filter((path) => path !== 'public/image/texture/004.jpg'),
   'src/shared/media/map.generated.ts',
@@ -59,14 +62,17 @@ const mediaVersion = digestOf([
 ]).slice(0, 20);
 const tableSizes = TABLE_SEAT_COUNTS.filter((count) => count <= colors.length).map((count) => ({
   ...tableDimensions(count),
-  // The first TTS chair faces Play's first station from the opposite side of the board.
+  /* The first TTS chair faces Play's first station from the opposite side of the board. */
   seatSectors: tableSeatSectorIndices(count).map((sector) => (sector + TABLE_SECTOR_COUNT / 2) % TABLE_SECTOR_COUNT),
 }));
-// Node and Bun round trigonometric results differently. Keep the download and CLI byte-identical.
+/**
+ * Node and Bun round trigonometric results differently.
+ * Keep the download and CLI byte-identical.
+ */
 const tableJson = JSON.stringify(tableSizes, (_key, value: unknown) =>
   typeof value === 'number' ? Number(value.toFixed(12)) : value
 );
-// Play measures the arc in board units, with the opposite table Z axis.
+/* Play measures the arc in board units, with the opposite table Z axis. */
 const bank = spiceBankSlot();
 const bankRadius = 19.13;
 const bankScale = bankRadius / bank.arcRadius;
@@ -196,7 +202,7 @@ export const ttsStarter = JSON.stringify({
   GameType: 'Game',
   Table: 'Table_None',
   Sky: 'Sky_Cathedral',
-  // The same sky as the author's Dreamrules and drafting tables.
+  /* The same sky as the author's Dreamrules and drafting tables. */
   SkyURL: 'https://steamusercontent-a.akamaihd.net/ugc/2551934896668789821/AD232ECB11915319995658F358B6933075D23950/',
   Lighting: {
     LightIntensity: 0.54,

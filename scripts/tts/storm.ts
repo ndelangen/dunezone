@@ -14,7 +14,10 @@ import {
 import { BOARD_RADIUS } from '../../src/shared/play/tableGeometry';
 import { playUiColors } from '../../src/shared/uiPalette';
 
-// Project Play's sector onto a 30 inch board. The rim starts to rise at 14.83.
+/**
+ * Project Play's sector onto a 30 inch board.
+ * The rim starts to rise at 14.83.
+ */
 const scale = 15 / BOARD_RADIUS;
 const half = STORM_SECTOR_ANGLE / 2;
 const inner = STORM_MARKER_INNER_X * scale;
@@ -22,17 +25,20 @@ const outer = STORM_MARKER_OUTER_X * scale;
 const width = STORM_MARKER_TANGENTIAL_WIDTH * scale;
 
 export const stormArt = {
-  // Tuck the tint under the raised brass lip, which spans 14.91 to 15.04.
+  /* Tuck the tint under the raised brass lip, which spans 14.91 to 15.04. */
   radius: 14.96,
   segments: 48,
   tint: playUiColors.stormSector,
   alpha: STORM_SECTOR_FILL_OPACITY,
-  // The winds roundel on the original print doubles as the movable piece.
+  /* The winds roundel on the original print doubles as the movable piece. */
   radial: inner + 0.279 * (outer - inner),
   tangent: 0.345 * width,
 };
 
-// The importer mirrors OBJ X. Sector zero runs from +X towards -Z.
+/**
+ * The importer mirrors OBJ X.
+ * Sector zero runs from +X towards -Z.
+ */
 function point(x: number, z: number) {
   return 'v ' + (-100 * x).toFixed(5) + ' 0 ' + (100 * z).toFixed(5);
 }

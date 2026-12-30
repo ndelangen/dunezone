@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 
-// The round troop wells use the same colours as the empty card slots.
+/* The round troop wells use the same colours as the empty card slots. */
 const bed = [24, 27, 34];
 const inlay = [128, 104, 77];
 export const wellTints = {
@@ -12,18 +12,21 @@ export const wellTints = {
   ink: '#8D795B',
 };
 
-// Each band samples one swatch. The lot has a wider, lighter champagne rim.
+/**
+ * Each band samples one swatch.
+ * The lot has a wider, lighter champagne rim.
+ */
 const finishes = [
   bed,
-  [8, 9, 13], // groove
-  [53, 49, 45], // inner bevel
+  [8, 9, 13] /* groove */,
+  [53, 49, 45] /* inner bevel */,
   inlay,
-  [66, 58, 49], // shoulder
-  [37, 39, 45], // outer bevel
-  [9, 10, 14], // edge
+  [66, 58, 49] /* shoulder */,
+  [37, 39, 45] /* outer bevel */,
+  [9, 10, 14] /* edge */,
 ];
 
-// Half-width and height in hundredths of an inch, from the bed outwards.
+/* Half-width and height in hundredths of an inch, from the bed outwards. */
 const profile = [
   [97, 0.4],
   [99, 0.4],
@@ -49,8 +52,10 @@ function outline(x: number) {
   ];
 }
 
-// The count display shares the tray's outline but has no physical piece
-// or drop target. The divider sits above the History action.
+/**
+ * The count display shares the tray's outline but has no physical piece or drop target.
+ * The divider sits above the History action.
+ */
 function counts() {
   const bands = profile.map(([x], i) => {
     const points = outline(x)

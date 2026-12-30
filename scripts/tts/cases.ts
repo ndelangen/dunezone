@@ -3,9 +3,11 @@ import { join } from 'node:path';
 
 type Ring = readonly [radius: number, height: number, flute?: number];
 
-// The vector exporter uses the corner of a 100 × 100 canvas. A container
-// needs its pivot at the centre of its collider, including through the hole
-// in the spice symbol. Keep the original triangles, winding and UVs.
+/**
+ * The vector exporter uses the corner of a 100 × 100 canvas.
+ * A container needs its pivot at the centre of its collider, including through the hole in the spice symbol.
+ * Keep the original triangles, winding and UVs.
+ */
 export function caseSymbol(obj: string, depth: number) {
   const vertices = [...obj.matchAll(/^v (\S+) (\S+) (\S+)$/gm)];
   const bounds = (axis: number) => {
@@ -43,13 +45,18 @@ function appendRing({ vertices, uv, segments }: CaseMesh, [radius, height, flute
   return (i: number) => first + (i % count);
 }
 
-// Turn the profile from the foot up to the lip. Each pair of rings has a separate
-// strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
+/**
+ * Turn the profile from the foot up to the lip.
+ * Each pair of rings has a separate strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
+ */
 export function turn(profile: Ring[], segments: number) {
   const mesh: CaseMesh = { vertices: [], uv: [], segments };
   const faces: string[] = [];
   const face = (a: number, b: number, c: number) => faces.push(`f ${a}/${a} ${b}/${b} ${c}/${c}`);
-  // The importer mirrors X. The lid uses the whole print, the wall a narrow strip at its edge.
+  /**
+   * The importer mirrors X.
+   * The lid uses the whole print, the wall a narrow strip at its edge.
+   */
   const wall = { u: 0.075, v: 0.925, scale: 0.05 };
   for (let j = 1; j < profile.length; j++) {
     const a = profile[j - 1]!;

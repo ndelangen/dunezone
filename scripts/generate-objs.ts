@@ -119,8 +119,10 @@ if (import.meta.main) {
       try {
         const source = readFileSync(path.join(categoryDirectory, file), 'utf8');
         const normalized = normalizeSvg(source, linkedomDom);
-        // The narrow groove in Sun Gear consists of semicircles. At the
-        // terrain budget of two segments per curve it becomes an octagon.
+        /**
+         * The narrow groove in Sun Gear consists of semicircles.
+         * At the terrain budget of two segments per curve it becomes an octagon.
+         */
         const decalSegments = file === 'sun-gear.svg' ? 24 : 2;
         const obj =
           category === 'decal'
@@ -138,7 +140,7 @@ if (import.meta.main) {
           writeFileSync(path.join(objRoot, 'cases', symbol + '-symbol.obj'), caseSymbol(obj, PIECE_OPTIONS.depth));
           generated += 1;
         }
-        // A retired blank emblem still has an empty legacy OBJ.
+        /* A retired blank emblem still has an empty legacy OBJ. */
         if (!obj.trim()) {
           continue;
         }

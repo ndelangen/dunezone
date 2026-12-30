@@ -172,7 +172,10 @@ export function assemblePublisherAssets(
   if (!existsSync(headersFile)) {
     throw new Error(`Publisher Static Assets headers file is missing: ${headersFile}`);
   }
-  // These files get overwritten before the final link check. Never follow a link to a local save.
+  /**
+   * These files get overwritten before the final link check.
+   * Never follow a link to a local save.
+   */
   for (const relative of ['_shell.html', 'index.html', '_headers', path.dirname(TTS_DOWNLOAD), TTS_DOWNLOAD]) {
     if (lstatSync(path.join(appDirectory, relative), { throwIfNoEntry: false })?.isSymbolicLink()) {
       throw new Error(`Static Assets cannot include a symbolic link: ${relative}`);
@@ -200,7 +203,10 @@ export function assemblePublisherAssets(
   assertAnonymousShell(normalizedShell);
   writeFileSync(shell, normalizedShell);
   copyFileSync(shell, path.join(publisherDirectory, 'index.html'));
-  // Always build the empty table from source. A game saved in TTS includes players' private hands.
+  /**
+   * Always build the empty table from source.
+   * A game saved in TTS includes players' private hands.
+   */
   const download = path.join(publisherDirectory, TTS_DOWNLOAD);
   mkdirSync(path.dirname(download), { recursive: true });
   writeFileSync(download, ttsStarter);

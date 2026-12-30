@@ -1,12 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Each strip takes a single swatch from the table's rail.png.
+/* Each strip takes a single swatch from the table's rail.png. */
 const finishes = ['charcoal', 'groove', 'bronze', 'satin'] as const;
 type Band = [inset: number, height: number, finish?: (typeof finishes)[number]];
 
-// The lid sits inside the rim. Continue down the shoulder, through the
-// joint between the lid and the body, and around the foot to the felt.
+/**
+ * The lid sits inside the rim.
+ * Continue down the shoulder, through the joint between the lid and the body, and around the foot to the felt.
+ */
 const shell: Band[] = [
   [0.19, 0.56],
   [0.17, 0.56, 'bronze'],
@@ -59,7 +61,7 @@ function model(profile: Band[]) {
     const first = vertices.length + 1;
     const x = 1.08 - inset;
     const z = 1.4 - inset;
-    // Clip the corners to match the adjacent card wells.
+    /* Clip the corners to match the adjacent card wells. */
     const cut = 0.21 - inset * (2 - Math.SQRT2);
     for (const [a, b] of [
       [-x, cut - z],

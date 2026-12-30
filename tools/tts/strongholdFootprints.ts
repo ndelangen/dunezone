@@ -10,8 +10,10 @@ import { linkedomDom } from '../../scripts/generate-vectors';
 import { outlineShapes } from '../../scripts/tts/outlines';
 import { normalizeSvg } from '../../src/shared/vectorNormalize';
 
-// A bounding square wastes the space above the skyline. Give Lua just the
-// outermost vertices of each printed stronghold, including its pale stroke.
+/**
+ * A bounding square wastes the space above the skyline.
+ * Give Lua just the outermost vertices of each printed stronghold, including its pale stroke.
+ */
 export function strongholdFootprints() {
   Object.assign(globalThis, { DOMParser });
   const result: Record<string, number[][]> = {};

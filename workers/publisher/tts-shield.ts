@@ -63,7 +63,10 @@ export function shieldObj(): string {
   for (const [u, v] of outline) {
     lines.push(`vt ${u / 1600} ${1 - v / 801}`);
   }
-  // Only the outside faces the board (+Z). TTS culls these faces from the owner's seat.
+  /**
+   * Only the outside faces the board (+Z).
+   * TTS culls these faces from the owner's seat.
+   */
   for (const triangle of triangles) {
     const corners = triangle.map((i) => `${i + 1}/${i + 1}`);
     lines.push('f ' + corners.join(' '));
@@ -140,7 +143,10 @@ async function savedTexture(saved: R2ObjectBody) {
 
 type ShieldRequest = (path: string) => Request;
 
-// The publisher overwrites the crest in place. Check its publication before reading the JPEG.
+/**
+ * The publisher overwrites the crest in place.
+ * Check its publication before reading the JPEG.
+ */
 async function crestTag(bucket: ShieldEnv['ASSET_BUCKET'], id: string, token: string) {
   const source = await bucket.head(publishedR2Key('faction-token', id));
   const publication = source?.customMetadata?.[PUBLISHER_CACHE_TOKEN_METADATA_KEY];
@@ -174,7 +180,7 @@ async function fetchArtwork(
   request: ShieldRequest,
   art: { name: string; portrait: string; token: string; etag: string }
 ): Promise<Artwork | Response> {
-  // Keep the artwork cache writes alive if a concurrent publication changed the crest.
+  /* Keep the artwork cache writes alive if a concurrent publication changed the crest. */
   const media = mediaFetcher(env, { ctx, cache: cache.storage });
   const [base, portrait, crest] = await Promise.all([
     media.fetch(request('/image/shield/shield-base.png')),
@@ -218,7 +224,7 @@ async function printShield(images: ShieldEnv['IMAGES'], art: Artwork) {
 
 async function texture(services: ShieldServices, art: ShieldArt, signal: AbortSignal) {
   const { env } = services;
-  // A saved game may load on another edge after the name, portrait or crest has changed.
+  /* A saved game may load on another edge after the name, portrait or crest has changed. */
   const key = `tts/v1/shields/${art.id}/${art.revision}.png`;
   const saved = await env.ASSET_BUCKET.get(key);
   if (saved) {

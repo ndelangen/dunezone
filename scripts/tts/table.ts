@@ -8,22 +8,28 @@ const handRail = 6.9;
 const cornerRadius = 1.55;
 type Point = { x: number; z: number; nx: number; nz: number };
 
-// The save embeds these same measurements for the hand zones and player pieces.
+/* The save embeds these same measurements for the hand zones and player pieces. */
 export function tableDimensions(count: number) {
-  // The far corner of a card well is 23.01 inches from the centre. Allow
-  // 9.27 inches for the public row and keep its captions clear of that corner.
+  /**
+   * The far corner of a card well is 23.01 inches from the centre.
+   * Allow 9.27 inches for the public row and keep its captions clear of that corner.
+   */
   const radius = Math.max(32.75, 31 + ((count - 8) * 11) / 8);
   const scale = count <= 8 ? 1 : radius / (9.6 + 8.7 / Math.tan(Math.PI / count));
   const hub = radius - 4.55 * scale;
   const width = Math.min(10.25 * scale, hub * Math.sin(Math.PI / count) - 0.85 * scale);
-  // The hidden area is a rectangle. Its rear corners must sit on the
-  // collider even when a narrow wing uses one chord for its whole fillet.
+  /**
+   * The hidden area is a rectangle.
+   * Its rear corners must sit on the collider even when a narrow wing uses one chord for its whole fillet.
+   */
   const privateRear = handRail - Math.max(0, 8 + cornerRadius - width / scale);
   return { radius, scale, width, privateRear };
 }
 
-// Draw half a wing from the hand rail to the midpoint between two seats.
-// The inner fillet touches both the straight side and the circular center.
+/**
+ * Draw half a wing from the hand rail to the midpoint between two seats.
+ * The inner fillet touches both the straight side and the circular center.
+ */
 function outline(count: number, collider: boolean) {
   const sector = Math.PI / count;
   const { radius, scale, width } = tableDimensions(count);
@@ -42,8 +48,10 @@ function outline(count: number, collider: boolean) {
       half.push({ x: x + r * nx, z: -d + r * nz, nx, nz });
     }
   }
-  // The simplified collider has a flat deck and tapers underneath. Reserve one
-  // triangle per edge on each side so even a sixteen-wing collider stays below 255.
+  /**
+   * The simplified collider has a flat deck and tapers underneath.
+   * Reserve one triangle per edge on each side so even a sixteen-wing collider stays below 255.
+   */
   const budget = Math.floor((127 / count - 1) / 2);
   const elbow = Math.PI / 2;
   arc(width - corner, reach - corner, corner, 0, elbow, collider ? Math.min(3, Math.max(1, budget - 3)) : 8);
@@ -77,8 +85,10 @@ function outline(count: number, collider: boolean) {
   }).flat();
 }
 
-// The opaque texture carries the old charcoal tint. TTS still controls how
-// much of the sky shows through the table with the model's alpha.
+/**
+ * The opaque texture carries the old charcoal tint.
+ * TTS still controls how much of the sky shows through the table with the model's alpha.
+ */
 const palette = {
   charcoal: [16, 17, 21],
   groove: [7, 8, 11],
@@ -87,9 +97,11 @@ const palette = {
 };
 const finishes = Object.keys(palette);
 
-// Each strip takes the finish at its lower edge. The bronze bead sits inside
-// the bevel, below the playing surface. Following the outline normals keeps
-// the inlay the same width around the concave corners between seats.
+/**
+ * Each strip takes the finish at its lower edge.
+ * The bronze bead sits inside the bevel, below the playing surface.
+ * Following the outline normals keeps the inlay the same width around the concave corners between seats.
+ */
 const profile: [offset: number, height: number, angle: number, finish?: keyof typeof palette][] = [
   [0, top, 0],
   [0.055, 1.244, 18],
@@ -159,7 +171,7 @@ export function tableObj(count: number, collider = false) {
 export async function generateTables(objRoot: string) {
   const root = join(objRoot, 'table');
   mkdirSync(root, { recursive: true });
-  // Sample the middle of each 16-pixel swatch to keep the fine bands distinct.
+  /* Sample the middle of each 16-pixel swatch to keep the fine bands distinct. */
   await sharp(Buffer.from(Object.values(palette).flat()), { raw: { width: finishes.length, height: 1, channels: 3 } })
     .resize(16 * finishes.length, 16, { kernel: 'nearest' })
     .png()

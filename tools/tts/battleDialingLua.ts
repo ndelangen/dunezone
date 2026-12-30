@@ -41,7 +41,7 @@ export function battleDialingLua(): string {
     throw new Error('Battle rules must compile to a single self-contained Lua module.');
   }
 
-  // The save carries inline array helpers from TypeScriptToLua.
+  /* The save carries inline array helpers from TypeScriptToLua. */
   const license = createRequire(import.meta.url).resolve('typescript-to-lua/LICENSE');
   return readFileSync(license, 'utf8').replace(/^/gm, '-- ') + '\n' + lua;
 }

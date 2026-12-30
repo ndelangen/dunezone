@@ -3,8 +3,10 @@ import { join } from 'node:path';
 
 import { turn } from './cases';
 
-// Project the original illustration onto a shallow dome. Keep the whole
-// transparent canvas for rings, ships and other non-spherical worlds.
+/**
+ * Project the original illustration onto a shallow dome.
+ * Keep the whole transparent canvas for rings, ships and other non-spherical worlds.
+ */
 export function generatePlanets(objRoot: string) {
   const directory = join(objRoot, 'planet');
   mkdirSync(directory, { recursive: true });
@@ -15,7 +17,7 @@ export function generatePlanets(objRoot: string) {
       const x = (2 * col) / steps - 1;
       const z = (2 * row) / steps - 1;
       const y = Math.min(1, Math.max(0, (1 - x * x - z * z) / 0.7));
-      // TTS reflects OBJ X when it imports a model.
+      /* TTS reflects OBJ X when it imports a model. */
       lines.push(`v ${50 * x} ${(50 * y).toFixed(4)} ${50 * z}`, `vt ${1 - col / steps} ${row / steps}`);
     }
   }
@@ -28,7 +30,7 @@ export function generatePlanets(objRoot: string) {
     }
   }
   writeFileSync(join(directory, 'world.obj'), lines.join('\n') + '\n');
-  // A single flat top keeps stacks vertical, even on a world with rings.
+  /* A single flat top keeps stacks vertical, even on a world with rings. */
   writeFileSync(
     join(directory, 'support.obj'),
     turn(

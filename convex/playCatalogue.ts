@@ -304,7 +304,7 @@ export const draftableFactionPage = publicQuery({
     if (!Number.isSafeInteger(numItems) || numItems < 1 || numItems > DRAFT_CATALOGUE_PAGE_SIZE) {
       throw new Error(`Choose a page size between 1 and ${DRAFT_CATALOGUE_PAGE_SIZE} factions.`);
     }
-    // An end cursor would replace the item limit with a range.
+    /* An end cursor would replace the item limit with a range. */
     if (
       endCursor != null ||
       !maximumBytesRead ||

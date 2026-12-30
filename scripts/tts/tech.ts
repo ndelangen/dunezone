@@ -11,7 +11,10 @@ export function generateTech(objRoot: string) {
   const round = (n: number) => Number(n.toFixed(6));
   const vertex = (x: number, y: number, z: number, side: number) => {
     vertices.push(`v ${round(x)} ${y} ${round(z)}`);
-    // TTS mirrors X on import. Flipping the token reverses X once more.
+    /**
+     * TTS mirrors X on import.
+     * Flipping the token reverses X once more.
+     */
     const u = 0.5 - (side * x) / 2;
     const v = 0.5 + z / 2;
     uv.push(side ? `vt ${round(u)} ${round(v)}` : 'vt 0.075 0.925');
@@ -26,7 +29,10 @@ export function generateTech(objRoot: string) {
   };
   const face = (a: number, b: number, c: number) => faces.push(`f ${a}/${a} ${b}/${b} ${c}/${c}`);
 
-  // Leave the bottom flat. Run the print over a narrow bevel at the top.
+  /**
+   * Leave the bottom flat.
+   * Run the print over a narrow bevel at the top.
+   */
   const bottom = ring(1, -0.05, -1);
   const foot = ring(1, -0.05, 0);
   const wall = ring(1, 0.036, 0);

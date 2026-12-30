@@ -35,14 +35,14 @@ function shadeRows(rgb: Uint8Array) {
   let index = 0;
   let target = 0;
   for (let row = 0; row < size; row++) {
-    rows[target++] = 0; // Unfiltered PNG scanline.
+    rows[target++] = 0; /* Unfiltered PNG scanline. */
     for (let column = 0; column < size; column++) {
       const shade = (rgb[index++]! * 2) / 255;
       const x = (rgb[index++]! * 2) / 255 - 1;
       const z = (rgb[index++]! * 2) / 255 - 1;
       const y = Math.sqrt(Math.max(0, 1 - x * x - z * z));
       const light = ambient + key * Math.max(0, -4 * x + 9 * y + 5 * z);
-      // Leave headroom for sunlit slopes when converting linear brightness to the diffuse map.
+      /* Leave headroom for sunlit slopes when converting linear brightness to the diffuse map. */
       rows[target++] = Math.min(255, Math.round(243 * Math.sqrt((shade * light) / flat)));
     }
   }
@@ -60,7 +60,7 @@ async function convertSkin(jpeg: Uint8Array, env: SkinEnv) {
   if (!isSkinSize(jpegProfile(jpeg))) {
     return failure(503);
   }
-  // The local Images binding can emit PNG but cannot return raw RGB.
+  /* The local Images binding can emit PNG but cannot return raw RGB. */
   const decoded = await env.IMAGES.input(new Response(jpeg).body!).output({ format: 'image/png' });
   const bytes = await new Response(decoded.image()).bytes();
   if (!isSkinSize(pngDimensions(bytes))) {

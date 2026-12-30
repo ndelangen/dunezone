@@ -35,7 +35,7 @@ test('the wheel build includes a plate, brass trim and collider for each dial la
   }
 });
 
-// Shoot through the same point on the private face and its flipped counterpart.
+/* Shoot through the same point on the private face and its flipped counterpart. */
 function hit(mesh: Mesh, sign: number, x: number, z: number) {
   const ray = new Raycaster(new Vector3(x * sign, sign, z), new Vector3(0, -sign, 0), 0, 1);
   return ray.intersectObject(mesh)[0];
@@ -58,7 +58,7 @@ test('the token print runs continuously around both sides, recessed below the pa
       expect(hit(face, sign, x, z)).toBeUndefined();
       expect(ink.distance - paper.distance).toBeGreaterThan(0.05);
       expect(rimHit.distance - ink.distance).toBeGreaterThan(0.006);
-      // The faction token's printed circle lies at 92% of the texture radius.
+      /* The faction token's printed circle lies at 92% of the texture radius. */
       expect(Math.hypot(ink.uv!.x - 0.5, ink.uv!.y - 0.5)).toBeCloseTo(0.46, 2);
     }
   }

@@ -8,14 +8,18 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { TABLE_SECTOR_COUNT } from '../../src/shared/play/tableSettings';
 
-// Hundredths of an inch. TTS assembles one of these two sections per storm
-// sector, so moving a crest never requires a new model or a network request.
+/**
+ * Hundredths of an inch.
+ * TTS assembles one of these two sections per storm sector, so moving a crest never requires a new model or a network request.
+ */
 export const stationDistance = 1650;
 export const rimHeight = 17;
 const collar = 146;
 const edge = Math.PI / TABLE_SECTOR_COUNT;
-// Each face belongs to one tinted solid. The thin bands and dividers
-// share vertices with the surrounding rail and never overlap it.
+/**
+ * Each face belongs to one tinted solid.
+ * The thin bands and dividers share vertices with the surrounding rail and never overlap it.
+ */
 export const rimTints = {
   body: '#231D19',
   bevel: '#57432E',
@@ -24,8 +28,10 @@ export const rimTints = {
 };
 type Finish = keyof typeof rimTints;
 type Profile = [radius: number, height: number, finish: Finish];
-// The terrain and the storm end at 15 inches. Turn the inner lip over the
-// join, and leave an uninterrupted channel inside the station cutouts.
+/**
+ * The terrain and the storm end at 15 inches.
+ * Turn the inner lip over the join, and leave an uninterrupted channel inside the station cutouts.
+ */
 const rail: Profile[] = [
   [1483, 14, 'body'],
   [1485, 18, 'body'],
@@ -60,8 +66,9 @@ const seat: Profile[] = [
   [collar, 0, 'body'],
 ];
 
-// Trim the rail where it meets the circular seat, using the same two
-// intersecting circles as Play's createBoardRimShape.
+/**
+ * Trim the rail where it meets the circular seat, using the same two intersecting circles as Play's createBoardRimShape.
+ */
 function joinAngle(r: number) {
   const inset = collar - 3;
   if (r <= stationDistance - inset) {
@@ -80,8 +87,10 @@ function angles({ origin, side, station }: Sweep, radius: number) {
   return side > 0 ? { start: cut, end: edge } : { start: -edge, end: -cut };
 }
 
-// At a station, a chord across the entire band would cut through the
-// compass bed. Subdivide the cut until it stays within the outer bevel.
+/**
+ * At a station, a chord across the entire band would cut through the compass bed.
+ * Subdivide the cut until it stays within the outer bevel.
+ */
 function railProfile(station: boolean) {
   if (!station) {
     return rail;
@@ -98,7 +107,10 @@ function railProfile(station: boolean) {
   return profile;
 }
 
-// Only the rail channel crosses this band. Seat profiles stop at the collar.
+/**
+ * Only the rail channel crosses this band.
+ * Seat profiles stop at the collar.
+ */
 function dividerIndex({ side, steps }: Sweep, radius: number) {
   if (radius <= 1513 || radius > 1619) {
     return -1;
@@ -130,14 +142,16 @@ function section(station: boolean, support = false) {
     const points = arrow.getAttribute('position');
     const angle = 0.7 * edge;
     const first = vertices.length + 1;
-    // TTS mirrors X. The SVG tip points along the positive OBJ tangent,
-    // which becomes the direction of decreasing storm sectors on the table.
+    /**
+     * TTS mirrors X.
+     * The SVG tip points along the positive OBJ tangent, which becomes the direction of decreasing storm sectors on the table.
+     */
     for (let i = 0; i < points.count; i++) {
       const radius = 1566 + points.getX(i) * scale;
       const tangent = -points.getY(i) * scale;
       const x = radius * Math.sin(angle) + tangent * Math.cos(angle);
       const z = radius * Math.cos(angle) - tangent * Math.sin(angle);
-      // Sink the base half a unit into the rail and raise the face by two.
+      /* Sink the base half a unit into the rail and raise the face by two. */
       const y = rimHeight + 0.75 + points.getZ(i);
       vertices.push(`v ${x.toFixed(5)} ${y} ${z.toFixed(5)}`);
     }
@@ -190,8 +204,10 @@ function section(station: boolean, support = false) {
   }
 
   if (support) {
-    // A flat collision surface lets a crest flip or land in any sector.
-    // Stay outside the terrain and omit the channels and raised moulding.
+    /**
+     * A flat collision surface lets a crest flip or land in any sector.
+     * Stay outside the terrain and omit the channels and raised moulding.
+     */
     const top: Profile[] = [
       [1507, rimHeight, 'body'],
       [1676, rimHeight, 'body'],
@@ -229,7 +245,7 @@ export function generateRim(objRoot: string) {
     }
   }
   writeFileSync(join(root, 'support.obj'), section(false, true).get('body')!);
-  // The original Faction location model from Dreamrules, including its recessed compass.
+  /* The original Faction location model from Dreamrules, including its recessed compass. */
   copyFileSync(join(import.meta.dirname, 'dreamrules-compass.obj'), join(root, 'compass.obj'));
   return files + 2;
 }

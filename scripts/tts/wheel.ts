@@ -12,10 +12,12 @@ import { turn } from './cases';
 import { dialMounts } from './dialMount';
 import { emptyLeader } from './emptyLeader';
 
-// Coordinates follow the Play wheel's 170px face. Recess the wells for
-// strength and leader below the plate so the cut-outs catch light at a tilt.
+/**
+ * Coordinates follow the Play wheel's 170px face.
+ * Recess the wells for strength and leader below the plate so the cut-outs catch light at a tilt.
+ */
 const unit = 4.5 / 170;
-// Center of the leader arc in BattleWheelFace.svg, with the thumb recess on its left.
+/* Center of the leader arc in BattleWheelFace.svg, with the thumb recess on its left. */
 const leaderX = 90.96 + Math.sqrt(30.24 ** 2 - 12.96 ** 2);
 const load = (name: string) => readFileSync(new URL('../../' + name, import.meta.url));
 const mask = load('src/game/assets/generic/BattleWheelFace.svg').toString();
@@ -44,7 +46,7 @@ function layers(kind: Part): Layer[] {
   const shapes = new SVGLoader().parse(mask).paths.flatMap((path) => path.toShapes());
   if (kind === 'token') {
     const token = disk(84.3);
-    // Let the Cheap Hero occupy the whole well, including its thumb notch.
+    /* Let the Cheap Hero occupy the whole well, including its thumb notch. */
     token.holes.push(...shapes.flatMap((shape) => shape.holes));
     return [{ shape: token, from: 0.082, to: 0.087, bevel: 0 }];
   }
@@ -52,7 +54,7 @@ function layers(kind: Part): Layer[] {
   if (kind === 'paper') {
     return paper;
   }
-  // Older saves pair face.obj with crest.obj and have no tinted underlay.
+  /* Older saves pair face.obj with crest.obj and have no tinted underlay. */
   const border = disk(84.3);
   border.holes.push(disk(79));
   return [
@@ -74,7 +76,10 @@ function appendSide({ vertices, uv, faces }: Mesh, geometry: ExtrudeGeometry, { 
     const px = (centre.x - x) * unit * sign,
       z = (centre.y - y) * unit;
     const height = (from + pos.getZ(i) * unit) * sign;
-    // Share vertices along the curved walls. Keep each bevel separate from the caps.
+    /**
+     * Share vertices along the curved walls.
+     * Keep each bevel separate from the caps.
+     */
     const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
     const key = point + '/' + normals.getZ(i).toFixed(2);
     if (!indices.has(key)) {
@@ -101,11 +106,13 @@ function appendLayer(mesh: Mesh, kind: Part, { shape, from, to, bevel }: Layer) 
     bevelThickness: bevel,
     bevelSegments: 1,
   });
-  // The token's printed circle sits at about 92% of its radius. Centre
-  // that circle in the exposed margin of the wheel.
+  /**
+   * The token's printed circle sits at about 92% of its radius.
+   * Centre that circle in the exposed margin of the wheel.
+   */
   const span = kind === 'token' ? 176 : 170;
   const print = kind === 'crest' ? crest : { ...centre, span };
-  // Back artwork reads upright after TTS flips the object about local Z.
+  /* Back artwork reads upright after TTS flips the object about local Z. */
   for (const sign of from < 0 ? [1] : [1, -1]) {
     appendSide(mesh, geometry, { from, sign, print });
   }
@@ -120,7 +127,7 @@ function model(kind: Part) {
   return [...mesh.vertices, ...mesh.uv, ...mesh.faces, ''].join('\n');
 }
 
-// The outer margin is part of the same low disc as the two wells.
+/* The outer margin is part of the same low disc as the two wells. */
 function rim() {
   const section: [number, number][] = [
     [0, 0.08],
@@ -136,8 +143,11 @@ function mark({ file, x, y, size }: { file: string; x: number; y: number; size: 
   return source.replace('<svg ', `<svg x="${x}" y="${y}" width="${size}" height="${size}" `);
 }
 
-// The print follows BattleWheel.module.css. Its material and both marks come
-// from the same media as Play. Only the numbers and physical tokens vary.
+/**
+ * The print follows BattleWheel.module.css.
+ * Its material and both marks come from the same media as Play.
+ * Only the numbers and physical tokens vary.
+ */
 async function wheelArtwork() {
   const paper = await sharp(load('public/image/texture/004.jpg')).resize(1024, 1024).greyscale().png().toBuffer();
   const label = await satori(
