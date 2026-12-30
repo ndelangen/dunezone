@@ -127,6 +127,21 @@ function solid(points: Point[], height: number, token = false) {
   function face(a: number, b: number, c: number) {
     faces.push(`f ${ref(a)} ${ref(b)} ${ref(c)}`);
   }
+  function joinRings(first: number, previous: number, centre: number, ny: number) {
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length;
+      if (ny > 0) {
+        face(centre, first + j, first + i);
+      }
+      if (ny < 0) {
+        face(centre, first + i, first + j);
+      }
+      if (previous) {
+        face(previous + i, previous + j, first + j);
+        face(previous + i, first + j, first + i);
+      }
+    }
+  }
 
   const top = height / 2;
   const bevel = height * 0.24;
@@ -144,19 +159,7 @@ function solid(points: Point[], height: number, token = false) {
       vertex(x - inset * nx, y, z - inset * nz, ny ? 0 : nx, ny, ny ? 0 : nz);
     }
     const centre = ny ? vertex(0, y, 0, 0, ny, 0) : 0;
-    for (let i = 0; i < points.length; i++) {
-      const j = (i + 1) % points.length;
-      if (ny > 0) {
-        face(centre, first + j, first + i);
-      }
-      if (ny < 0) {
-        face(centre, first + i, first + j);
-      }
-      if (previous) {
-        face(previous + i, previous + j, first + j);
-        face(previous + i, first + j, first + i);
-      }
-    }
+    joinRings(first, previous, centre, ny);
     previous = first;
   }
   return [...vertices, ...uv, ...normals, ...faces, ''].join('\n');

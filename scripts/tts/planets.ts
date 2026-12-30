@@ -15,9 +15,8 @@ export function generatePlanets(objRoot: string) {
       const x = (2 * col) / steps - 1;
       const z = (2 * row) / steps - 1;
       const y = Math.min(1, Math.max(0, (1 - x * x - z * z) / 0.7));
-      lines.push(`v ${50 * x} ${(50 * y).toFixed(4)} ${50 * z}`);
       // TTS reflects OBJ X when it imports a model.
-      lines.push(`vt ${1 - col / steps} ${row / steps}`);
+      lines.push(`v ${50 * x} ${(50 * y).toFixed(4)} ${50 * z}`, `vt ${1 - col / steps} ${row / steps}`);
     }
   }
   const vertex = (i: number) => `${i}/${i}`;

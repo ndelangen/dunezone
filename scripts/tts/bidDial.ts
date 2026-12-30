@@ -36,11 +36,18 @@ function mesh() {
     triangle(a, b, c, metal);
     triangle(a, c, d, metal);
   }
+  function cap(row: number[], center: number, reverse: boolean, metal: Metal) {
+    for (let i = 0; i < row.length; i++) {
+      const a = row[i]!;
+      const b = row[(i + 1) % row.length]!;
+      triangle(center, reverse ? b : a, reverse ? a : b, metal);
+    }
+  }
   function obj() {
     const uv = names.map((_, i) => `vt ${(i + 0.5) / names.length} 0.5`);
     return [...vertices, ...uv, ...faces, ''].join('\n');
   }
-  return { vertex, triangle, quad, obj };
+  return { vertex, triangle, quad, cap, obj };
 }
 
 // All dimensions are hundredths of an inch relative to the raised dial.
@@ -174,27 +181,33 @@ function timerArc(degrees: number) {
     }
     if (i === 0 || i === steps) {
       const center = m.vertex(365.5 * sin, 13, 365.5 * cos);
-      for (let k = 0; k < row.length; k++) {
-        const a = row[k]!;
-        const b = row[(k + 1) % row.length]!;
-        m.triangle(center, i === 0 ? b : a, i === 0 ? a : b, 'copper');
-      }
+      m.cap(row, center, i === 0, 'copper');
     }
     previous = row;
   }
   return m.obj();
 }
 
+// The shorter hand rides above the longer one. Stagger the ridges so the
+// amber inlay stays visible when both hands point at the same crest.
+const hands = {
+  long: { end: pointer.tip * 100 + 2, top: -2, accent: 'light', shade: 'brass', neck: 25, flare: 28, head: 44 },
+  short: { end: 860, top: 0, accent: 'amber', shade: 'copper', neck: 33, flare: 36, head: 54 },
+} as const;
+
+// The long hand slopes towards the rim. Nest the short hand inside its shoulders.
+function handStation(kind: keyof typeof hands, distance: number, width: number) {
+  if (kind === 'long') {
+    return { level: -pointer.slope * Math.max(0, distance - bezel), shoulder: width };
+  }
+  return { level: 0, shoulder: distance < 514 ? width * 0.94 : width };
+}
+
 // A curved shoe seats under the bezel. The brass fillets narrow with the
-// blade and meet at the point. The shorter hand rides above the longer one.
-function hand(long: boolean) {
+// blade and meet at the point.
+function hand(kind: keyof typeof hands) {
   const m = mesh();
-  const end = long ? pointer.tip * 100 + 2 : 860;
-  // Stagger the ridges so the amber inlay stays visible when both hands point
-  // at a player editing their own offer. The sidewalls match the case band.
-  const top = long ? -2 : 0;
-  const accent = long ? 'light' : 'amber';
-  const shade = long ? 'brass' : 'copper';
+  const { end, top, accent, shade, neck, flare, head } = hands[kind];
   const stations: [distance: number, halfWidth: number][] = [
     [398, 84],
     [bezel, 80],
@@ -205,10 +218,10 @@ function hand(long: boolean) {
     [462, 40],
     [485, 36],
     [514, 34],
-    [end - 180, long ? 25 : 33],
-    [end - 147, long ? 28 : 36],
-    [end - 105, long ? 44 : 54],
-    [end - 94, long ? 44 : 54],
+    [end - 180, neck],
+    [end - 147, flare],
+    [end - 105, head],
+    [end - 94, head],
     [end - 2, 1],
   ];
   const section: [across: number, height: number, surface: Metal][] = [
@@ -232,9 +245,7 @@ function hand(long: boolean) {
   ];
   let previous: number[] = [];
   for (const [distance, width] of stations) {
-    const level = long ? -pointer.slope * Math.max(0, distance - bezel) : 0;
-    // Nest the two shoulders when both hands point at the same crest.
-    const shoulder = !long && distance < 514 ? width * 0.94 : width;
+    const { level, shoulder } = handStation(kind, distance, width);
     const row = section.map(([across, h]) => {
       const x = shoulder * across;
       return m.vertex(x, level + h, Math.sqrt(distance * distance - x * x));
@@ -247,11 +258,7 @@ function hand(long: boolean) {
     }
     if (!previous.length || distance === end - 2) {
       const center = m.vertex(0, level + trimBase / 2, distance);
-      for (let i = 0; i < row.length; i++) {
-        const a = row[i]!,
-          b = row[(i + 1) % row.length]!;
-        m.triangle(center, previous.length ? b : a, previous.length ? a : b, 'bevel');
-      }
+      m.cap(row, center, previous.length > 0, 'bevel');
     }
     previous = row;
   }
@@ -263,8 +270,8 @@ export async function generateBidDial(objRoot: string) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'case.obj'), housing());
   writeFileSync(join(dir, 'warning.obj'), warning());
-  writeFileSync(join(dir, 'hand.obj'), hand(true));
-  writeFileSync(join(dir, 'high.obj'), hand(false));
+  writeFileSync(join(dir, 'hand.obj'), hand('long'));
+  writeFileSync(join(dir, 'high.obj'), hand('short'));
   for (const [index, degrees] of timerArcs.entries()) {
     writeFileSync(join(dir, `timer${index + 1}.obj`), timerArc(degrees));
   }

@@ -17,7 +17,7 @@ const inner = 18,
 const corner = 0.25,
   halfWidth = 0.89,
   gap = 0.12;
-const tray = { angle: halfAngle, offset: 0, inner, outer };
+const tray = { angle: halfAngle, offset: 0, inner, outer, railSteps: 96 };
 function radius({ inner, outer }: { inner: number; outer: number }) {
   return (inner + outer) / 2;
 }
@@ -26,9 +26,9 @@ const middle = radius(tray);
 // wedges together span the angle of the deck case.
 const span = 0.113;
 const tiles = {
-  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap, inner, outer },
-  decks: { angle: span, offset: gap / 2, inner, outer: middle - gap / 2 },
-  draw: { angle: span / 3, offset: gap / 2, inner: middle + gap / 2, outer },
+  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap, inner, outer, railSteps: 6 },
+  decks: { angle: span, offset: gap / 2, inner, outer: middle - gap / 2, railSteps: 16 },
+  draw: { angle: span / 3, offset: gap / 2, inner: middle + gap / 2, outer, railSteps: 6 },
 };
 type Part = 'tray' | keyof typeof tiles;
 const decksAngle = halfAngle + Math.asin(tiles.decks.offset / middle) + tiles.decks.angle;
@@ -73,7 +73,7 @@ function outline(inset: number, part: Part, collider: boolean) {
   }
   // The corner centres stay fixed as the outline steps across the bevel.
   const origin = new Vector2();
-  const railSteps = collider ? 1 : part === 'decks' ? 16 : tile ? 6 : 96;
+  const railSteps = collider ? 1 : profile.railSteps;
   const roundSteps = collider ? 5 : 40;
   arc(origin, outer - inset, 0, outerAngle, railSteps, 0);
   arc(polar(outer - corner, outerAngle), corner - inset, outerAngle, end, roundSteps);

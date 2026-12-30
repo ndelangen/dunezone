@@ -37,6 +37,24 @@ function model(profile: Band[]) {
   function face(a: number, b: number, c: number, texture = 1) {
     faces.push(`f ${a}/${texture} ${b}/${texture} ${c}/${texture}`);
   }
+  function cap(first: number, lid: boolean) {
+    for (let i = 1; i < 7; i++) {
+      const a = first + i;
+      if (lid) {
+        face(first, a + 1, a);
+      } else {
+        face(first, a, a + 1);
+      }
+    }
+  }
+  function band(first: number, texture: number) {
+    for (let i = 0; i < 8; i++) {
+      const a = first + i;
+      const b = first + ((i + 1) % 8);
+      face(a - 8, b - 8, b, texture);
+      face(a - 8, b, a, texture);
+    }
+  }
   for (const [index, [inset, y, finish = 'charcoal']] of profile.entries()) {
     const first = vertices.length + 1;
     const x = 1.08 - inset;
@@ -56,22 +74,10 @@ function model(profile: Band[]) {
       vertices.push(`v ${a.toFixed(5)} ${y} ${b.toFixed(5)}`);
     }
     if (index === 0 || index === profile.length - 1) {
-      for (let i = 1; i < 7; i++) {
-        if (index === 0) {
-          face(first, first + i + 1, first + i);
-        } else {
-          face(first, first + i, first + i + 1);
-        }
-      }
+      cap(first, index === 0);
     }
     if (index > 0) {
-      const texture = finishes.indexOf(finish) + 1;
-      for (let i = 0; i < 8; i++) {
-        const a = first + i;
-        const b = first + ((i + 1) % 8);
-        face(a - 8, b - 8, b, texture);
-        face(a - 8, b, a, texture);
-      }
+      band(first, finishes.indexOf(finish) + 1);
     }
   }
   return [...vertices, ...uv, ...faces, ''].join('\n');
