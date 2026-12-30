@@ -42,7 +42,9 @@
  * Candara for the app's own text: the same files as C_Candara, with the line box re-centred on the capitals.
  * Candara's own metrics (ascent 1484, descent 564, capitals 1308 of 2048) put a capital's middle 0.095em above the middle of
  * its line, so every label sat about 1.5px above the icon or control it was centred on (Norbert, 2026-12-30).
- * Ascent minus descent now equals the cap height and their sum is unchanged, so no line grows or shrinks; the glyphs alone move down.
+ * Ascent minus descent now equals the cap height (0.64em), which centres a capital on its line; the line gap shrinks so a normal line keeps its height.
+ * Why 89 and 25, not the 82 and 18 that keep the sum at 1em: browsers snap both to device pixels, macOS by rounding and Linux and Android by rounding the ascent down,
+ * and of the pairs measured on both (10px to 32px, 1x and 2x) this one stays within half a pixel everywhere, where 82 and 18 left 12px labels a pixel high on Linux.
  * The app's theme names this family (ui/theme.ts and theme.module.css); this file's own body rule stays on C_Candara because the
  * print capture page loads it too, and game faces were set against the original metrics. Safari ignores these descriptors and renders as before.
  */
@@ -54,9 +56,9 @@
     url("/font/candara.woff") format("woff");
   font-weight: normal;
   font-style: normal;
-  ascent-override: 81.93%;
-  descent-override: 18.07%;
-  line-gap-override: 22.07%;
+  ascent-override: 89%;
+  descent-override: 25%;
+  line-gap-override: 8.07%;
 }
 
 @font-face {

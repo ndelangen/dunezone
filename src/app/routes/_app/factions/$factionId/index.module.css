@@ -124,8 +124,7 @@
   }
 }
 
-/* The current variant's caret sits level with the first line of the name, however many lines the row takes. */
+/* The current variant's caret sits level with the first line of the name, however many lines the row takes; the row sets its height. */
 .variantCaret {
   flex: none;
-  height: calc(var(--mantine-font-size-sm) * var(--mantine-line-height-sm));
 }

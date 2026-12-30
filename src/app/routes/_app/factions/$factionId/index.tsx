@@ -638,6 +638,9 @@ function CreateVariantForm({
 
 type SwitcherRow = NonNullable<FactionDetailInitialPage['variants']>[number] | FactionVariantSwitcherRow;
 
+/** The height of a variant's first line: the ruleset covers set it, and the caret and a name without covers take the same, so all three share one centre. */
+const VARIANT_ROW = 22;
+
 /**
  * One variant, the whole row its link.
  * A caret marks the variant being read, and every row keeps the caret's room so the names line up.
@@ -653,13 +656,19 @@ function VariantRow({ variant, current }: Readonly<{ variant: SwitcherRow; curre
       renderRoot={(props) => <Link {...props} to="/factions/$factionId" params={{ factionId: variant.slug }} />}
     >
       <Group gap="xs" wrap="nowrap" align="flex-start">
-        <ChevronRight size={16} aria-hidden className={styles.variantCaret} opacity={current ? 1 : 0} />
+        <ChevronRight
+          size={16}
+          height={VARIANT_ROW}
+          aria-hidden
+          className={styles.variantCaret}
+          opacity={current ? 1 : 0}
+        />
         <Stack gap={2} flex={1} miw={0}>
-          <Group gap="xs" justify="space-between">
+          <Group gap="xs" justify="space-between" mih={VARIANT_ROW}>
             <Text size="sm" fw={current ? 700 : 500}>
               {variant.name}
             </Text>
-            {'rulesets' in variant ? <RulesetCovers rulesets={variant.rulesets} size={22} /> : null}
+            {'rulesets' in variant ? <RulesetCovers rulesets={variant.rulesets} size={VARIANT_ROW} /> : null}
           </Group>
           {variant.play ? (
             <Text component="span" size="xs" c="dimmed">
