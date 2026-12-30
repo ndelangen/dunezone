@@ -3,6 +3,7 @@ import { ConvexError, v } from 'convex/values';
 
 import {
   VIDEO_CATEGORIES,
+  VIDEO_SOURCES,
   VIDEO_FACTIONS,
   VIDEO_FLAG_REASONS,
   VIDEO_RULESETS,
@@ -46,11 +47,12 @@ const limiter = new RateLimiter(components.rateLimiter, {
 });
 
 const categoryValidator = v.union(...VIDEO_CATEGORIES.map((category) => v.literal(category)));
+const sourceValidator = v.union(...VIDEO_SOURCES.map((source) => v.literal(source)));
 const suggestionKindValidator = v.union(...VIDEO_SUGGESTION_KINDS.map((kind) => v.literal(kind)));
 
 const videoCardValidator = v.object({
   id: v.id('videos'),
-  source: v.union(v.literal('youtube'), v.literal('twitch')),
+  source: sourceValidator,
   sourceId: v.string(),
   title: v.string(),
   channel: v.string(),
