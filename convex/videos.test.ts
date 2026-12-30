@@ -239,3 +239,48 @@ test('an id that already belongs to a video from the other source is refused, no
     poster.mutation(api.videos.post, { ...details, link: 'https://www.twitch.tv/videos/12345678901' })
   ).rejects.toThrow(/already uses this address/);
 });
+
+test('a language suggestion replaces the open one even when the video has all the suggestions it takes', async () => {
+  const { t, viewer, videoId } = await posted();
+  await t.run(async (ctx) => {
+    const video = (await ctx.db.get('videos', videoId))!;
+    const waiting = { video_id: videoId, suggested_by: video.posted_by, created_at: Date.now() };
+    await ctx.db.insert('video_suggestions', { ...waiting, kind: 'language', value: 'German' });
+    for (let nth = 0; nth < 19; nth += 1) {
+      await ctx.db.insert('video_suggestions', { ...waiting, kind: 'faction', value: `Faction ${nth}` });
+    }
+  });
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'French' });
+  await expect(viewer.mutation(api.videos.suggest, { videoId, kind: 'ruleset', value: 'KISS' })).rejects.toThrow(
+    /enough suggestions/
+  );
+  const languages = await t.run(async (ctx) =>
+    (await ctx.db.query('video_suggestions').collect()).filter((row) => row.kind === 'language').map((row) => row.value)
+  );
+  expect(languages).toEqual(['French']);
+});
+
+test('an admin keeping a video clears more flags than one batch holds', async () => {
+  vi.useFakeTimers();
+  try {
+    const { t, admin, videoId } = await posted();
+    await t.run(async (ctx) => {
+      const video = (await ctx.db.get('videos', videoId))!;
+      for (let nth = 0; nth < 1001; nth += 1) {
+        await ctx.db.insert('video_flags', {
+          video_id: videoId,
+          flagged_by: video.posted_by,
+          reason: 'Offensive',
+          created_at: Date.now(),
+        });
+      }
+      await ctx.db.patch(videoId, { open_flags: 1001 });
+    });
+    await admin.mutation(api.videos.keep, { videoId });
+    expect(await t.run(async (ctx) => (await ctx.db.query('video_flags').collect()).length)).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run(async (ctx) => (await ctx.db.query('video_flags').collect()).length)).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

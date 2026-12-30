@@ -28,6 +28,8 @@ const CATEGORY_PAGE_SIZE = 500;
 const MORE_SIZE = 4;
 /* How many suggestions may wait on one video, and how many rows one admin action or queue reads at a time. */
 const OPEN_SUGGESTIONS_PER_VIDEO = 20;
+/* How many flags one mutation clears, well under what Convex lets a mutation write. */
+const FLAG_BATCH = 1000;
 const QUEUE_SIZE = 100;
 
 /*
@@ -388,7 +390,8 @@ export const suggest = mutation({
     if (isKnown(video, open, args)) {
       return null;
     }
-    if (open.length >= OPEN_SUGGESTIONS_PER_VIDEO) {
+    /* The ones this suggestion replaces make room for it. */
+    if (open.length - replaced.length >= OPEN_SUGGESTIONS_PER_VIDEO) {
       refuse('This video has enough suggestions waiting for an admin.');
     }
     await spend();
@@ -476,14 +479,36 @@ export const reviewQueue = adminQuery({
   },
 });
 
-/* Every flag on a video, however many: a flag left behind would keep its author from ever flagging the video again. */
-async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>) {
+/*
+ * Every flag on a video that was there at the admin's answer: a flag left behind would keep its author from ever flagging the video again.
+ * One mutation clears a batch, and a video with more hands the rest to the next run, so no number of flags can make the answer fail.
+ */
+async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>, before = Date.now()) {
+  let cleared = 0;
   for await (const row of ctx.db
     .query('video_flags')
     .withIndex('by_video_flagged_by', (q) => q.eq('video_id', videoId))) {
+    if (row.created_at > before) {
+      continue;
+    }
     await ctx.db.delete(row._id);
+    cleared += 1;
+    if (cleared >= FLAG_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.videos.clearOlderFlags, { videoId, before });
+      return;
+    }
   }
 }
+
+/** Carries on clearing a video's answered flags where the last batch stopped. */
+export const clearOlderFlags = internalMutation({
+  args: { videoId: v.id('videos'), before: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await clearFlags(ctx, args.videoId, args.before);
+    return null;
+  },
+});
 
 /** An admin keeps a video: it counts as reviewed and its flags are answered. */
 export const keep = mutation({
