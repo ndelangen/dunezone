@@ -104,7 +104,7 @@ const seeAll = (category: (typeof CATEGORIES)[number]) => (
 function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }>) {
   return (
     <Surface as="article" aria-label={video.title} padding="none" className={styles.featured}>
-      <div className={styles.featuredFrame}>
+      <div>
         <VideoFrame video={video} large />
       </div>
       <Stack gap="sm" className={styles.featuredWords} align="flex-start">

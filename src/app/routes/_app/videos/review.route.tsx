@@ -169,7 +169,7 @@ function Queue({
         <Stack gap="md">
           {open.map((entry) => (
             <Surface key={entry.id} padding="sm" className={styles.entry}>
-              <div className={styles.entryVideo}>
+              <div>
                 <VideoRow video={entry.video} plain summary={false} mark={false} />
               </div>
               <Stack gap="xs" className={styles.entryNote}>
