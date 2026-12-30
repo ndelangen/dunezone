@@ -211,6 +211,7 @@
     "rolldown": "catalog:",
     "sharp": "0.35.6",
     "storybook": "11.1.0",
+    "stylelint": "18.3.0",
     "svgo": "4.1.0",
     "svgpath": "2.7.3",
     "three-mesh-bvh": "0.10.1",
