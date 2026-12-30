@@ -1,10 +1,10 @@
 # Play through a TTS mod in CI
 
 Write scenarios in TypeScript. Each scenario loads a fresh table and runs the
-save’s Global and object scripts. Players share the pieces, hands and clock.
+save's Global and object scripts. Players share the pieces, hands and clock.
 The GitHub Actions `test` job runs on Linux without Steam, a display or TTS.
 
-Use trusted scenarios and saves. The runner executes code with your account’s
+Use trusted scenarios and saves. The runner executes code with your account's
 permissions.
 
 ## Try a multiplayer scenario
@@ -90,7 +90,7 @@ The [typed API](runner/api.ts) covers these common interactions.
   follows a piece through a rename. Use `expectCount(n)` to check a group.
 - Players can flip, rotate, press a number key, click a piece or a labeled
   button, and click XML controls by ID. Drag or drop onto another piece or
-  an `[x, y, z]` position. Check a player’s cards with `alice.expectHand(4)`
+  an `[x, y, z]` position. Check a player's cards with `alice.expectHand(4)`
   and get the pieces with `alice.hand()`.
 - Actions share a frame until you advance the clock. Use `table.advance(60)`
   to run a simulated second, or `table.settle()` to drain scheduled work.
@@ -148,7 +148,7 @@ so percentages inferred from that file are unreliable.
 
 Run a single scenario in a terminal with `--inspect` to pause Node before
 the TypeScript runs. Attach a Node debugger to the local address it prints.
-Use `--debug` to open Python’s debugger at the simulator exception instead.
+Use `--debug` to open Python's debugger at the simulator exception instead.
 For a failed check try `p actual`, `p expected` and `up`. Quit with `q`.
 Both modes disable the simulation timeout.
 
