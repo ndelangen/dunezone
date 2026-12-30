@@ -31,6 +31,9 @@ jobs:
             workers
             .github/workflows
             .github/actions
+            .github/requirements
+            patches
+            tools/svg-authoring
       - name: Compare the proposed merge with its first parent
         run: |
           mkdir -p "$RUNNER_TEMP/reviews"/{base,proposed}
@@ -45,9 +48,8 @@ jobs:
           python-version: "3.14"
       - name: Review GitHub workflows and local actions with zizmor
         run: |
+          python -m pip install --only-binary=:all: --require-hashes -r .github/requirements/zizmor.txt
           cd "$RUNNER_TEMP/reviews"
-          echo 'zizmor==1.16.3 --hash=sha256:3b0cf0dc59fcef6a043b2ec0a196d29c8ad6c463cc5037f77d27c35a6759c4d6' > zizmor.txt
-          python -m pip install --only-binary=:all: --require-hashes -r zizmor.txt
           for tree in base proposed; do
             (cd "$tree" && zizmor --offline --strict-collection --no-config --format json-v1 --no-exit-codes .github) > "$tree.json"
           done
@@ -64,16 +66,22 @@ jobs:
               ($before | map(select(. == $key)) | length) as $count |
               sort_by(.line)[$count:][]] |
             "## zizmor", "", "New workflow findings · \(length)", (if length > 25 then "Showing the first 25." else empty end), "",
-            (.[:25][] | "    \(.file):\(.line)  \(.id)  \(.message)" | gsub("[[:cntrl:]]"; " ") | .[:600])
+            (if length > 0 then "<pre>",
+              (.[:25][] | "\(.file):\(.line)  \(.id)  \(.message)" | gsub("[[:cntrl:]]"; " ") | .[:600] | @html),
+              "</pre>" else empty end)
           ' base.json proposed.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - name: Review runtime imports with dependency-cruiser
         run: |
+          bun install --frozen-lockfile --ignore-scripts
+          export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH"
           cd "$RUNNER_TEMP/reviews"
-          npm install --prefix . --ignore-scripts --no-fund --no-audit dependency-cruiser@18.9.1 typescript@6.0.3
           cat > rules.json <<'RULES'
           {
             "forbidden": [
@@ -89,12 +97,15 @@ jobs:
           }
           RULES
           for tree in base proposed; do
-            (cd "$tree" && ../node_modules/.bin/depcruise -c ../rules.json -T json src convex workers) > "$tree.json"
+            (cd "$tree" && depcruise -c ../rules.json -T json src convex workers) > "$tree.json"
           done
           jq -sr '
             def findings: [.summary.violations[] |
-              .rule.name + "  " + ([.from, (.cycle // .via)[].name] | join(" -> "))];
+              {rule: .rule.name, from, to, path: [(.cycle // .via // [])[].name]}];
             (.[1] | findings) - (.[0] | findings) |
             "## dependency-cruiser", "", "New import paths · \(length)", (if length > 25 then "Showing the first 25." else empty end), "",
-            (.[:25][] | "    " + . | gsub("[[:cntrl:]]"; " ") | .[:1200])
+            (if length > 0 then "<pre>",
+              (.[:25][] | .rule + "  " + ([.from] + (if .path == [] then [.to] else .path end) | join(" -> "))
+               | gsub("[[:cntrl:]]"; " ") | .[:1200] | @html),
+              "</pre>" else empty end)
           ' base.json proposed.json >> "$GITHUB_STEP_SUMMARY"
