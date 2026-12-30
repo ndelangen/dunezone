@@ -51,3 +51,5 @@
   Content-Security-Policy: __APPLICATION_CSP__
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000
+  Referrer-Policy: strict-origin-when-cross-origin

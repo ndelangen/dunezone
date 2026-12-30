@@ -81,6 +81,8 @@ describe('anonymous application dispatch', () => {
     expect(response?.headers.get('X-Application-Render-Nonce')).toBeNull();
     expect(response?.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
     expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response?.headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
+    expect(response?.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
     expect(response?.headers.get('X-Application-Release')).toBe('release-a');
   });
 
