@@ -58,6 +58,9 @@ import { Route as AppToolsIndexRouteImport } from './routes/_app/tools/index'
 import { Route as AppToolsToolRouteRouteImport } from './routes/_app/tools/$tool.route'
 import { Route as AppTutorialIndexRouteImport } from './routes/_app/tutorial/index'
 import { Route as AppTutorialChapterRouteRouteImport } from './routes/_app/tutorial/$chapter.route'
+import { Route as AppVideosIndexRouteImport } from './routes/_app/videos/index'
+import { Route as AppVideosSuggestRouteRouteImport } from './routes/_app/videos/suggest.route'
+import { Route as AppVideosWatchRouteRouteImport } from './routes/_app/videos/watch.route'
 import { Route as ToolToolsBattleWheelRouteRouteImport } from './routes/_tool/tools/battle-wheel/route'
 import { Route as ToolToolsBiddingRouteRouteImport } from './routes/_tool/tools/bidding/route'
 import { Route as ToolToolsPredictionLocketRouteRouteImport } from './routes/_tool/tools/prediction-locket/route'
@@ -344,6 +347,21 @@ const AppTutorialChapterRouteRoute = AppTutorialChapterRouteRouteImport.update({
   path: '/$chapter',
   getParentRoute: () => AppTutorialRouteRoute,
 } as any)
+const AppVideosIndexRoute = AppVideosIndexRouteImport.update({
+  id: '/videos/',
+  path: '/videos/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppVideosSuggestRouteRoute = AppVideosSuggestRouteRouteImport.update({
+  id: '/videos/suggest',
+  path: '/videos/suggest',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppVideosWatchRouteRoute = AppVideosWatchRouteRouteImport.update({
+  id: '/videos/watch',
+  path: '/videos/watch',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const ToolToolsBattleWheelRouteRoute =
   ToolToolsBattleWheelRouteRouteImport.update({
     id: '/tools/battle-wheel',
@@ -603,6 +621,8 @@ export interface FileRoutesByFullPath {
   '/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/tools/$tool': typeof AppToolsToolRouteRoute
   '/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/videos/suggest': typeof AppVideosSuggestRouteRoute
+  '/videos/watch': typeof AppVideosWatchRouteRoute
   '/tools/battle-wheel': typeof ToolToolsBattleWheelRouteRoute
   '/tools/bidding': typeof ToolToolsBiddingRouteRoute
   '/tools/prediction-locket': typeof ToolToolsPredictionLocketRouteRoute
@@ -625,6 +645,7 @@ export interface FileRoutesByFullPath {
   '/rulesets/': typeof AppRulesetsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
   '/tutorial/': typeof AppTutorialIndexRoute
+  '/videos/': typeof AppVideosIndexRoute
   '/admin/account/$profileSlug': typeof AppAdminAccountProfileSlugRouteRoute
   '/contributing/code/$lesson': typeof AppContributingCodeLessonRouteRoute
   '/contributing/deployment/$lesson': typeof AppContributingDeploymentLessonRouteRoute
@@ -687,6 +708,8 @@ export interface FileRoutesByTo {
   '/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/tools/$tool': typeof AppToolsToolRouteRoute
   '/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/videos/suggest': typeof AppVideosSuggestRouteRoute
+  '/videos/watch': typeof AppVideosWatchRouteRoute
   '/tools/battle-wheel': typeof ToolToolsBattleWheelRouteRoute
   '/tools/bidding': typeof ToolToolsBiddingRouteRoute
   '/tools/prediction-locket': typeof ToolToolsPredictionLocketRouteRoute
@@ -709,6 +732,7 @@ export interface FileRoutesByTo {
   '/rulesets': typeof AppRulesetsIndexRoute
   '/tools': typeof AppToolsIndexRoute
   '/tutorial': typeof AppTutorialIndexRoute
+  '/videos': typeof AppVideosIndexRoute
   '/admin/account/$profileSlug': typeof AppAdminAccountProfileSlugRouteRoute
   '/contributing/code/$lesson': typeof AppContributingCodeLessonRouteRoute
   '/contributing/deployment/$lesson': typeof AppContributingDeploymentLessonRouteRoute
@@ -778,6 +802,8 @@ export interface FileRoutesById {
   '/_app/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/_app/tools/$tool': typeof AppToolsToolRouteRoute
   '/_app/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/_app/videos/suggest': typeof AppVideosSuggestRouteRoute
+  '/_app/videos/watch': typeof AppVideosWatchRouteRoute
   '/_tool/tools/battle-wheel': typeof ToolToolsBattleWheelRouteRoute
   '/_tool/tools/bidding': typeof ToolToolsBiddingRouteRoute
   '/_tool/tools/prediction-locket': typeof ToolToolsPredictionLocketRouteRoute
@@ -800,6 +826,7 @@ export interface FileRoutesById {
   '/_app/rulesets/': typeof AppRulesetsIndexRoute
   '/_app/tools/': typeof AppToolsIndexRoute
   '/_app/tutorial/': typeof AppTutorialIndexRoute
+  '/_app/videos/': typeof AppVideosIndexRoute
   '/_app/admin/account/$profileSlug': typeof AppAdminAccountProfileSlugRouteRoute
   '/_app/contributing/code/$lesson': typeof AppContributingCodeLessonRouteRoute
   '/_app/contributing/deployment/$lesson': typeof AppContributingDeploymentLessonRouteRoute
@@ -868,6 +895,8 @@ export interface FileRouteTypes {
     | '/rulesets/create'
     | '/tools/$tool'
     | '/tutorial/$chapter'
+    | '/videos/suggest'
+    | '/videos/watch'
     | '/tools/battle-wheel'
     | '/tools/bidding'
     | '/tools/prediction-locket'
@@ -890,6 +919,7 @@ export interface FileRouteTypes {
     | '/rulesets/'
     | '/tools/'
     | '/tutorial/'
+    | '/videos/'
     | '/admin/account/$profileSlug'
     | '/contributing/code/$lesson'
     | '/contributing/deployment/$lesson'
@@ -952,6 +982,8 @@ export interface FileRouteTypes {
     | '/rulesets/create'
     | '/tools/$tool'
     | '/tutorial/$chapter'
+    | '/videos/suggest'
+    | '/videos/watch'
     | '/tools/battle-wheel'
     | '/tools/bidding'
     | '/tools/prediction-locket'
@@ -974,6 +1006,7 @@ export interface FileRouteTypes {
     | '/rulesets'
     | '/tools'
     | '/tutorial'
+    | '/videos'
     | '/admin/account/$profileSlug'
     | '/contributing/code/$lesson'
     | '/contributing/deployment/$lesson'
@@ -1042,6 +1075,8 @@ export interface FileRouteTypes {
     | '/_app/rulesets/create'
     | '/_app/tools/$tool'
     | '/_app/tutorial/$chapter'
+    | '/_app/videos/suggest'
+    | '/_app/videos/watch'
     | '/_tool/tools/battle-wheel'
     | '/_tool/tools/bidding'
     | '/_tool/tools/prediction-locket'
@@ -1064,6 +1099,7 @@ export interface FileRouteTypes {
     | '/_app/rulesets/'
     | '/_app/tools/'
     | '/_app/tutorial/'
+    | '/_app/videos/'
     | '/_app/admin/account/$profileSlug'
     | '/_app/contributing/code/$lesson'
     | '/_app/contributing/deployment/$lesson'
@@ -1451,6 +1487,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/tutorial/$chapter'
       preLoaderRoute: typeof AppTutorialChapterRouteRouteImport
       parentRoute: typeof AppTutorialRouteRoute
+    }
+    '/_app/videos/': {
+      id: '/_app/videos/'
+      path: '/videos'
+      fullPath: '/videos/'
+      preLoaderRoute: typeof AppVideosIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/videos/suggest': {
+      id: '/_app/videos/suggest'
+      path: '/videos/suggest'
+      fullPath: '/videos/suggest'
+      preLoaderRoute: typeof AppVideosSuggestRouteRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/videos/watch': {
+      id: '/_app/videos/watch'
+      path: '/videos/watch'
+      fullPath: '/videos/watch'
+      preLoaderRoute: typeof AppVideosWatchRouteRouteImport
+      parentRoute: typeof AppRouteRoute
     }
     '/_tool/tools/battle-wheel': {
       id: '/_tool/tools/battle-wheel'
@@ -1840,6 +1897,8 @@ interface AppRouteRouteChildren {
   AppFactionsCreateRouteRoute: typeof AppFactionsCreateRouteRoute
   AppGroupsCreateRouteRoute: typeof AppGroupsCreateRouteRoute
   AppRulesetsCreateRouteRoute: typeof AppRulesetsCreateRouteRoute
+  AppVideosSuggestRouteRoute: typeof AppVideosSuggestRouteRoute
+  AppVideosWatchRouteRoute: typeof AppVideosWatchRouteRoute
   AppAssetsIndexRoute: typeof AppAssetsIndexRoute
   AppAuthIndexRoute: typeof AppAuthIndexRoute
   AppBlogIndexRoute: typeof AppBlogIndexRoute
@@ -1853,6 +1912,7 @@ interface AppRouteRouteChildren {
   AppPrivacyIndexRoute: typeof AppPrivacyIndexRoute
   AppProfilesIndexRoute: typeof AppProfilesIndexRoute
   AppRulesetsIndexRoute: typeof AppRulesetsIndexRoute
+  AppVideosIndexRoute: typeof AppVideosIndexRoute
   AppContributingCodeLessonRouteRoute: typeof AppContributingCodeLessonRouteRoute
   AppContributingDeploymentLessonRouteRoute: typeof AppContributingDeploymentLessonRouteRoute
   AppContributingDesignDecisionsGroupRouteRoute: typeof AppContributingDesignDecisionsGroupRouteRoute
@@ -1904,6 +1964,8 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppFactionsCreateRouteRoute: AppFactionsCreateRouteRoute,
   AppGroupsCreateRouteRoute: AppGroupsCreateRouteRoute,
   AppRulesetsCreateRouteRoute: AppRulesetsCreateRouteRoute,
+  AppVideosSuggestRouteRoute: AppVideosSuggestRouteRoute,
+  AppVideosWatchRouteRoute: AppVideosWatchRouteRoute,
   AppAssetsIndexRoute: AppAssetsIndexRoute,
   AppAuthIndexRoute: AppAuthIndexRoute,
   AppBlogIndexRoute: AppBlogIndexRoute,
@@ -1917,6 +1979,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppPrivacyIndexRoute: AppPrivacyIndexRoute,
   AppProfilesIndexRoute: AppProfilesIndexRoute,
   AppRulesetsIndexRoute: AppRulesetsIndexRoute,
+  AppVideosIndexRoute: AppVideosIndexRoute,
   AppContributingCodeLessonRouteRoute: AppContributingCodeLessonRouteRoute,
   AppContributingDeploymentLessonRouteRoute:
     AppContributingDeploymentLessonRouteRoute,

@@ -1,0 +1,56 @@
+/* PROTOTYPE styles for the watch page designs (2026-12-30). */
+
+/* The player runs to the pane's edges, so the pane clips it to its own corners. */
+.clipped {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.under {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+@container page-frame (width >= 48rem) {
+  .under[data-chapters] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.chapters {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chapter {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-xs);
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.chapter:hover {
+  background: rgb(from var(--color-brand) r g b / 10%);
+}
+
+.chapter:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+}
+
+.chapterAt {
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
+}
