@@ -4,6 +4,6 @@
     "declaration-property-value-no-unknown": true,
     "keyframe-declaration-no-important": true,
     "no-invalid-position-at-import-rule": true,
-    "property-no-unknown": true
+    "property-no-unknown": [true, { "ignoreProperties": ["composes"] }]
   }
 }

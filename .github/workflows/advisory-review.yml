@@ -107,7 +107,7 @@ jobs:
               --output-file "$tree.stylelint.json" 2> "$tree.stylelint.log" || {
                 if [[ $? != 2 ]]; then cat "$tree.stylelint.log" >&2; exit 1; fi
               }
-            jq --arg root "$(pwd -P)/$tree/" '
+            jq -e --arg root "$(pwd -P)/$tree/" '
               if any(.[]; .invalidOptionWarnings | length > 0) then error("Invalid Stylelint options") else . end |
               [.[] | (.source | ltrimstr($root)) as $file | .warnings[] |
                 {file: $file, line, message: .text}]
@@ -126,10 +126,10 @@ jobs:
           for tree in base proposed; do
             # Exit 2 means broken links. Site routes such as /admin are not repository files.
             ./lychee --config /dev/null --offline --no-progress --format json --include-fragments=anchor-only \
-              --hidden --no-ignore --extensions md "$tree" > "$tree.lychee.json" || [[ $? == 2 ]]
-            jq --arg tree "$tree/" --arg root "file://$(pwd -P)/$tree/" '
+              --hidden --no-ignore --extensions md "$tree" > "$tree.lychee.json" || [[ $? == 2 ]] || exit 1
+            jq -e --arg tree "$tree/" --arg root "file://$(pwd -P)/$tree/" '
               [.error_map | to_entries[] | (.key | ltrimstr($tree)) as $file |
-                .value[] | select(.url | startswith("file://")) |
+                .value[] | select(.url | startswith($root)) |
                 {file: $file, line: .span.line, message: ((.url | ltrimstr($root)) + "  " + .status.text)}]
             ' "$tree.lychee.json" > "$tree.links.json"
           done
