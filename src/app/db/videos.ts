@@ -46,6 +46,7 @@ export const useFlagVideo = () => useVideoMutation(api.videos.flag);
 export const useSuggestVideoDetail = () => useVideoMutation(api.videos.suggest);
 export const useKeepVideo = () => useVideoMutation(api.videos.keep);
 export const useRemoveVideo = () => useVideoMutation(api.videos.remove);
+export const useAddStarterVideos = () => useVideoMutation(api.videos.addStarterVideos);
 export const useAnswerVideoSuggestion = () => useVideoMutation(api.videos.answerSuggestion);
 
 /** The sentence a refused video action gave, or a plain fallback: the backend refuses in words meant for the person. */
