@@ -16,6 +16,10 @@ const meshes = new Map<string, Mesh>();
 let paletteWidth: number;
 let palette: Buffer;
 
+function metalAt(u: number) {
+  return palette.readUIntBE(3 * Math.floor(u * paletteWidth), 3);
+}
+
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-bid-dial-'));
   try {
@@ -52,11 +56,9 @@ test('both hands tuck under the bezel and carry the lower brass band through the
     for (let i = 0; i < positions.count; i++) {
       radii.push(Math.hypot(positions.getX(i), positions.getZ(i)));
       heights.push(positions.getY(i));
-      if (Math.abs(radii[i]! - 407) < 0.001 && heights[i]! < -10) {
-        const color = palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3);
-        if (color === 0xd6_b2_74) {
-          band.add(heights[i]!);
-        }
+      const lowerLip = Math.abs(radii[i]! - 407) < 0.001 && heights[i]! < -10;
+      if (lowerLip && metalAt(uv.getX(i)) === 0xd6_b2_74) {
+        band.add(heights[i]!);
       }
       if (radii[i]! < 400) {
         shoulder.push(positions.getY(i));
@@ -106,7 +108,7 @@ test('the red warning covers the upper lip, bevel and vertical side of the case'
       profile.set(height, new Set());
     }
     profile.get(height)!.add(radius);
-    colors.add(palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3));
+    colors.add(metalAt(uv.getX(i)));
   }
   expect(profile.get(11.6)).toEqual(new Set([396, 397, 400.2]));
   expect(profile.get(5.2)).toEqual(new Set([407.6]));
@@ -133,7 +135,7 @@ test.each(timerParts)('$part ends at half of its $degrees degree span on either 
       ends[angle < 0 ? 0 : 1].add(Math.hypot(x, z).toFixed(2) + ',' + y.toFixed(2));
     }
     if (y === 16.5) {
-      topColors.add(palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3));
+      topColors.add(metalAt(uv.getX(i)));
     }
   }
   const cap = new Set([
@@ -152,6 +154,35 @@ test.each(timerParts)('$part ends at half of its $degrees degree span on either 
   expect(topColors.has(0xff_e5_a1)).toBe(true);
 });
 
+function recordTriangleEdges(edges: Set<string>, [a, b, c]: [Vector3, Vector3, Vector3]) {
+  for (const [from, to] of [
+    [a, b],
+    [b, c],
+    [c, a],
+  ] as const) {
+    const edge = from.toArray().join(',') + '>' + to.toArray().join(',');
+    if (edges.has(edge)) {
+      throw new Error('Repeated directed edge ' + edge);
+    }
+    edges.add(edge);
+  }
+}
+
+function checkMetal(uv: ReturnType<Mesh['geometry']['getAttribute']>, i: number) {
+  const u = uv.getX(i);
+  if (!(u > 0 && u < 1 && uv.getY(i) === 0.5)) {
+    throw new Error('Invalid metal UV at vertex ' + i);
+  }
+  if (Math.abs(((u * paletteWidth) % 64) - 32) > 0.001) {
+    throw new Error('Off-centre metal sample');
+  }
+  for (const j of [i + 1, i + 2]) {
+    if (uv.getX(j) !== u || uv.getY(j) !== 0.5) {
+      throw new Error('Mixed metals at vertex ' + i);
+    }
+  }
+}
+
 test.each(parts)('%s has a closed surface with outward winding and valid metal samples', (part) => {
   const geometry = meshes.get(part)!.geometry;
   const positions = geometry.getAttribute('position');
@@ -167,29 +198,8 @@ test.each(parts)('%s has a closed surface with outward winding and valid metal s
       throw new Error('Degenerate dial triangle at vertex ' + i);
     }
     volume += a.dot(normal) / 6;
-    for (const [from, to] of [
-      [a, b],
-      [b, c],
-      [c, a],
-    ] as const) {
-      const edge = from.toArray().join(',') + '>' + to.toArray().join(',');
-      if (edges.has(edge)) {
-        throw new Error('Repeated directed edge ' + edge);
-      }
-      edges.add(edge);
-    }
-    const u = uv.getX(i);
-    if (!(u > 0 && u < 1 && uv.getY(i) === 0.5)) {
-      throw new Error('Invalid metal UV at vertex ' + i);
-    }
-    if (Math.abs(((u * paletteWidth) % 64) - 32) > 0.001) {
-      throw new Error('Off-centre metal sample');
-    }
-    for (const j of [i + 1, i + 2]) {
-      if (uv.getX(j) !== u || uv.getY(j) !== 0.5) {
-        throw new Error('Mixed metals at vertex ' + i);
-      }
-    }
+    recordTriangleEdges(edges, [a, b, c]);
+    checkMetal(uv, i);
   }
   expect(volume).toBeGreaterThan(0);
   for (const edge of edges) {

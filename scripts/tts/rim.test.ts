@@ -71,6 +71,10 @@ test('the rim uses separate tinted meshes with no texture files', () => {
   }
 });
 
+function expectUpward(point: ReturnType<typeof hit>) {
+  expect(point?.face?.normal.y).toBeGreaterThan(0);
+}
+
 test('both rim pieces cover the edge of the board within a single twenty-degree sector', () => {
   for (const mesh of [plain, station]) {
     const size = new Box3().setFromObject(mesh).getSize(new Vector3());
@@ -81,14 +85,14 @@ test('both rim pieces cover the edge of the board within a single twenty-degree 
         const angle = (sign * degrees * Math.PI) / 180;
         return hit(mesh, radius * Math.sin(angle), radius * Math.cos(angle));
       };
-      expect(at(9, 15.5)?.face?.normal.y).toBeGreaterThan(0);
+      expectUpward(at(9, 15.5));
       expect(at(9, 14.8)).toBeUndefined();
       expect(at(9, 15)?.point.y).toBeGreaterThan(0.17);
       expect(at(9, 16.9)).toBeUndefined();
       expect(at(10.2, 15.5)).toBeUndefined();
     }
   }
-  expect(hit(plain, 0, 15.5)?.face?.normal.y).toBeGreaterThan(0);
+  expectUpward(hit(plain, 0, 15.5));
   expect(hit(plain, 0, 16.5)?.point.y).toBeCloseTo(rimHeight / 100);
 });
 
@@ -99,6 +103,11 @@ test('the rail supports a flat crest and storm marker without adding collision t
   const angle = Math.PI / 30;
   expect(hit(support, 15.55 * Math.sin(angle), 15.55 * Math.cos(angle))?.point.y).toBeCloseTo(rimHeight / 100);
 });
+
+function expectRaisedBrass(point: ReturnType<typeof hit>) {
+  expect(point!.object.parent!.name).toMatch(/-brass$/);
+  expect(point!.point.y).toBeGreaterThan(rimHeight / 100);
+}
 
 test('the raised brass arrow points from storm sector zero toward sector seventeen after TTS import', () => {
   for (const section of [plain, station]) {
@@ -118,15 +127,13 @@ test('the raised brass arrow points from storm sector zero toward sector sevente
     };
     for (const side of [-1, 1]) {
       /* The SVG has a split tip and broad swept wings. */
-      for (const point of [at(side * 0.06, 0.22), at(side * 0.16, -0.22)]) {
-        expect(point?.object.parent?.name).toMatch(/-brass$/);
-        expect(point?.point.y).toBeGreaterThan(rimHeight / 100);
-      }
-      expect(at(side * 0.16, 0.22)?.point.y).toBeCloseTo(rimHeight / 100);
-      expect(at(side * 0.46, -0.22)?.object.parent?.name).toMatch(/-body$/);
-      expect(at(0, side * 0.5)?.object.parent?.name).toMatch(/-body$/);
+      expectRaisedBrass(at(side * 0.06, 0.22));
+      expectRaisedBrass(at(side * 0.16, -0.22));
+      expect(at(side * 0.16, 0.22)!.point.y).toBeCloseTo(rimHeight / 100);
+      expect(at(side * 0.46, -0.22)!.object.parent!.name).toMatch(/-body$/);
+      expect(at(0, side * 0.5)!.object.parent!.name).toMatch(/-body$/);
     }
-    expect(at(0, 0.22)?.point.y).toBeCloseTo(rimHeight / 100);
+    expect(at(0, 0.22)!.point.y).toBeCloseTo(rimHeight / 100);
   }
 });
 
@@ -140,15 +147,16 @@ test('a station has a recessed bed and a raised edge around the crest', () => {
   expect(hit(station, 0, 18)).toBeUndefined();
 });
 
-test('only the recessed bed faces the camera inside the collar, including along the rail cut', () => {
-  /**
-   * Crossing the bed with a long rail triangle used to leave flickering fragments along its inner edge.
-   * Check every direction on both sides.
-   */
-  const heights = new Set<number>();
-  for (let i = 0; i < 360; i++) {
-    const a = ((i + 0.37) * Math.PI) / 180;
-    for (const r of [0.9, 1.17, 1.25, 1.29]) {
+test.each([0.9, 1.17, 1.25, 1.29])(
+  'only the recessed bed faces the camera at radius %f, including along the rail cut',
+  (r) => {
+    /**
+     * Crossing the bed with a long rail triangle used to leave flickering fragments along its inner edge.
+     * Check every direction on both sides.
+     */
+    const heights = new Set<number>();
+    for (let i = 0; i < 360; i++) {
+      const a = ((i + 0.37) * Math.PI) / 180;
       const ray = new Raycaster(
         new Vector3(r * Math.cos(a), 2, stationDistance / 100 + r * Math.sin(a)),
         new Vector3(0, -1, 0)
@@ -159,9 +167,9 @@ test('only the recessed bed faces the camera inside the collar, including along 
       }
       heights.add(Math.round(hits[0].point.y * 100));
     }
+    expect([...heights]).toEqual([rimHeight - 3]);
   }
-  expect([...heights]).toEqual([rimHeight - 3]);
-});
+);
 
 test('the Dreamrules compass fits the station at its original table scale', () => {
   const size = new Box3().setFromObject(compass).getSize(new Vector3());

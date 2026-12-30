@@ -34,19 +34,25 @@ test('the side wall follows every tooth and gap within the collider triangle lim
   }
 });
 
+function artworkAt(mesh: Mesh, origin: Vector3, direction: Vector3) {
+  const [hit] = new Raycaster(origin, direction).intersectObject(mesh);
+  if (!hit?.uv) {
+    throw new Error('Missing artwork at ' + origin.toArray().join(', '));
+  }
+  return { height: hit.point.y, uv: hit.uv };
+}
+
 test('the artwork stays upright after a flip and reaches the bevel', () => {
   const mesh = token();
   for (const side of [-1, 1]) {
-    const ray = new Raycaster(new Vector3(-side * 0.37, side, 0.43), new Vector3(0, -side, 0));
-    const [face] = ray.intersectObject(mesh);
-    expect(face?.point.y).toBeCloseTo(side * 0.05, 6);
-    expect(face?.uv?.x).toBeCloseTo(0.685, 6);
-    expect(face?.uv?.y).toBeCloseTo(0.715, 6);
+    const face = artworkAt(mesh, new Vector3(-side * 0.37, side, 0.43), new Vector3(0, -side, 0));
+    expect(face.height).toBeCloseTo(side * 0.05, 6);
+    expect(face.uv.x).toBeCloseTo(0.685, 6);
+    expect(face.uv.y).toBeCloseTo(0.715, 6);
   }
-  const ray = new Raycaster(new Vector3(-0.983, 1, -0.1), new Vector3(0, -1, 0));
-  const [edge] = ray.intersectObject(mesh);
-  expect(edge?.point.y).toBeGreaterThan(0.036);
-  expect(edge?.point.y).toBeLessThan(0.05);
-  expect(edge?.uv?.x).toBeCloseTo(0.9915, 6);
-  expect(edge?.uv?.y).toBeCloseTo(0.45, 6);
+  const edge = artworkAt(mesh, new Vector3(-0.983, 1, -0.1), new Vector3(0, -1, 0));
+  expect(edge.height).toBeGreaterThan(0.036);
+  expect(edge.height).toBeLessThan(0.05);
+  expect(edge.uv.x).toBeCloseTo(0.9915, 6);
+  expect(edge.uv.y).toBeCloseTo(0.45, 6);
 });

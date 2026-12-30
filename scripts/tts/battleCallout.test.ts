@@ -86,7 +86,7 @@ test('the projection has open rims and a smooth outward face between them', () =
   }
 });
 
-test('the claim disc takes upright art on both faces and its collider reaches the bevel', () => {
+test('the claim disc and its collider reach the bevel', () => {
   const { claim, collider } = models();
   for (const mesh of [claim, collider]) {
     const size = new Box3().setFromObject(mesh).getSize(new Vector3());
@@ -99,6 +99,10 @@ test('the claim disc takes upright art on both faces and its collider reaches th
     }
   }
   expect(collider.geometry.getAttribute('position').count / 3).toBeLessThan(255);
+});
+
+test('the claim disc shows upright artwork on both faces', () => {
+  const { claim } = models();
   for (const side of [-1, 1]) {
     const hit = pick(claim, side * 45, -45, side);
     expect(hit?.uv?.x).toBeCloseTo(0.75);

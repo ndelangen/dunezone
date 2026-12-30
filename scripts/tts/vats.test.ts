@@ -66,8 +66,36 @@ function across(radius: number, offset: number) {
   return ray(radius, -tanksPad.halfAngle, -offset);
 }
 
-test('the Tanks, revival tile and adjoining cases share one corner radius and brass strip', () => {
+function checkBrassCorner(
+  radius: number,
+  dir: number,
+  { edge, sign }: { edge: number; sign: number },
+  probe: (radius: number, offset: number) => NonNullable<ReturnType<typeof surface>>
+) {
   const corner = 0.25;
+  const centre = Math.sqrt((radius - dir * corner) ** 2 - (edge + sign * corner) ** 2);
+  for (let i = 0; i <= 12; i++) {
+    const angle = ((i / 12) * Math.PI) / 2;
+    for (const [inset, brass] of [
+      [0.055, false],
+      [0.064, true],
+      [0.086, true],
+      [0.095, false],
+    ] as const) {
+      const r = corner - inset;
+      const hit = probe(centre + dir * r * Math.sin(angle), edge + sign * (corner - r * Math.cos(angle)));
+      if (brass) {
+        expect(hit.uv!.x).toBeCloseTo(0.5);
+        expect(hit.point.y).toBeCloseTo(0.032, 5);
+      } else {
+        expect(hit.uv!.x).not.toBeCloseTo(0.5);
+      }
+    }
+  }
+}
+
+test('the Tanks, revival tile and adjoining cases share one corner radius and brass strip', () => {
+  expect.hasAssertions();
   const { inner, outer, halfAngle } = tanksPad;
   const middle = (inner + outer) / 2;
   const seam = halfAngle + Math.asin(0.06 / middle);
@@ -79,26 +107,9 @@ test('the Tanks, revival tile and adjoining cases share one corner radius and br
     [cases[0]!.body, seam, 1, 0.06, inner, middle - 0.06],
     [cases[1]!.body, seam, 1, 0.06, middle + 0.06, outer],
   ] as const) {
-    for (const [radius, dir] of [
-      [low, -1],
-      [high, 1],
-    ] as const) {
-      const centre = Math.sqrt((radius - dir * corner) ** 2 - (edge + sign * corner) ** 2);
-      for (let i = 0; i <= 12; i++) {
-        const angle = ((i / 12) * Math.PI) / 2;
-        for (const inset of [0.055, 0.064, 0.086, 0.095]) {
-          const r = corner - inset;
-          const probe = ray(centre + dir * r * Math.sin(angle), axis, edge + sign * (corner - r * Math.cos(angle)));
-          const hit = probe.intersectObject(part)[0]!;
-          if (inset > 0.06 && inset < 0.09) {
-            expect(hit.uv!.x).toBeCloseTo(0.5);
-            expect(hit.point.y).toBeCloseTo(0.032, 5);
-          } else {
-            expect(hit.uv!.x).not.toBeCloseTo(0.5);
-          }
-        }
-      }
-    }
+    const edgeProbe = (r: number, offset: number) => ray(r, axis, offset).intersectObject(part)[0]!;
+    checkBrassCorner(low, -1, { edge, sign }, edgeProbe);
+    checkBrassCorner(high, 1, { edge, sign }, edgeProbe);
   }
 });
 
@@ -135,6 +146,39 @@ test('the rounded lip clears the crest ring and the nearest player station', () 
   }
 });
 
+function checkCaseRim(body: Object3D, angle: number, edges: number[]) {
+  for (const edge of edges) {
+    const [hit] = ray(edge, angle).intersectObject(body);
+    expect(hit!.uv!.x).toBeCloseTo(0.5);
+    expect(hit!.point.y).toBeCloseTo(0.032, 5);
+  }
+}
+
+function checkSeam(pieces: Object3D[], radius: number, angle: number) {
+  for (const offset of [-0.055, 0, 0.055]) {
+    expect(ray(radius, angle, offset).intersectObjects(pieces)).toHaveLength(0);
+  }
+}
+
+function checkCasePickup(
+  index: number,
+  { radius, angle, body, collider: pickup }: (typeof cases)[number],
+  pieces: Object3D[],
+  { seam, end }: { seam: number; end: number }
+) {
+  for (const r of [radius - 0.28, radius, radius + 0.28]) {
+    expect(ray(r, angle).intersectObject(pickup)[0]?.point.y).toBeCloseTo(0.032, 5);
+    checkSeam(pieces, r, seam);
+    const previous = index < 2 ? pad : cases[index - 1]!.body;
+    expect(ray(r, seam, -0.066).intersectObject(previous)).toHaveLength(1);
+    expect(ray(r, seam, 0.066).intersectObject(body)).toHaveLength(1);
+    if (index === 0 || index === 3) {
+      expect(ray(r, end, -0.066).intersectObject(body)).toHaveLength(1);
+      expect(ray(r, end, -0.055).intersectObjects(pieces)).toHaveLength(0);
+    }
+  }
+}
+
 test('three token cases fit along the outside edge of the deck case', () => {
   const { inner, outer, halfAngle, drawStep } = tanksPad;
   const middle = (inner + outer) / 2;
@@ -142,27 +186,11 @@ test('three token cases fit along the outside edge of the deck case', () => {
   const start = halfAngle + Math.asin(0.06 / middle);
   const end = start + 3 * drawStep;
   expect(end - start).toBeLessThan(0.244); /* The former deck case alone spanned this angle. */
-  for (const [index, { angle, radius, body, collider: pickup }] of cases.entries()) {
+  for (const [index, entry] of cases.entries()) {
     const edges = index === 0 ? [inner + 0.075, middle - 0.135] : [middle + 0.135, outer - 0.075];
-    for (const edge of edges) {
-      const [hit] = ray(edge, angle).intersectObject(body);
-      expect(hit?.uv?.x).toBeCloseTo(0.5);
-      expect(hit?.point.y).toBeCloseTo(0.032, 5);
-    }
+    checkCaseRim(entry.body, entry.angle, edges);
     const seam = start + Math.max(0, index - 1) * drawStep;
-    for (const r of [radius - 0.28, radius, radius + 0.28]) {
-      expect(ray(r, angle).intersectObject(pickup)[0]?.point.y).toBeCloseTo(0.032, 5);
-      for (const offset of [-0.055, 0, 0.055]) {
-        expect(ray(r, seam, offset).intersectObjects(pieces)).toHaveLength(0);
-      }
-      const previous = index < 2 ? pad : cases[index - 1]!.body;
-      expect(ray(r, seam, -0.066).intersectObject(previous)).toHaveLength(1);
-      expect(ray(r, seam, 0.066).intersectObject(body)).toHaveLength(1);
-      if (index === 0 || index === 3) {
-        expect(ray(r, end, -0.066).intersectObject(body)).toHaveLength(1);
-        expect(ray(r, end, -0.055).intersectObjects(pieces)).toHaveLength(0);
-      }
-    }
+    checkCasePickup(index, entry, pieces, { seam, end });
   }
 });
 

@@ -71,6 +71,21 @@ function startDash(pattern: number[], offset: number, first: Point) {
 
 type Dash = ReturnType<typeof startDash>;
 
+function extendDash(dash: Dash, pattern: number[], point: Point) {
+  if (dash.index % 2 === 0) {
+    dash.points.push(point);
+  }
+  if (dash.left >= 1e-6) {
+    return;
+  }
+  if (dash.points.length > 1) {
+    dash.strokes.push(dash.points);
+  }
+  dash.points = [point];
+  dash.index = (dash.index + 1) % pattern.length;
+  dash.left = pattern[dash.index];
+}
+
 function dashEdge(dash: Dash, pattern: number[], [x, y]: Point, end: Point) {
   const dx = end[0] - x;
   const dy = end[1] - y;
@@ -81,17 +96,7 @@ function dashEdge(dash: Dash, pattern: number[], [x, y]: Point, end: Point) {
     used += n;
     dash.left -= n;
     const point: Point = [x + (dx * used) / length, y + (dy * used) / length];
-    if (dash.index % 2 === 0) {
-      dash.points.push(point);
-    }
-    if (dash.left < 1e-6) {
-      if (dash.points.length > 1) {
-        dash.strokes.push(dash.points);
-      }
-      dash.points = [point];
-      dash.index = (dash.index + 1) % pattern.length;
-      dash.left = pattern[dash.index];
-    }
+    extendDash(dash, pattern, point);
   }
 }
 

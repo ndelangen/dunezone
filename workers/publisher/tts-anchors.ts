@@ -45,13 +45,19 @@ function labelSize(name: string) {
   };
 }
 
-function blockedSpans(rings: Point[][], decals: Decal[], strip: Span) {
-  const spans: Span[] = [];
-  for (const ring of rings) {
-    for (let i = 1; i < ring.length; i++) {
-      block(spans, ring[i - 1], ring[i], strip);
-    }
+function faceEdges(rings: Point[][]): [Point, Point][] {
+  return rings.flatMap((ring) => ring.slice(1).map((end, i): [Point, Point] => [ring[i], end]));
+}
+
+function blockEdges(spans: Span[], edges: [Point, Point][], strip: Span) {
+  for (const [a, b] of edges) {
+    block(spans, a, b, strip);
   }
+}
+
+function blockedSpans(edges: [Point, Point][], decals: Decal[], strip: Span) {
+  const spans: Span[] = [];
+  blockEdges(spans, edges, strip);
   for (const decal of decals) {
     const half = decal.scale / 2;
     if (decal.y + half >= strip[0] && decal.y - half <= strip[1]) {
@@ -88,6 +94,7 @@ function bestOpening(best: Candidate, open: Span[], row: LabelRow, penalty: numb
 export function labelAnchor(board: Board, face: Face, sectors: [Point, Point][]) {
   const p = board.properties[face.key];
   const size = labelSize(p.name);
+  const edges = faceEdges(face.rings);
   let low = Infinity;
   let high = -Infinity;
   for (const [, y] of face.rings[0]) {
@@ -107,12 +114,10 @@ export function labelAnchor(board: Board, face: Face, sectors: [Point, Point][])
     for (let y = low + half; y <= high - half; y += Math.max(1, (high - low) / 100)) {
       const strip: Span = [y - half, y + half];
       const row = { center: face.center, y, target, margin: pad * scale, widthLimit };
-      const spans = blockedSpans(face.rings, p.decals, strip);
+      const spans = blockedSpans(edges, p.decals, strip);
       /* Let a label cross a sector only when the uninterrupted alternatives score worse. */
       best = bestOpening(best, openings(spans, face, y), row, size.target * 0.55);
-      for (const [a, b] of sectors) {
-        block(spans, a, b, strip);
-      }
+      blockEdges(spans, sectors, strip);
       best = bestOpening(best, openings(spans, face, y), row, 0);
     }
   }
