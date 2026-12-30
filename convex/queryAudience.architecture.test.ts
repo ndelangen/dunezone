@@ -39,6 +39,8 @@ const VIEWER_QUERIES: Record<string, string> = {
   'rulebooks:editorBySlugs': 'Drafts are visible to editors only.',
   'rulebooks:editorPage': 'Drafts are visible to editors only.',
   'rulesets:listOwnedForGroupAssign': "The viewer's own rulesets.",
+  'videos:viewerFlagged':
+    "Whether the viewer has an open flag on one video: the viewer half of the video page's flag button.",
 };
 
 /** Queries a library registers for us, so they cannot carry a builder mark. They read the viewer by design. */

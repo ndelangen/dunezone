@@ -28,6 +28,7 @@ type GameApiOptions = {
   alertRelay?: boolean;
   alertEmail?: boolean;
   alertEmailType?: string;
+  videoAlertType?: string;
   secretName?: string;
 };
 
@@ -59,6 +60,7 @@ function gameSettings(options: GameApiOptions) {
       ...(options.extraBinding ? [{ name: 'EXTRA_SECRET', type: 'secret_text' }] : []),
       ...(options.alertEmail === false ? [] : [{ name: 'ALERT_EMAIL', type: options.alertEmailType ?? 'send_email' }]),
       ...(options.alertRelay ? [{ name: 'ALERT_EMAIL_TO', type: 'secret_text' }] : []),
+      ...(options.videoAlertType ? [{ name: 'VIDEO_ALERT_SECRET_SHA256', type: options.videoAlertType }] : []),
     ],
     compatibility_date: '2026-08-11',
     compatibility_flags: options.flags ?? ['nodejs_compat'],
@@ -104,11 +106,13 @@ function gameApi(options: GameApiOptions = {}) {
       const responses: Record<string, () => unknown> = {
         settings: () => gameSettings(options),
         secrets: () =>
-          options.secretName
-            ? [{ name: options.secretName, type: 'secret_text' }]
-            : options.alertRelay
-              ? [{ name: 'ALERT_EMAIL_TO', type: 'secret_text' }]
-              : [],
+          options.videoAlertType
+            ? [{ name: 'VIDEO_ALERT_SECRET_SHA256', type: 'secret_text' }]
+            : options.secretName
+              ? [{ name: options.secretName, type: 'secret_text' }]
+              : options.alertRelay
+                ? [{ name: 'ALERT_EMAIL_TO', type: 'secret_text' }]
+                : [],
         domains: () => [],
         routes: () => (options.route ? [{ pattern: 'other.example/*' }] : []),
         schedules: () => ({ schedules: [] }),
@@ -171,6 +175,7 @@ test.each([
   [{ bindingName: {} }, /only strings/],
   [{ flags: [{}] }, /only strings/],
   [{ alertRelay: true, alertEmailType: 'secret_text' }, /ALERT_EMAIL binding type/],
+  [{ videoAlertType: 'json' }, /VIDEO_ALERT_SECRET_SHA256 binding type/],
   [{ alertEmail: false }, /bindings/],
   [{ alertEmail: false, alertRelay: true }, /bindings/],
   [{ secretName: 'OTHER_SECRET' }, /secrets/],
@@ -200,6 +205,13 @@ test('the game audit accepts the alert relay binding and its one recipient secre
     biddingNamespaceId,
     bindingCount: 10,
   });
+});
+
+test('the game audit accepts the flagged-video alert secret when it is set', async () => {
+  const api = gameApi({ videoAlertType: 'secret_text' });
+  await expect(
+    checkGameWorkerLiveDrift({ accountId: namespaceId, apiToken: 'read-only-test-token', fetcher: api.fetcher })
+  ).resolves.toMatchObject({ worker: 'dunezone-game' });
 });
 
 test('the game audit reads the full namespace inventory before identifying the bound class', async () => {

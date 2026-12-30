@@ -202,6 +202,24 @@ export const consume = mutation({
         await ctx.db.patch(row._id, { board_skin_texture: { url, width, height, source_url: row.source_url } });
         return { ok: true as const };
       }
+      case 'video_thumbnail': {
+        const payload = userImageRulebookCoverIngestCallbackSchema.safeParse({ ...args.result, r2_keys: args.r2_keys });
+        if (
+          !payload.success ||
+          !isUserImageDeliveryUrl(payload.data.url) ||
+          matchUserImagePath(new URL(payload.data.url).pathname) !== payload.data.r2_keys[0]
+        ) {
+          return { ok: false as const, reason: 'invalid_payload' as const };
+        }
+        await ctx.db.patch(row._id, { consumed: true, r2_keys: payload.data.r2_keys });
+        /* A video an admin removed while the Worker fetched has nowhere to show a picture. */
+        const video = await ctx.db.get(row.capability.video_id);
+        if (!video) {
+          return { ok: false as const, reason: 'entity_gone' as const };
+        }
+        await ctx.db.patch(video._id, { thumbnail_url: payload.data.url });
+        return { ok: true as const };
+      }
       case 'ruleset_cover': {
         const payload = userImageIngestCallbackSchema.safeParse({ ...args.result, r2_keys: args.r2_keys });
         if (!payload.success) {

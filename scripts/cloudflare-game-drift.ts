@@ -7,7 +7,11 @@ const REPORT_SECRETS = [
   'BUG_REPORT_GITHUB_INSTALLATION_ID',
   'BUG_REPORT_GITHUB_PRIVATE_KEY',
 ];
-const OPTIONAL_SECRETS = [ALERT_RECIPIENT, ...REPORT_SECRETS];
+/* The hash of the secret the backend sends with a flagged-video alert; set by hand, and the route is off without it. */
+const VIDEO_ALERT_SECRET_HASH = 'VIDEO_ALERT_SECRET_SHA256';
+/* Optional secrets whose binding, when present, must be a secret and nothing else. */
+const SECRET_TEXTS = [VIDEO_ALERT_SECRET_HASH, ...REPORT_SECRETS];
+const OPTIONAL_SECRETS = [ALERT_RECIPIENT, VIDEO_ALERT_SECRET_HASH, ...REPORT_SECRETS];
 
 export type GameDriftReport = {
   worker: string;
@@ -210,7 +214,7 @@ function checkBindings(settings: JsonRecord, config: JsonRecord): Omit<GameDrift
       `${binding.name as string} binding type`
     );
   }
-  for (const binding of bindings.filter((value) => REPORT_SECRETS.includes(value.name as string))) {
+  for (const binding of bindings.filter((value) => SECRET_TEXTS.includes(value.name as string))) {
     exact(binding.type, 'secret_text', `${binding.name as string} binding type`);
   }
   const reportBucket = bindings.find((binding) => binding.name === 'BUG_REPORT_STATES')!;
