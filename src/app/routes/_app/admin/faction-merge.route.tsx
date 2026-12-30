@@ -155,9 +155,9 @@ function MergedNotice({ merged }: Readonly<{ merged: Run['merged'] }>) {
   }
   return (
     <Notice tone="positive" live title={`Now in ${merged.into}`}>
-      <List size="sm" spacing="xs">
+      <List size="sm" spacing="xs" center>
         {merged.variants.map((variant) => (
-          <List.Item key={variant.slug} icon={<GitBranch size={14} aria-hidden />}>
+          <List.Item key={variant.slug} icon={<GitBranch size={14} aria-hidden style={{ display: 'block' }} />}>
             <MergedLink variant={variant} />
           </List.Item>
         ))}
