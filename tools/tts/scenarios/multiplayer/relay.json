@@ -1,0 +1,60 @@
+{
+  "SaveName": "Relay",
+  "GameMode": "Relay",
+  "GameType": "Game",
+  "Table": "Table_Square",
+  "Sky": "Sky_Cathedral",
+  "Hands": {"Enable": true, "DisableUnused": false, "Hiding": 0},
+  "Turns": {"Enable": false, "Type": 0, "TurnOrder": [], "Reverse": false, "SkipEmpty": false, "DisableInteractions": false, "PassTurns": true, "TurnColor": ""},
+  "LuaScript": "local passer\n\nlocal function at(piece, station)\n    local p, s = piece.getPosition(), getObjectFromGUID(station).getPosition()\n    return math.abs(p.x - s.x) < 2 and math.abs(p.z - s.z) < 2\nend\n\nfunction onObjectDrop(color, piece)\n    local player = Player[color].steam_name or color\n    local score = getObjectFromGUID('c00001')\n    local bell = getObjectFromGUID('be1100')\n    if piece == bell then\n        score.setName(at(bell, 'f00001') and 'Bell ready' or 'Put the bell on Finish')\n    elseif piece.getGUID() == 'ba7000' then\n        if at(piece, 'e00001') then\n            passer = color\n            score.setName(player .. ' passed the baton')\n        elseif passer and passer ~= color and at(piece, 'f00001') and at(bell, 'f00001') then\n            score.setName(player .. ' finished for ' .. (Player[passer].steam_name or passer))\n            passer = nil\n        end\n    end\nend\n",
+  "ObjectStates": [
+    {
+      "Name": "HandTrigger", "FogColor": "Yellow", "Locked": true,
+      "Transform": {"posX": 0, "posY": 1, "posZ": -17, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 15, "scaleY": 4, "scaleZ": 4}
+    },
+    {
+      "Name": "HandTrigger", "FogColor": "Green", "Locked": true,
+      "Transform": {"posX": 0, "posY": 1, "posZ": 17, "rotX": 0, "rotY": 180, "rotZ": 0, "scaleX": 15, "scaleY": 4, "scaleZ": 4}
+    },
+    {
+      "Name": "BlockSquare",
+      "GUID": "c00001",
+      "Nickname": "Relay",
+      "Locked": true,
+      "ColorDiffuse": {"r": 1, "g": 0.8, "b": 0.2, "a": 1},
+      "Transform": {"posX": 0, "posY": 0.5, "posZ": 8, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 4, "scaleY": 0.4, "scaleZ": 4}
+    },
+    {
+      "Name": "BlockSquare",
+      "GUID": "ba7000",
+      "Nickname": "Baton",
+      "Locked": false,
+      "ColorDiffuse": {"r": 1, "g": 1, "b": 1, "a": 1},
+      "Transform": {"posX": -9, "posY": 2, "posZ": 0, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 1, "scaleY": 1, "scaleZ": 1}
+    },
+    {
+      "Name": "BlockSquare",
+      "GUID": "be1100",
+      "Nickname": "Bell",
+      "Locked": false,
+      "ColorDiffuse": {"r": 0.9, "g": 0.2, "b": 0.1, "a": 1},
+      "Transform": {"posX": 9, "posY": 2, "posZ": -6, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 1, "scaleY": 1, "scaleZ": 1}
+    },
+    {
+      "Name": "BlockSquare",
+      "GUID": "e00001",
+      "Nickname": "Exchange",
+      "Locked": true,
+      "ColorDiffuse": {"r": 0.1, "g": 0.5, "b": 0.9, "a": 1},
+      "Transform": {"posX": 0, "posY": 0.5, "posZ": 0, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 4, "scaleY": 0.4, "scaleZ": 4}
+    },
+    {
+      "Name": "BlockSquare",
+      "GUID": "f00001",
+      "Nickname": "Finish",
+      "Locked": true,
+      "ColorDiffuse": {"r": 0.2, "g": 0.7, "b": 0.3, "a": 1},
+      "Transform": {"posX": 9, "posY": 0.5, "posZ": 0, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 4, "scaleY": 0.4, "scaleZ": 4}
+    }
+  ]
+}

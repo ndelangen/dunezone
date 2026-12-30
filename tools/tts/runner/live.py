@@ -268,8 +268,16 @@ class Live:
             self._wait_frames(frames)
         self._check()
 
+    def local_color(self):
+        return self._command("player", "state")["color"]
+
+    def perform(self, color, gesture, guid, value):
+        if gesture != "flip":
+            raise RuntimeError(f"The desktop adapter cannot replay {gesture!r}.")
+        self.flip(guid, color)
+
     def flip(self, guid, color=None):
-        seat = self._command("player", "state")["color"]
+        seat = self.local_color()
         if color is not None and color != seat:
             raise RuntimeError(f"The live client controls {seat}. It cannot act as {color}.")
         self._command("player", "flip", guid, "--only")

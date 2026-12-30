@@ -6,6 +6,10 @@ import math
 import re
 import time
 from pathlib import Path
+from xml.etree import ElementTree
+
+from .actors import Actor, arrange
+from .locator import locate
 
 
 # Bundled tables.md plus Table_Builder from the save-file guide. A missing prefab can leave
@@ -117,6 +121,46 @@ class Table:
         self.loaded = False
         self.checks = []
         self.images = []
+        self.players = ()
+        self.action_counts = {}
+
+    def seat(self, *colors, **named):
+        """Create all simulated players before loading so onLoad sees the roster."""
+        if self.loaded or self.players:
+            raise RuntimeError("Seat everyone together before loading a save.")
+        if self.engine != "sim":
+            raise RuntimeError("Only simulations can create players. Use table.local_player on the desktop.")
+        self.players = arrange(self, colors, named)
+        roster = [dict(color=p.color, name=p.name, id=f"player-{i}") for i, p in enumerate(self.players, 1)]
+        self.backend.roster = roster
+        self.emit("seat", players=roster)
+        return self.players
+
+    def player(self, name):
+        for player in self.players:
+            if name in (player.name, player.color):
+                return player
+        raise ValueError(f"No player seated as {name!r}.")
+
+    @property
+    def local_player(self):
+        if self.players:
+            return self.players[0]
+        color = self._active().local_color()
+        return Actor(self, color, color)
+
+    def piece(self, **selectors):
+        return locate(self, selectors)
+
+    def ui_ids(self):
+        root = ElementTree.fromstring("<root>" + self.eval("UI.getXml()") + "</root>")
+        return [node.attrib["id"] for node in root.iter() if "id" in node.attrib]
+
+    def settle(self):
+        if self.engine != "sim":
+            raise RuntimeError("Use a bounded expectation to wait on the desktop.")
+        self.emit("settle")
+        self._active().settle()
 
     def step(self, label):
         self.emit("step", label=label)

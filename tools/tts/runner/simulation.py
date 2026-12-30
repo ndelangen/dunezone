@@ -2,16 +2,31 @@
 
 import json
 from pathlib import Path
+from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
 from test import TABLE, to_python
 
 
+def xml_node(node):
+    return {"tag": node.tag, "attributes": node.attrib, "value": (node.text or "").strip(),
+            "children": [xml_node(child) for child in node]}
+
+
+def xml_nodes(xml):
+    return [xml_node(node) for node in ElementTree.fromstring(f"<root>{xml}</root>")]
+
+
+def runtime_chunk(lua, name):
+    return lua.compile(Path(__file__).with_name(name).read_text(), name="@" + name, mode="t")
+
+
 class Simulation:
     def __init__(self):
         self.lua = None
         self.setup = None
+        self.roster = []
 
     def load(self, save: dict):
         """Start a new world. A scenario can install fixtures in setup(lua)."""
@@ -30,8 +45,12 @@ class Simulation:
         game.decode = decode
         game.encode = lambda value: json.dumps(to_python(value), allow_nan=False)
         lua.execute(TABLE, name="@table.lua")
-        runtime = Path(__file__).with_suffix(".lua")
-        self._world = lua.execute(runtime.read_text(), name="@simulation.lua")
+        people = runtime_chunk(lua, "players.lua")()
+        actions = runtime_chunk(lua, "actions.lua")
+        xml = lambda raw: lua.table_from(xml_nodes(raw), recursive=True)
+        self._world = runtime_chunk(lua, "simulation.lua")(people, actions, xml)
+        if self.roster:
+            self._world.seat(lua.table_from(self.roster, recursive=True))
         if self.setup:
             self.setup(lua)
         self._world.load(lua.table_from(save, recursive=True))
@@ -54,7 +73,18 @@ class Simulation:
         self._world.advance(frames)
 
     def flip(self, guid, color=None):
-        self._world.flip(guid, color or "White")
+        self.perform(color or "White", "flip", guid)
+
+    def local_color(self):
+        return "White"
+
+    def perform(self, color, gesture, guid=None, value=None):
+        if isinstance(value, (tuple, list)):
+            value = self.lua.table_from(value)
+        return self._world.perform(color, gesture, guid, value)
+
+    def settle(self):
+        self.lua.globals().flush()
 
     def snapshot(self):
         return [to_python(row) for row in self._world.snapshot().values()]

@@ -1,4 +1,5 @@
 -- Only trusted fixtures belong here. The runner itself executes Python test files.
+local players, buildActions, parseXml = ...
 local compile = load
 io, os, package, python, debug, require, loadfile, dofile, load = nil
 local world, scripts, api = {}, {}, {}
@@ -31,27 +32,56 @@ function log(value, label, tags)
     print(label or "", text)
 end
 
-local function uiValues(ui)
+local function lookup(nodes, id)
+    for _, node in ipairs(nodes) do
+        if node.attributes.id == id then return node end
+        local found = lookup(node.children, id)
+        if found then return found end
+    end
+end
+
+local function uiValues(ui, xml)
+    local setXml = ui.setXml
+    local nodes
+    ui.getXml = function() return xml or "" end
+    ui.getXmlTable = function()
+        nodes = nodes or parseXml(ui.getXml())
+        return nodes
+    end
+    ui.setXml = function(raw, assets)
+        xml, nodes = raw, nil
+        setXml(raw, assets)
+    end
+    ui.getAttribute = function(id, key)
+        local node = lookup(ui.getXmlTable(), id)
+        return node and node.attributes[key]
+    end
+    ui.setAttribute = function(id, key, value)
+        local node = lookup(ui.getXmlTable(), id)
+        if node then node.attributes[key] = value end
+    end
     local values = {}
     ui.setValue = function(id, value) values[id] = value end
     ui.getValue = function(id) return values[id] end
 end
-uiValues(UI)
 
 local function emit(event, ...)
-    local count = #scripts
-    if _G[event] then _G[event](...) end
+    local count, allowed = #scripts, true
+    if _G[event] and _G[event](...) == false then allowed = false end
     for i=1,count do
         local env = scripts[i]
-        if not env.self.isDestroyed() and env[event] then env[event](...) end
+        if not env.self.isDestroyed() and env[event] then
+            if env[event](...) == false then allowed = false end
+        end
     end
+    return allowed
 end
 
 -- Run pending callbacks in registration order. Never run a newly scheduled
 -- callback during the same frame, even when the requested delay is zero.
 local fps = 60
 local current, serial, pending, due = 0, 0, {}, {}
-Time = {time=0, delta_time=1/fps, fixed_delta_time=1/90}
+Time = {frame_count=0, time=0, delta_time=1/fps, fixed_delta_time=1/90}
 local function schedule(delay, callback, repetitions)
     serial = serial + 1
     local id = serial
@@ -101,6 +131,7 @@ discardCallbacks = Wait.stopAll
 function world.advance(frames)
     for i=1,frames do
         current = current + 1
+        Time.frame_count = current
         Time.time = current / fps
         -- TTS sends 90 fixed updates per second. These ticks dispatch Lua
         -- callbacks only. Object movement never predicts Unity collisions.
@@ -197,6 +228,7 @@ local function bindSnaps(owner, data, key)
 end
 
 local function destroy(object)
+    players.remove(object)
     emit("onObjectDestroy", object)
     if object.getVar and object.getVar("onDestroy") then object.call("onDestroy") end
 end
@@ -291,6 +323,8 @@ local function bindAttachments(owner, data)
     end
 end
 
+local actions = buildActions(emit, players)
+world.perform = actions.perform
 local spawn, guid = spawnObjectData, 0
 function spawnObjectData(params)
     local data = copy(params.data)
@@ -308,7 +342,9 @@ function spawnObjectData(params)
     local t = data.Transform
     t.posX, t.posY, t.posZ = t.posX or 0, t.posY or 0, t.posZ or 0
     local o = spawn({data=data, guid=id, on_destroy=destroy, callback_function=params.callback_function})
-    uiValues(o.UI)
+    o.interactable = true
+    o.drop = function() return actions.drop(o) end
+    uiValues(o.UI, data.XmlUI)
     o.getData = function() return copy(data) end
     bindSnaps(o, data, "AttachedSnapPoints")
     bindAttachments(o, data)
@@ -330,6 +366,7 @@ function spawnObjectData(params)
     if params.position then o.setPosition(params.position) end
     if params.rotation then o.setRotation(params.rotation) end
     if params.scale then o.setScale(params.scale) end
+    players.bind(o)
     if not loading then
         objectScript(o)
         emit("onObjectSpawn", o)
@@ -344,7 +381,10 @@ function spawnObject(params)
     })
 end
 
+function world.seat(roster) players.install(roster, emit) end
+
 function world.load(data)
+    uiValues(UI, data.XmlUI)
     save, loading = data, true
     bindSnaps(Global, save, "SnapPoints")
     local objects, roots = {}, {}
@@ -358,6 +398,7 @@ function world.load(data)
     for _, row in ipairs(save.ObjectStates or {}) do
         table.insert(objects, spawnObjectData({data=row}))
     end
+    players.restore(data.__simHands)
     loading = false
     -- Share the engine API, while keeping each script's globals private.
     for key, value in pairs(_G) do api[key] = value end
@@ -371,37 +412,13 @@ function world.load(data)
     if onLoad then onLoad(Global.script_state) end
 end
 
--- The original smoke tests offer dropOn as a simulated gesture. Deliver
--- object-local callbacks as well as the universal events in scenario runs.
+-- Keep the existing Lua smoke gesture on the same event path as scenario actors.
 function dropOn(piece, target, color, frames)
     color = color or "White"
-    local player = assert(Player[color], "No player with color " .. color)
-    if onPlayerAction and onPlayerAction(player, Player.Action.PickUp, {piece}) == false then return end
-    piece.held_by_color = color
-    emit("onObjectPickUp", color, piece)
-    if piece.getVar("onPickUp") then piece.call("onPickUp", color) end
-    local p = target.getPosition()
-    piece.setPosition({p.x, p.y + 1, p.z})
-    piece.held_by_color = nil
-    emit("onObjectDrop", color, piece)
-    if piece.getVar("onDrop") then piece.call("onDrop", color) end
+    if world.perform(color, "pick_up", piece.getGUID()) then
+        world.perform(color, "drop", piece.getGUID(), target.getGUID())
+    end
     flush(frames)
-end
-
-function world.flip(id, color)
-    local object = assert(getObjectFromGUID(id), "No object with GUID " .. id)
-    local player = assert(Player[color], "No player with color " .. color)
-    if onPlayerAction and onPlayerAction(player, Player.Action.FlipOver, {object}) == false then return end
-    local r = object.getRotation()
-    local yaw, target = r.y % 360, (180 - r.z) % 360
-    local args = {yaw, target, color, yaw, r.z % 360}
-    if tryObjectRotate and tryObjectRotate(object, table.unpack(args)) == false then return end
-    local allow = object.getVar("tryRotate")
-    if allow and allow(table.unpack(args)) == false then return end
-    object.setRotation({r.x, yaw, target})
-    emit("onObjectRotate", object, table.unpack(args))
-    local rotate = object.getVar("onRotate")
-    if rotate then rotate(table.unpack(args)) end
 end
 
 local function orderedObjects()
@@ -423,6 +440,7 @@ end
 
 function world.capture()
     if onSave then save.LuaScriptState = onSave() or "" end
+    save.__simHands = players.capture()
     save.ObjectStates = {}
     for _, object in ipairs(orderedObjects()) do
         local data = object.getData()

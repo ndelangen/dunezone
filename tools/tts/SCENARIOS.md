@@ -1,9 +1,70 @@
-# Test a TTS save
+# Play through a TTS mod in CI
 
-The GitHub Actions `test` job runs the mod's Lua scripts on Linux. It uses
-Python 3.14 and Lupa's Lua 5.2 interpreter. Steam, a display and a running TTS
-client are optional. Run only trusted saves and scenarios. Each scenario
-executes Python and Lua with your account's permissions.
+Each scenario starts a fresh table. Seat players, load a save, have the players
+act on the same pieces, then check the outcome. The GitHub Actions `test` job runs
+the save's Global and object scripts with Python 3.14 and Lupa's Lua 5.2 interpreter.
+It needs no Steam account, display or TTS installation.
+
+Run only trusted saves and scenarios. Each scenario executes Python and Lua with
+your account's permissions.
+
+## Try a multiplayer game
+
+From the repository root, install `lupa==2.9` in a Python virtual environment and run
+the [relay scenarios](scenarios/multiplayer/relay.scenario.py).
+
+```sh
+python tools/tts/run_scenarios.py tools/tts/scenarios/multiplayer
+```
+
+In the first scenario Alice holds the baton while Bob moves the bell to the
+finish line. Bob can pick up the baton once Alice lets go. The mod updates a
+scoreboard in response to their moves. Here is a shorter version you can save
+as `relay.scenario.py` in the repository root.
+
+```python
+def test_handoff(table):
+    alice, bob = table.seat(White="Alice", Red="Bob")
+    table.load("tools/tts/scenarios/multiplayer/relay.json")
+    baton = table.piece(name="Baton")
+    bell = table.piece(name="Bell")
+    score = table.piece(guid="c00001")
+
+    alice.pick_up(baton)
+    bob.drag(bell, table.piece(name="Finish"))
+    baton.expect_held_by(alice)
+    alice.drop(table.piece(name="Exchange"))
+    score.expect_name("Alice passed the baton")
+    bob.drag(baton, bell)
+    score.expect_name("Bob finished for Alice")
+    table.screenshot("Finish")
+```
+
+Run it with `python tools/tts/run_scenarios.py relay.scenario.py`.
+
+- Call `table.seat(6)` or `table.seat("White", "Red")` before loading so
+  `onLoad` sees the seated players. Look them up by name or color with
+  `table.player("Alice")` or iterate over `table.players`. The simulator
+  generates additional seat names beyond its 16 color presets. A mod may
+  support fewer players. The long relay exercises 24.
+- Locate pieces by `name`, `guid`, `notes` (GM notes), `type`, `tag` or `locked`.
+  The runner looks for matches again on every action. Use a GUID to track
+  a piece through a rename. Actions require one match. Use `expect_count(n)`
+  to check a group.
+- Players can `flip(piece)`, `rotate(piece, degrees)`, `number(piece, n)`,
+  `click(piece)`, `click(piece, label)` and `click_ui(id)`. A drop can target
+  a piece or an `(x, y, z)` position. Check a piece with `expect_quantity(n)`,
+  `expect_name(text)`, `expect_position(xyz)` or `expect_face_down(True)`.
+- Use `alice.expect_hand(4)` and `alice.flip(alice.hand()[0])` to play a card
+  in hand. Players share a clock. Actions run in order in the same frame
+  until the scenario advances time. `table.settle()` drains scheduled work.
+  For repeating timers use `table.advance(frames)` or a bounded check such as
+  `score.expect_name("Time up", frames=180)`.
+
+The [Dune opening](scenarios/dune/dune_table.py) has six players return
+18 traitors in one frame. In the [auction](scenarios/dune/play.scenario.py),
+one player bids and the other five pass. After the winner takes the card,
+the scenario checks every hand.
 
 ## Run the suite
 
@@ -22,20 +83,12 @@ Dune build may need to download the project media. Keep the starter JSON to
 run the suite offline. Rebuild it after changing the mod. Without `--save`,
 the Dune scenarios build the current starter themselves.
 
-To try the runner with just Python and Lupa, run the self-contained counter
-scenario. It loads a block with its own script and saved state, waits for a
-callback and calls a function in Global.
-
-```sh
-python tools/tts/run_scenarios.py tools/tts/scenarios/portable/counter.scenario.py
-```
-
 Each simulation gets a fresh process. The default timeout is 90 seconds per
 scenario. Use `--timeout 15` for a shorter limit or `--filter opening_bid` to
 match part of a path or test name. A failure stops that scenario and the
 runner continues with the next one.
 
-## Write a scenario
+## Run a scenario against your own save
 
 Pass files or directories on the command line. In a directory the runner
 looks recursively for `*.scenario.py`. Each top-level `def test_…(table)`
@@ -46,8 +99,9 @@ put this in `moves.scenario.py`.
 def test_flip(table):
     table.load()
     table.step("Flip the block")
-    table.flip("abc123")
-    table.expect('getObjectFromGUID("abc123").is_face_down', True, frames=120)
+    block = table.piece(guid="abc123")
+    table.local_player.flip(block)
+    block.expect_face_down(True, frames=120)
     table.screenshot("Face down")
 ```
 
@@ -78,7 +132,9 @@ a timeout, a collection error, an empty selection or a scenario with no
 observations. GitHub shows the results in the job summary and keeps the
 `tts-scenarios` artifact for seven days. Download and unpack it to follow
 links from `report.md` to step traces, console output and images. Each run
-has its own directory. `report.json` includes the observed values and
+has its own directory. The report counts players who acted. The trace lists
+each gesture with the player's name, color and target. `report.json` includes
+action counts by player and the observed values, and
 `junit.xml` contains one test case per scenario. The local output defaults
 to `test-results/tts-scenarios`. Set `--output` to change it.
 
@@ -108,12 +164,15 @@ The runner compares each observation in order, including its label and value.
 Use `--engine tts` to run only the desktop side. Both modes default to
 [the portable scenarios](scenarios/portable/). The draft compares player
 actions and saved choices across a small fixture catalogue and the live one.
-The other Dune scenarios use six simulated players, scripted deals and a
-fixed starting deck order.
+The desktop adapter uses the current local player and supports flips and Lua
+observations. The multiplayer scenarios run in the simulator. The Dune games
+use a small catalogue and seeded shuffling.
 
 The simulator runs Lua callbacks on a 60-frame clock and implements part of
 the TTS object API. It moves pieces directly. It cannot verify collision
 physics, card settling in hands, network visibility or rendered artwork.
+It checks explicit XML button visibility and hand-zone membership. It does
+not simulate screen occlusion or client connections.
 A simulated screenshot is a top-down SVG of object positions. Hover over a
 point to read its name and GUID. Desktop captures are JPEGs from TTS. Review
 screenshots, logs and traces for private information before sharing them.

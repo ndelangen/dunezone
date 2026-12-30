@@ -106,7 +106,7 @@ def execute(backend, run):
 
 def exercise(table, run):
     path = str(run.scenario.path)
-    result = {"checks": table.checks, "images": table.images}
+    result = {"checks": table.checks, "images": table.images, "actions": table.action_counts}
     try:
         table.emit("start", file=path, test=run.scenario.name, engine=run.engine)
         runpy.run_path(path)[run.scenario.name](table)

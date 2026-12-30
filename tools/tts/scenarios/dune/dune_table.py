@@ -5,7 +5,6 @@ import re
 from importlib import import_module
 
 from compiled_table import fresh_save
-from smoke_table import click_control, pick_factions, start_draft
 
 
 def catalogue(edition):
@@ -32,11 +31,6 @@ def catalogue(edition):
     return fixtures
 
 
-def flip(table, tag):
-    table.flip(table.eval(f"find('{tag}').getGUID()"))
-    table.run("flush()")
-
-
 def draft(table, edition):
     if table.engine != "sim":
         raise ValueError("This scenario uses simulated players. Run it with --engine sim.")
@@ -44,74 +38,98 @@ def draft(table, edition):
 
     def setup(lua):
         lua.globals().fetch = lambda key: json.dumps(replies[key])
-        # Deal in a known order. This fixture covers card counts and ownership.
-        lua.execute(import_module("test-opening-cards").CARDS)
-        lua.execute("""
-            local players = {}
-            for i, color in ipairs({"White", "Red", "Orange", "Green", "Blue", "Purple"}) do
-                local player = Player[color]
-                player.seated, player.steam_id = true, "player-" .. i
-                hands[color] = {}
-                player.getHandCount = function() return 1 end
-                player.getHandObjects = function() return hands[color] end
-                players[i] = player
-            end
-            Player.getPlayers = function() return players end
-            function handSizes()
-                local counts = {}
-                for i, player in ipairs(players) do counts[i] = #player.getHandObjects() end
-                table.sort(counts)
-                return counts
-            end
-        """)
 
     table.step("Open the six-player " + edition + " draft")
+    players = table.seat("White", "Red", "Orange", "Green", "Blue", "Purple")
     table.setup = setup
     table.load(table.save or fresh_save())
-    g = table.lua.globals()
-    g.flush()
-    flip(table, edition)
+    table.settle()
+    players[0].flip(table.piece(name=edition))
+    table.settle()
     table.expect("JSON.decode(onSave()).stage", "draft")
-    table.expect("#Hands.getHands()", 6)
-    return g
+    table.expect("JSON.decode(onSave()).seats", [player.color for player in players])
+    table.piece(notes="dz:hand").expect_count(6)
+    return players
+
+
+def select_factions(table, players):
+    for seat, player in enumerate(players, 1):
+        player.flip(table.piece(notes=f"dz:draft:crest:{seat}"))
+        table.settle()
+    players[0].click(table.piece(notes="dz:draft:start"))
+    table.settle()
 
 
 def begin_play(table, edition):
-    g = draft(table, edition)
-    table.step("Pick six factions and mark all seats ready")
-    pick_factions(g, 6)
-    start_draft(g)
+    players = draft(table, edition)
+    table.step("Each player picks a faction and confirms their own seat")
+    # The first faction in the draft gets the extra card, wherever it lands.
+    bonus = table.eval("JSON.decode(onSave()).draft[1].id")
+    select_factions(table, players)
     table.expect("JSON.decode(onSave()).stage", "swap")
-    for seat in range(1, 7):
-        flip(table, f"dz:swap:crest:{seat}")
+    for seat, player in enumerate(players, 1):
+        player.flip(table.piece(notes=f"dz:swap:crest:{seat}"))
+        table.settle()
     table.expect("#JSON.decode(onSave()).order", 6)
     table.screenshot("traitor-deal")
+    choose_traitors(table, players)
+    deal_and_place(table, players, edition, bonus)
+    set_storm(table)
+    return players
 
+
+def choose_traitors(table, players):
     table.step("Deal four traitors per player")
-    click_control(g, "dz:opening:deal")
-    table.expect("handSizes()", [4] * 6, label="Traitors in each hand")
+    players[0].click(table.piece(notes="dz:opening:deal"))
+    table.settle()
+    for player in players:
+        player.expect_hand(4)
+
+    table.step("Everyone returns three traitors by flipping them in hand")
+    for player in players:
+        for card in player.hand()[:3]:
+            player.flip(card)
+    table.settle()
+    for player in players:
+        player.expect_hand(1)
+    table.screenshot("traitor-returns")
+
+
+def deal_and_place(table, players, edition, bonus):
+    host = players[0]
     if edition == "GF9":
         table.step("Deal two additional skills per player")
-        click_control(g, "dz:opening:skills")
-        table.expect("handSizes()", [6] * 6, label="Hands after the skills deal")
+        host.click(table.piece(notes="dz:opening:skills"))
+        table.settle()
+        for player in players:
+            player.expect_hand(3)
 
-    table.step("Deal seven treachery cards and complete troop placement")
-    flip(table, "dz:setup:coin")
-    click_control(g, "dz:opening:treachery")
-    table.expect("JSON.decode(onSave()).opening.index", 2)
-    count = 7 if edition == "GF9" else 5
-    table.expect("handSizes()", [count] * 5 + [count + 1], label="Hands after the treachery deal")
-    flip(table, "dz:setup:coin")
-    for seat in range(1, 7):
-        flip(table, f"dz:order:{seat}")
-    flip(table, "dz:setup:coin")
+    table.step("Deal seven treachery cards and confirm placement at every seat")
+    coin = table.piece(notes="dz:setup:coin")
+    host.flip(coin)
+    table.settle()
+    host.click(table.piece(notes="dz:opening:treachery"))
+    table.settle()
+    count = 4 if edition == "GF9" else 2
+    for faction in table.eval("JSON.decode(onSave()).order"):
+        player = players[faction["seat"] - 1]
+        player.expect_hand(count + int(faction["id"] == bonus))
+    host.flip(coin)
+    table.settle()
+    for seat, player in enumerate(players, 1):
+        player.flip(table.piece(notes=f"dz:order:{seat}"))
+        table.settle()
+    host.flip(coin)
+    table.settle()
 
-    table.step("Confirm both storm choices to start the first turn")
-    answers = re.findall(r'id="(storm_\d+_(\w+)_confirm)"', g.stormXml)
+
+def set_storm(table):
+    table.step("The two players beside the storm confirm their private choices")
+    answers = [key for key in table.ui_ids() if re.fullmatch(r"storm_\d+_\w+_confirm", key)]
     assert len(answers) == 2, answers
-    for button, color in answers:
-        g.chooseStormNumber(g.Player[color], "", button)
-    g.flush()
+    for button in answers:
+        color = button.split("_")[2]
+        table.player(color).click_ui(button)
+        table.settle()
     table.expect("JSON.decode(onSave()).phaseStep", 1)
     table.screenshot("first-turn")
-    return g

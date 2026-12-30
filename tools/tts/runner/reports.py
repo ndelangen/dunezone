@@ -47,16 +47,22 @@ def artifact_links(target, name, key, run):
     return lines
 
 
+def scenario_row(case, name):
+    status = "Fail" if "error" in case else "Pass"
+    runs = case["runs"].values()
+    checks = sum(len(run.get("checks", [])) for run in runs)
+    players = max((len(run.get("actions", {})) for run in runs), default=0)
+    return f"| `{cell(name)}` | {status} | {case['seconds']:.2f}s | {players} | {checks} |"
+
+
 def write_markdown(target, data, summary):
     md = [f"## TTS scenarios ({data['engine']})", "", summary, "",
-          "| Scenario | Result | Time | Checks |", "| --- | --- | ---: | ---: |"]
+          "| Scenario | Result | Time | Active players | Checks |", "| --- | --- | ---: | ---: | ---: |"]
     failures, details = [], []
     for case in data["cases"]:
         name = f"{case['file']}::{case['name']}"
         error = case.get("error")
-        checks = sum(len(run.get("checks", [])) for run in case["runs"].values())
-        status = "Fail" if error is not None else "Pass"
-        md.append(f"| `{cell(name)}` | {status} | {case['seconds']:.2f}s | {checks} |")
+        md.append(scenario_row(case, name))
         if error is not None:
             excerpt = xml_text(error).strip()[-2000:]
             failures += ["", f"### `{cell(name)}`", "", *["    " + line for line in excerpt.splitlines()]]
