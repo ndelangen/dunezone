@@ -48,11 +48,6 @@
   }
 }
 
-/* The lines of tags keep a readable width on a wide pane. */
-.related {
-  width: min(100%, 34rem);
-}
-
 .popover {
   width: min(18rem, 80vw);
 }

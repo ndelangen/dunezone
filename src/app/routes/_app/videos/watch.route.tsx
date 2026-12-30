@@ -1,5 +1,6 @@
 import { Group, Popover, Radio, Select, Stack, Text, Tooltip } from '@mantine/core';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { BackToolbar } from '@ui/block/BackToolbar';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
@@ -15,7 +16,6 @@ import { SelectableRow } from '@ui/control/SelectableRow';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { ChipList } from '@ui/list/ChipList';
 import { TileGrid } from '@ui/list/TileGrid';
-import { Surface } from '@ui/surface';
 import { Card } from '@ui/surface/Card';
 import { ExternalLink, Flag, Hourglass, Pencil, Plus, Send } from 'lucide-react';
 import { useState } from 'react';
@@ -112,6 +112,9 @@ function Theatre({ video, details, signedIn }: Readonly<{ video: Video; details:
       <PageLayout.Header size="collapsed">
         <PageTitle title={video.title} breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>} />
       </PageLayout.Header>
+      <PageLayout.Toolbar>
+        <BackToolbar label="All videos" renderRoot={(props) => <Link {...props} to="/videos" />} />
+      </PageLayout.Toolbar>
       <PageLayout.Content width="viewport">
         <Stack gap="xl">
           <div className={styles.screen}>
@@ -182,7 +185,7 @@ function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[];
       {pending.map((tag) => (
         <Tooltip key={tag.name} label={PENDING} multiline withArrow>
           <span>
-            <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+            <StatusBadge tone="pending" icon={figures ? factionFigure(tag.name) : <Hourglass size={12} aria-hidden />}>
               {`${tag.name}, suggested`}
             </StatusBadge>
           </span>
@@ -347,55 +350,61 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
 /* The three lines a viewer can add to: the language, the Rulesets and the factions, each a kit field block with its way to suggest beside its name. */
 function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
   return (
-    <Stack gap="md" className={styles.related}>
+    <Stack gap="md">
       <ControlBlock
         title="Language"
         description={'Detected from the video.\nCorrect it if it is wrong.'}
-        tool={
-          <SuggestIcon
-            label="Correct the language"
-            icon={<Pencil size={14} />}
-            signedIn={signedIn}
-            title="What language is spoken?"
-            options={LANGUAGES}
-            placeholder="Pick a language"
-            send="Correct"
-            onSend={edits.correctLanguage}
-          />
+        input={
+          <Group gap="sm">
+            <Tags tags={[edits.language]} empty="Not known yet." />
+            <SuggestIcon
+              label="Correct the language"
+              icon={<Pencil size={14} />}
+              signedIn={signedIn}
+              title="What language is spoken?"
+              options={LANGUAGES}
+              placeholder="Pick a language"
+              send="Correct"
+              onSend={edits.correctLanguage}
+            />
+          </Group>
         }
-        input={<Tags tags={[edits.language]} empty="Not known yet." />}
       />
       <ControlBlock
         title="Rulesets"
         description={'The rules the video teaches,\nor the table plays by.'}
-        tool={
-          <SuggestIcon
-            label="Suggest a related Ruleset"
-            icon={<Plus size={14} />}
-            signedIn={signedIn}
-            title="Which Ruleset is related?"
-            options={RULESETS}
-            placeholder="Pick a Ruleset"
-            onSend={edits.addRuleset}
-          />
+        input={
+          <Group gap="sm">
+            <Tags tags={edits.rulesets} empty="No Ruleset tagged yet." />
+            <SuggestIcon
+              label="Suggest a related Ruleset"
+              icon={<Plus size={14} />}
+              signedIn={signedIn}
+              title="Which Ruleset is related?"
+              options={RULESETS}
+              placeholder="Pick a Ruleset"
+              onSend={edits.addRuleset}
+            />
+          </Group>
         }
-        input={<Tags tags={edits.rulesets} empty="No Ruleset tagged yet." />}
       />
       <ControlBlock
         title="Factions"
         description={'The factions the video is about,\nor the ones at its table.'}
-        tool={
-          <SuggestIcon
-            label="Suggest a related faction"
-            icon={<Plus size={14} />}
-            signedIn={signedIn}
-            title="Which faction is related?"
-            options={FACTIONS}
-            placeholder="Pick a faction"
-            onSend={edits.addFaction}
-          />
+        input={
+          <Group gap="sm">
+            <Tags tags={edits.factions} figures empty="No faction tagged yet." />
+            <SuggestIcon
+              label="Suggest a related faction"
+              icon={<Plus size={14} />}
+              signedIn={signedIn}
+              title="Which faction is related?"
+              options={FACTIONS}
+              placeholder="Pick a faction"
+              onSend={edits.addFaction}
+            />
+          </Group>
         }
-        input={<Tags tags={edits.factions} figures empty="No faction tagged yet." />}
       />
     </Stack>
   );
@@ -433,7 +442,7 @@ function Facts({ video }: Readonly<{ video: Video }>) {
  */
 function DetailsRow({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits; signedIn: boolean }>) {
   return (
-    <Surface as="section" aria-label="About this video" padding="lg">
+    <Card title={video.title} padding="lg">
       <div className={styles.split} data-chapters={video.chapters ? true : undefined}>
         <Stack gap="md" align="flex-start">
           <Group gap="xs">
@@ -457,7 +466,7 @@ function DetailsRow({ video, edits, signedIn }: Readonly<{ video: Video; edits: 
           </Stack>
         ) : null}
       </div>
-    </Surface>
+    </Card>
   );
 }
 
@@ -469,7 +478,7 @@ function DetailsRow({ video, edits, signedIn }: Readonly<{ video: Video; edits: 
 function DetailsCards({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits; signedIn: boolean }>) {
   return (
     <div className={styles.cards} data-chapters={video.chapters ? true : undefined}>
-      <Card title="About this video" padding="lg">
+      <Card title={video.title} padding="lg">
         <Stack gap="md" align="flex-start">
           <Group gap="xs">
             <CategoryMark video={video} />
