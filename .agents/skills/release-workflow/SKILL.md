@@ -30,7 +30,9 @@ pull request rather than one each.
 For anything a player or editor can see:
 
 1. Build it on the part's branch until it renders. Do not polish code, run review or chase CI yet:
-   reviewing code that may be product-incorrect is waste.
+   reviewing code that may be product-incorrect is waste. The kit and its lint rules are not polish:
+   build from the kit and run the
+   [guards for showing UI](../ui-create-standards/SKILL.md#before-anyone-sees-it) before step 3.
 2. For new UI, implement 4 to 8 real variants, each its own story. When the owner picks one and
    tweaks a part of it, change only that part.
 3. Show it live in Storybook on the owner's machine, not as screenshots. Open **one** tab, on the

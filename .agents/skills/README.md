@@ -45,8 +45,6 @@ The vendored files stay as upstream ships them. These repo rules apply on top of
 - `research` and the research tickets of `wayfinder` record findings as a resolution comment on the
   ticket, or under [`docs/research/`](../../docs/research/) when the notes are long. They never push
   a `research/*` branch, because agent sessions here push only to their assigned branch.
-- `prototype`: a variant switcher that handles the arrow keys leaves them alone while a `<select>`, or
-  any other control that uses arrow keys, has focus.
 
 ## Available skills
 
@@ -54,6 +52,9 @@ Repo-authored:
 
 - `ui-create-standards`: where a UI concern lives in the taxonomy, how it is built with Mantine and
   the kit, and the guards to run.
+- `prototype`: builds a throwaway UI or logic prototype to answer a design question. It started as the
+  `mattpocock/skills` one and is ours now, because its advice to skip the polish produced hand-made
+  controls. Do not refresh it from upstream.
 - `grill-me`: general plan and design pressure testing through structured questioning.
 - `write-a-skill`: authoring and structuring new local skills, including where they live here.
 - `design-an-interface`: generate and compare radically different interface designs.
@@ -73,7 +74,6 @@ Vendored, named in `skills-lock.json`:
 - `grilling`: relentless questioning of a plan, used by `wayfinder` grilling tickets.
 - `domain-modeling`: sharpens the domain vocabulary and records decisions as ADRs.
 - `research`: investigates a question against primary sources in a background agent.
-- `prototype`: builds a throwaway UI or logic prototype to answer a design question.
 
 ## Maintenance checklist
 
