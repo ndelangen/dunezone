@@ -377,6 +377,20 @@ class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
         self.assertEqual((len(self.g.hands.White), len(self.g.hands.Red)), (3, 2))
         self.assertEqual(len(self.g.calls), 2)
 
+    def test_reprinting_a_png_card_preserves_its_publication_id_and_revisions(self):
+        self.g.begin(6)
+        card = self.g.left.data.ContainedObjects[1]
+        sheet, = card.CustomDeck.values()
+        root = "https://dune.zone/api/tts/v1/images/cards/"
+        sheet.FaceURL = root + "old.png/face.png?v=revision.png"
+        sheet.BackURL = root + "a/back.jpg?v=revision.jpg"
+        self.g.play.opening.traitorSource = None
+        self.reload()
+        self.act("reset")
+        deck = self.g.find("dz:traitors")
+        prints = {(item.FaceURL, item.BackURL) for item in deck.data.CustomDeck.values()}
+        self.assertIn((root + "old.png/face.jpg?v=revision.png", root + "a/back.jpg?v=revision.jpg"), prints)
+
     def test_legacy_recovery_requires_all_original_cards(self):
         g = self.g
         g.begin(6)

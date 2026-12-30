@@ -212,7 +212,8 @@ class WeatherTest(unittest.TestCase):
         mine = self.game.find("dz:blow:mine4")
         self.assertEqual((mine.getPosition().x, mine.getPosition().z), (0, 0))
         self.assertAlmostEqual(mine.getScale().x, .32)
-        self.assertIn("/mine4/token.png?v=2", mine.data.CustomImage.ImageURL)
+        self.assertEqual(mine.data.CustomImage.ImageURL,
+                         "https://dune.zone/api/tts/v1/images/discs/mine4/token.jpg?v=2")
         self.assertEqual(mine.data.CustomImage.ImageURL, mine.data.CustomImage.ImageSecondaryURL)
         self.assertEqual(self.game.bank.getQuantity(), 1)
 
@@ -264,7 +265,8 @@ class WeatherTest(unittest.TestCase):
         self.flip()
         square = self.game.find("dz:blow:square")
         self.assertEqual(square.data.CustomImage.CustomTile.Type, 0)
-        self.assertIn("/a/back.png", square.data.CustomImage.ImageSecondaryURL)
+        self.assertEqual(square.data.CustomImage.ImageSecondaryURL,
+                         "https://dune.zone/api/tts/v1/images/tiles/a/back.jpg")
         p = square.getPosition()
         self.assertGreater(p.x**2 + p.z**2, 1)
         self.assertEqual(self.game.find("dz:spice").getPosition().x, 0)

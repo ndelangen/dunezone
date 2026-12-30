@@ -3,9 +3,11 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import sharp from 'sharp';
+
 import { PUBLICATION_MAX_PICKUP } from '../src/shared/asset-publishing/publication';
 import { compareCodeUnits } from '../src/shared/compareText';
-import { pngDimensions } from '../workers/publisher/image-inspection';
+import { hasMatchingChroma, jpegProfile, pngDimensions } from '../workers/publisher/image-inspection';
 import { PUBLISHER_RENDERER_CONTRACT } from '../workers/publisher/renderer-contract';
 import { rendererManifest } from '../workers/publisher/renderer-manifest.generated';
 import { assertActiveDeployment } from './cloudflare-deployment';
@@ -189,24 +191,36 @@ async function draftTokens(json: TtsJson) {
   return [pick, ...published.filter((row) => row.id !== pick.id)].slice(0, 3);
 }
 
-async function checkTokenImage(request: TtsRequest, candidate: JsonObject) {
+async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
   invariant(typeof candidate.id === 'string' && TTS_PUBLIC_ID.test(candidate.id), 'Invalid TTS faction ID');
   const front = '/published/faction-tokens/' + candidate.id + '/token.jpg';
   invariant(publishedFace(candidate.token, front), 'Invalid TTS token URL');
-  const png = TTS_API + 'images/faction-tokens/' + candidate.id + '/token.png' + candidate.token.slice(front.length);
-  const response = await request(png);
-  if (response.status === 404) {
-    await response.body?.cancel();
-    const original = await request(front, 'HEAD');
-    await original.body?.cancel();
-    if (original.status === 404) {
-      return null;
+  const revision = candidate.token.slice(front.length);
+  const root = TTS_API + 'images/faction-tokens/' + candidate.id + '/token';
+  const jpg = root + '.jpg' + revision;
+  /* Older saves request the PNG. New tables use a progressive JPEG of the same print. */
+  for (const [url, verify] of [
+    [root + '.png' + revision, verifyTokenPng],
+    [jpg, verifyTokenJpeg],
+  ] as const) {
+    const response = await request(url);
+    if (response.status === 404) {
+      await response.body?.cancel();
+      return missingTokenImage(request, front, url);
     }
-    invariant(original.status === 200, `${front} returned HTTP ${original.status}`);
-    throw new Error(`${png} is missing for a published JPEG`);
+    await verify(response, url);
   }
-  await verifyTokenPng(response, png);
-  return png;
+  return jpg;
+}
+
+async function missingTokenImage(request: TtsRequest, front: string, url: string) {
+  const original = await request(front, 'HEAD');
+  await original.body?.cancel();
+  if (original.status === 404) {
+    return null;
+  }
+  invariant(original.status === 200, `${front} returned HTTP ${original.status}`);
+  throw new Error(`${url} is missing for a published JPEG`);
 }
 
 async function verifyTokenPng(response: Response, png: string) {
@@ -215,6 +229,24 @@ async function verifyTokenPng(response: Response, png: string) {
   const { widthPx, heightPx } = pngDimensions(bytes);
   invariant(widthPx > 0 && heightPx > 0, `${png} must have positive dimensions`);
   invariant(bytes.subarray(-12).equals(Buffer.from('0000000049454e44ae426082', 'hex')), `${png} is incomplete`);
+}
+
+async function verifyTokenJpeg(response: Response, jpg: string) {
+  const bytes = await readTtsResponse(response, jpg, MAX_TTS_BYTES);
+  invariant(response.headers.get('Content-Type')?.split(';')[0] === 'image/jpeg', `${jpg} must serve image/jpeg`);
+  const { progressive, widthPx, heightPx } = jpegProfile(bytes);
+  invariant(progressive, `${jpg} must be a progressive JPEG`);
+  invariant(widthPx === 600 && heightPx === 600, `${jpg} must be 600 by 600 pixels`);
+  invariant(hasMatchingChroma(bytes), `${jpg} must use matching chroma sampling factors`);
+  invariant(bytes.subarray(-2).equals(Buffer.from('ffd9', 'hex')), `${jpg} is incomplete`);
+  /* A complete header and end marker can still surround an unreadable scan. */
+  try {
+    await sharp(bytes, { limitInputPixels: widthPx * heightPx })
+      .raw()
+      .toBuffer();
+  } catch (cause) {
+    throw new Error(`${jpg} could not be decoded`, { cause });
+  }
 }
 
 export async function verifyTtsStarter(
@@ -232,9 +264,9 @@ export async function verifyTtsStarter(
 
   /* Check up to three token fronts because some factions still need artwork. */
   for (const candidate of await draftTokens(json)) {
-    const png = await checkTokenImage(request, candidate);
-    if (png) {
-      return png;
+    const jpg = await checkTokenImages(request, candidate);
+    if (jpg) {
+      return jpg;
     }
   }
   return null;
@@ -664,9 +696,9 @@ async function run(): Promise<void> {
     invariant(statSync(starterPath).size <= MAX_TTS_BYTES, 'The assembled TTS starter exceeds the download budget');
     const expectedStarter = readFileSync(starterPath);
     await retryPublicCheck(async () => {
-      const png = await verifyTtsStarter(expectedStarter);
-      if (png) {
-        console.log(`Verified TTS faction token ${png}`);
+      const jpg = await verifyTtsStarter(expectedStarter);
+      if (jpg) {
+        console.log(`Verified TTS faction token ${jpg}`);
       } else {
         console.warn('::warning::The sampled TTS factions have no published token artwork yet.');
       }

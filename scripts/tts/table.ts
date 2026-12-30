@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 
+import { objAttribute } from './obj';
+
 const top = 1.25;
 const handRail = 6.9;
 const cornerRadius = 1.55;
@@ -127,22 +129,29 @@ const profile: [offset: number, height: number, angle: number, finish?: keyof ty
 ];
 
 type Band = { previous: number; start: number; texture: number; bottom: boolean };
-type TableFaces = { count: number; center: number; base: number; faces: string[] };
+type TableFaces = {
+  count: number;
+  center: number;
+  base: number;
+  faces: string[];
+  normals: ReturnType<typeof objAttribute>;
+};
 
-function joinRings({ count, center, base, faces }: TableFaces, { previous, start, texture, bottom }: Band) {
-  function face(a: number, b: number, c: number, texture = 1) {
-    faces.push(`f ${a}/${texture}/${a} ${b}/${texture}/${b} ${c}/${texture}/${c}`);
+function joinRings({ count, center, base, faces, normals }: TableFaces, { previous, start, texture, bottom }: Band) {
+  function face([a, b, c]: [number, number, number], swatch = 1) {
+    const ref = (i: number) => `${i}/${swatch}/${normals.forVertex(i)}`;
+    faces.push(`f ${ref(a)} ${ref(b)} ${ref(c)}`);
   }
   for (let i = 0; i < count; i++) {
     const j = (i + 1) % count;
     if (!previous) {
-      face(center, start + j, start + i);
+      face([center, start + j, start + i]);
     } else {
-      face(previous + i, previous + j, start + j, texture);
-      face(previous + i, start + j, start + i, texture);
+      face([previous + i, previous + j, start + j], texture);
+      face([previous + i, start + j, start + i], texture);
     }
     if (bottom) {
-      face(base, start + i, start + j);
+      face([base, start + i, start + j]);
     }
   }
 }
@@ -151,17 +160,17 @@ export function tableObj(count: number, collider = false) {
   const points = outline(count, collider);
   const uv = collider ? ['vt 0.5 0.5'] : finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
   const vertices: string[] = [];
-  const normals: string[] = [];
+  const normals = objAttribute();
   const faces: string[] = [];
   const round = (n: number) => Number(n.toFixed(5));
   function vertex([x, y, z]: Vector, [nx, ny, nz]: Vector) {
     vertices.push(`v ${round(x)} ${y} ${round(z)}`);
-    normals.push(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
+    normals.add(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
     return vertices.length;
   }
   const center = vertex([0, top, 0], [0, 1, 0]);
   const base = vertex([0, -top, 0], [0, -1, 0]);
-  const table = { count: points.length, center, base, faces };
+  const table = { count: points.length, center, base, faces, normals };
   let previous = 0;
   for (const [offset, height, angle, finish = 'charcoal'] of collider ? profile.slice(0, 1) : profile) {
     const texture = finishes.indexOf(finish) + 1;
@@ -174,7 +183,7 @@ export function tableObj(count: number, collider = false) {
     joinRings(table, { previous, start, texture, bottom: collider || height === -top });
     previous = start;
   }
-  return [...vertices, ...uv, ...normals, ...faces, ''].join('\n');
+  return [...vertices, ...uv, ...normals.lines(), ...faces, ''].join('\n');
 }
 
 export async function generateTables(objRoot: string) {

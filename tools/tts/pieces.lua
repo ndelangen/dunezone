@@ -7,6 +7,22 @@ Pieces.board = {
     sector = 0.660, wedge = 0.664, lettering = 0.670, polarLettering = 0.679
 }
 
+-- An extension in a publication ID or cache token must survive a format change.
+local function imageParts(url)
+    return (url or ""):match("^([^?]*)(.*)$")
+end
+
+-- Older saves use PNG for the same prints.
+function Pieces.jpgPath(url)
+    local file, query = imageParts(url)
+    return file:gsub("%.png$", ".jpg"), query
+end
+
+local function png(url)
+    local file, query = imageParts(url)
+    return file:gsub("%.jpg$", ".png") .. query
+end
+
 -- Keep the publication's cache token. TTS caches images by their full URL.
 local function image(href)
     assert(type(href) == "string", "An image has not been published yet.")
@@ -15,13 +31,16 @@ local function image(href)
     assert(file:match("^/published/[%w_%-]+/[%w_%.%-]+/[%w_%-]+%.jpg$") and not file:find("..", 1, true),
         "Expected a published image on dune.zone.")
     if file:match("^/published/boards/") then return "https://dune.zone" .. path end
-    return api .. "images/" .. path:sub(12):gsub("%.jpg", ".png")
+    if file:match("^/published/board%-skins/") or file:match("^/published/custom%-board%-skins/") then
+        path = png(path)
+    end
+    return api .. "images/" .. path:sub(12)
 end
 
 Pieces.image = image
 
 function Pieces.rounded(url)
-    return url .. (url:find("?",1,true) and "&" or "?") .. "shape=plan"
+    return png(url) .. (url:find("?",1,true) and "&" or "?") .. "shape=plan"
 end
 
 -- A save can catch a decal or relief at its staging point. Its attachment

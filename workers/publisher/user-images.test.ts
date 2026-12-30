@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
 import { USER_IMAGE_INGEST_PATH } from '../../src/shared/user-images/contract';
+import { encodePieceJpeg } from './piece-jpeg';
 import { fakeR2Object, jpegBytes, pngBytes, requestUrl } from './test-helpers';
 import { handleUserImageIngest, handleUserImageRequest } from './user-images';
 import type { UserImageBucket, UserImageCache } from './user-images';
+
+vi.mock(import('./piece-jpeg'), () => ({
+  encodePieceJpeg: vi.fn<typeof encodePieceJpeg>(async (_png, size) =>
+    jpegBytes({ ...size, progressive: true }).slice()
+  ),
+}));
 
 const NOW = new Date('2026-08-25T12:00:00.000Z');
 const SOURCE_URL = 'https://images.example/cover.png';
@@ -212,10 +219,7 @@ describe('user image ingest', () => {
     const response = await handleUserImageIngest(ingestRequest(), {
       USER_IMAGE_BUCKET: bucket,
       CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
-      IMAGES: imagesStub([
-        jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }),
-        jpegBytes({ widthPx: 320, heightPx: 240, progressive: true }),
-      ]),
+      IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), pngBytes(320, 240)]),
     });
     expect(response?.status).toBe(200);
     expect(mock).toHaveBeenCalledWith(destination, expect.objectContaining({ redirect: 'manual' }));
@@ -229,12 +233,12 @@ describe('user image ingest', () => {
     const bucket = memoryBucket();
     const seen: ImagesStubSeen = { transforms: [], outputs: [] };
     const fullEncoded = jpegBytes({ widthPx: 800, heightPx: 600, progressive: true });
-    const thumbEncoded = jpegBytes({ widthPx: 320, heightPx: 240, progressive: true });
+    const thumbPng = pngBytes(320, 240);
 
     const response = await handleUserImageIngest(ingestRequest(), {
       USER_IMAGE_BUCKET: bucket,
       CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
-      IMAGES: imagesStub([fullEncoded, thumbEncoded], seen),
+      IMAGES: imagesStub([fullEncoded, thumbPng], seen),
     });
 
     expect(response?.status).toBe(200);
@@ -261,7 +265,11 @@ describe('user image ingest', () => {
       { width: 1600, height: 1600, fit: 'scale-down' },
       { width: 320, height: 320, fit: 'scale-down' },
     ]);
-    expect(seen.outputs).toMatchObject([{ format: 'image/jpeg' }, { format: 'image/jpeg' }]);
+    expect(seen.outputs).toMatchObject([
+      { format: 'image/jpeg' },
+      { format: 'image/png', background: '#ffffff', anim: false },
+    ]);
+    expect(encodePieceJpeg).toHaveBeenCalledWith(thumbPng, { widthPx: 320, heightPx: 240, jpegQuality: 82 });
     expect(bucket.objects.size).toBe(2);
     const stored = bucket.objects.get(key);
     expect(stored?.options.httpMetadata).toMatchObject({ contentType: 'image/jpeg' });
@@ -272,18 +280,43 @@ describe('user image ingest', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  test('tolerates a baseline thumb when the thumb box squeezes one edge under the progressive floor', async () => {
+  test('encodes a progressive thumbnail for a panoramic cover', async () => {
     vi.stubGlobal('fetch', ledgerFetch({ sourceBytes: pngBytes(1600, 60) }).mock);
     const response = await handleUserImageIngest(ingestRequest(), {
       USER_IMAGE_BUCKET: memoryBucket(),
       CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
-      IMAGES: imagesStub([
-        jpegBytes({ widthPx: 1600, heightPx: 60, progressive: true }),
-        jpegBytes({ widthPx: 320, heightPx: 12, progressive: false }),
-      ]),
+      IMAGES: imagesStub([jpegBytes({ widthPx: 1600, heightPx: 60, progressive: true }), pngBytes(320, 12)]),
     });
     expect(response?.status).toBe(200);
   });
+
+  test('a thumbnail service failure leaves the cover unstored and available for retry', async () => {
+    vi.stubGlobal('fetch', ledgerFetch().mock);
+    const bucket = memoryBucket();
+    await expect(
+      handleUserImageIngest(ingestRequest(), {
+        USER_IMAGE_BUCKET: bucket,
+        CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
+        IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true })]),
+      })
+    ).rejects.toThrow('imagesStub queue is empty');
+    expect(bucket.objects.size).toBe(0);
+  });
+
+  test.each([pngBytes(321, 240), pngBytes(320, 0), new Uint8Array(1_000_000), new Uint8Array(10)])(
+    'refuses an oversized or empty thumbnail before storing the cover',
+    async (thumb) => {
+      vi.stubGlobal('fetch', ledgerFetch().mock);
+      const bucket = memoryBucket();
+      const response = await handleUserImageIngest(ingestRequest(), {
+        USER_IMAGE_BUCKET: bucket,
+        CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
+        IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), thumb]),
+      });
+      expect(response?.status).toBe(422);
+      expect(bucket.objects.size).toBe(0);
+    }
+  );
 
   test('mints the delivery URL on the pinned public origin even when ingest arrives on another hostname', async () => {
     const { mock, ledgerCalls } = ledgerFetch();
@@ -294,10 +327,7 @@ describe('user image ingest', () => {
         USER_IMAGE_BUCKET: memoryBucket(),
         CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
         USER_IMAGE_PUBLIC_BASE_URL: 'https://dune.zone',
-        IMAGES: imagesStub([
-          jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }),
-          jpegBytes({ widthPx: 320, heightPx: 240, progressive: true }),
-        ]),
+        IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), pngBytes(320, 240)]),
       }
     );
     expect(response?.status).toBe(200);
@@ -391,10 +421,7 @@ describe('user image ingest', () => {
     const response = await handleUserImageIngest(ingestRequest({ body: { source_url: longSource, token: TOKEN } }), {
       USER_IMAGE_BUCKET: bucket,
       CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
-      IMAGES: imagesStub([
-        jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }),
-        jpegBytes({ widthPx: 320, heightPx: 240, progressive: true }),
-      ]),
+      IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), pngBytes(320, 240)]),
     });
 
     expect(response?.status).toBe(200);
@@ -437,10 +464,7 @@ describe('user image ingest', () => {
     const response = await handleUserImageIngest(ingestRequest(), {
       USER_IMAGE_BUCKET: bucket,
       CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
-      IMAGES: imagesStub([
-        jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }),
-        jpegBytes({ widthPx: 320, heightPx: 240, progressive: true }),
-      ]),
+      IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), pngBytes(320, 240)]),
     });
 
     expect(response?.status).toBe(200);
@@ -602,10 +626,7 @@ describe('user image ingest', () => {
     const response = await handleUserImageIngest(ingestRequest(), {
       USER_IMAGE_BUCKET: memoryBucket(),
       CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
-      IMAGES: imagesStub([
-        jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }),
-        jpegBytes({ widthPx: 320, heightPx: 240, progressive: true }),
-      ]),
+      IMAGES: imagesStub([jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), pngBytes(320, 240)]),
     });
 
     expect(response?.status).toBe(409);

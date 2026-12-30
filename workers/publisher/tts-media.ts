@@ -27,12 +27,6 @@ export async function serveRead(request: Request, response: Response) {
   return response;
 }
 
-type Dimensions = { widthPx: number; heightPx: number };
-
-export function sameDimensions(first: Dimensions, second: Dimensions) {
-  return first.widthPx === second.widthPx && first.heightPx === second.heightPx;
-}
-
 export async function cancelBody(response: Response | undefined | null) {
   await response?.body?.cancel();
 }

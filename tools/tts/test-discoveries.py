@@ -8,6 +8,7 @@ from itertools import combinations, product
 
 
 supplies = import_module("test-supplies")
+IMAGES = "https://dune.zone/api/tts/v1/images"
 
 
 def token(name, back=None, kind="token-disc", version=1):
@@ -243,7 +244,8 @@ class DiscoveryTest(unittest.TestCase):
             self.assertEqual(case.getQuantity(), count)
             self.assertEqual(case.data.Name, "Custom_Model_Bag")
             self.assertEqual(case.data.CustomMesh.CustomShader.SpecularIntensity, 0)
-            self.assertIn(f"/{back}.back/token.png?v=1", case.data.ChildObjects[1].CustomMesh.DiffuseURL)
+            self.assertEqual(case.data.ChildObjects[1].CustomMesh.DiffuseURL,
+                             f"{IMAGES}/round-tokens/{back}.back/token.jpg?v=1")
             for item in case.data.ContainedObjects.values():
                 self.assertEqual(item.Transform.rotZ, 180)
                 self.assertEqual(item.Nickname, "Discovery token")
@@ -260,7 +262,7 @@ class DiscoveryTest(unittest.TestCase):
         self.finish_storm()
         item = case.takeObject()
         self.assertTrue(item.is_face_down)
-        self.assertIn("/station/token.png", item.data.CustomImage.ImageURL)
+        self.assertEqual(item.data.CustomImage.ImageURL, f"{IMAGES}/round-tokens/station/token.jpg")
 
     def check_stock_row(self, slots, brightness):
         pieces = [o for o in self.game.getObjects().values()
@@ -378,12 +380,12 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(tank.Name, "Custom_Model")
         self.assertIn("/cases/tech.obj", tank.CustomMesh.MeshURL)
         self.assertEqual(tank.CustomMesh.ColliderURL, tank.CustomMesh.MeshURL)
-        self.assertIn("/tank/token.png", tank.CustomMesh.DiffuseURL)
+        self.assertEqual(tank.CustomMesh.DiffuseURL, f"{IMAGES}/gear-tokens/tank/token.jpg")
         self.assertEqual(tank.Transform.rotZ, 0)
         self.assertEqual(tank.Transform.scaleX, 0.975)
         alternate = by_name["customs"]
-        self.assertIn("/customs/token.png", alternate.CustomImage.ImageURL)
-        self.assertIn("/other.back/token.png", alternate.CustomImage.ImageSecondaryURL)
+        self.assertEqual(alternate.CustomImage.ImageURL, f"{IMAGES}/gear-tokens/customs/token.jpg")
+        self.assertEqual(alternate.CustomImage.ImageSecondaryURL, f"{IMAGES}/gear-tokens/other.back/token.jpg?v=1")
 
     def test_mixed_bundle_does_not_hide_unrelated_tokens_or_leak_a_front(self):
         self.bundle("discovery", token("shrine", "hiereg"), token("water", kind="token-tech"),
@@ -395,7 +397,7 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(self.game.find("dz:draw:tech").getQuantity(), 1)
         case = self.game.find("More decks and tokens")
         extra, ordinary, deck = case.data.ContainedObjects.values()
-        self.assertIn("/plate/token.png", extra.CustomMesh.DiffuseURL)
+        self.assertEqual(extra.CustomMesh.DiffuseURL, f"{IMAGES}/round-tokens/plate/token.jpg")
         self.assertEqual(len(extra.ContainedObjects), 2)
         self.assertEqual(ordinary.ContainedObjects[1].Nickname, "ordinary")
         self.assertEqual(deck.ContainedObjects[2].GMNotes, "dz:double-back")

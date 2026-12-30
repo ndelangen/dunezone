@@ -140,6 +140,52 @@ test('crests, leaders and troops use circular previews while preserving exact le
   expect(storage.stored.size).toBe(5);
 });
 
+test('a truncated progressive image is never cached and a retry can load the complete image', async () => {
+  const { read, original, storage, input } = setup();
+  const bytes = await sharp({ create: { width: 900, height: 1263, channels: 3, background: '#344567' } })
+    .jpeg({ progressive: true })
+    .toBuffer();
+  const headers = { 'Content-Type': 'image/jpeg', ETag: '"one"' };
+  original.mockResolvedValueOnce(new Response(bytes.subarray(0, -2), { headers }));
+  original.mockResolvedValueOnce(new Response(bytes, { headers }));
+  const path = `cards/${id}/card.jpg`;
+  expect((await read(path)).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+  expect(Buffer.from(await (await read(path)).arrayBuffer())).toEqual(bytes);
+  expect(storage.stored.size).toBe(1);
+  expect(input).not.toHaveBeenCalled();
+});
+
+test('a progressive image with mismatched chroma never reaches TTS unchanged if repair fails', async () => {
+  const { read, original, storage, output } = setup();
+  const bytes = jpegBytes({ widthPx: 900, heightPx: 1263, progressive: true });
+  /* The 2×2, 2×2, 1×1 sampling pattern on older spice cards. */
+  bytes.set([1, 0x22, 0, 2, 0x22, 1, 3, 0x11, 1], 12);
+  const old = new Uint8Array([...bytes, 0xff, 0xd9]);
+  original.mockResolvedValueOnce(new Response(old, { headers: { 'Content-Type': 'image/jpeg', ETag: '"old"' } }));
+  output.mockRejectedValueOnce(new Error('offline'));
+  const response = await read('spice-cards/' + id + '/card.jpg');
+  expect(output).toHaveBeenCalledExactlyOnceWith({ format: 'image/png' });
+  expect(response.status).toBe(503);
+  expect(response.body).toBeNull();
+  expect(storage.stored.size).toBe(0);
+});
+
+test('table JPEGs exclude plans and board prints and reject a card-sized token before decoding', async () => {
+  const { read, original, storage, input } = setup();
+  for (const path of [`cards/${id}/card.jpg?shape=plan`, `boards/${id}/board.jpg`, `factions/${id}/sheet.jpg`]) {
+    expect((await read(path)).status).toBe(404);
+  }
+  expect(original).not.toHaveBeenCalled();
+  original.mockResolvedValueOnce(source(revisionA));
+  expect((await read(`leaders/${leaderId}/leader.jpg?v=${revisionA}`)).status).toBe(404);
+  expect(original.mock.calls[0]![0].url).toBe(
+    `https://dune.zone/published/leaders/${leaderId}/leader.jpg?componentRevision=${revisionA}`
+  );
+  expect(input).not.toHaveBeenCalled();
+  expect(storage.stored.size).toBe(0);
+});
+
 test('battle plans reject other assets, wrong dimensions and oversized streams', async () => {
   const { read, original, storage, output } = setup();
   for (const path of [token, `boards/${id}/board.png`, `decks/${id}/cardback.png`, `cards/short/card.png`]) {
@@ -200,10 +246,24 @@ test('a cover uses the public thumbnail and shares one daily PNG cache entry acr
   expect([...storage.stored.values()][0]!.headers.get('Cache-Control')).toBe('public, max-age=86400');
 });
 
-test('only a content hash and a PNG suffix can reach the cover source', async () => {
+test('new covers use the published progressive thumbnail without invoking Images', async () => {
+  const { read, input, original } = setup(covers);
+  const bytes = await sharp({ create: { width: 320, height: 233, channels: 3, background: '#ffac35' } })
+    .jpeg({ progressive: true })
+    .toBuffer();
+  original.mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', ETag: '"thumb"' } }));
+  const result = await read(hash + '.jpg');
+  expect(result.headers.get('Content-Type')).toBe('image/jpeg');
+  expect(Buffer.from(await result.arrayBuffer())).toEqual(bytes);
+  expect(original.mock.calls[0]![0].url).toBe('https://dune.zone/user-images/' + hash + '.jpg');
+  expect(input).not.toHaveBeenCalled();
+});
+
+test('only a content hash with a JPEG or PNG suffix can reach the cover source', async () => {
   const { read, original } = setup(covers);
   for (const path of [
-    hash + '.jpg',
+    hash + '.gif',
+    hash + '.jpg?shape=plan',
     hash.slice(1) + '.png',
     hash.toUpperCase() + '.png',
     'g'.repeat(64) + '.png',
@@ -233,7 +293,7 @@ test('missing covers, empty dimensions and full-size user images never reach Ima
         headers: { 'Content-Type': 'image/jpeg', ETag: '"large"' },
       })
     );
-    const result = await read(hash + '.png');
+    const result = await read(hash + (widthPx === large ? '.jpg' : '.png'));
     expect(result.status).toBe(404);
     expect(result.headers.get('Cache-Control')).toBe('no-store');
   }

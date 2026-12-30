@@ -63,6 +63,11 @@ export const RELEASES: Release[] = [
         area: 'Tools',
         text: 'The Tabletop Simulator mod loads published rulesets and factions from Dune Zone and lets you save and resume a game.',
       },
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'Tabletop Simulator downloads a smaller sky, cards and tokens, and loads each crest when it first appears in the draft.',
+      },
     ],
   },
   {

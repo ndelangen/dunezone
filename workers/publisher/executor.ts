@@ -9,9 +9,8 @@ import { publicationWorkBudget } from './config';
 import type { PublisherConfig } from './config';
 import type { AssignedPublicationJob, ConvexPublisherClient } from './convex';
 import type { PublicAssetBucket } from './delivery';
-import { assertPublishedJpeg } from './image-encode';
 import type { JpegEncoder } from './image-encode';
-import { ImageInspectionError, pngDimensions } from './image-inspection';
+import { ImageInspectionError, jpegProfile, pngDimensions } from './image-inspection';
 import { recompressCapturedPdf, RECOMPRESSED_PDF_MAX_BYTES } from './pdf-recompress';
 import { putPublishedAsset } from './r2';
 import type { AssetBucket } from './r2';
@@ -48,6 +47,18 @@ export type ItemListExecution = {
   encodedImages: number;
 };
 
+function assertPublishedJpeg(bytes: Uint8Array, expected: { widthPx: number; heightPx: number }): void {
+  const profile = jpegProfile(bytes);
+  if (!profile.progressive) {
+    throw new TargetRenderError(`Encoded JPEG is not progressive: start-of-frame ${profile.startOfFrame}`);
+  }
+  if (profile.widthPx !== expected.widthPx || profile.heightPx !== expected.heightPx) {
+    throw new TargetRenderError(
+      `Encoded JPEG must be ${expected.widthPx}x${expected.heightPx}, got ${profile.widthPx}x${profile.heightPx}`
+    );
+  }
+}
+
 function assertPublishableSize(label: string, bytes: Uint8Array, maximum: number): void {
   if (bytes.byteLength <= 0 || bytes.byteLength > maximum) {
     throw new TargetRenderError(`${label} must be between 1 and ${maximum} bytes`);
@@ -71,7 +82,7 @@ async function publishableBytes(
 ): Promise<Uint8Array> {
   const { capture: plan } = PUBLICATION_TARGETS[assetType];
   if (captured.output === 'png' && plan.output === 'image') {
-    const encoded = await dependencies.encodeJpeg(captured.bytes, plan.jpegQuality);
+    const encoded = await dependencies.encodeJpeg(captured.bytes, assetType);
     const geometry = assetType === 'rulebook-first-page' ? pngDimensions(captured.bytes) : plan;
     assertPublishedJpeg(encoded, geometry);
     assertPublishableSize('Encoded JPEG', encoded, plan.maxBytes);

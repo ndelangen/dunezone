@@ -88,7 +88,7 @@ local function restoreCard(object)
     if not data.CardID or not data.CustomDeck then return end
     local key = math.floor(data.CardID / 100)
     local sheet = data.CustomDeck[tostring(key)] or data.CustomDeck[key]
-    local id = sheet and (sheet.FaceURL or ""):match("/alliance%-cards/([%w_%-]+)/card%.png")
+    local id = sheet and Pieces.jpgPath(sheet.FaceURL):match("/alliance%-cards/([%w_%-]+)/card%.jpg$")
     if not id then return end
     local owner
     for seat, row in pairs(rows) do

@@ -91,9 +91,11 @@ class PredictionTest(unittest.TestCase):
         self.assertEqual(panel.find(".//Button[@interactable='false']").text, "Lock prediction")
         # A player watching asset requests sees the same choices for every answer.
         assets = to_python(game.uiAssets)
-        names = {asset["name"] for asset in assets}
-        self.assertTrue({"token1", "token2", "mark1", "mark2"}.issubset(names))
-        self.assertTrue({f"digit{i}" for i in range(10)}.issubset(names))
+        urls = {asset["name"]: asset["url"] for asset in assets}
+        self.assertTrue(urls["predictionBase"].endswith("/prediction.png?shape=plan"))
+        for name in ("token1", "token2", "mark1", "mark2"):
+            self.assertTrue(urls[name].endswith("/token.png?shape=plan"))
+        self.assertTrue({f"digit{i}" for i in range(10)}.issubset(urls))
         choose_prediction(game, "White", "pick1", "plus", "confirm")
         choose_prediction(game, owner, "minus", "confirm")
         self.assertIn("Choose a faction", game.stormXml)

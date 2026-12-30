@@ -67,7 +67,7 @@ end
 
 local function cover(rule, index)
     local digest = (rule.cover or ""):match("^/user%-images/([0-9a-f]+)%.jpg$")
-    if digest and #digest == 64 then return api .. "covers/" .. digest .. ".png" end
+    if digest and #digest == 64 then return api .. "covers/" .. digest .. ".jpg" end
     local image = index % 2 == 0 and "sandworm-riding" or "desert-citadel"
     return welcomeRoot .. "/image/rulebook-cover/" .. image .. ".png"
 end
