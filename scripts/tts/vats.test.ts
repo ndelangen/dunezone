@@ -63,23 +63,30 @@ function across(radius: number, offset: number) {
   return ray(radius, -tanksPad.halfAngle, -offset);
 }
 
-test('the tile and Tanks share a level brass strip all the way around both ends of the seam', () => {
-  const corner = 0.459;
-  for (const [part, sign, edge] of [
-    [pad, -1, 0],
-    [tile, 1, 0.12],
+test('the Tanks, revival tile and adjoining cases share one corner radius and brass strip', () => {
+  const corner = 0.25;
+  const { inner, outer, halfAngle } = tanksPad;
+  const middle = (inner + outer) / 2;
+  const seam = halfAngle + Math.asin(0.06 / middle);
+  // Sign points from the radial edge into the piece.
+  for (const [part, axis, sign, edge, low, high] of [
+    [pad, -halfAngle, 1, 0, inner, outer],
+    [tile, -halfAngle, -1, -0.12, inner, outer],
+    [pad, halfAngle, -1, 0, inner, outer],
+    [cases[0]!.body, seam, 1, 0.06, inner, middle - 0.06],
+    [cases[1]!.body, seam, 1, 0.06, middle + 0.06, outer],
   ] as const) {
     for (const [radius, dir] of [
-      [tanksPad.inner, -1],
-      [tanksPad.outer, 1],
+      [low, -1],
+      [high, 1],
     ] as const) {
       const centre = Math.sqrt((radius - dir * corner) ** 2 - (edge + sign * corner) ** 2);
       for (let i = 0; i <= 12; i++) {
         const angle = ((i / 12) * Math.PI) / 2;
         for (const inset of [0.055, 0.064, 0.086, 0.095]) {
           const r = corner - inset;
-          const ray = across(centre + dir * r * Math.sin(angle), edge + sign * (corner - r * Math.cos(angle)));
-          const hit = ray.intersectObject(part)[0]!;
+          const probe = ray(centre + dir * r * Math.sin(angle), axis, edge + sign * (corner - r * Math.cos(angle)));
+          const hit = probe.intersectObject(part)[0]!;
           if (inset > 0.06 && inset < 0.09) {
             expect(hit.uv!.x).toBeCloseTo(0.5);
             expect(hit.point.y).toBeCloseTo(0.032, 5);

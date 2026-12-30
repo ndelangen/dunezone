@@ -14,10 +14,10 @@ import { playUiColors } from '../../src/shared/uiPalette';
 const inner = 18,
   outer = 21.3,
   halfAngle = 0.61;
-const corner = 0.459,
+const corner = 0.25,
   halfWidth = 0.89,
   gap = 0.12;
-const tray = { angle: halfAngle, offset: 0, inner, outer, corner };
+const tray = { angle: halfAngle, offset: 0, inner, outer };
 function radius({ inner, outer }: { inner: number; outer: number }) {
   return (inner + outer) / 2;
 }
@@ -26,9 +26,9 @@ const middle = radius(tray);
 // wedges together span the angle of the deck case.
 const span = 0.113;
 const tiles = {
-  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap, inner, outer, corner },
-  decks: { angle: span, offset: gap / 2, inner, outer: middle - gap / 2, corner: 0.25 },
-  draw: { angle: span / 3, offset: gap / 2, inner: middle + gap / 2, outer, corner: 0.25 },
+  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap, inner, outer },
+  decks: { angle: span, offset: gap / 2, inner, outer: middle - gap / 2 },
+  draw: { angle: span / 3, offset: gap / 2, inner: middle + gap / 2, outer },
 };
 type Part = 'tray' | keyof typeof tiles;
 const decksAngle = halfAngle + Math.asin(tiles.decks.offset / middle) + tiles.decks.angle;
@@ -56,7 +56,7 @@ function polar(radius: number, angle: number) {
 function outline(inset: number, part: Part, collider: boolean) {
   const tile = part !== 'tray';
   const profile = tile ? tiles[part] : tray;
-  const { angle, offset, inner, outer, corner } = profile;
+  const { angle, offset, inner, outer } = profile;
   const center = radius(profile);
   const outerAngle = angle - Math.asin((corner + offset) / (outer - corner));
   const innerAngle = angle - Math.asin((corner + offset) / (inner + corner));
