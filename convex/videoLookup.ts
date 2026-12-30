@@ -1,21 +1,25 @@
-import { getAuthUserId } from '@convex-dev/auth/server';
 import { v } from 'convex/values';
 
 import { VIDEO_TITLE_MAX } from '../src/shared/videos/videos';
+import { internal } from './_generated/api';
 import { action } from './_generated/server';
 
 const YOUTUBE_ID = /^[\w-]{11}$/;
 
 /**
  * Reads a YouTube video's title and channel from YouTube's public lookup, for the form that posts a video.
- * Null when YouTube does not know the video or cannot be reached, and for anyone signed out;
+ * Null when YouTube does not know the video or cannot be reached, and for anyone signed out, banned or past their lookup budget;
  * the form then asks for both by hand, as it always does for Twitch, which has no lookup without an account.
  */
 export const youtube = action({
   args: { sourceId: v.string() },
   returns: v.union(v.object({ title: v.string(), channel: v.string() }), v.null()),
   handler: async (ctx, args) => {
-    if (!YOUTUBE_ID.test(args.sourceId) || (await getAuthUserId(ctx)) === null) {
+    if (!YOUTUBE_ID.test(args.sourceId)) {
+      return null;
+    }
+    const admitted: boolean = await ctx.runMutation(internal.videos.admitLookup, {}).catch(() => false);
+    if (!admitted) {
       return null;
     }
     try {

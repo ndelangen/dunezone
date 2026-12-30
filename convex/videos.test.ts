@@ -137,6 +137,24 @@ test('a suggestion shows at once and lands on the video only when an admin accep
   expect(after?.suggested).toEqual([]);
 });
 
+test('naming the language the video already has takes a wrong language suggestion back', async () => {
+  const { t, viewer, poster, videoId } = await posted();
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'Polish' });
+  await poster.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'English' });
+  expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.suggested).toEqual([]);
+});
+
+test('the daily suggestion budget counts suggestions made, not the ones still open', async () => {
+  const { viewer, videoId } = await posted();
+  for (let index = 0; index < 20; index++) {
+    await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'German' });
+    await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'French' });
+  }
+  await expect(viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'German' })).rejects.toThrow(
+    'enough suggestions'
+  );
+});
+
 test('an admin removing a video takes its flags and suggestions with it', async () => {
   const { t, viewer, admin, videoId } = await posted();
   await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });

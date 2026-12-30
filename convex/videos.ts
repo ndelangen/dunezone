@@ -1,3 +1,4 @@
+import { DAY, HOUR, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 
 import {
@@ -14,9 +15,10 @@ import {
   parseVideoLink,
 } from '../src/shared/videos/videos';
 import type { VideoCategory } from '../src/shared/videos/videos';
-import { internal } from './_generated/api';
+import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import { adminQuery, mutation, publicQuery, viewerQuery } from './functions';
+import { internalQuery } from './_generated/server';
+import { adminQuery, internalMutation, mutation, publicQuery, viewerQuery } from './functions';
 import { optionalActiveUserId } from './lib/accountLifecycle';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { profileSummaryReader } from './lib/profileSummary';
@@ -26,12 +28,19 @@ import type { MutationCtx, QueryCtx } from './types';
 const SHELF_SIZE = 8;
 const CATEGORY_PAGE_SIZE = 200;
 const MORE_SIZE = 4;
-/* Abuse bounds: posts and suggestions per person per day, and suggestions waiting on one video. */
-const POSTS_PER_DAY = 10;
-const SUGGESTIONS_PER_DAY = 40;
+/* How many suggestions may wait on one video, and how many rows one admin action or queue reads at a time. */
 const OPEN_SUGGESTIONS_PER_VIDEO = 20;
 const QUEUE_SIZE = 100;
-const DAY_MS = 24 * 60 * 60_000;
+
+/*
+ * Per-account budgets, counted as actions taken rather than rows left: a removed video or a replaced suggestion still spent its turn.
+ * Looking a link up calls YouTube from the backend, so it has a budget of its own.
+ */
+const limiter = new RateLimiter(components.rateLimiter, {
+  videoPost: { kind: 'fixed window', rate: 10, period: DAY },
+  videoSuggestion: { kind: 'fixed window', rate: 40, period: DAY },
+  videoLookup: { kind: 'token bucket', rate: 60, period: HOUR, capacity: 20 },
+});
 
 const categoryValidator = v.union(...VIDEO_CATEGORIES.map((category) => v.literal(category)));
 const suggestionKindValidator = v.union(...VIDEO_SUGGESTION_KINDS.map((kind) => v.literal(kind)));
@@ -184,13 +193,6 @@ const oneOf = (allowed: readonly string[], values: readonly string[]) => [
   ...new Set(values.filter((value) => allowed.includes(value))),
 ];
 
-async function countSince<T extends 'videos' | 'video_suggestions'>(
-  rows: Promise<Doc<T>[]>,
-  since: number
-): Promise<number> {
-  return (await rows).filter((row) => row.created_at >= since).length;
-}
-
 /**
  * Posts a video: it shows on the site at once, marked until an admin has reviewed it.
  * The title and channel come from the browser, which read them from the source;
@@ -241,14 +243,7 @@ export const post = mutation({
       refuse('The length is not a number of minutes.');
     }
     const now = Date.now();
-    const recent = await countSince(
-      ctx.db
-        .query('videos')
-        .withIndex('by_posted_by_created', (q) => q.eq('posted_by', userId).gte('created_at', now - DAY_MS))
-        .take(POSTS_PER_DAY),
-      now - DAY_MS
-    );
-    if (recent >= POSTS_PER_DAY) {
+    if (!(await limiter.limit(ctx, 'videoPost', { key: userId })).ok) {
       refuse('That is enough videos for one day. Post more tomorrow.');
     }
     const user = await ctx.db.get('users', userId);
@@ -315,42 +310,40 @@ export const suggest = mutation({
       refuse('Pick a value from the list.');
     }
     const video = (await ctx.db.get('videos', args.videoId)) ?? refuse('This video is no longer here.');
-    const settled =
-      args.kind === 'language'
-        ? video.language === args.value
-        : (args.kind === 'ruleset' ? video.rulesets : video.factions).includes(args.value);
     const open = await ctx.db
       .query('video_suggestions')
       .withIndex('by_video_created', (q) => q.eq('video_id', video._id))
       .take(OPEN_SUGGESTIONS_PER_VIDEO);
-    if (settled || open.some((row) => row.kind === args.kind && row.value === args.value)) {
+    const openLanguages = open.filter((row) => row.kind === 'language');
+    if (args.kind === 'language' && video.language === args.value) {
+      /* Naming the language the video already has takes a wrong suggestion back. */
+      if (openLanguages.length > 0 && !(await limiter.limit(ctx, 'videoSuggestion', { key: userId })).ok) {
+        refuse('That is enough suggestions for one day.');
+      }
+      await Promise.all(openLanguages.map((row) => ctx.db.delete(row._id)));
+      return null;
+    }
+    const settled = (args.kind === 'ruleset' ? video.rulesets : video.factions).includes(args.value);
+    if (
+      (args.kind !== 'language' && settled) ||
+      open.some((row) => row.kind === args.kind && row.value === args.value)
+    ) {
       return null;
     }
     if (open.length >= OPEN_SUGGESTIONS_PER_VIDEO) {
       refuse('This video has enough suggestions waiting for an admin.');
     }
-    const now = Date.now();
-    const mine = await countSince(
-      ctx.db
-        .query('video_suggestions')
-        .withIndex('by_suggested_by', (q) => q.eq('suggested_by', userId))
-        .order('desc')
-        .take(SUGGESTIONS_PER_DAY),
-      now - DAY_MS
-    );
-    if (mine >= SUGGESTIONS_PER_DAY) {
+    if (!(await limiter.limit(ctx, 'videoSuggestion', { key: userId })).ok) {
       refuse('That is enough suggestions for one day.');
     }
     /* A language suggestion replaces an earlier open one: a video is spoken in one language. */
-    if (args.kind === 'language') {
-      await Promise.all(open.filter((row) => row.kind === 'language').map((row) => ctx.db.delete(row._id)));
-    }
+    await Promise.all((args.kind === 'language' ? openLanguages : []).map((row) => ctx.db.delete(row._id)));
     await ctx.db.insert('video_suggestions', {
       video_id: video._id,
       kind: args.kind,
       value: args.value,
       suggested_by: userId,
-      created_at: now,
+      created_at: Date.now(),
     });
     return null;
   },
@@ -428,12 +421,13 @@ export const reviewQueue = adminQuery({
   },
 });
 
+/* Every flag on a video, however many: a flag left behind would keep its author from ever flagging the video again. */
 async function clearFlags(ctx: MutationCtx, videoId: Id<'videos'>) {
-  const flags = await ctx.db
+  for await (const row of ctx.db
     .query('video_flags')
-    .withIndex('by_video_flagged_by', (q) => q.eq('video_id', videoId))
-    .take(QUEUE_SIZE);
-  await Promise.all(flags.map((row) => ctx.db.delete(row._id)));
+    .withIndex('by_video_flagged_by', (q) => q.eq('video_id', videoId))) {
+    await ctx.db.delete(row._id);
+  }
 }
 
 /** An admin keeps a video: it counts as reviewed and its flags are answered. */
@@ -494,5 +488,26 @@ export const answerSuggestion = mutation({
     }
     await ctx.db.delete(suggestion._id);
     return null;
+  },
+});
+
+/** Whether any video still carries a flag no admin has answered, so a delayed alert knows whether it is still news. */
+export const anyFlagged = internalQuery({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) =>
+    (await ctx.db
+      .query('videos')
+      .withIndex('by_open_flags', (q) => q.gt('open_flags', 0))
+      .first()) !== null,
+});
+
+/** The gate before the backend asks YouTube about a link: a signed-in, unbanned account within its lookup budget. */
+export const admitLookup = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    const userId = await requireAuthUserId(ctx);
+    return (await limiter.limit(ctx, 'videoLookup', { key: userId })).ok;
   },
 });

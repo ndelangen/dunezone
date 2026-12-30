@@ -200,7 +200,7 @@ describe('flagged video alert', () => {
     expect(send).not.toHaveBeenCalled();
     expect((await handle(webhook(), ALERT_WEBHOOK_PATH, env, { markers, now }))?.status).toBe(202);
     expect((await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now }))?.status).toBe(202);
-    expect((await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now: now + 1000 }))?.status).toBe(202);
+    expect((await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now: now + 1000 }))?.status).toBe(429);
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({ to: TO, subject: '[dune.zone] A video was flagged', text: VIDEO_ALERT_EMAIL_TEXT })

@@ -1,26 +1,36 @@
 import { v } from 'convex/values';
 
+import { internal } from './_generated/api';
 import { internalAction } from './_generated/server';
 
 /* The route on the game Worker that emails the admin inbox; see `handleVideoAlert` in workers/game/alerts.ts. */
-const VIDEO_ALERT_PATH = '/__videos/alerts/flagged';
+const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
+
+/* The Worker emails at most once per ten minutes; a knock inside that quiet interval is tried again after it, a bounded number of times. */
+const RETRY_MS = 11 * 60_000;
+const MAX_ATTEMPTS = 6;
 
 /**
  * Tells the admin by email that a video was flagged.
  * The Worker holds the inbox and sends the email;
  * this only knocks with the shared secret, and says nothing about the video or who flagged it.
  * Without `VIDEO_ALERT_SECRET` or a site address the alert is off and the review page is the only place a flag shows.
- * A failed knock is logged and dropped: the flag itself is already saved.
+ * A knock the Worker did not turn into an email (it was inside the quiet interval, refused, or unreachable) is tried again later, as long as some video is still flagged, so a flag that arrives just after another one is not left without any email.
  */
 export const flagged = internalAction({
-  args: {},
+  args: { attempt: v.optional(v.number()) },
   returns: v.null(),
-  handler: async () => {
+  handler: async (ctx, args) => {
     const secret = process.env.VIDEO_ALERT_SECRET;
     const site = process.env.SITE_URL;
+    const attempt = args.attempt ?? 0;
     if (!secret || !site) {
       return null;
     }
+    if (attempt > 0 && !(await ctx.runQuery(internal.videos.anyFlagged, {}))) {
+      return null;
+    }
+    let sent = false;
     try {
       const response = await fetch(new URL(VIDEO_ALERT_PATH, site), {
         method: 'POST',
@@ -29,13 +39,17 @@ export const flagged = internalAction({
         signal: AbortSignal.timeout(10_000),
       });
       await response.body?.cancel();
-      if (!response.ok) {
-        console.warn(JSON.stringify({ event: 'video-alert-refused', status: response.status }));
+      sent = response.status === 202;
+      if (!sent) {
+        console.warn(JSON.stringify({ event: 'video-alert-not-sent', status: response.status, attempt }));
       }
     } catch (error) {
       console.warn(
-        JSON.stringify({ event: 'video-alert-failed', error: error instanceof Error ? error.name : 'unknown' })
+        JSON.stringify({ event: 'video-alert-failed', error: error instanceof Error ? error.name : 'unknown', attempt })
       );
+    }
+    if (!sent && attempt + 1 < MAX_ATTEMPTS) {
+      await ctx.scheduler.runAfter(RETRY_MS, internal.videoAlerts.flagged, { attempt: attempt + 1 });
     }
     return null;
   },

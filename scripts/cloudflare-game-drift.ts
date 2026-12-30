@@ -7,7 +7,9 @@ const REPORT_SECRETS = [
   'BUG_REPORT_GITHUB_INSTALLATION_ID',
   'BUG_REPORT_GITHUB_PRIVATE_KEY',
 ];
-const OPTIONAL_SECRETS = [ALERT_RECIPIENT, ...REPORT_SECRETS];
+/* The hash of the secret the backend sends with a flagged-video alert; set by hand, and the route is off without it. */
+const VIDEO_ALERT_SECRET_HASH = 'VIDEO_ALERT_SECRET_SHA256';
+const OPTIONAL_SECRETS = [ALERT_RECIPIENT, VIDEO_ALERT_SECRET_HASH, ...REPORT_SECRETS];
 
 export type GameDriftReport = {
   worker: string;

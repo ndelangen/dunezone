@@ -128,12 +128,12 @@ export async function handleAlertWebhook(
   return answer(202);
 }
 
-export const VIDEO_ALERT_PATH = '/__videos/alerts/flagged';
+export const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
 export const VIDEO_ALERT_MARKER = 'https://alerts.invalid/video-flag-last-sent';
 export const VIDEO_ALERT_EMAIL_TEXT = [
   'A viewer flagged a video on dune.zone.',
   'Review it: https://dune.zone/videos/review',
-  `Further flags within ${ALERT_INTERVAL_SECONDS / 60} minutes are not emailed; the review page lists them all.`,
+  `The review page lists every flagged video, including any flagged since this email.`,
 ].join('\n\n');
 
 /**
@@ -158,11 +158,13 @@ export async function handleVideoAlert(
   if (!(await carriesSecret(request, env.VIDEO_ALERT_SECRET_SHA256))) {
     return answer(401);
   }
-  if (!(await alreadySent(context.markers, context.now ?? Date.now(), VIDEO_ALERT_MARKER))) {
-    await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO, {
-      subject: '[dune.zone] A video was flagged',
-      text: VIDEO_ALERT_EMAIL_TEXT,
-    });
+  if (await alreadySent(context.markers, context.now ?? Date.now(), VIDEO_ALERT_MARKER)) {
+    /* Said apart from "sent", so the backend knows to knock again after the interval. */
+    return answer(429, { 'Retry-After': String(ALERT_INTERVAL_SECONDS) });
   }
+  await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO, {
+    subject: '[dune.zone] A video was flagged',
+    text: VIDEO_ALERT_EMAIL_TEXT,
+  });
   return answer(202);
 }
