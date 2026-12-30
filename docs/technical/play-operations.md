@@ -164,12 +164,13 @@ Live since 2026-10-01:
   the dashboard. The interval guard holds one email per ten minutes within each Cloudflare location and
   isolate, not globally. A failed send is logged as a
   `console.warn` `alert-email-failed` and still answered 202, so it cannot feed itself back as a new
-  issue faster than the interval. The one Worker secret, `ALERT_EMAIL_TO`, holds the destination so
+  issue faster than the interval. The Worker secret `ALERT_EMAIL_TO` holds the destination so
   the address stays out of the repository; until it is set the route is refused like any unknown
   path. The deploy contract requires exactly that `send_email` binding. The live drift audit, which
   also runs in the deploy's `Require active game Worker before binding publisher` step, requires
-  the binding too and allows `ALERT_EMAIL_TO` as the game Worker's only secret; only the secret may
-  be missing, since it is set by hand (`checkBindings` in `scripts/cloudflare-game-drift.ts`). An
+  the binding too and allows only the game secrets listed in `docs/deployment.md`: `ALERT_EMAIL_TO`,
+  `VIDEO_ALERT_SECRET_SHA256` and the three `BUG_REPORT_GITHUB_*` secrets; only a secret may
+  be missing, since each is set by hand (`checkBindings` in `scripts/cloudflare-game-drift.ts`). An
   isolate that finds another isolate's marker in the cache gives its own claim back, so a marker
   never stretches the interval past ten minutes (`alreadySent` in `workers/game/alerts.ts`).
 
