@@ -45,6 +45,12 @@ class PlayersTest(unittest.TestCase):
         with self.assertRaisesRegex(LuaError, "Duplicate player ID"):
             self.sim.load({})
 
+    def test_occupied_colors_stay_available_in_native_order(self):
+        self.sim.roster = [{"color": "Green"}, {"color": "Yellow"}]
+        self.sim.load({})
+        self.assertEqual(self.sim.run("return Player.getAvailableColors()"), ["Yellow", "Green"])
+        self.assertEqual(self.sim.run("return Player.getColors()")[-2:], ["Grey", "Black"])
+
     def test_roster_has_no_fixed_seat_limit(self):
         self.sim.roster = [{"color": f"Seat{i}"} for i in range(25)]
         self.sim.load({})

@@ -152,6 +152,12 @@ class Table:
     def piece(self, **selectors):
         return locate(self, selectors)
 
+    def perform(self, player, gesture, guid, value):
+        backend = self._active()
+        self.action_counts[player.name] = 1 + self.action_counts.get(player.name, 0)
+        self.emit("action", player=player.name, color=player.color, gesture=gesture, guid=guid, value=value)
+        return backend.perform(player.color, gesture, guid, value)
+
     def ui_ids(self):
         root = ElementTree.fromstring("<root>" + self.eval("UI.getXml()") + "</root>")
         return [node.attrib["id"] for node in root.iter() if "id" in node.attrib]
@@ -227,9 +233,14 @@ class Table:
             expected, tolerance = expected.value, expected.tolerance
         label = label or expression
         self.emit("expect", label=label, expression=expression, expected=expected, frames=frames)
+        mismatch = None
         for elapsed, actual in self._samples(expression, frames):
             if matches(actual, expected, tolerance):
                 return self._record(label, actual, tolerance)
+            mismatch = elapsed, actual
+        if mismatch is None:
+            raise RuntimeError(f"No samples returned for {label}")
+        elapsed, actual = mismatch
         self.emit("mismatch", label=label, actual=actual, expected=expected)
         raise AssertionError(f"{label} after {elapsed} frames\nExpected {expected!r}\nReceived {actual!r}")
 

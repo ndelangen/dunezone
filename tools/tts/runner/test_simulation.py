@@ -106,6 +106,74 @@ class SimulationTest(unittest.TestCase):
         self.sim.run("getObjectFromGUID('faced0').flip()")
         self.assertEqual(self.sim.run("return getObjectFromGUID('faced0').getRotation().z"), 90)
 
+    def test_face_down_uses_wrapped_roll_for_flips_and_attachments(self):
+        self.sim.load({"ObjectStates": [
+            {"GUID": "faced0", "Name": "Card", "Transform": {"rotZ": 179.99999}},
+            {"GUID": "faced1", "Name": "BlockSquare", "Transform": {"posX": 1, "posY": 2}},
+        ]})
+        self.sim.run("""
+            card = getObjectFromGUID("faced0")
+            assert(card.is_face_down)
+            card.addAttachment(getObjectFromGUID("faced1"))
+            assert(card.getData().ChildObjects[1].Transform.posX == -1)
+            card.setRotation({x=0, y=0, z=540})
+            assert(card.is_face_down and card.positionToWorld({1, 2, 0})[2] == -2)
+            assert(card.removeAttachment(0).getPosition().x == 1)
+            card.setRotationSmooth({0, 0, -0.00001})
+            assert(not card.is_face_down)
+        """)
+        self.sim.flip("faced0")
+        self.assertTrue(self.sim.run("return card.is_face_down"))
+        self.assertFalse(self.sim.run("card.flip() return card.is_face_down"))
+
+    def test_state_change_reaches_global_observers_and_new_state_once(self):
+        self.sim.load({
+            "LuaScript": """
+                seen = {}
+                function record(event) table.insert(seen, event) end
+                function onObjectStateChange(o, previous)
+                    record(previous .. "->" .. o.getGUID())
+                end
+            """,
+            "ObjectStates": [
+                {"GUID": "aaaaaa", "States": {"2": {"GUID": "bbbbbb", "LuaScript": """
+                    function onObjectStateChange(o, old) Global.call("record", o == self) end
+                    function onStateChange(old) Global.call("record", old) end
+                """}}},
+                {"GUID": "cccccc", "LuaScript": """
+                    function onObjectStateChange(o, old) Global.call("record", o.getGUID()) end
+                """},
+            ],
+        })
+        self.sim.run("getObjectFromGUID('aaaaaa').setState(2)")
+        self.assertEqual(self.sim.run("return seen"), ["aaaaaa->bbbbbb", "bbbbbb", True, "aaaaaa"])
+
+    def test_vector_lines_use_saved_points3_and_script_points(self):
+        self.sim.load({"ObjectStates": [{"GUID": "aaaaaa", "Name": "BlockSquare"}]})
+        self.sim.run("""
+            local lines = {{points={{1,2,3}, {x=4,y=5,z=6}}, thickness=0.25, loop=true}}
+            getObjectFromGUID("aaaaaa").setVectorLines(lines)
+            Global.setVectorLines(lines)
+            lines[1].points[1][1] = 9
+        """)
+        save = self.sim.capture()
+        line = save["ObjectStates"][0]["AttachedVectorLines"][0]
+        self.assertEqual(line, save["VectorLines"][0])
+        self.assertNotIn("points", line)
+        self.assertEqual(line["points3"][0], {"x": 1, "y": 2, "z": 3})
+        self.sim.load(save)
+        self.sim.run("""
+            local obj = getObjectFromGUID("aaaaaa")
+            local line = obj.getVectorLines()[1]
+            assert(line.loop and line.thickness == 0.25 and line.points3 == nil)
+            assert(line.points[2].z == 6 and Global.getVectorLines()[1].points[1].x == 1)
+            line.points[1].x = 9
+            assert(obj.getVectorLines()[1].points[1].x == 1)
+            obj.setVectorLines({})
+        """)
+        self.sim.load(self.sim.capture())
+        self.assertEqual(self.sim.run("return #getObjectFromGUID('aaaaaa').getVectorLines()"), 0)
+
     def test_flip_respects_both_vetoes_and_reports_result(self):
         self.sim.load({
             "LuaScript": """

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .locator import Piece, literal
 
 
-COLORS = "White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum".split()
+COLORS = "White Brown Red Orange Yellow Green Teal Blue Purple Pink Navy Pine Mint Tan Sky Plum".split()
 
 
 def colors_for(count):
@@ -51,10 +51,7 @@ class Actor:
     name: str
 
     def _act(self, gesture, guid=None, value=None):
-        counts = self.table.action_counts
-        counts[self.name] = 1 + counts.get(self.name, 0)
-        self.table.emit("action", player=self.name, color=self.color, gesture=gesture, guid=guid, value=value)
-        return self.table._active().perform(self.color, gesture, guid, value)
+        return self.table.perform(self, gesture, guid, value)
 
     def flip(self, piece):
         self._act("flip", piece.guid)

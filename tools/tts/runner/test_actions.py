@@ -4,7 +4,7 @@ import unittest
 
 from lupa.lua52 import LuaError
 
-from runner.simulation import Simulation
+from runner.simulation import Simulation, xml_nodes
 
 
 class ActionsTest(unittest.TestCase):
@@ -178,6 +178,22 @@ class ActionsTest(unittest.TestCase):
         self.assertEqual(self.sim.snapshot()[0]["name"], "public")
         self.sim.perform("White", "click", "aaa111", "Choose")
         self.assertEqual(self.sim.snapshot()[0]["name"], "private")
+
+    def test_live_xml_changes_do_not_replace_saved_layout(self):
+        original = '<Panel><Text id="id">Original</Text></Panel>'
+        self.sim.load({"XmlUI": original})
+        self.sim.run("""
+            UI.setXml('<Panel><Text id="id">Replaced</Text><Text>  +1  </Text></Panel>')
+            UI.setAttribute("id", "visibility", "Red|Blue")
+            UI.setValue("id", "Me & you")
+        """)
+        text, other = xml_nodes(self.sim.run("return UI.getXml()"))[0]["children"]
+        self.assertEqual(text["attributes"]["visibility"], "Red|Blue")
+        self.assertEqual(text["value"], "Me & you")
+        self.assertEqual(other["value"], "  +1  ")
+        self.assertEqual(self.sim.run("return UI.getValue('id')"), "Me & you")
+        self.sim.load(self.sim.capture())
+        self.assertEqual(self.sim.run("return UI.getValue('id')"), "Original")
 
     def test_ui_uses_player_identity_and_rejects_ambiguous_text(self):
         self.load("""

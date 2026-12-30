@@ -86,11 +86,19 @@ def scenario_imports(folder):
     try:
         yield
     finally:
-        sys.path[:] = before
-        for key in set(sys.modules) - known:
-            file = getattr(sys.modules.get(key), "__file__", None)
-            if file and Path(file).resolve().is_relative_to(folder):
+        try:
+            # Namespace package paths are recomputed when sys.path changes.
+            local = []
+            for key in set(sys.modules) - known:
+                module = sys.modules.get(key)
+                file = getattr(module, "__file__", None)
+                paths = (file,) if file else getattr(module, "__path__", ())
+                if any(Path(p).resolve().is_relative_to(folder) for p in paths):
+                    local.append(key)
+            for key in local:
                 sys.modules.pop(key, None)
+        finally:
+            sys.path[:] = before
 
 
 def execute(backend, run):
@@ -127,7 +135,8 @@ def exercise(table, run):
 
 def stop_windows_tree(process):
     try:
-        subprocess.run(["taskkill.exe", "/T", "/F", "/PID", str(process.pid)],
+        taskkill = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32" / "taskkill.exe"
+        subprocess.run([str(taskkill), "/T", "/F", "/PID", str(process.pid)],
                        capture_output=True, check=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         process.kill()
@@ -178,7 +187,7 @@ def simulate(run, timeout):
             stream.seek(max(0, log.stat().st_size - 4000))
             tail = stream.read().decode(errors="replace")
         return {"error": f"Worker stopped without a result (exit {code}).\n{tail}"}
-    return json.loads(result.read_text())
+    return json.loads(result.read_text(encoding="utf-8"))
 
 
 def offline(run):
@@ -193,7 +202,8 @@ def offline(run):
 def worker(path, name, directory, save):
     scenario = Scenario(Path(path), name)
     run = Run(scenario, "sim", Path(directory), Path(save) if save else None)
-    (run.directory / "result.json").write_text(json.dumps(offline(run), allow_nan=False))
+    result = json.dumps(offline(run), allow_nan=False)
+    (run.directory / "result.json").write_text(result, encoding="utf-8")
 
 
 def run_engines(scenario, directory, args, live):
@@ -237,7 +247,7 @@ def run_scenarios(args, evidence, live):
         yield run_case(scenario, evidence / f"case-{i:03}", args, live)
 
 
-def run(args):
+def run_suite(args):
     from .live import Live
     from .reports import report
     results = []

@@ -7,10 +7,11 @@ from xml.etree import ElementTree
 from lupa.lua52 import LuaRuntime
 
 from test import TABLE, to_python
+from .actors import COLORS
 
 
 def xml_node(node):
-    return {"tag": node.tag, "attributes": node.attrib, "value": (node.text or "").strip(),
+    return {"tag": node.tag, "attributes": node.attrib, "value": node.text or "",
             "children": [xml_node(child) for child in node]}
 
 
@@ -18,13 +19,28 @@ def xml_nodes(xml):
     return [xml_node(node) for node in ElementTree.fromstring(f"<root>{xml}</root>")]
 
 
+def xml_string(nodes):
+    def element(node):
+        attrs = {key: str(value) for key, value in sorted(node.attributes.items())}
+        result = ElementTree.Element(node.tag, attrs)
+        result.text = node.value
+        for i in range(1, len(node.children) + 1):
+            result.append(element(node.children[i]))
+        return result
+
+    return "".join(ElementTree.tostring(element(nodes[i]), encoding="unicode")
+                   for i in range(1, len(nodes) + 1))
+
+
 def runtime_chunk(lua, name):
-    return lua.compile(Path(__file__).with_name(name).read_text(), name="@" + name, mode="t")
+    source = Path(__file__).with_name(name).read_text(encoding="utf-8")
+    return lua.compile(source, name="@" + name, mode="t")
 
 
 class Simulation:
     def __init__(self):
         self.lua = None
+        self._world = None
         self.setup = None
         self.roster = []
 
@@ -45,10 +61,13 @@ class Simulation:
         game.decode = decode
         game.encode = lambda value: json.dumps(to_python(value), allow_nan=False)
         lua.execute(TABLE, name="@table.lua")
-        people = runtime_chunk(lua, "players.lua")()
+        people = runtime_chunk(lua, "players.lua")(lua.table_from([*COLORS, "Grey", "Black"]))
         actions = runtime_chunk(lua, "actions.lua")
-        xml = lambda raw: lua.table_from(xml_nodes(raw), recursive=True)
-        self._world = runtime_chunk(lua, "simulation.lua")(people, actions, xml)
+
+        def xml(raw):
+            return lua.table_from(xml_nodes(raw), recursive=True)
+
+        self._world = runtime_chunk(lua, "simulation.lua")(people, actions, xml, xml_string)
         if self.roster:
             self._world.seat(lua.table_from(self.roster, recursive=True))
         if self.setup:
@@ -75,7 +94,8 @@ class Simulation:
     def flip(self, guid, color=None):
         self.perform(color or "White", "flip", guid)
 
-    def local_color(self):
+    @staticmethod
+    def local_color():
         return "White"
 
     def perform(self, color, gesture, guid=None, value=None):

@@ -84,18 +84,53 @@ class LiveTest(unittest.TestCase):
         self.live.close()
         self.assertEqual(self.loads, ["first", "original"])
 
-    def test_recover_by_polling_after_losing_the_load_response(self):
-        polls = []
+    def test_close_retries_only_the_wait_after_restore_was_accepted(self):
+        self.live.load({"SaveName": "first"})
+        waits = []
 
         def delayed(args, stdin=None):
+            if args[:2] == ["wait", "table-changed"]:
+                waits.append(args[3])
+                if len(waits) == 1:
+                    raise TimeoutError("restore wait expired")
+            return self.host(args, stdin)
+
+        self.live._invoke.side_effect = delayed
+        with self.assertRaisesRegex(RuntimeError, "restore wait expired.*Recovery save"):
+            self.live.close()
+        with self.assertRaisesRegex(RuntimeError, "unconfirmed"):
+            self.live.load({"SaveName": "second"})
+        self.live.close()
+        self.live.close()
+        self.assertEqual(waits, ["first", "first"])
+        self.assertEqual(self.loads, ["first", "original"])
+        self.assertEqual(list(self.live.saves.iterdir()), [self.live.backup])
+
+    def test_restore_retry_rejects_an_unrelated_table(self):
+        self.live.load({"SaveName": "first"})
+        with patch.object(self.live, "_wait_for_table", side_effect=TimeoutError("wait expired")):
+            with self.assertRaisesRegex(RuntimeError, "wait expired"):
+                self.live.close()
+        self.table = "someone-else"
+        with self.assertRaisesRegex(RuntimeError, "changed tables.*Recovery save"):
+            self.live.close()
+        self.assertEqual(self.loads, ["first", "original"])
+        self.assertTrue(self.live.backup.is_file())
+
+    def test_recover_by_polling_after_losing_the_load_response(self):
+        polls = []
+        request = None
+
+        def delayed(args, stdin=None):
+            nonlocal request
             if args[2:5] == ["--no-wait", "saves", "load"] and self.table == "original":
-                self.request = args
+                request = args
                 return {"state": "queued", "operationId": "loading", "instanceId": "client"}
             if args[0] == "poll":
                 polls.append(args[1])
                 if len(polls) == 1:
                     raise TimeoutError("lost response")
-                return self.host(self.request)
+                return self.host(request)
             return self.host(args, stdin)
 
         self.live._invoke.side_effect = delayed
@@ -142,9 +177,9 @@ class LiveTest(unittest.TestCase):
         self.live._invoke.assert_called_once_with(["status"], None)
 
     def test_errors_on_load_and_in_callbacks(self):
-        with patch.object(self.live, "_check", side_effect=RuntimeError("onLoad")):
-            with self.assertRaisesRegex(RuntimeError, "onLoad"):
-                self.live.load({"SaveName": "first"})
+        with patch.object(self.live, "_check", side_effect=RuntimeError("onLoad")), \
+                self.assertRaisesRegex(RuntimeError, "onLoad"):
+            self.live.load({"SaveName": "first"})
         self.live.close()
         self.assertEqual(self.loads, ["first", "original"])
         failure = {"type": "lua.error", "data": {"message": "delayed error"}}

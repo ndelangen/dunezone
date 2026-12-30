@@ -1,5 +1,5 @@
 -- Only trusted fixtures belong here. The runner itself executes Python test files.
-local players, buildActions, parseXml = ...
+local players, buildActions, parseXml, writeXml = ...
 local compile = load
 io, os, package, python, debug, require, loadfile, dofile, load = nil
 local world, scripts, api = {}, {}, {}
@@ -40,10 +40,14 @@ local function lookup(nodes, id)
     end
 end
 
+-- The desktop exposes live changes in getXml(), but saves the original XmlUI.
 local function uiValues(ui, xml)
     local setXml = ui.setXml
     local nodes
-    ui.getXml = function() return xml or "" end
+    ui.getXml = function()
+        if not xml and nodes then xml = writeXml(nodes) end
+        return xml or ""
+    end
     ui.getXmlTable = function()
         nodes = nodes or parseXml(ui.getXml())
         return nodes
@@ -58,11 +62,22 @@ local function uiValues(ui, xml)
     end
     ui.setAttribute = function(id, key, value)
         local node = lookup(ui.getXmlTable(), id)
-        if node then node.attributes[key] = value end
+        if node then
+            node.attributes[key] = tostring(value)
+            xml = nil
+        end
     end
-    local values = {}
-    ui.setValue = function(id, value) values[id] = value end
-    ui.getValue = function(id) return values[id] end
+    ui.setValue = function(id, value)
+        local node = lookup(ui.getXmlTable(), id)
+        if node then
+            node.value = tostring(value)
+            xml = nil
+        end
+    end
+    ui.getValue = function(id)
+        local node = lookup(ui.getXmlTable(), id)
+        return node and node.value
+    end
 end
 
 local function emit(event, ...)
@@ -202,6 +217,24 @@ local function vector(v)
     return {x=p[1] or 0, y=p[2] or 0, z=p[3] or 0}
 end
 
+local function bindLines(owner, data, key)
+    owner.getVectorLines = function()
+        local lines = copy(data[key] or {})
+        for _, line in ipairs(lines) do
+            line.points, line.points3 = line.points3 or line.points, nil
+        end
+        return lines
+    end
+    owner.setVectorLines = function(lines)
+        local saved = copy(lines)
+        for _, line in ipairs(saved) do
+            line.points3, line.points = line.points or line.points3, nil
+            for i, point in ipairs(line.points3) do line.points3[i] = vector(point) end
+        end
+        data[key] = #saved > 0 and saved or nil
+    end
+end
+
 -- TTS saves rotated points with a Rotation field. Scripts get a separate
 -- rotation_snap flag, even when the requested angle is zero.
 local function bindSnaps(owner, data, key)
@@ -231,6 +264,13 @@ local function destroy(object)
     players.remove(object)
     emit("onObjectDestroy", object)
     if object.getVar and object.getVar("onDestroy") then object.call("onDestroy") end
+end
+
+local function stateChanged(object, previous)
+    emit("onObjectStateChange", object, previous)
+    if not object.isDestroyed() and object.getVar("onStateChange") then
+        object.call("onStateChange", previous)
+    end
 end
 
 -- Lua 5.2 delegates math.random to the platform C library. Use the same
@@ -341,12 +381,14 @@ function spawnObjectData(params)
     data.Transform = data.Transform or {}
     local t = data.Transform
     t.posX, t.posY, t.posZ = t.posX or 0, t.posY or 0, t.posZ or 0
-    local o = spawn({data=data, guid=id, on_destroy=destroy, callback_function=params.callback_function})
+    local o = spawn({data=data, guid=id, on_destroy=destroy, on_state_change=stateChanged,
+        callback_function=params.callback_function})
     o.interactable = true
     o.drop = function() return actions.drop(o) end
     uiValues(o.UI, data.XmlUI)
     o.getData = function() return copy(data) end
     bindSnaps(o, data, "AttachedSnapPoints")
+    bindLines(o, data, "AttachedVectorLines")
     bindAttachments(o, data)
     if o.type == "Deck" or o.type == "DeckCustom" then
         o.type = "Deck"
@@ -355,9 +397,11 @@ function spawnObjectData(params)
     o.setVelocity, o.setAngularVelocity = rest, rest
     o.getDescription = function() return data.Description or "" end
     o.setPosition = function(v) t.posX, t.posY, t.posZ = table.unpack(xyz(v)) end
+    local rotate = o.setRotation
     o.setRotation = function(v)
-        t.rotX, t.rotY, t.rotZ = table.unpack(xyz(v))
-        o.is_face_down = t.rotZ == 180
+        local angles = xyz(v)
+        t.rotX = angles[1]
+        rotate(angles)
     end
     o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = table.unpack(xyz(v)) end
@@ -387,6 +431,7 @@ function world.load(data)
     uiValues(UI, data.XmlUI)
     save, loading = data, true
     bindSnaps(Global, save, "SnapPoints")
+    bindLines(Global, save, "VectorLines")
     local objects, roots = {}, {}
     for _, row in ipairs(save.ObjectStates or {}) do
         if row.GUID and row.GUID ~= "" then

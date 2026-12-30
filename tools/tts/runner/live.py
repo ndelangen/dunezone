@@ -71,12 +71,15 @@ class Live:
         self._loaded = False
         self._loading = None
         self._ticket = None
+        self._restoring_from = None
+        self._log = 0
+        self._events = 0
         self._files = ExitStack()
 
     def _invoke(self, args, stdin=None):
         process = subprocess.run(
             [self.cli, "--json", "--timeout", "30", *args],
-            input=stdin, text=True, capture_output=True, timeout=35,
+            input=stdin, text=True, capture_output=True, timeout=35, check=False,
         )
         response = _read_response(process)
         if self._instance and response.get("instanceId", self._instance) != self._instance:
@@ -159,15 +162,22 @@ class Live:
             raise RuntimeError(f"TTS did not identify the new table. Recovery save at {self.backup}.")
         # Pin the accepted load before waiting. A failing wait still needs cleanup,
         # and a different table cannot be claimed by the wait's response.
+        if self._loading == self.backup:
+            self._restoring_from = self._table
+        else:
+            self._loaded = True
         self._table = new_id
-        self._loaded = self._loading != self.backup
         self._loading = None
+        self._ticket = None
 
     def _wait_for_table(self, before):
         ready = self._command("wait", "table-changed", "--after-table", before, "--seconds", "25", pin=False)
         if ready["tableId"] != self._table:
             raise RuntimeError("The host changed tables while the test save was loading.")
         self._host()
+        if self._restoring_from:
+            self._restoring_from = None
+            self._loaded = False
 
     def _backup(self):
         if not self.saves.is_dir():
@@ -184,7 +194,7 @@ class Live:
         self._events = self._command("events", "--limit", "1")["latestCursor"]
 
     def load(self, save):
-        if self._loading:
+        if self._loading or self._restoring_from:
             raise RuntimeError("The previous TTS load is still unconfirmed.")
         self._host()
         if not self.backup:
@@ -295,7 +305,10 @@ class Live:
         try:
             if self._loading:
                 self._finish_load()
-            if self._loaded:
+            if self._restoring_from:
+                # The backup load was accepted. Only its confirmation may be retried.
+                self._wait_for_table(self._restoring_from)
+            elif self._loaded:
                 self._host()
                 self._replace(self.backup)
         except Exception as exc:

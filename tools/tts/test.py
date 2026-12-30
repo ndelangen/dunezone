@@ -159,11 +159,15 @@ function group(piles)
     for _, piece in ipairs(piles) do addCards(data, piece) end
     return {spawnObjectData({data=data})}
 end
+local function faceDown(roll)
+    local z = (roll or 0) % 360
+    return z > 90 and z < 270
+end
 function spawnObjectData(p)
     local d = p.data
     local id = p.guid or (d.States and d.GUID) or nextGUID()
     local t = d.Transform or {}
-    local o = {data=d, attachments={}, lines=d.AttachedVectorLines or {}, zones={}, is_face_down=t.rotZ==180}
+    local o = {data=d, attachments={}, lines=d.AttachedVectorLines or {}, zones={}, is_face_down=faceDown(t.rotZ)}
     o.type = d.Name == "CardCustom" and "Card" or d.Name
     if d.Name == "Custom_Tile_Stack" then o.type = "Tile" end
     local infinite = d.Name == "Custom_Model_Infinite_Bag"
@@ -213,7 +217,8 @@ function spawnObjectData(p)
         local pose = target.Transform
         pose.posX, pose.posY, pose.posZ = t.posX, t.posY, t.posZ
         local replacement = spawnObjectData({data=target})
-        if onObjectStateChange then onObjectStateChange(replacement, id) end
+        local notify = p.on_state_change or onObjectStateChange
+        if notify then notify(replacement, id) end
         return replacement
     end
     o.getGMNotes = function() return d.GMNotes or "" end
@@ -236,13 +241,13 @@ function spawnObjectData(p)
     o.getRotation = function() return {y=t.rotY or 0, z=t.rotZ or 0} end
     o.positionToWorld = function(v)
         local a = math.rad(t.rotY or 0)
-        local side = t.rotZ == 180 and -1 or 1
+        local side = o.is_face_down and -1 or 1
         local x, z = side*v[1]*(t.scaleX or 1), v[3]*(t.scaleZ or 1)
         return {t.posX + x*math.cos(a) + z*math.sin(a), t.posY + side*v[2]*(t.scaleY or 1),
                 t.posZ - x*math.sin(a) + z*math.cos(a)}
     end
     o.setPosition = function(v) t.posX, t.posY, t.posZ = v[1], v[2], v[3] end
-    o.setRotation = function(v) t.rotY, t.rotZ, o.is_face_down = v[2], v[3], v[3]==180 end
+    o.setRotation = function(v) t.rotY, t.rotZ, o.is_face_down = v[2], v[3], faceDown(v[3]) end
     o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
     o.setInvisibleTo = function(colors) o.hidden = colors end
     o.attachInvisibleHider = function(key, enabled, colors)

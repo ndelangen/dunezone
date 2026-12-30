@@ -5,7 +5,7 @@ import math
 import sys
 from pathlib import Path
 
-from runner.suite import run, worker
+from runner.suite import run_suite, worker
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     if args.debug and not interactive:
         parser.error("--debug needs an interactive terminal")
-    return run(args)
+    return run_suite(args)
 
 
 if __name__ == "__main__":

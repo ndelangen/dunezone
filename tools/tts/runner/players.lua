@@ -1,4 +1,5 @@
 -- A configured roster owns seats. Cards belong to hand zones by color.
+local presets = ...
 local players = {}
 local seated, colors, hands, held = {}, {}, {}, {}
 local emit, active
@@ -59,10 +60,7 @@ end
 function players.install(roster, dispatch)
     if not roster or #roster == 0 then return end
     active, emit = true, dispatch
-    for color, player in pairs(Player) do
-        if type(player) == "table" and player.color == color then seat(color) end
-    end
-    table.sort(colors)
+    for _, color in ipairs(presets) do seat(color) end
     local ids = {}
     for i, row in ipairs(roster) do
         local player = seat(row.color)

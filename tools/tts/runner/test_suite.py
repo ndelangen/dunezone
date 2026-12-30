@@ -33,7 +33,7 @@ class SuiteTest(unittest.TestCase):
     def cli(self, exit_code, *extra):
         command = [sys.executable, "-B", str(Path(__file__).resolve().parents[1] / "run_scenarios.py"),
                    ".", "--save", self.save.name, "--output", str(self.output), *extra]
-        p = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=30)
+        p = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(p.returncode, exit_code, p.stdout + p.stderr)
         self.assertIn("passed", p.stdout)
         return json.loads((self.output / "report.json").read_text())
@@ -117,8 +117,12 @@ with open("compiler", "w") as lock:
             folder = self.root / str(i)
             folder.mkdir()
             (folder / "test_local_fixture.py").write_text(f"value = {i}")
+            (folder / "fixture_namespace").mkdir()
+            (folder / "fixture_namespace" / "item.py").write_text(f"number = {i}")
             with scenario_imports(folder.resolve()):
                 self.assertEqual(__import__("test_local_fixture").value, i)
+                from fixture_namespace import item
+                self.assertEqual(item.number, i)
         self.assertEqual(sys.path, before)
 
     def test_discovery_errors_and_empty_tests_never_pass(self):
@@ -144,9 +148,10 @@ with open("compiler", "w") as lock:
 
     def test_windows_timeout_targets_the_worker_and_its_children(self):
         worker = Mock(pid=57)
-        with patch("runner.suite.subprocess.run") as command:
+        with patch("runner.suite.subprocess.run") as command, patch.dict(os.environ, SystemRoot="D:/Win"):
             stop_windows_tree(worker)
-            self.assertEqual(command.call_args.args[0], ["taskkill.exe", "/T", "/F", "/PID", "57"])
+            taskkill = str(Path("D:/Win/System32/taskkill.exe"))
+            self.assertEqual(command.call_args.args[0], [taskkill, "/T", "/F", "/PID", "57"])
             worker.kill.assert_not_called()
             command.side_effect = FileNotFoundError()
             stop_windows_tree(worker)
@@ -190,6 +195,6 @@ def test_mixed(table):
     def test_debugger_requires_an_interactive_terminal(self):
         cli = Path(__file__).resolve().parents[1] / "run_scenarios.py"
         run = subprocess.run([sys.executable, "-B", str(cli), "--debug"], stdin=subprocess.DEVNULL,
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, check=False)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("interactive terminal", run.stderr)
