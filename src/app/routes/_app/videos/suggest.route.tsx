@@ -11,6 +11,7 @@ import {
 } from '@shared/videos/videos';
 import type { VideoCategory, VideoLink } from '@shared/videos/videos';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { FormError } from '@ui/block/FormError';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
@@ -21,7 +22,7 @@ import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
 import { Link as LinkIcon, Send } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
 import { lookUpYouTubeVideo, usePostVideo, videoRefusal } from '@db/videos';
 import { useViewerUserId } from '@app/db/viewerAccess';
@@ -108,6 +109,22 @@ const EMPTY_DRAFT: Draft = {
   factions: [],
   summary: '',
 };
+
+/* The form's state: the draft, and why the last try to post it was refused. */
+type Posting = { draft: Draft; refusal: string | null };
+type PostingEvent = { type: 'edited'; change: Partial<Draft> } | { type: 'sent' } | { type: 'refused'; why: string };
+
+/* An edit or a new try forgets the last refusal: it was about the draft as it stood then. */
+function posting(state: Posting, event: PostingEvent): Posting {
+  switch (event.type) {
+    case 'edited':
+      return { draft: { ...state.draft, ...event.change }, refusal: null };
+    case 'sent':
+      return { ...state, refusal: null };
+    case 'refused':
+      return { ...state, refusal: event.why };
+  }
+}
 
 type DraftFields = { draft: Draft; set: (change: Partial<Draft>) => void };
 
@@ -337,9 +354,8 @@ function SuggestPage() {
   const navigate = useNavigate();
   const signedIn = useViewerUserId() != null;
   const post = usePostVideo();
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const set = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }));
+  const [{ draft, refusal }, tell] = useReducer(posting, { draft: EMPTY_DRAFT, refusal: null });
+  const set = (change: Partial<Draft>) => tell({ type: 'edited', change });
 
   const parsed = parseVideoLink(draft.link);
   const lookup = useLookup(parsed);
@@ -349,10 +365,10 @@ function SuggestPage() {
   const args = postArgs(draft, named, language);
 
   const send = () => {
-    setRefusal(null);
+    tell({ type: 'sent' });
     post.mutate(args, {
       onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
-      onError: (error) => setRefusal(videoRefusal(error)),
+      onError: (error) => tell({ type: 'refused', why: videoRefusal(error) }),
     });
   };
 
@@ -374,7 +390,7 @@ function SuggestPage() {
             <LanguageAndDate draft={draft} set={set} language={language} />
             <LengthAndRuleset draft={draft} set={set} />
             <FactionsAndSummary draft={draft} set={set} />
-            {refusal ? <Notice tone="caution">{refusal}</Notice> : null}
+            {refusal ? <FormError title="The video was not posted">{refusal}</FormError> : null}
             <Group>
               <LabeledAction
                 emphasis="strong"

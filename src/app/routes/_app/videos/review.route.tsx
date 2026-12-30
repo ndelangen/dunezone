@@ -1,7 +1,7 @@
 import { Group, Stack, Text } from '@mantine/core';
 import { createFileRoute } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
-import { Notice } from '@ui/block/Notice';
+import { FormError } from '@ui/block/FormError';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
@@ -84,6 +84,8 @@ function ReviewPage() {
   );
 }
 
+type Suggestion = NonNullable<ReturnType<typeof useVideoReviewQueue>['data']>['suggestions'][number];
+
 function Queues() {
   const { data } = useVideoReviewQueue();
   const keep = useKeepVideo();
@@ -93,14 +95,22 @@ function Queues() {
   if (!data) {
     return <Pending>Loading what waits for review</Pending>;
   }
+  /* Every action starts by forgetting the last refusal, so one that then works leaves no stale message. */
   const onError = (error: Error) => setRefusal(videoRefusal(error));
+  const keepVideo = (videoId: Video['id']) => {
+    setRefusal(null);
+    keep.mutate({ videoId }, { onError });
+  };
+  const removeVideo = (videoId: Video['id']) => {
+    setRefusal(null);
+    remove.mutate({ videoId }, { onError });
+  };
+  const answerSuggestion = (suggestionId: Suggestion['id'], accept: boolean) => {
+    setRefusal(null);
+    answer.mutate({ suggestionId, accept }, { onError });
+  };
   const removal = (video: Video) => (
-    <HoldAction
-      label="Remove video"
-      verb="remove"
-      pending={remove.isPending}
-      onConfirm={() => remove.mutate({ videoId: video.id }, { onError })}
-    />
+    <HoldAction label="Remove video" verb="remove" pending={remove.isPending} onConfirm={() => removeVideo(video.id)} />
   );
   const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons }) => ({
     id: video.id,
@@ -114,7 +124,7 @@ function Queues() {
       </>
     ),
     by: `Posted by ${by(postedBy)}`,
-    keep: () => keep.mutate({ videoId: video.id }, { onError }),
+    keep: () => keepVideo(video.id),
     drop: removal(video),
   }));
   const fresh: Entry[] = data.fresh.map(({ video, postedBy }) => ({
@@ -126,7 +136,7 @@ function Queues() {
       </StatusBadge>
     ),
     by: `Posted by ${by(postedBy)}`,
-    keep: () => keep.mutate({ videoId: video.id }, { onError }),
+    keep: () => keepVideo(video.id),
     drop: removal(video),
   }));
   const suggestions: Entry[] = data.suggestions.map((suggestion) => ({
@@ -143,20 +153,16 @@ function Queues() {
       </>
     ),
     by: `Suggested by ${by(suggestion.suggestedBy)}`,
-    keep: () => answer.mutate({ suggestionId: suggestion.id, accept: true }, { onError }),
+    keep: () => answerSuggestion(suggestion.id, true),
     drop: (
-      <LabeledAction
-        intent="negative"
-        icon={<X size={16} />}
-        onClick={() => answer.mutate({ suggestionId: suggestion.id, accept: false }, { onError })}
-      >
+      <LabeledAction intent="negative" icon={<X size={16} />} onClick={() => answerSuggestion(suggestion.id, false)}>
         Decline
       </LabeledAction>
     ),
   }));
   return (
     <Stack gap="xl" className={styles.column}>
-      {refusal ? <Notice tone="caution">{refusal}</Notice> : null}
+      {refusal ? <FormError title="That did not go through">{refusal}</FormError> : null}
       <Queue
         title="Flagged"
         help={'A viewer flagged these, and you were emailed.\nThe video stays up, marked as flagged, until you decide.'}

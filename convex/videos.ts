@@ -331,6 +331,19 @@ function isSettled(video: Doc<'videos'>, { kind, value }: Suggested): boolean {
   return carried[kind].includes(value);
 }
 
+/* Already on the video, or already waiting for an admin. */
+function isKnown(video: Doc<'videos'>, open: Doc<'video_suggestions'>[], suggested: Suggested): boolean {
+  return isSettled(video, suggested) || open.some((row) => isSameSuggestion(row, suggested));
+}
+
+/* Takes open suggestions back; `spend` charges the viewer's budget, and only when there is something to take back. */
+async function withdraw(ctx: MutationCtx, rows: Doc<'video_suggestions'>[], spend?: () => Promise<void>) {
+  if (rows.length > 0) {
+    await spend?.();
+  }
+  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
+}
+
 function isSameSuggestion(row: Doc<'video_suggestions'>, { kind, value }: Suggested): boolean {
   return row.kind === kind && row.value === value;
 }
@@ -349,29 +362,25 @@ export const suggest = mutation({
       .query('video_suggestions')
       .withIndex('by_video_created', (q) => q.eq('video_id', video._id))
       .take(OPEN_SUGGESTIONS_PER_VIDEO);
-    const openLanguages = open.filter((row) => row.kind === 'language');
     const spend = async () => {
       if (!(await limiter.limit(ctx, 'videoSuggestion', { key: userId })).ok) {
         refuse('That is enough suggestions for one day.');
       }
     };
+    /* A language suggestion clears the open ones: naming the video's own language takes a wrong one back, and another replaces it. */
+    const replaced = args.kind === 'language' ? open.filter((row) => row.kind === 'language') : [];
     if (isOwnLanguage(video, args)) {
-      /* Naming the language the video already has takes a wrong suggestion back. */
-      if (openLanguages.length > 0) {
-        await spend();
-      }
-      await Promise.all(openLanguages.map((row) => ctx.db.delete(row._id)));
+      await withdraw(ctx, replaced, spend);
       return null;
     }
-    if (isSettled(video, args) || open.some((row) => isSameSuggestion(row, args))) {
+    if (isKnown(video, open, args)) {
       return null;
     }
     if (open.length >= OPEN_SUGGESTIONS_PER_VIDEO) {
       refuse('This video has enough suggestions waiting for an admin.');
     }
     await spend();
-    /* A language suggestion replaces an earlier open one: a video is spoken in one language. */
-    await Promise.all((args.kind === 'language' ? openLanguages : []).map((row) => ctx.db.delete(row._id)));
+    await withdraw(ctx, replaced);
     await ctx.db.insert('video_suggestions', {
       video_id: video._id,
       kind: args.kind,

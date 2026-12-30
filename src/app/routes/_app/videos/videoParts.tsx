@@ -89,12 +89,13 @@ export function VideoFrame({
   large = false,
   bare = false,
 }: Readonly<{ video: Video; large?: boolean; bare?: boolean }>) {
-  const [failed, setFailed] = useState(false);
-  const picture = failed ? null : video.thumbnailUrl;
+  /* The address that failed, not a flag: the frame can be handed another video, whose picture deserves its own try. */
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = video.thumbnailUrl === failed ? null : video.thumbnailUrl;
   return (
     <div className={styles.frame}>
       {picture ? (
-        <img src={picture} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img src={picture} alt="" loading="lazy" onError={() => setFailed(picture)} />
       ) : (
         <div className={styles.noPicture} aria-hidden>
           <Play size={large ? 44 : 26} />
@@ -227,9 +228,10 @@ export function VideoRow({
         <VideoFrame video={video} />
       </div>
       <div className={styles.rowWords}>
-        {mark ? (
+        {mark || video.review !== 'reviewed' ? (
           <Group gap="xs">
-            <CategoryMark video={video} />
+            {mark ? <CategoryMark video={video} /> : null}
+            <ReviewMark video={video} />
           </Group>
         ) : null}
         <Text fw={700} lh={1.3} lineClamp={2}>
