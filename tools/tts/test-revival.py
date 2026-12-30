@@ -209,7 +209,7 @@ class RevivalTest(unittest.TestCase):
         for tag in tags:
             piece = g.find(tag)
             self.assertLess(piece.getPosition().y, -3, tag)
-            self.assertTrue({"White", "Red", "Grey", "Black"} <= set(piece.hidden.values()), tag)
+            self.assertLessEqual({"White", "Red", "Grey", "Black"}, set(piece.hidden.values()), tag)
             self.assertTrue(piece.getLock() and not piece.interactable, tag)
         plate.loading_custom = False
         g.flush(10)

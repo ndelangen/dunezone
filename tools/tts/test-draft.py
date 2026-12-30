@@ -297,7 +297,7 @@ class DraftTest(unittest.TestCase):
         self.add_random()
         after = {row["id"] for row in self.state()["draft"] if row["enabled"]}
         added, = after - before
-        self.assertTrue(before <= after)
+        self.assertLessEqual(before, after)
         self.assertTrue(self.state()["allFactions"])
         row = next(row for row in self.rows if row["id"] == added)
         self.assertTrue(g.find(f"{row['name']} / {row['variantName']}").highlighted)
@@ -1168,7 +1168,7 @@ class DraftTest(unittest.TestCase):
             self.assertEqual(len(crest.lines), expected)
             self.assertEqual(crest.getGUID(), initial["House 60 / Dawn"])
         self.assertEqual(len(self.pieces("parked")), 20)
-        self.assertFalse("parked" in game.onSave())
+        self.assertNotIn("parked", game.onSave())
         self.load(self.state())
         self.assertEqual(len(self.pieces("parked")), 20)
         self.assertEqual(len(self.token_guids()), 72)

@@ -17,6 +17,16 @@ PLANNERS = {f"{role}:{color}:{key}" for color in SEATS
             for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))}
 
 
+def position_xyz(piece):
+    pos = piece.getPosition()
+    return [pos.x, pos.y, pos.z]
+
+
+def position_xz(piece):
+    pos = piece.getPosition()
+    return pos.x, pos.z
+
+
 def setup_data():
     fixtures = responses()
     fixtures["factions/" + "a" * 32]["data"]["extras"] = [fixtures["rulesets/r"]["slots"][0]["asset"]]
@@ -682,8 +692,7 @@ class SetupTest(unittest.TestCase):
         tile = g.find("dz:setup:coin")
         tile.setPosition({1: -9, 2: 2, 3: 1})
         g.onObjectDrop("White", tile)
-        pos = tile.getPosition()
-        self.assertEqual([pos.x, pos.y, pos.z], to_python(g.target()))
+        self.assertEqual(position_xyz(tile), to_python(g.target()))
         self.assertEqual(tile.getRotation().y, 0)
         again = tile.menu["Show storm prompts"]
         g.complete()
@@ -742,7 +751,7 @@ class SetupTest(unittest.TestCase):
                 self.assertGreater(deck.getPosition().y, 0)
                 if role == "treachery":
                     target = (-19.03, 3.34) if trays else (0, 4)
-                    self.assertEqual((deck.getPosition().x, deck.getPosition().z), target)
+                    self.assertEqual(position_xz(deck), target)
             for key in ("dz:case", "dz:bank"):
                 self.assertGreater(g.find(key).getPosition().y, 0)
 
@@ -816,7 +825,7 @@ class SetupTest(unittest.TestCase):
             self.assertTrue(deck.interactable and deck.is_face_down)
             self.assertEqual(deck.getQuantity(), 4)
             self.assertEqual(to_python(deck.getScale()), dict(x=0.8, y=0.9, z=1.0))
-            self.assertEqual((deck.getPosition().x, deck.getPosition().z), wells[role])
+            self.assertEqual(position_xz(deck), wells[role])
 
     def start_draw_flight(self, *, draws=False):
         fixtures = setup_data()
@@ -1285,8 +1294,7 @@ class SetupTest(unittest.TestCase):
         for piece, move in moving:
             self.assertEqual(piece.getLock(), move["locked"])
             self.assertEqual(piece.interactable, move["interactive"])
-            pos = piece.getPosition()
-            self.assertEqual([pos.x, pos.y, pos.z], move["position"])
+            self.assertEqual(position_xyz(piece), move["position"])
         self.check_deal()
         self.assertNotIn("moving", json.loads(game.onSave()))
 
@@ -1338,8 +1346,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(piece.memo, "")
         self.assertEqual(piece.getLock(), piece.getGMNotes().startswith("dz:wheel:"))
         self.assertTrue(piece.interactable)
-        pos = piece.getPosition()
-        self.assertEqual([pos.x, pos.y, pos.z], position[:3])
+        self.assertEqual(position_xyz(piece), position[:3])
         self.check_deal()
 
     def test_reload_after_last_spawn(self):

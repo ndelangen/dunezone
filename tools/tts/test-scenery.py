@@ -70,7 +70,7 @@ class SceneryTest(unittest.TestCase):
         self.assertLess(g.find("dz:map").getPosition().y, 0)
         self.assertEqual(len(g.find("dz:map").getVectorLines()), 0)
         hidden = set(g.find("dz:map").hidden.values())
-        self.assertTrue({"White", "Red", "Grey", "Black"} <= hidden)
+        self.assertLessEqual({"White", "Red", "Grey", "Black"}, hidden)
         by_tag = {p.getGMNotes(): p for p in g.getObjects().values()}
         waiting = ("dz:terrain:", "dz:troop:", "dz:reserve:", "dz:planet:", "dz:reserves:",
                    "dz:tanks:", "dz:revival:", "dz:letters:", "dz:preload:bay:")
@@ -328,7 +328,7 @@ class SceneryTest(unittest.TestCase):
             self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
             self.assertEqual(piece.interactable, visible and role != "mount", tag)
             if not visible or role == "mount":
-                self.assertTrue({"Grey", "Black", "White", "Red"} - {owner} <= hidden, tag)
+                self.assertLessEqual({"Grey", "Black", "White", "Red"} - {owner}, hidden, tag)
 
     def check_stations(self, visible, legacy=False):
         g = self.game

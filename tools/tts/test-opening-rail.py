@@ -68,7 +68,7 @@ class OpeningRailTest(unittest.TestCase):
         owner = {1: "White", 2: "Red"}[seat]
         hidden = set(piece.hidden.values())
         self.assertNotIn(owner, hidden)
-        self.assertTrue({"Grey", "Black", "Red", "White", "Green"} - {owner} <= hidden)
+        self.assertLessEqual({"Grey", "Black", "Red", "White", "Green"} - {owner}, hidden)
         return piece.data.Text.Text
 
     def assert_no_old_controls(self):

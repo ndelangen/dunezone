@@ -71,7 +71,7 @@ class AttachmentTest(unittest.TestCase):
         game.answerStorm()
         game.flush()
         loose = {o.getGMNotes() for o in game.getObjects().values()}
-        self.assertTrue({DECAL, RELIEF} <= loose)
+        self.assertLessEqual({DECAL, RELIEF}, loose)
         self.assertNotIn(RIM, loose)
         hill = game.find("dz:terrain:1")
         self.assertEqual(len(hill.getVectorLines()), 1)

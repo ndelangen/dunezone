@@ -122,7 +122,9 @@ class DealTest(unittest.TestCase):
         self.assertEqual(self.piece("status").data.Text.Text, status)
         for i, faction in self.assignments.items():
             face = self.piece(f"target:{i}")
-            self.assertEqual((face.getPosition().x, face.getPosition().z), self.origins[faction])
+            pos = face.getPosition()
+            actual = pos.x, pos.z
+            self.assertEqual(actual, self.origins[faction])
             self.assertFalse(self.piece(f"seat:{i}").data.Text.Text)
             self.assert_locked(face)
         game.flush(50)

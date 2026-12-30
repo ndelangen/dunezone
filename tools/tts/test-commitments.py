@@ -226,7 +226,7 @@ class CommitmentTest(unittest.TestCase):
         wheel = self.game.find("dz:wheel:White:advanced")
         labels = ET.fromstring(f"<root>{wheel.xml}</root>")
         values = {label.text for label in labels.findall("Text")}
-        self.assertTrue({"3", "3/5"} <= values, values)
+        self.assertLessEqual({"3", "3/5"}, values)
         self.assertNotIn("5", values)
         for label in labels:
             self.assertEqual(label.attrib["visibility"], "White")

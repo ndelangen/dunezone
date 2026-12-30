@@ -114,7 +114,8 @@ class SuppliesTest(unittest.TestCase):
         self.assertEqual(piece.type, "Card" if size == 1 else "Deck")
         self.assertFalse(piece.isDestroyed())
         self.assertTrue(piece.is_face_down)
-        self.assertEqual((piece.data.Nickname or "", piece.getGMNotes(), self.card_order(piece.data)), expected)
+        actual = piece.data.Nickname or "", piece.getGMNotes(), self.card_order(piece.data)
+        self.assertEqual(actual, expected)
         self.assertFalse(any(o.getGMNotes() == "dz:double-back" for o in self.game.getObjects().values()))
         return piece
 

@@ -80,7 +80,7 @@ class LeaderTest(unittest.TestCase):
         self.assertIs(well.interactable, False)
         hidden = set(well.hidden.values())
         self.assertNotIn(owner, hidden)
-        self.assertTrue((set(self.colors) | {"Grey", "Black"}) - {owner} <= hidden)
+        self.assertLessEqual((set(self.colors) | {"Grey", "Black"}) - {owner}, hidden)
 
     def test_blank_wells_at_every_chair_with_short_and_long_rosters(self):
         for count in range(2, 17):

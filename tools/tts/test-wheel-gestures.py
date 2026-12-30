@@ -32,7 +32,8 @@ class WheelGestureTest(unittest.TestCase):
         self.game.onObjectDrop(color, disc)
         self.game.flush()
         q = disc.getPosition()
-        self.assertEqual([q.x, q.y, q.z, disc.getRotation().y], self.home[disc.getGMNotes()])
+        pose = [q.x, q.y, q.z, disc.getRotation().y]
+        self.assertEqual(pose, self.home[disc.getGMNotes()])
 
     def test_count_and_advance_to_the_next_reachable_cost(self):
         self.drop(1)

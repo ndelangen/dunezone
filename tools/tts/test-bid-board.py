@@ -66,7 +66,7 @@ class BidBoardTest(unittest.TestCase):
                         self.assertTrue(node.get("id"))
                         targets[node.text] = node.get("id")
                     artwork = False
-            self.assertTrue(set(expected) <= targets.keys(), targets)
+            self.assertLessEqual(set(expected), targets.keys(), targets)
             self.assertEqual(len(set(targets.values())), len(targets))
 
         check("Bid", "+", "Pass", "Options")
