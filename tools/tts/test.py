@@ -389,9 +389,13 @@ function spawnObjectData(p)
     local destroying = false
     o.destruct = function()
         if destroying or o.isDestroyed() then return end
-        destroying = true
         local notify = p.on_destroy or onObjectDestroy
-        if notify then notify(o) end
+        if notify then
+            destroying = true
+            local ok, err = pcall(notify, o)
+            destroying = false
+            if not ok then error(err, 0) end
+        end
         world[id] = nil
     end
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = v[1], v[2], v[3] end

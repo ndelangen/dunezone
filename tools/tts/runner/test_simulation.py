@@ -238,6 +238,16 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(self.sim.run("return seen"), "global aaaaaa owner")
         self.assertEqual([o["guid"] for o in self.sim.snapshot()], ["bbbbbb"])
 
+    def test_destroy_can_be_retried_after_a_callback_error(self):
+        self.sim.load({"ObjectStates": [{"GUID": "c0ffee"}]})
+        with self.assertRaisesRegex(LuaError, "callback failed"):
+            self.sim.run("""
+                function onObjectDestroy() error("callback failed") end
+                destroyObject(getObjectFromGUID("c0ffee"))
+            """)
+        self.sim.run('onObjectDestroy = nil; getObjectFromGUID("c0ffee").destruct()')
+        self.assertEqual(self.sim.snapshot(), [])
+
     def test_attached_snap_points_survive_capture(self):
         self.sim.load({
             "ObjectStates": [{"GUID": "aaaaaa", "Name": "BlockSquare"}],
