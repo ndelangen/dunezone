@@ -25,37 +25,38 @@ export function caseSymbol(obj: string, depth: number) {
   );
 }
 
+type Projection = { u: number; v: number; scale: number };
+type CaseMesh = { vertices: string[]; uv: string[]; segments: number };
+
+function appendRing({ vertices, uv, segments }: CaseMesh, [radius, height, flute = 0]: Ring, print: Projection) {
+  const first = vertices.length + 1;
+  const count = radius ? segments : 1;
+  const round = (value: number) => Number(value.toFixed(6));
+  for (let i = 0; i < count; i++) {
+    const angle = (2 * Math.PI * i) / segments;
+    const r = radius - (i % 2) * flute;
+    const x = r * Math.cos(angle);
+    const z = r * Math.sin(angle);
+    vertices.push(`v ${round(x)} ${height} ${round(z)}`);
+    uv.push(`vt ${round(print.u - x * print.scale)} ${round(print.v + z * print.scale)}`);
+  }
+  return (i: number) => first + (i % count);
+}
+
 // Turn the profile from the foot up to the lip. Each pair of rings has a separate
 // strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
 export function turn(profile: Ring[], segments: number) {
-  const vertices: string[] = [];
-  const uv: string[] = [];
+  const mesh: CaseMesh = { vertices: [], uv: [], segments };
   const faces: string[] = [];
-  const number = (value: number) => Number(value.toFixed(6));
   const face = (a: number, b: number, c: number) => faces.push(`f ${a}/${a} ${b}/${b} ${c}/${c}`);
-  const ring = ([radius, height, flute = 0]: Ring, lid: boolean) => {
-    const first = vertices.length + 1;
-    for (let i = 0; i < (radius ? segments : 1); i++) {
-      const angle = (2 * Math.PI * i) / segments;
-      const r = radius - (i % 2) * flute;
-      const x = r * Math.cos(angle);
-      const z = r * Math.sin(angle);
-      vertices.push(`v ${number(x)} ${height} ${number(z)}`);
-      // The importer mirrors X. Map the published token to the recessed lid.
-      // The wall takes its colour from a narrow strip at the edge of that print.
-      const k = lid ? 0.5 / profile.at(-2)![0] : 0.05;
-      const u = (lid ? 0.5 : 0.075) - x * k;
-      const v = (lid ? 0.5 : 0.925) + z * k;
-      uv.push(`vt ${number(u)} ${number(v)}`);
-    }
-    return (i: number) => first + (radius ? i % segments : 0);
-  };
+  // The importer mirrors X. The lid uses the whole print, the wall a narrow strip at its edge.
+  const wall = { u: 0.075, v: 0.925, scale: 0.05 };
   for (let j = 1; j < profile.length; j++) {
     const a = profile[j - 1]!;
     const b = profile[j]!;
-    const lid = j === profile.length - 1;
-    const from = ring(a, lid);
-    const to = ring(b, lid);
+    const print = j === profile.length - 1 ? { u: 0.5, v: 0.5, scale: 0.5 / a[0] } : wall;
+    const from = appendRing(mesh, a, print);
+    const to = appendRing(mesh, b, print);
     for (let i = 0; i < segments; i++) {
       if (b[0]) {
         face(from(i), to(i), to(i + 1));
@@ -65,7 +66,7 @@ export function turn(profile: Ring[], segments: number) {
       }
     }
   }
-  return [...vertices, ...uv, ...faces, ''].join('\n');
+  return [...mesh.vertices, ...mesh.uv, ...faces, ''].join('\n');
 }
 
 export function generateCases(objRoot: string) {

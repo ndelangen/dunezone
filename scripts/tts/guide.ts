@@ -44,21 +44,24 @@ export async function tableGuide() {
     data: readFileSync(new URL('../../public/font/' + name + '.woff', import.meta.url)),
   }));
 
+  type TextBox = {
+    x: number;
+    top: number;
+    width: number;
+    height: number;
+    points: number;
+    color: RGB;
+    display?: boolean;
+  };
   async function text(
     page: PDFPage,
     words: string,
-    x: number,
-    top: number,
-    width: number,
-    height: number,
-    points: number,
-    color: RGB,
-    display = false
+    { x, top, width, height, points, color, display = false }: TextBox
   ) {
     for (let fontSize = points; fontSize >= 20; fontSize--) {
       const style = { fontFamily: fonts[display ? 1 : 0]!.name, fontSize, lineHeight: 1.16 };
       const svg = await satori(createElement('div', { style }, words), { width, fonts });
-      if (Number(svg.match(/^<svg [^>]*height="([\d.]+)"/)?.[1]) > height) {
+      if (Number(/^<svg [^>]*height="([\d.]+)"/.exec(svg)?.[1]) > height) {
         continue;
       }
       const paths = [...svg.matchAll(/<path [^>]* d="([^"]+)"/g)];
@@ -79,8 +82,23 @@ export async function tableGuide() {
     page.drawRectangle({ y: 640, width: size, height: 160, color: navy });
     page.drawRectangle({ y: 638, width: size, height: 4, color: trim });
     page.drawRectangle({ x: 14, y: 14, width: 772, height: 772, borderWidth: 1.75, borderColor: trim });
-    await text(page, 'DUNE ZONE     /     TABLETOP SIMULATOR', 51, 38, 575, 34, 23, brass);
-    await text(page, chapter.title, 48, 76, 580, 62, 50, paper, true);
+    await text(page, 'DUNE ZONE     /     TABLETOP SIMULATOR', {
+      x: 51,
+      top: 38,
+      width: 575,
+      height: 34,
+      points: 23,
+      color: brass,
+    });
+    await text(page, chapter.title, {
+      x: 48,
+      top: 76,
+      width: 580,
+      height: 62,
+      points: 50,
+      color: paper,
+      display: true,
+    });
     const icon = await sharp(readFileSync(new URL('../../media' + chapter.icon, import.meta.url)))
       .resize(384, 384, { fit: 'contain', background: '#00000000' })
       .png()
@@ -92,15 +110,23 @@ export async function tableGuide() {
     for (const [i, step] of chapter.steps.entries()) {
       const top = 184 + 181 * i;
       page.drawCircle({ x: 70, y: size - top - 19, size: 22, color: navy });
-      await text(page, String(i + 1), 62, top + 3, 28, 34, 27, brass);
-      await text(page, step.title, 112, top, 632, 43, 32, copper, true);
-      await text(page, step.body, 112, top + 46, 635, 108, 29, ink);
+      await text(page, String(i + 1), { x: 62, top: top + 3, width: 28, height: 34, points: 27, color: brass });
+      await text(page, step.title, { x: 112, top, width: 632, height: 43, points: 32, color: copper, display: true });
+      await text(page, step.body, { x: 112, top: top + 46, width: 635, height: 108, points: 29, color: ink });
       page.drawRectangle({ x: 47, y: size - top - 166, width: 706, height: 1.25, color: trim });
     }
-    await text(page, 'F   Flip', 48, 742, 80, 31, 23, navy);
-    await text(page, 'Q / E   Turn', 148, 742, 128, 31, 23, navy);
-    await text(page, 'Point here and type a page number.', 293, 742, 358, 31, 23, navy);
-    await text(page, index + 1 + ' / ' + guidePages.length, 672, 741, 92, 32, 24, copper);
+    const footer = { top: 742, height: 31, points: 23, color: navy };
+    await text(page, 'F   Flip', { ...footer, x: 48, width: 80 });
+    await text(page, 'Q / E   Turn', { ...footer, x: 148, width: 128 });
+    await text(page, 'Point here and type a page number.', { ...footer, x: 293, width: 358 });
+    await text(page, index + 1 + ' / ' + guidePages.length, {
+      x: 672,
+      top: 741,
+      width: 92,
+      height: 32,
+      points: 24,
+      color: copper,
+    });
   }
   return pdf.save();
 }

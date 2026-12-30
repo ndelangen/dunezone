@@ -60,6 +60,52 @@ const seat: Profile[] = [
   [collar, 0, 'body'],
 ];
 
+// Trim the rail where it meets the circular seat, using the same two
+// intersecting circles as Play's createBoardRimShape.
+function joinAngle(r: number) {
+  const inset = collar - 3;
+  if (r <= stationDistance - inset) {
+    return 0;
+  }
+  return Math.acos((r * r + stationDistance ** 2 - inset ** 2) / (2 * r * stationDistance));
+}
+
+type Sweep = { origin: number; side: number; steps: number; station: boolean };
+
+function angles({ origin, side, station }: Sweep, radius: number) {
+  if (origin) {
+    return { start: 0, end: 2 * Math.PI };
+  }
+  const cut = station ? joinAngle(radius) : 0;
+  return side > 0 ? { start: cut, end: edge } : { start: -edge, end: -cut };
+}
+
+// At a station, a chord across the entire band would cut through the
+// compass bed. Subdivide the cut until it stays within the outer bevel.
+function railProfile(station: boolean) {
+  if (!station) {
+    return rail;
+  }
+  const profile: Profile[] = [];
+  for (const point of rail) {
+    if (point[0] === 1619) {
+      for (let r = 1520; r < point[0]; r += 14) {
+        profile.push([r, rimHeight, 'body']);
+      }
+    }
+    profile.push(point);
+  }
+  return profile;
+}
+
+// Only the rail channel crosses this band. Seat profiles stop at the collar.
+function dividerIndex({ side, steps }: Sweep, radius: number) {
+  if (radius <= 1513 || radius > 1619) {
+    return -1;
+  }
+  return side > 0 ? steps - 1 : 0;
+}
+
 function section(station: boolean, support = false) {
   const vertices: string[] = [];
   const layers = new Map<Finish, { vertices: Map<number, number>; faces: string[] }>();
@@ -105,47 +151,44 @@ function section(station: boolean, support = false) {
     }
     arrow.dispose();
   }
-  // Trim the rail where it meets the circular seat, using the same two
-  // intersecting circles as Play's createBoardRimShape.
-  function joinAngle(r: number) {
-    const inset = collar - 3;
-    if (r <= stationDistance - inset) {
-      return 0;
+  function sample(sweep: Sweep, [radius, height]: Profile) {
+    const first = vertices.length + 1;
+    const { start, end } = angles(sweep, radius);
+    const last = radius ? sweep.steps : 0;
+    for (let i = 0; i <= last; i++) {
+      const angle = start + ((end - start) * i) / sweep.steps;
+      const x = radius * Math.sin(angle),
+        z = sweep.origin + radius * Math.cos(angle);
+      vertices.push(`v ${x.toFixed(5)} ${height} ${z.toFixed(5)}`);
     }
-    return Math.acos((r * r + stationDistance ** 2 - inset ** 2) / (2 * r * stationDistance));
+    return first;
   }
-  function sweep(profile: Profile[], origin: number, steps: number, side: number) {
-    let previous = 0;
-    for (const [radius, height, finish] of profile) {
-      const first = vertices.length + 1;
-      const cut = station && !origin ? joinAngle(radius) : 0;
-      const start = origin ? 0 : side > 0 ? cut : -edge;
-      const end = origin ? 2 * Math.PI : side > 0 ? edge : -cut;
-      for (let i = 0; i <= steps; i++) {
-        const angle = start + ((end - start) * i) / steps;
-        const x = radius * Math.sin(angle),
-          z = origin + radius * Math.cos(angle);
-        vertices.push(`v ${x.toFixed(5)} ${height} ${z.toFixed(5)}`);
-        if (!radius) {
-          break;
-        }
+
+  function strip(sweep: Sweep, [radius, , finish]: Profile, previous: number, first: number) {
+    const fan = first === previous + 1;
+    const divider = dividerIndex(sweep, radius);
+    for (let i = 0; i < sweep.steps; i++) {
+      const a = fan ? previous : previous + i;
+      const b = first + i;
+      const color = i === divider ? 'brass' : finish;
+      face(a, b, b + 1, color);
+      if (!fan) {
+        face(a, b + 1, a + 1, color);
       }
+    }
+  }
+
+  function sweep(profile: Profile[], settings: Sweep) {
+    let previous = 0;
+    for (const point of profile) {
+      const first = sample(settings, point);
       if (previous) {
-        const fan = first === previous + 1;
-        for (let i = 0; i < steps; i++) {
-          const a = fan ? previous : previous + i;
-          const b = first + i;
-          const divider = !origin && radius > 1513 && radius <= 1619 && i === (side > 0 ? steps - 1 : 0);
-          const color = divider ? 'brass' : finish;
-          face(a, b, b + 1, color);
-          if (!fan) {
-            face(a, b + 1, a + 1, color);
-          }
-        }
+        strip(settings, point, previous, first);
       }
       previous = first;
     }
   }
+
   if (support) {
     // A flat collision surface lets a crest flip or land in any sector.
     // Stay outside the terrain and omit the channels and raised moulding.
@@ -154,27 +197,17 @@ function section(station: boolean, support = false) {
       [1676, rimHeight, 'body'],
     ];
     for (const side of [-1, 1]) {
-      sweep(top, 0, 8, side);
+      sweep(top, { origin: 0, steps: 8, side, station });
     }
   } else {
-    // At a station, a chord across the entire band would cut through the
-    // compass bed. Subdivide the cut until it stays within the outer bevel.
-    const profile: Profile[] = [];
-    for (const point of rail) {
-      if (station && point[0] === 1619) {
-        for (let r = 1520; r < point[0]; r += 14) {
-          profile.push([r, rimHeight, 'body']);
-        }
-      }
-      profile.push(point);
-    }
+    const profile = railProfile(station);
     for (const side of [-1, 1]) {
-      sweep(profile, 0, station ? 46 : 62, side);
+      sweep(profile, { origin: 0, steps: station ? 46 : 62, side, station });
     }
     stormArrow();
   }
   if (station) {
-    sweep(seat, stationDistance, 128, 0);
+    sweep(seat, { origin: stationDistance, steps: 128, side: 0, station });
   }
   const files = new Map<Finish, string>();
   for (const [finish, layer] of layers) {

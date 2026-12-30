@@ -30,7 +30,7 @@ const cover: Band[] = [[half - coverHalf, 0.129, 0]];
 function model(part: (typeof parts)[number]) {
   const printed = part === 'cover';
   const steps = part === 'collider' ? 5 : 12;
-  const bands = printed ? cover : part === 'collider' ? hull : rim;
+  const bands = { base: rim, cover, collider: hull }[part];
   const vertices: string[] = [];
   const normals: string[] = [];
   const uv = printed ? [] : finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
@@ -74,27 +74,33 @@ function model(part: (typeof parts)[number]) {
     return first;
   }
 
-  // Each strip takes its finish from the second ring. Reverse that order on the back.
-  const back = bands.map<Band>(([inset, y, angle], i) => [inset, -y, 180 - angle, bands[i + 1]?.[3]]);
-  const profile = [...bands, ...back.reverse()];
-  let previous = 0;
-  for (const [index, [inset, y, angle, finish = 'charcoal']] of profile.entries()) {
-    const start = ring(inset, y, angle);
-    const texture = finishes.indexOf(finish) + 1;
-    const center = index === 0 || index === profile.length - 1 ? vertex(0, y, 0, 0, Math.sign(y), 0) : 0;
+  type Strip = { previous: number; start: number; center: number; y: number; texture: number };
+  function strip({ previous, start, center, y, texture }: Strip) {
     for (let i = 0; i < count; i++) {
       const j = (i + 1) % count;
-      if (center && y > 0) {
-        face(center, start + j, start + i);
-      }
-      if (center && y < 0) {
-        face(center, start + i, start + j);
+      if (center) {
+        if (y > 0) {
+          face(center, start + j, start + i);
+        } else {
+          face(center, start + i, start + j);
+        }
       }
       if (previous && !printed) {
         face(previous + i, previous + j, start + j, texture);
         face(previous + i, start + j, start + i, texture);
       }
     }
+  }
+
+  // Each strip takes its finish from the second ring. Reverse that order on the back.
+  const back = bands.map<Band>(([inset, y, angle], i) => [inset, -y, 180 - angle, bands[i + 1]?.[3]]);
+  const profile = [...bands, ...back.toReversed()];
+  let previous = 0;
+  for (const [index, [inset, y, angle, finish = 'charcoal']] of profile.entries()) {
+    const start = ring(inset, y, angle);
+    const texture = finishes.indexOf(finish) + 1;
+    const center = index === 0 || index === profile.length - 1 ? vertex(0, y, 0, 0, Math.sign(y), 0) : 0;
+    strip({ previous, start, center, y, texture });
     previous = start;
   }
   return [...vertices, ...uv, ...normals, ...faces, ''].join('\n');

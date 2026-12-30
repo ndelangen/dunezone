@@ -20,91 +20,104 @@ const leaderX = 90.96 + Math.sqrt(30.24 ** 2 - 12.96 ** 2);
 const load = (name: string) => readFileSync(new URL('../../' + name, import.meta.url));
 const mask = load('src/game/assets/generic/BattleWheelFace.svg').toString();
 
-function disk(radius: number, x = 85, y = 85) {
+type Part = 'face' | 'crest' | 'collider' | 'paper' | 'token';
+type Layer = { shape: Shape; from: number; to: number; bevel: number };
+type Mesh = { vertices: string[]; uv: string[]; faces: string[] };
+type Print = { x: number; y: number; span: number };
+const curveSegments = { collider: 9, face: 26, crest: 26, token: 48, paper: 48 };
+const centre = { x: 85, y: 85 };
+const crest = { x: leaderX, y: 109, span: 60.48 };
+
+function disk(radius: number, { x, y } = centre) {
   const shape = new Shape();
   shape.absarc(x, y, radius, 0, Math.PI * 2, false);
   return shape;
 }
 
-function model(kind: 'face' | 'crest' | 'collider' | 'paper' | 'token') {
-  const crest = kind === 'crest';
-  const collider = kind === 'collider';
-  const vertices: string[] = [];
-  const uv: string[] = [];
-  const faces: string[] = [];
-  function layer(shape: Shape, from: number, to: number, bevel: number) {
-    const geometry = new ExtrudeGeometry(shape, {
-      depth: (to - from) / unit,
-      curveSegments: collider ? 9 : kind === 'paper' || kind === 'token' ? 48 : 26,
-      bevelEnabled: bevel > 0,
-      bevelSize: bevel,
-      bevelThickness: bevel,
-      bevelSegments: 1,
-    });
-    const pos = geometry.getAttribute('position');
-    const normals = geometry.getAttribute('normal');
-    // Back artwork reads upright after TTS flips the object about local Z.
-    for (const side of from < 0 ? [1] : [1, -1]) {
-      const indices = new Map<string, number>();
-      const corners: number[] = [];
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i),
-          y = pos.getY(i);
-        const px = (85 - x) * unit * side,
-          z = (85 - y) * unit;
-        const height = (from + pos.getZ(i) * unit) * side;
-        // The printed circle of a full token sits at about 92% of its
-        // radius. Centre that circle in the exposed margin of the wheel.
-        const span = kind === 'token' ? 176 : 170;
-        const u = crest ? (x - leaderX) / 60.48 + 0.5 : (x - 85) / span + 0.5;
-        const v = crest ? 0.5 - (y - 109) / 60.48 : 0.5 - (y - 85) / span;
-        // Share vertices along the curved walls. Keep each bevel separate from the caps.
-        const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
-        const key = point + '/' + normals.getZ(i).toFixed(2);
-        if (!indices.has(key)) {
-          vertices.push(point);
-          uv.push(`vt ${u.toFixed(6)} ${v.toFixed(6)}`);
-          indices.set(key, vertices.length);
-        }
-        corners[i % 3] = indices.get(key)!;
-        if (i % 3 === 2) {
-          const [a, b, c] = corners;
-          faces.push(`f ${a}/${a} ${c}/${c} ${b}/${b}`);
-        }
-      }
-    }
-    geometry.dispose();
+function layers(kind: Part): Layer[] {
+  if (kind === 'collider') {
+    return [{ shape: disk(84.5), from: -0.16, to: 0.16, bevel: 0 }];
   }
-
-  if (collider) {
-    layer(disk(84.5), -0.16, 0.16, 0);
-  } else if (crest) {
-    layer(disk(30.24, leaderX, 109), 0.098, 0.116, 0);
-  } else if (kind === 'token') {
-    const print = disk(84.3);
+  if (kind === 'crest') {
+    return [{ shape: disk(30.24, crest), from: 0.098, to: 0.116, bevel: 0 }];
+  }
+  const shapes = new SVGLoader().parse(mask).paths.flatMap((path) => path.toShapes());
+  if (kind === 'token') {
+    const token = disk(84.3);
     // Let the Cheap Hero occupy the whole well, including its thumb notch.
-    print.holes.push(
-      ...new SVGLoader().parse(mask).paths.flatMap((path) => path.toShapes().flatMap((shape) => shape.holes))
-    );
-    layer(print, 0.082, 0.087, 0);
-  } else {
-    // Older saves pair face.obj with crest.obj and have no tinted underlay.
-    if (kind === 'face') {
-      layer(disk(84.3), -0.08, 0.08, 0.6);
+    token.holes.push(...shapes.flatMap((shape) => shape.holes));
+    return [{ shape: token, from: 0.082, to: 0.087, bevel: 0 }];
+  }
+  const paper = shapes.map((shape) => ({ shape, from: 0.104, to: 0.145, bevel: 0.36 }));
+  if (kind === 'paper') {
+    return paper;
+  }
+  // Older saves pair face.obj with crest.obj and have no tinted underlay.
+  const border = disk(84.3);
+  border.holes.push(disk(79));
+  return [
+    { shape: disk(84.3), from: -0.08, to: 0.08, bevel: 0.6 },
+    ...paper,
+    { shape: border, from: 0.107, to: 0.15, bevel: 0.4 },
+  ];
+}
+
+type Side = { from: number; sign: number; print: Print };
+function appendSide({ vertices, uv, faces }: Mesh, geometry: ExtrudeGeometry, { from, sign, print }: Side) {
+  const pos = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const indices = new Map<string, number>();
+  const corners: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i);
+    const px = (centre.x - x) * unit * sign,
+      z = (centre.y - y) * unit;
+    const height = (from + pos.getZ(i) * unit) * sign;
+    // Share vertices along the curved walls. Keep each bevel separate from the caps.
+    const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
+    const key = point + '/' + normals.getZ(i).toFixed(2);
+    if (!indices.has(key)) {
+      const u = (x - print.x) / print.span + 0.5;
+      const v = 0.5 - (y - print.y) / print.span;
+      vertices.push(point);
+      uv.push(`vt ${u.toFixed(6)} ${v.toFixed(6)}`);
+      indices.set(key, vertices.length);
     }
-    const paths = new SVGLoader().parse(mask).paths;
-    for (const path of paths) {
-      for (const shape of path.toShapes()) {
-        layer(shape, 0.104, 0.145, 0.36);
-      }
-    }
-    if (kind === 'face') {
-      const rim = disk(84.3);
-      rim.holes.push(disk(79));
-      layer(rim, 0.107, 0.15, 0.4);
+    corners[i % 3] = indices.get(key)!;
+    if (i % 3 === 2) {
+      const [a, b, c] = corners;
+      faces.push(`f ${a}/${a} ${c}/${c} ${b}/${b}`);
     }
   }
-  return [...vertices, ...uv, ...faces, ''].join('\n');
+}
+
+function appendLayer(mesh: Mesh, kind: Part, { shape, from, to, bevel }: Layer) {
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: (to - from) / unit,
+    curveSegments: curveSegments[kind],
+    bevelEnabled: bevel > 0,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelSegments: 1,
+  });
+  // The token's printed circle sits at about 92% of its radius. Centre
+  // that circle in the exposed margin of the wheel.
+  const span = kind === 'token' ? 176 : 170;
+  const print = kind === 'crest' ? crest : { ...centre, span };
+  // Back artwork reads upright after TTS flips the object about local Z.
+  for (const sign of from < 0 ? [1] : [1, -1]) {
+    appendSide(mesh, geometry, { from, sign, print });
+  }
+  geometry.dispose();
+}
+
+function model(kind: Part) {
+  const mesh: Mesh = { vertices: [], uv: [], faces: [] };
+  for (const layer of layers(kind)) {
+    appendLayer(mesh, kind, layer);
+  }
+  return [...mesh.vertices, ...mesh.uv, ...mesh.faces, ''].join('\n');
 }
 
 // The outer margin is part of the same low disc as the two wells.
@@ -115,17 +128,17 @@ function rim() {
     [84.7 * unit, 0.075],
     [84.9 * unit, 0.065],
   ];
-  return turn([...section.map(([r, h]) => [r, -h] as const), ...section.slice().reverse()], 192);
+  return turn([...section.map(([r, h]) => [r, -h] as const), ...section.toReversed()], 192);
 }
 
-function mark(file: string, x: number, y: number, width: number, height: number) {
+function mark({ file, x, y, size }: { file: string; x: number; y: number; size: number }) {
   const source = load('media/vector/' + file + '.svg').toString();
-  return source.replace('<svg ', `<svg x="${x}" y="${y}" width="${width}" height="${height}" `);
+  return source.replace('<svg ', `<svg x="${x}" y="${y}" width="${size}" height="${size}" `);
 }
 
 // The print follows BattleWheel.module.css. Its material and both marks come
 // from the same media as Play. Only the numbers and physical tokens vary.
-async function print() {
+async function wheelArtwork() {
   const paper = await sharp(load('public/image/texture/004.jpg')).resize(1024, 1024).greyscale().png().toBuffer();
   const label = await satori(
     createElement(
@@ -151,16 +164,16 @@ async function print() {
   );
   const image = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 170 170">
     <rect width="170" height="170" fill="#211e16"/>
-    <mask id="plate">${mask.match(/<path[^>]+\/>/s)![0].replace('<path', '<path fill="white"')}</mask>
+    <mask id="plate">${/<path[^>]+\/>/s.exec(mask)![0].replace('<path', '<path fill="white"')}</mask>
     <g mask="url(#plate)">
       <rect width="170" height="170" fill="#ded5b4"/>
       <image width="170" height="170" xlink:href="data:image/png;base64,${paper.toString('base64')}" opacity="0.35"/>
       ${label.replace('<svg ', '<svg y="37" ')}
-      <g opacity="0.08">${mark('decal/battlewheel-multicolor', 19, -14, 132, 132)}</g>
+      <g opacity="0.08">${mark({ file: 'decal/battlewheel-multicolor', x: 19, y: -14, size: 132 })}</g>
     </g>
     SPICE
   </svg>`;
-  const slot = `<g fill="#35291b">${mark('icon/spice', 102, 52.5, 13, 13)}</g>`;
+  const slot = `<g fill="#35291b">${mark({ file: 'icon/spice', x: 102, y: 52.5, size: 13 })}</g>`;
   return (spice: boolean) => sharp(Buffer.from(image.replace('SPICE', spice ? slot : ''))).png();
 }
 
@@ -173,7 +186,7 @@ export async function wheel(directory: string) {
   writeFileSync(join(directory, 'rim.obj'), rim());
   writeFileSync(join(directory, 'crest.obj'), model('crest'));
   writeFileSync(join(directory, 'collider.obj'), model('collider'));
-  const artwork = await print();
+  const artwork = await wheelArtwork();
   await artwork(true).toFile(join(directory, 'face.png'));
   await artwork(false).toFile(join(directory, 'basic.png'));
   return 8 + dialMounts(directory) + (await emptyLeader(directory));

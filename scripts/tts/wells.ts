@@ -59,7 +59,7 @@ function counts() {
     return `<polygon points="${points}" fill="rgb(${finishes[i]!.join(',')})"/>`;
   });
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="672" height="930" viewBox="-112 -155 224 310">
-    ${bands.reverse().join('')}
+    ${bands.toReversed().join('')}
     <path d="M-83 86H-8 M8 86H83" stroke="${wellTints.inlay}" stroke-width="1.5"/>
     <path d="M0 82L5 86L0 90L-5 86Z" fill="${wellTints.ink}"/>
   </svg>`);

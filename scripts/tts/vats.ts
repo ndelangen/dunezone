@@ -116,11 +116,12 @@ function pad(part: Part, collider = false) {
   }
   // TTS uses hundredths for the fixed scenery and inches for the loose tile.
   const scale = tile ? 1 : 100;
+  const pivot = tile ? tanksPad.revivalHeight : 0;
   profile.forEach(([inset, height], band) => {
     const ring = outline(inset, part, collider);
     const count = ring.length;
     const start = band * count;
-    const y = (height - (tile ? tanksPad.revivalHeight : 0)) * scale;
+    const y = (height - pivot) * scale;
     for (const [i, v] of ring.entries()) {
       vertices.push(`v ${(v.x * scale).toFixed(6)} ${y.toFixed(6)} ${(v.y * scale).toFixed(6)}`);
       if (band) {

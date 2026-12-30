@@ -24,6 +24,25 @@ function capsule(radius: number, reach: number, steps: number, z = 0) {
   return points;
 }
 
+// Major marks extend farther across the brass ring at each third tick.
+function ticks(z: number) {
+  return Array.from({ length: 24 }, (_, i) => {
+    const angle = (i * Math.PI) / 12;
+    const s = Math.sin(angle),
+      c = Math.cos(angle);
+    const point = (r: number, w: number) => new Vector2(s * r + c * w, z + c * r - s * w);
+    const major = i % 3 === 0;
+    const w = major ? 0.012 : 0.007;
+    const end = major ? 0.648 : 0.615;
+    return (inset: number) => [
+      point(end - inset, -w + inset),
+      point(end - inset, w - inset),
+      point(0.578 + inset, w - inset),
+      point(0.578 + inset, -w + inset),
+    ];
+  });
+}
+
 function mount(count: number, part: 'plate' | 'brass' | 'collider') {
   const reach = ((count - 1) * pitch) / 2;
   const centers = Array.from({ length: count }, (_, i) => i * pitch - reach);
@@ -112,20 +131,7 @@ function mount(count: number, part: 'plate' | 'brass' | 'collider') {
           [0.54, face],
         ]
       );
-      for (let i = 0; i < 24; i++) {
-        const angle = (i * Math.PI) / 12;
-        const s = Math.sin(angle),
-          c = Math.cos(angle);
-        const point = (r: number, w: number) => new Vector2(s * r + c * w, z + c * r - s * w);
-        const major = i % 3 === 0;
-        const w = major ? 0.012 : 0.007;
-        const end = major ? 0.648 : 0.615;
-        const tick = (inset: number) => [
-          point(end - inset, -w + inset),
-          point(end - inset, w - inset),
-          point(0.578 + inset, w - inset),
-          point(0.578 + inset, -w + inset),
-        ];
+      for (const tick of ticks(z)) {
         bevel(tick, [
           [0, face],
           [0.002, brass],
