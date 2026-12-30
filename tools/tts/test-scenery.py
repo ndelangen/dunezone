@@ -62,6 +62,10 @@ class SceneryTable(unittest.TestCase):
         self.game.turn(tile, 15)
         self.assertIn("Place troops", tile.data.Nickname)
 
+    def reveal_covered_map(self, legacy=False):
+        self.check_covered(legacy)
+        self.show_map()
+
     def check_covered(self, legacy=False):
         g = self.game
         self.check_stations(False, legacy)
@@ -95,15 +99,32 @@ class SceneryTable(unittest.TestCase):
                 for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))
             ])
         for piece in pieces:
-            tag = piece.getGMNotes()
-            _, role, owner, _ = tag.split(":")
-            hidden = set(piece.hidden.values()) if piece.hidden else set()
-            self.assertEqual(piece.getPosition().y > 0, visible, tag)
-            self.assertEqual(owner not in hidden, visible, tag)
-            self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
-            self.assertEqual(piece.interactable, visible and role != "mount", tag)
-            if not visible or role == "mount":
-                self.assertLessEqual({"Grey", "Black", "White", "Red"} - {owner}, hidden, tag)
+            self.check_planner_piece(piece, visible)
+
+    def check_planner_piece(self, piece, visible):
+        tag = piece.getGMNotes()
+        _, role, owner, _ = tag.split(":")
+        hidden = set(piece.hidden.values()) if piece.hidden else set()
+        self.assertEqual(piece.getPosition().y > 0, visible, tag)
+        self.assertEqual(owner not in hidden, visible, tag)
+        self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
+        self.assertEqual(piece.interactable, visible and role != "mount", tag)
+        if not visible or role == "mount":
+            self.assertLessEqual({"Grey", "Black", "White", "Red"} - {owner}, hidden, tag)
+
+    def check_station_pieces(self, by_tag, seat, visible, legacy):
+        self.assertNotIn(f"dz:receive:{seat}", by_tag)
+        for role in ("alliance", "offerLabel", "bribes"):
+            tag = f"dz:{role}:{seat}"
+            if not visible and not legacy:
+                self.assertNotIn(tag, by_tag)
+                continue
+            piece = by_tag[tag]
+            movable = visible and role == "alliance"
+            self.assertEqual(piece.getPosition().y > 0, visible, role)
+            self.assertEqual(bool(len(piece.hidden or [])), not visible, role)
+            self.assertEqual(piece.interactable, movable, role)
+            self.assertEqual(piece.getLock(), not movable, role)
 
     def check_stations(self, visible, legacy=False):
         g = self.game
@@ -112,20 +133,12 @@ class SceneryTable(unittest.TestCase):
             self.assertGreater(g.find(key).getPosition().y, 0, key)
         by_tag = {piece.getGMNotes(): piece for piece in g.getObjects().values()}
         for seat in (1, 2):
-            self.assertNotIn(f"dz:receive:{seat}", by_tag)
-            for role in ("alliance", "offerLabel", "bribes"):
-                tag = f"dz:{role}:{seat}"
-                if not visible and not legacy:
-                    self.assertNotIn(tag, by_tag)
-                    continue
-                piece = by_tag[tag]
-                self.assertEqual(piece.getPosition().y > 0, visible, role)
-                self.assertEqual(bool(len(piece.hidden or [])), not visible, role)
-                self.assertEqual(piece.interactable, visible and role == "alliance", role)
-                self.assertEqual(piece.getLock(), not (visible and role == "alliance"), role)
+            self.check_station_pieces(by_tag, seat, visible, legacy)
+        if visible:
+            self.check_station_layout()
 
-        if not visible:
-            return
+    def check_station_layout(self):
+        g = self.game
         crest, well = g.find("dz:faction:1"), g.find("dz:bribes:1")
         self.assertIn("/obj/icon/spice.obj", well.data.ChildObjects[2].CustomMesh.MeshURL)
         self.assertAlmostEqual(well.getRotation().y, 0)
@@ -228,8 +241,7 @@ class SceneryTest(SceneryTable):
         ]
         saved["opening"]["index"] = 1
         self.reload(json.dumps(saved))
-        self.check_covered()
-        self.show_map()
+        self.reveal_covered_map()
         troops = [g.find(f"dz:troop:{seat}:1") for seat in (1, 2)]
         worlds = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:planet:")]
         wells = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:reserve:")]
@@ -383,8 +395,7 @@ class SceneryTest(SceneryTable):
         g.turn(g.find("dz:setup:coin"), 15)
         self.check_covered(legacy=True)
         self.reload()
-        self.check_covered(legacy=True)
-        self.show_map()
+        self.reveal_covered_map(legacy=True)
         for tag, guid in original.items():
             piece = g.find(tag)
             self.assertEqual(piece.getGUID(), guid, tag)

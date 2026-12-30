@@ -131,6 +131,10 @@ class RevivalTable(unittest.TestCase):
         self.lua.execute(self.script)
         self.g.prepare(count, None, False, saved)
 
+    def assert_status_after_reload(self, expected, seat=1):
+        self.reload()
+        self.assert_status(expected, seat)
+
     def assert_waiting_crest(self, expected, visible, claim):
         self.assertEqual(len(visible), 1)
         crest = visible[0]
@@ -332,7 +336,7 @@ class RevivalTest(RevivalTable):
         self.assert_status("Pending", 2)
         self.assert_progress("1 of 2 done")
         self.assertIsNone(medal.menu["Undo revival mark (White)"])
-        self.reload()
+        self.assert_status_after_reload("Taken")
         self.take()
         self.assertEqual(self.quantity(), 4)
         g.step(2)

@@ -150,11 +150,10 @@ class SceneryReloadTest(scenery.SceneryTable):
         self.reload(json.dumps(saved))
         self.assertFalse(tile.interactable)
         self.assertIsNotNone(self.game.find("dz:terrain:2"))
-        self.check_covered(legacy=True)
-        self.show_map()
+        self.reveal_covered_map(legacy=True)
         self.check_table(legacy=True)
 
-    def test_old_trays_move_queued_supplies_and_a_landing_card_before_dealing(self):
+    def queue_legacy_supplies(self):
         game = self.game
         game.flush()
         saved = json.loads(game.onSave())
@@ -167,6 +166,10 @@ class SceneryReloadTest(scenery.SceneryTable):
                 data.pop("Memo", None)
                 queue.append(data)
                 piece.destruct()
+        return saved
+
+    def place_legacy_trays(self, queue):
+        game = self.game
         for key, x, z in (("treachery", -17.52, 4.5), ("storm", 19.92, 0), ("spice", 17.52, 4.5)):
             game.spawnObjectData(self.lua.table_from(dict(data=dict(
                 Name="BlockSquare", GMNotes="dz:bay:tray:" + key,
@@ -183,15 +186,21 @@ class SceneryReloadTest(scenery.SceneryTable):
         treachery["Transform"].update(posX=-17.52, posZ=4.5)
         queue.append(dict(Name="Custom_Model_Bag", GMNotes="dz:case",
                           Transform=dict(posX=-19.92, posY=1.15, posZ=-4.5)))
+        return queued_storm["GMNotes"], spice.getGMNotes()
+
+    def test_old_trays_move_queued_supplies_and_a_landing_card_before_dealing(self):
+        game = self.game
+        saved = self.queue_legacy_supplies()
+        storm, spice = self.place_legacy_trays(saved["queue"])
         self.reload(json.dumps(saved))
-        for tag in ("dz:supply:treachery", queued_storm["GMNotes"], spice.getGMNotes()):
+        for tag in ("dz:supply:treachery", storm, spice):
             self.assertLess(game.find(tag).getPosition().y, 0)
             self.assertTrue(game.find(tag).getLock())
         self.assertGreater(game.find("dz:case").getPosition().y, 0)
         self.assertFalse(any(o.getGMNotes().startswith("dz:bay:") for o in game.getObjects().values()))
         self.show_map()
-        for tag, x, z in (("dz:supply:treachery", -19.03, 3.34), (queued_storm["GMNotes"], 19.03, -3.34),
-                          (spice.getGMNotes(), 19.03, 6.68), ("dz:case", -19.03, 6.68)):
+        for tag, x, z in (("dz:supply:treachery", -19.03, 3.34), (storm, 19.03, -3.34),
+                          (spice, 19.03, 6.68), ("dz:case", -19.03, 6.68)):
             p = game.find(tag).getPosition()
             self.assertEqual((p.x, p.y, p.z), (x, 1.15, z), tag)
         self.assertNotIn("queue", json.loads(game.onSave()))

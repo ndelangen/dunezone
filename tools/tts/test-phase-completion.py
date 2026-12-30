@@ -41,6 +41,16 @@ class PhaseCompletionTest(unittest.TestCase):
         self.game.flip(self.crests[0])
         self.game.rotate(self.crests[1], 0, True, "Red")
 
+    def hold_red_after_passing(self):
+        self.pass_both()
+        red = self.crests[1]
+        red.held_by_color = "Red"
+        return red
+
+    def assert_battle_waits(self, frames=60):
+        self.tick(frames)
+        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+
     def assert_advanced_to(self, step):
         self.tick()
         self.assertEqual(self.stage.state()["phaseStep"], step)
@@ -81,20 +91,16 @@ class PhaseCompletionTest(unittest.TestCase):
         self.pass_both()
         self.tick(8)
         self.game.flip(self.crests[0])
-        self.tick(60)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+        self.assert_battle_waits()
         self.assertEqual(self.stage.state()["turns"]["done"], [2])
         self.game.flip(self.crests[0])
         self.assert_advanced_to(self.stage.step + 1)
 
     def test_reset_waits_until_a_player_releases_a_held_crest(self):
-        self.pass_both()
-        red = self.crests[1]
-        red.held_by_color = "Red"
+        red = self.hold_red_after_passing()
         red.setPosition(self.stage.table.lua.table(0, 3, 0))
-        self.tick(60)
+        self.assert_battle_waits()
         self.assertEqual(red.getPosition().y, 3)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
         red.held_by_color = ""
         self.game.onObjectDrop("Red", red)
         self.game.flush()
@@ -115,8 +121,7 @@ class PhaseCompletionTest(unittest.TestCase):
         pending = []
         layout.restoreBase = lambda play, ready: pending.append(ready)
         self.game.onLoad(saved)
-        self.tick(60)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+        self.assert_battle_waits()
         self.assertTrue(all(crest.is_face_down for crest in self.crests))
         ready, = pending
         ready()
@@ -124,20 +129,16 @@ class PhaseCompletionTest(unittest.TestCase):
         self.assert_advanced_to(self.stage.step + 1)
 
     def test_reset_waits_for_a_missing_crest_and_turns_its_replacement_face_up(self):
-        self.pass_both()
-        red = self.crests[1]
-        red.held_by_color = "Red"
+        red = self.hold_red_after_passing()
         self.tick(30)
         data = red.getData()
         red.destruct()
-        self.tick(30)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+        self.assert_battle_waits(30)
         replacement = self.game.spawnObjectData(self.stage.table.lua.table(data=data))
         self.assertTrue(replacement.is_face_down)
         self.crests[1] = replacement
         replacement.loading_custom = True
-        self.tick(30)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+        self.assert_battle_waits(30)
         replacement.loading_custom = False
         self.assert_advanced_to(self.stage.step + 1)
 
@@ -148,8 +149,7 @@ class PhaseCompletionTest(unittest.TestCase):
         self.game.onObjectPickUp("White", beacon)
         beacon.setPosition(self.stage.table.lua.table(0, 1, 0))
         self.game.rotate(self.crests[1], 0, True, "Red")
-        self.tick(60)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+        self.assert_battle_waits()
         self.assertFalse(beacon.isDestroyed())
         beacon.held_by_color = ""
         self.game.onObjectDrop("White", beacon)
@@ -163,8 +163,7 @@ class PhaseCompletionTest(unittest.TestCase):
         self.game.find("dz:items:1").menu["Open bidder"]("White")
         self.game.flush()
         self.pass_both()
-        self.tick(60)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
+        self.assert_battle_waits()
         self.assertEqual(self.stage.state()["turns"]["done"], [1, 2])
         face = self.game.find("dz:auction:face")
         controls = ElementTree.fromstring(f"<root>{face.xml}</root>")
@@ -174,25 +173,23 @@ class PhaseCompletionTest(unittest.TestCase):
         self.game.flush()
         self.assert_advanced_to(self.stage.step + 1)
 
+    def finish_last_battle(self, expected_stage, control):
+        self.assert_battle_waits()
+        self.assertEqual(self.stage.state()["battle"]["stage"], expected_stage)
+        self.stage.flip(control)
+        self.assert_advanced_to(self.stage.step + 1)
+
     def test_finished_turns_wait_for_cancellation(self):
         self.stage.mark()
         self.pass_both()
-        self.tick(60)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
-        self.assertEqual(self.stage.state()["battle"]["stage"], "preparing")
-        self.stage.flip("control")
-        self.assert_advanced_to(self.stage.step + 1)
+        self.finish_last_battle("preparing", "control")
         self.assertFalse(self.stage.state().get("battleResults"))
 
     def test_finished_turns_wait_for_both_votes_before_advancing(self):
         self.stage.reveal()
         self.pass_both()
         self.stage.flip("left", "Red")
-        self.tick(60)
-        self.assertEqual(self.stage.state()["phaseStep"], self.stage.step)
-        self.assertEqual(self.stage.state()["battle"]["stage"], "revealed")
-        self.stage.flip("left")
-        self.assert_advanced_to(self.stage.step + 1)
+        self.finish_last_battle("revealed", "left")
         self.assertEqual([r["outcome"] for r in self.stage.state()["battleResults"]], ["left"])
 
 
