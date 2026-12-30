@@ -50,7 +50,8 @@ These settings take effect on `main` for apps connected to this repository.
 MergeHarbor reviews a pull request when it opens or reopens outside draft, or when the
 author marks it ready. It posts up to three findings inline and lists the rest in the
 summary. Test gap estimates can miss tests that exercise a function through its callers,
-so we leave them off. To review a later push, comment `@mergeharbor review` on the PR.
+so we keep those estimates on the dashboard. To review a later push, comment
+`@mergeharbor review` on the PR.
 
 DeepSource reviews JavaScript and TypeScript with its failure conditions off. Qlty posts
 inline comments on new issues. Leave its formatting and coverage checks off.

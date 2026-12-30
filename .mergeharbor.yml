@@ -7,7 +7,7 @@ review:
   early_findings: false
   verify_findings: true
   test_gaps:
-    enabled: false
+    max_findings: 0
   summary:
     include_findings: true
     update_description: false
