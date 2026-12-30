@@ -44,7 +44,8 @@ class DealTest(unittest.TestCase):
         self.tokens = {}
         for i, variant in enumerate(variants):
             emblem = "atreides" if i % 2 else "harkonnen"
-            self.tokens[variant["id"]] = variant["token"][len("/published/"):].replace(".jpg", ".png")
+            token = variant["token"].removeprefix("/published/")
+            self.tokens[variant["id"]] = "https://dune.zone/api/tts/v1/images/" + token
             variant["emblemObj"] = f"/obj/emblem/{emblem}.obj"
         game.fetch = lambda key: json.dumps(fixtures[key])
         game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
@@ -101,7 +102,7 @@ class DealTest(unittest.TestCase):
             self.assertTrue(crest.interactable and not crest.getLock())
             for medal in (crest, self.piece(f"target:{i}")):
                 self.assertEqual(medal.data.Name, "Custom_Tile")
-                self.assertTrue(medal.data.CustomImage.ImageURL.endswith(self.tokens[faction]))
+                self.assertEqual(medal.data.CustomImage.ImageURL, self.tokens[faction])
                 self.assertEqual(medal.data.CustomImage.ImageURL, medal.data.CustomImage.ImageSecondaryURL)
             self.assertTrue(self.piece(f"name:{i}").data.Text.Text)
             self.assertAlmostEqual(crest.getRotation().z, 0)

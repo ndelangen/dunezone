@@ -202,8 +202,8 @@ export const ttsStarter = JSON.stringify({
   GameType: 'Game',
   Table: 'Table_None',
   Sky: 'Sky_Cathedral',
-  /* The same sky as the author's Dreamrules and drafting tables. */
-  SkyURL: 'https://steamusercontent-a.akamaihd.net/ugc/2551934896668789821/AD232ECB11915319995658F358B6933075D23950/',
+  /* The author's Dreamrules starfield at 5120 × 2560, under 1 MB on Steam Cloud. */
+  SkyURL: 'https://steamusercontent-a.akamaihd.net/ugc/17310646755917708927/85F9DD3D9B9D3AFBBF8F9C63C117A475A68C54EF/',
   Lighting: {
     LightIntensity: 0.54,
     LightColor: { r: 1, g: 0.98, b: 0.94 },

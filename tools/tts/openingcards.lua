@@ -12,7 +12,8 @@ end
 local function publication(url)
     local prefix = api .. "images/"
     if type(url) ~= "string" or url:sub(1, #prefix) ~= prefix then return end
-    return "/published/" .. url:sub(#prefix + 1):gsub("%.png", ".jpg")
+    local path, query = Pieces.jpgPath(url)
+    return "/published/" .. path:sub(#prefix + 1) .. query
 end
 
 local function snapshot(piles, role, expected)

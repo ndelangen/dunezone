@@ -14,6 +14,8 @@ class DraftSelection:
         game.flip(game.find("KISS"))
         self.assertFalse(any(row["enabled"] for row in self.draft_rows()))
         self.assertEqual(set(self.positions()), {dawn_label(i) for i in range(60, 72)})
+        self.assertEqual(len(self.token_guids()), 12)
+        self.assertFalse(self.parked())
         self.check_pool(0)
         for crest in self.pieces():
             self.assertLess(crest.getPosition().z, 2.5)

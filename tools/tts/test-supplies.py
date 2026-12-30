@@ -9,6 +9,9 @@ from compiled_table import fresh_save
 from test import TABLE, responses, to_python
 
 
+CARD_IMAGES = "https://dune.zone/api/tts/v1/images/cards"
+
+
 class SuppliesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -76,7 +79,7 @@ class SuppliesTest(unittest.TestCase):
         storm = [obj for obj in self.game.getObjects().values() if obj.getGMNotes().startswith("dz:supply:storm")]
         self.assertEqual(len(storm), 1)
         self.assertEqual(json.loads(storm[0].getGMNotes().split("|")[1]), {"effect": 5})
-        self.assertTrue(next(iter(storm[0].data.CustomDeck.values())).FaceURL.endswith(f"/{name}.png"))
+        self.assertEqual(next(iter(storm[0].data.CustomDeck.values())).FaceURL, f"{CARD_IMAGES}/test/{name}.jpg")
 
     def check_retry(self, name):
         self.assertEqual(json.loads(self.game.onSave())["stage"], "swap")
@@ -194,7 +197,7 @@ class SuppliesTest(unittest.TestCase):
         self.begin()
         self.show_supplies()
         spice = next(o for o in self.game.getObjects().values() if o.getGMNotes().startswith("dz:supply:spice"))
-        self.assertTrue(next(iter(spice.data.CustomDeck.values())).FaceURL.endswith("/spice.png"))
+        self.assertEqual(next(iter(spice.data.CustomDeck.values())).FaceURL, f"{CARD_IMAGES}/test/spice.jpg")
         case = self.game.find("More decks and tokens")
         card = self.search(case, 1)
         self.assertEqual(card.data.Nickname, "expansion")
@@ -211,7 +214,7 @@ class SuppliesTest(unittest.TestCase):
         case = self.game.find("More decks and tokens")
         card = self.search(case, 1)
         self.assertEqual(card.getGMNotes(), "dz:supply:custom")
-        self.assertTrue(self.card_order(card.data)[0][2].endswith("/home/front.png"))
+        self.assertEqual(self.card_order(card.data)[0][2], f"{CARD_IMAGES}/home/front.jpg")
         self.return_to_case(case, card)
 
     def test_reload_protects_uncovered_homebrew_cards_from_older_saves_only_once(self):

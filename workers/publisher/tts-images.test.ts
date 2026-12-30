@@ -140,6 +140,21 @@ test('crests, leaders and troops use circular previews while preserving exact le
   expect(storage.stored.size).toBe(5);
 });
 
+test('table JPEGs exclude plans and board prints and reject a card-sized token before resizing', async () => {
+  const { read, original, storage, input } = setup();
+  for (const path of [`cards/${id}/card.jpg?shape=plan`, `boards/${id}/board.jpg`, `factions/${id}/sheet.jpg`]) {
+    expect((await read(path)).status).toBe(404);
+  }
+  expect(original).not.toHaveBeenCalled();
+  original.mockResolvedValueOnce(source(revisionA));
+  expect((await read(`leaders/${leaderId}/leader.jpg?v=${revisionA}`)).status).toBe(404);
+  expect(original.mock.calls[0]![0].url).toBe(
+    `https://dune.zone/published/leaders/${leaderId}/leader.jpg?componentRevision=${revisionA}`
+  );
+  expect(input).not.toHaveBeenCalled();
+  expect(storage.stored.size).toBe(0);
+});
+
 test('battle plans reject other assets, wrong dimensions and oversized streams', async () => {
   const { read, original, storage, output } = setup();
   for (const path of [token, `boards/${id}/board.png`, `decks/${id}/cardback.png`, `cards/short/card.png`]) {

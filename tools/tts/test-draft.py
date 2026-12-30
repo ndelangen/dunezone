@@ -100,7 +100,7 @@ class DraftTest(DraftSelection, DraftVariants, DraftControls, DraftTokens, unitt
         for row in self.rows:
             if row["id"] not in selected:
                 continue
-            token = row["token"].removeprefix("/published/").replace(".jpg", ".png")
+            token = row["token"].removeprefix("/published/")
             expected["https://dune.zone/api/tts/v1/images/" + token] = row
         return expected
 
@@ -116,13 +116,14 @@ class DraftTest(DraftSelection, DraftVariants, DraftControls, DraftTokens, unitt
             self.assertTrue(label.endswith(f"{row['name']} / {row['variantName']}"))
 
     def token_guids(self):
-        """Check the selected artwork for every family, including the hidden tiles."""
+        """Check artwork and identity for the families players have seen."""
         expected = self.selected_artwork()
         tiles = self.pieces() + self.pieces("pool") + self.parked()
         for tile in tiles:
             self.check_token(tile, expected)
-        self.assertCountEqual([tile.data.CustomImage.ImageURL for tile in tiles], expected.keys())
-        return {tile.data.CustomImage.ImageURL: tile.getGUID() for tile in tiles}
+        guids = {tile.data.CustomImage.ImageURL: tile.getGUID() for tile in tiles}
+        self.assertEqual(len(guids), len(tiles), "A family can only have one physical crest")
+        return guids
 
     def positions(self):
         return {piece.data.Nickname: (piece.getPosition().x, piece.getPosition().z) for piece in self.pieces()}

@@ -9,7 +9,7 @@ import { ShapeGeometry } from 'three';
 import type { BufferGeometry, ShapePath } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
-type Glyph = { vertices: Map<string, number>; faces: string[] };
+type Glyph = { compact: boolean; vertices: Map<string, number>; faces: string[] };
 type Ink = { height: number; texture: string };
 const fill = { height: 0.6, texture: '/1/1' };
 const outline = { height: 0, texture: '/2/1' };
@@ -22,11 +22,41 @@ function letterPath(path: ShapePath) {
   return 'nodeName' in node && node.nodeName === 'path';
 }
 
+type Point = { x: number; z: number };
+const same = (a: Point, b: Point) => a.x === b.x && a.z === b.z;
+const arcSteps = 8;
+const strokeWidth = 10;
+
+/**
+ * SVGLoader spends eight triangles on every round join, even between almost parallel edges.
+ * Keep sharp corners and near-coincident endpoints intact.
+ * On the five-unit stroke radius, a 0.6-unit chord misses the arc by less than 0.01 units (0.0001 em).
+ */
+function joinEnd(corner: (i: number) => Point, start: number, count: number) {
+  const end = start + 3 * (arcSteps - 1);
+  if (end + 2 >= count) {
+    return start;
+  }
+  const a = corner(start),
+    b = corner(end + 1);
+  const length = Math.hypot(a.x - b.x, a.z - b.z);
+  if (length < 0.03 || length > 0.6) {
+    return start;
+  }
+  const centre = corner(start + 2);
+  for (let i = start + 3; i <= end; i += 3) {
+    if (!same(centre, corner(i + 2)) || !same(corner(i - 2), corner(i))) {
+      return start;
+    }
+  }
+  return end;
+}
+
 /**
  * Coordinates are hundredths of an em.
  * Keep strokes outside the original letter.
  */
-function appendMesh({ vertices, faces }: Glyph, buffer: BufferGeometry, ink: Ink) {
+function appendMesh({ vertices, faces, compact }: Glyph, buffer: BufferGeometry, ink: Ink) {
   const position = buffer.getAttribute('position');
   const indices = buffer.index;
   const corner = (n: number) => {
@@ -42,9 +72,12 @@ function appendMesh({ vertices, faces }: Glyph, buffer: BufferGeometry, ink: Ink
   };
   const count = indices?.count ?? position.count;
   for (let i = 0; i < count; i += 3) {
-    const a = corner(i),
-      b = corner(i + 1),
-      c = corner(i + 2);
+    const a = corner(i);
+    if (compact && ink === outline) {
+      i = joinEnd(corner, i, count);
+    }
+    const b = corner(i + 1);
+    const c = corner(i + 2);
     const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
     if (Math.abs(area) > 0.0001) {
       faces.push('f ' + (area < 0 ? [a, b, c] : [a, c, b]).map(vertex).join(' '));
@@ -55,17 +88,18 @@ function appendMesh({ vertices, faces }: Glyph, buffer: BufferGeometry, ink: Ink
 
 function appendPath(mesh: Glyph, path: ShapePath) {
   appendMesh(mesh, new ShapeGeometry(path.toShapes(), 12), fill);
-  const style = SVGLoader.getStrokeStyle(10, '#fff', 'round', 'round', 2);
+  const style = SVGLoader.getStrokeStyle(strokeWidth, '#fff', 'round', 'round', 2);
   for (const curve of path.subPaths) {
-    const stroke = SVGLoader.pointsToStroke(curve.getPoints(12), style, 8, 0.003);
+    const stroke = SVGLoader.pointsToStroke(curve.getPoints(12), style, arcSteps, 0.003);
     if (stroke) {
       appendMesh(mesh, stroke, outline);
     }
   }
 }
 
-function glyph(svg: string) {
-  const mesh: Glyph = { vertices: new Map(), faces: [] };
+function glyph(svg: string, letter: string) {
+  /* Keep the fine gaps around the comma and parentheses intact. */
+  const mesh: Glyph = { compact: /[A-Z0-9]/.test(letter), vertices: new Map(), faces: [] };
   for (const path of new SVGLoader().parse(svg).paths.filter(letterPath)) {
     appendPath(mesh, path);
   }
@@ -117,7 +151,7 @@ export async function copperplate(directory?: string) {
       },
     });
     if (directory) {
-      writeFileSync(join(directory, letter.codePointAt(0) + '.obj'), glyph(svg));
+      writeFileSync(join(directory, letter.codePointAt(0) + '.obj'), glyph(svg, letter));
     }
   }
   return widths;

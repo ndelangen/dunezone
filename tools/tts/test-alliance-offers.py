@@ -151,10 +151,15 @@ class AllianceOfferTest(alliances.AllianceTable):
         face.FaceURL = f"https://dune.zone/published/alliance-cards/{faction}/card.png"
         other = old_card(3)
         next(iter(other.data.CustomDeck.values())).FaceURL = "https://dune.zone/published/cards/test/traitor.png"
+        current = old_card(4)
+        current_face = next(iter(current.data.CustomDeck.values()))
+        self.assertTrue(current_face.FaceURL.endswith("/alliance-cards/4/card.jpg"))
+        current_face.FaceURL += "?v=one"
         self.lua.execute(self.script)
         self.g.dealAlliances(6, json.dumps(saved))
         self.assertEqual(card.getGMNotes(), "dz:alliance:2")
         self.assertEqual(other.getGMNotes(), "")
+        self.assertEqual(current.getGMNotes(), "dz:alliance:4")
         self.offer(2, 1)
         self.expect(offers=[(2, 1, 1)])
 

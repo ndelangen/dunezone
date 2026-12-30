@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicationTargets';
 import { publishedImageTarget } from '../../src/shared/asset-publishing/publishedThumbnail';
 import {
   matchUserImagePath,
@@ -17,7 +18,7 @@ type TtsImages = {
   original: (request: Request) => Promise<Response | null>;
 };
 
-const IMAGE_PATH = /^\/api\/tts\/v1\/images\/([^/]+\/[^/]+\/[^/]+)\.png$/;
+const IMAGE_PATH = /^\/api\/tts\/v1\/images\/([^/]+\/[^/]+\/[^/]+)\.(?:png|jpg)$/;
 const COVER_PATH = /^\/api\/tts\/v1\/covers\/([^/]+)\.png$/;
 const SOURCE_ETAG = 'X-TTS-Source-ETag';
 const REVISION = 'X-TTS-Revision';
@@ -32,7 +33,7 @@ function crestHint(revision: string) {
   return REVISION;
 }
 
-/* A matching ETag can fill the other slot once, without renewing the PNG or rotating hints on every request. */
+/* A matching ETag can fill the other slot once, without renewing the image or rotating hints on every request. */
 async function rememberCrestHint(cache: PublicCache, key: Request, kept: Response, { slot, revision }: ImageRevision) {
   if (kept.headers.has(slot)) {
     return;
@@ -66,28 +67,28 @@ function imageTarget(pathname: string) {
   return target ? { path, assetType: target.assetType, assetId: target.assetId } : null;
 }
 
-function deliver(request: Request, png: Response, state: 'hit' | 'miss' | 'error') {
-  const headers = new Headers(png.headers);
+function deliver(request: Request, image: Response, state: 'hit' | 'miss' | 'error') {
+  const headers = new Headers(image.headers);
   headers.delete(SOURCE_ETAG);
   headers.delete(REVISION);
   headers.delete(PREVIEW);
   headers.delete(EXPIRES);
   headers.set('Cache-Control', 'no-store');
   headers.set('X-Public-Cache', state);
-  return serveRead(request, new Response(png.body, { headers }));
+  return serveRead(request, new Response(image.body, { headers }));
 }
 
 /* Bound the stream even if a source omits Content-Length. */
-async function planBytes(source: Response, limit: number) {
+async function boundedBytes(source: Response, limit: number) {
   if (!source.body || Number(source.headers.get('Content-Length')) > limit) {
     await cancelBody(source);
-    throw new Error('Invalid battle image size.');
+    throw new Error('Invalid TTS image size.');
   }
   const bytes = new Uint8Array(limit);
   let length = 0;
   for await (const chunk of source.body) {
     if (chunk.length > limit - length) {
-      throw new Error('Battle image exceeds the size limit.');
+      throw new Error('TTS image exceeds the size limit.');
     }
     bytes.set(chunk, length);
     length += chunk.length;
@@ -95,21 +96,34 @@ async function planBytes(source: Response, limit: number) {
   return bytes.subarray(0, length);
 }
 
-type PlanShape = 'card' | 'disc';
+type PieceShape = 'card' | 'disc';
 
 type ImageTarget = NonNullable<ReturnType<typeof imageTarget>>;
 type ImageRevision = { slot: string; revision: string; pinned: boolean; crest: boolean };
-type ImageSpec = ImageRevision & { original: URL; cover: boolean; shape?: PlanShape };
+type Rendering = { format: 'png' } | { format: 'plan' | 'jpeg'; shape: PieceShape };
+type ImageSpec = ImageRevision & { original: URL; cover: boolean } & Rendering;
 
 function isCrest(target: ImageTarget) {
   return target.assetType === 'faction-token' && !target.assetId.endsWith('.back');
 }
 
-function planShape(target: ImageTarget): PlanShape | null {
-  if (isCrest(target) || ['faction-leader', 'faction-troop'].includes(target.assetType)) {
-    return 'disc';
+function pieceShape(target: ImageTarget, plan: boolean): PieceShape | null {
+  if (target.assetType === 'cover') {
+    return null;
   }
-  return target.path.endsWith('/card.jpg') ? 'card' : null;
+  switch (PUBLICATION_TARGETS[target.assetType].file) {
+    case 'card.jpg':
+      return 'card';
+    case 'cardback.jpg':
+      return plan ? null : 'card';
+    case 'leader.jpg':
+    case 'troop.jpg':
+      return 'disc';
+    case 'token.jpg':
+      return !plan || isCrest(target) ? 'disc' : null;
+    default:
+      return null;
+  }
 }
 
 /* A publication token may contain characters that need encoding in a cache header. */
@@ -130,7 +144,7 @@ function imageRevision(params: URLSearchParams, target: ImageTarget): ImageRevis
   return { revision, slot: crest ? crestHint(revision) : REVISION, crest, pinned };
 }
 
-function sourceUrl(url: URL, path: string, version: ImageRevision, shape?: PlanShape) {
+function sourceUrl(url: URL, path: string, version: ImageRevision, render: Rendering) {
   const { pinned } = version;
   const original = new URL(path, url.origin);
   /* A pin selects the exact image even during the leader lookup's 60-second cache lifetime. */
@@ -138,16 +152,28 @@ function sourceUrl(url: URL, path: string, version: ImageRevision, shape?: PlanS
     original.searchParams.set('componentRevision', version.revision);
   }
   url.search = pinned ? '?pinned' : '';
-  if (shape) {
+  if (render.format === 'plan') {
     url.searchParams.set('shape', 'plan');
   }
   return original;
 }
 
-function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
+function rendering(url: URL, target: ImageTarget): Rendering | null {
   const wantsPlan = url.searchParams.get('shape') === 'plan';
-  const shape = wantsPlan ? planShape(target) : undefined;
-  if (shape === null) {
+  const jpeg = url.pathname.endsWith('.jpg');
+  if (!jpeg && !wantsPlan) {
+    return { format: 'png' };
+  }
+  if (jpeg && wantsPlan) {
+    return null;
+  }
+  const shape = pieceShape(target, wantsPlan);
+  return shape && { format: wantsPlan ? 'plan' : 'jpeg', shape };
+}
+
+function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
+  const render = rendering(url, target);
+  if (!render) {
     return refusal(404);
   }
   const version = imageRevision(url.searchParams, target);
@@ -155,8 +181,8 @@ function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
     return version;
   }
   const cover = target.assetType === 'cover';
-  const original = sourceUrl(url, target.path, version, shape);
-  return { ...version, original, cover, shape };
+  const original = sourceUrl(url, target.path, version, render);
+  return { ...version, original, cover, ...render };
 }
 
 function publicJpeg(source: Response) {
@@ -176,28 +202,28 @@ function thumbnailEdge(edge: number) {
   return edge >= 1 && edge <= USER_IMAGE_THUMB_EDGE_PX;
 }
 
-async function readPlanJpeg(source: Response, shape: PlanShape) {
+async function readPieceJpeg(source: Response, shape: PieceShape) {
   const limit = planImageSize(shape === 'disc');
 
-  const jpeg = await planBytes(source, limit.maxBytes);
+  const jpeg = await boundedBytes(source, limit.maxBytes);
   const original = jpegProfile(jpeg);
   return sameDimensions(original, limit) ? { jpeg, original } : null;
 }
 
-async function readJpeg(source: Response, { shape, cover }: ImageSpec) {
-  if (shape) {
-    return await readPlanJpeg(source, shape);
+async function readJpeg(source: Response, spec: ImageSpec) {
+  if (spec.format !== 'png') {
+    return await readPieceJpeg(source, spec.shape);
   }
   const jpeg = await source.bytes();
   const original = jpegProfile(jpeg);
   /* Full-size user images share the thumbnail namespace. */
-  if (cover && ![original.widthPx, original.heightPx].every(thumbnailEdge)) {
+  if (spec.cover && ![original.widthPx, original.heightPx].every(thumbnailEdge)) {
     return null;
   }
   return { jpeg, original };
 }
 
-async function renderPng(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape?: PlanShape) {
+async function renderPng(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape?: PieceShape) {
   /* Setting quality for PNG allows palette reduction. */
   const result = await images.input(new Response(jpeg).body!).output({ format: 'image/png' });
   const output = new Response(result.image());
@@ -205,7 +231,18 @@ async function renderPng(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape?: 
     return await output.bytes();
   }
   const { widthPx, heightPx } = planImageSize(shape === 'disc');
-  return roundedPlanCard(await planBytes(output, widthPx * heightPx * 5), shape === 'disc');
+  return roundedPlanCard(await boundedBytes(output, widthPx * heightPx * 5), shape === 'disc');
+}
+
+async function renderJpeg(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape: PieceShape) {
+  const { tableJpeg } = await import('./tts-jpeg');
+  const [width, height] = shape === 'card' ? [730, 1024] : [384, 384];
+  const result = await images
+    .input(new Response(jpeg).body!)
+    .transform({ width, height, fit: 'squeeze' })
+    .output({ format: 'image/png' });
+  const png = await boundedBytes(new Response(result.image()), width * height * 5);
+  return await tableJpeg(png, { widthPx: width, heightPx: height });
 }
 
 async function transcode(images: TtsImages['IMAGES'], source: Response, spec: ImageSpec) {
@@ -214,17 +251,20 @@ async function transcode(images: TtsImages['IMAGES'], source: Response, spec: Im
   if (!input) {
     return null;
   }
-  const bytes = await renderPng(images, input.jpeg, spec.shape);
+  if (spec.format === 'jpeg') {
+    return imageResponse(await renderJpeg(images, input.jpeg, spec.shape), spec, etag);
+  }
+  const bytes = await renderPng(images, input.jpeg, spec.format === 'plan' ? spec.shape : undefined);
   if (!sameDimensions(pngDimensions(bytes), input.original)) {
     throw new Error('The PNG dimensions differ from the source.');
   }
-  return pngResponse(bytes, spec, etag);
+  return imageResponse(bytes, spec, etag);
 }
 
-function pngResponse(bytes: Uint8Array, spec: ImageSpec, etag: string) {
+function imageResponse(bytes: Uint8Array, spec: ImageSpec, etag: string) {
   const headers = new Headers({
     ...TTS_HEADERS,
-    'Content-Type': 'image/png',
+    'Content-Type': spec.format === 'jpeg' ? 'image/jpeg' : 'image/png',
     'Content-Length': String(bytes.byteLength),
     'Cache-Control': `public, max-age=${spec.cover ? PUBLIC_CACHE_SECONDS.png : PUBLIC_CACHE_SECONDS.artwork}`,
     [SOURCE_ETAG]: etag,
@@ -262,7 +302,7 @@ async function revalidated(source: Response, kept: Response, spec: ImageSpec, { 
   if (spec.crest && sameSource(kept, source)) {
     await rememberCrestHint(cache, key, kept, spec);
   }
-  return { png: kept, state: 'hit' as const };
+  return { image: kept, state: 'hit' as const };
 }
 
 async function unavailableSource(source: Response | null) {
@@ -282,15 +322,15 @@ async function publishImage(
   if (!usableSource(source, spec)) {
     return await unavailableSource(source);
   }
-  const png = await transcode(images, source, spec);
-  if (!png) {
+  const image = await transcode(images, source, spec);
+  if (!image) {
     return refusal(404);
   }
-  const state = await cache.storage.put(key, png.clone()).then(
+  const state = await cache.storage.put(key, image.clone()).then(
     () => 'miss' as const,
     () => 'error' as const
   );
-  return { png, state };
+  return { image, state };
 }
 
 function currentRevision(kept: Response, spec: ImageSpec) {
@@ -319,13 +359,13 @@ async function refreshImage(env: TtsImages, spec: ImageSpec, entry: ImageCache) 
   const { cache, key } = entry;
   const kept = await cache.storage.match(key).catch(() => undefined);
   if (kept && currentRevision(kept, spec)) {
-    return { png: kept, state: 'hit' as const };
+    return { image: kept, state: 'hit' as const };
   }
   return await checkOriginal(env, spec, entry, kept);
 }
 
 /*
- * Some TTS clients reject progressive JPEGs.
+ * Some TTS clients reject progressive JPEGs. Older saves and transparent battle previews still use PNG.
  * The ordinary publication handler owns source access, including the component lookup for leaders.
  * Most revisions are hints, so a change asks that handler to revalidate the JPEG against its ETag.
  * Leaders can pin a specific revision. All pins for one leader share a slot separate from its current portrait.
@@ -343,7 +383,7 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
   const key = await publicCacheKey(url, cache, 'tts');
   try {
     const result = await refreshImage(env, spec, { cache, key });
-    return result instanceof Response ? result : await deliver(request, result.png, result.state);
+    return result instanceof Response ? result : await deliver(request, result.image, result.state);
   } catch {
     console.error(JSON.stringify({ event: 'tts_image_failed' }));
     return refusal(503);

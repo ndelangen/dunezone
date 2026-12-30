@@ -11,19 +11,30 @@ import { wheel } from './wheel';
 
 let face: Mesh, rim: Mesh, token: Mesh;
 let generated: number, files: string[];
+let paperSource: string;
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-wheel-'));
   try {
     generated = await wheel(root);
     files = readdirSync(root);
-    const load = (name: string) =>
-      new OBJLoader().parse(readFileSync(join(root, name + '.obj'), 'utf8')).children[0] as Mesh;
-    face = load('paper');
-    token = load('token');
-    rim = load('rim');
+    const source = (name: string) => readFileSync(join(root, name + '.obj'), 'utf8');
+    const load = (obj: string) => new OBJLoader().parse(obj).children[0] as Mesh;
+    paperSource = source('paper');
+    face = load(paperSource);
+    token = load(source('token'));
+    rim = load(source('rim'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('wheel bevels share printed coordinates while keeping separate vertices for shading', () => {
+  const positions = paperSource.match(/^v .+$/gm)!;
+  const uv = paperSource.match(/^vt .+$/gm)!;
+  expect(new Set(uv).size).toBe(uv.length);
+  expect(uv.length).toBeLessThan(positions.length / 4);
+  expect(new Set(positions).size).toBeLessThan(positions.length);
+  expect(face.geometry.getAttribute('uv').count).toBe(face.geometry.getAttribute('position').count);
 });
 
 test('the wheel build includes a plate, brass trim and collider for each dial layout', () => {

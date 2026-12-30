@@ -603,6 +603,11 @@ caches the catalogue, rulesets, rulebook lists and board manifests for 15 minute
 faction kits and assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
 shields in R2 by revision. Published artwork can change at its original URL.
 
+The draft loads crests as they appear and reuses them when a search brings them
+back. The Worker serves cards at 730 × 1024 and tokens at 384 × 384 as baseline
+JPEGs. Some TTS clients reject progressive JPEGs. Older saves can still request
+the original PNGs, and battle previews use PNG for transparent corners.
+
 For a renamed extra, the Worker checks the public record of former addresses.
 A single card that belongs to no deck gets the published back for its card type.
 An unavailable deck back still leaves the card out of play.

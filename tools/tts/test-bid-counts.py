@@ -201,6 +201,17 @@ class BidCountsTest(unittest.TestCase):
         self.assertEqual(self.controls().find("Text[@id='bidHeld1']").text, "4")
         self.assertEqual(self.game.reads, 12)
 
+    def test_old_and_new_tokens_use_transparent_pngs_on_the_dial(self):
+        self.game.layout(2)
+        root = "https://dune.zone/api/tts/v1/images/faction-tokens/"
+        self.game.oldFace = root + "old/token.png?v=rev.jpg"
+        self.lua.execute("""
+            stations["1"].faction = {getData=function() return {CustomImage={ImageURL=oldFace}} end}
+        """)
+        assets, _, _ = self.game.dialFaces()
+        self.assertEqual(assets[1].url, root + "old/token.png?v=rev.jpg&shape=plan")
+        self.assertEqual(assets[2].url, root + "2/token.png?v=one&shape=plan")
+
     def test_only_the_replaced_token_is_read_again(self):
         self.game.layout(6)
         self.lua.execute('stations["1"].faction=stations["2"].faction; refreshCounts()')

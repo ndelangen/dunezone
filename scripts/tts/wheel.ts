@@ -11,6 +11,7 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { turn } from './cases';
 import { dialMounts } from './dialMount';
 import { emptyLeader } from './emptyLeader';
+import { texturedMesh } from './obj';
 
 /**
  * Coordinates follow the Play wheel's 170px face.
@@ -24,7 +25,7 @@ const mask = load('src/game/assets/generic/BattleWheelFace.svg').toString();
 
 type Part = 'face' | 'crest' | 'collider' | 'paper' | 'token';
 type Layer = { shape: Shape; from: number; to: number; bevel: number };
-type Mesh = { vertices: string[]; uv: string[]; faces: string[] };
+type Mesh = ReturnType<typeof texturedMesh>;
 type Print = { x: number; y: number; span: number };
 const curveSegments = { collider: 9, face: 26, crest: 26, token: 48, paper: 48 };
 const centre = { x: 85, y: 85 };
@@ -65,7 +66,7 @@ function layers(kind: Part): Layer[] {
 }
 
 type Side = { from: number; sign: number; print: Print };
-function appendSide({ vertices, uv, faces }: Mesh, geometry: ExtrudeGeometry, { from, sign, print }: Side) {
+function appendSide({ vertex, face }: Mesh, geometry: ExtrudeGeometry, { from, sign, print }: Side) {
   const pos = geometry.getAttribute('position');
   const normals = geometry.getAttribute('normal');
   const indices = new Map<string, number>();
@@ -80,19 +81,17 @@ function appendSide({ vertices, uv, faces }: Mesh, geometry: ExtrudeGeometry, { 
      * Share vertices along the curved walls.
      * Keep each bevel separate from the caps.
      */
-    const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
+    const point = `v ${Number(px.toFixed(5))} ${Number(height.toFixed(5))} ${Number(z.toFixed(5))}`;
     const key = point + '/' + normals.getZ(i).toFixed(2);
     if (!indices.has(key)) {
       const u = (x - print.x) / print.span + 0.5;
       const v = 0.5 - (y - print.y) / print.span;
-      vertices.push(point);
-      uv.push(`vt ${u.toFixed(6)} ${v.toFixed(6)}`);
-      indices.set(key, vertices.length);
+      const texture = `vt ${u.toFixed(6)} ${v.toFixed(6)}`;
+      indices.set(key, vertex({ point, texture }));
     }
     corners[i % 3] = indices.get(key)!;
     if (i % 3 === 2) {
-      const [a, b, c] = corners;
-      faces.push(`f ${a}/${a} ${c}/${c} ${b}/${b}`);
+      face([corners[0]!, corners[2]!, corners[1]!]);
     }
   }
 }
@@ -120,11 +119,11 @@ function appendLayer(mesh: Mesh, kind: Part, { shape, from, to, bevel }: Layer) 
 }
 
 function model(kind: Part) {
-  const mesh: Mesh = { vertices: [], uv: [], faces: [] };
+  const mesh = texturedMesh();
   for (const layer of layers(kind)) {
     appendLayer(mesh, kind, layer);
   }
-  return [...mesh.vertices, ...mesh.uv, ...mesh.faces, ''].join('\n');
+  return mesh.source();
 }
 
 /* The outer margin is part of the same low disc as the two wells. */

@@ -45,13 +45,12 @@ class OpeningPacking:
         self.assertEqual((deck.getPosition().x, deck.getPosition().z), (0, 4))
         cards = deck.data.ContainedObjects
         self.assertCountEqual(
-            [next(iter(c.CustomDeck.values())).FaceURL.split("/")[-2] for c in cards.values()],
-            list("123456"),
+            [next(iter(c.CustomDeck.values())).FaceURL for c in cards.values()],
+            [f"https://dune.zone/api/tts/v1/images/cards/{i}/face.jpg?v=two" for i in range(1, 7)],
         )
         for card in cards.values():
             self.assertIsNone(card.Nickname)
             self.assertEqual(card.GMNotes, "dz:traitors")
-            self.assertTrue(next(iter(card.CustomDeck.values())).FaceURL.endswith("face.png?v=two"))
 
     def test_mixed_piles_stop_destructive_actions_before_anything_is_removed(self):
         g = self.g

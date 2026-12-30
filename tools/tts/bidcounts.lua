@@ -11,7 +11,8 @@ local function front(seat, token)
         local image = token.getData().CustomImage
         local url, root = image and image.ImageURL, api .. "images/"
         entry = {token=token}
-        if url and url:sub(1, #root) == root and url:sub(#root+1):match("^faction%-tokens/[%w_%-]+/token%.png") then
+        local path = Pieces.jpgPath(url)
+        if path:sub(1, #root) == root and path:sub(#root+1):match("^faction%-tokens/[%w_%-]+/token%.jpg$") then
             entry.url = Pieces.rounded(url)
         end
         crests[seat] = entry

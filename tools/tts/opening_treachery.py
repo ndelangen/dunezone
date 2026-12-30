@@ -33,7 +33,7 @@ class OpeningTreachery:
             self.assertEqual(card.GMNotes, tag)
             self.assertIsNone(card.Nickname)
             sheet = next(iter(card.CustomDeck.values()))
-            self.assertTrue(sheet.BackURL.endswith("/a/back.png?v=one"))
+            self.assertEqual(sheet.BackURL, "https://dune.zone/api/tts/v1/images/cards/a/back.jpg?v=one")
             face = int(sheet.FaceURL.split("/")[-2])
             self.assertEqual(card.Memo, {201: "dz:battle:1", 202: "dz:battle:2"}.get(face))
             prints.append(face)
