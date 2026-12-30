@@ -1,9 +1,15 @@
 version: 1
 review:
-  trigger: pushes
+  trigger: opened
   review_drafts: false
   tier: standard
+  max_comments: 3
+  early_findings: false
+  verify_findings: true
+  test_gaps:
+    max_findings: 0
   summary:
+    include_findings: true
     update_description: false
   comments:
     include_fix_prompt: false
@@ -14,6 +20,7 @@ review:
     resolve_threads: false
   status_check:
     enabled: false
+    post_error_comments: false
   auto_approve:
     enabled: false
   merge_gate:

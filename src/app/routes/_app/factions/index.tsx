@@ -611,7 +611,7 @@ function FactionCataloguePastTheEnd({ data }: NotFoundRouteProps) {
   const pageCount = (data as { pageCount?: number } | undefined)?.pageCount ?? 1;
   return (
     <PageMessage title="Faction catalogue">
-      <PastTheEnd pageCount={pageCount} noun="factions" pageLinkProps={factionPageLink} />
+      <PastTheEnd pageCount={pageCount} noun="factions" pageLinkProps={factionPageLink} recent />
     </PageMessage>
   );
 }

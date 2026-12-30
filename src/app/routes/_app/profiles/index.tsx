@@ -457,7 +457,7 @@ function ProfilesPastTheEnd({ data }: NotFoundRouteProps) {
   const pageCount = (data as { pageCount?: number } | undefined)?.pageCount ?? 1;
   return (
     <PageMessage title="Profiles">
-      <PastTheEnd pageCount={pageCount} noun="profiles" pageLinkProps={profilePageLink} />
+      <PastTheEnd pageCount={pageCount} noun="profiles" pageLinkProps={profilePageLink} recent />
     </PageMessage>
   );
 }

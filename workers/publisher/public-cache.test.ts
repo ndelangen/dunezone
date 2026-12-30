@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 
 import { socialCardHref } from '../../src/shared/socialCard';
 import { handleApplicationRequest } from './application';
-import { PUBLIC_CACHE_SECONDS, publicCacheKey } from './public-cache';
+import { canStore, PUBLIC_CACHE_SECONDS, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { handleSocialImageRequest } from './social-image';
 import { fakeR2Object, jpegBytes, pngBytes } from './test-helpers';
@@ -105,7 +105,7 @@ describe('public HTML edge cache', () => {
   });
 
   test.each<ResponseInit>([
-    { status: 404 },
+    { status: 410 },
     { status: 500 },
     { headers: { 'Set-Cookie': 'unexpected=secret' } },
     { headers: { 'Cache-Control': 'private' } },
@@ -249,4 +249,13 @@ describe('public PNG and artwork edge caches', () => {
     expect(png.url).not.toBe((await publicCacheKey(url, cache, 'html')).url);
     expect(png.url).not.toBe((await publicCacheKey(url, { ...cache, release: 'b' }, 'png')).url);
   });
+});
+
+test('a 404 is stored only by a caller that opts in, and never with a cookie', () => {
+  expect(canStore(new Response('missing', { status: 404 }))).toBe(false);
+  expect(canStore(new Response('missing', { status: 404 }), { missing: true })).toBe(true);
+  expect(canStore(new Response('missing', { status: 404, headers: { 'Set-Cookie': 'a=b' } }), { missing: true })).toBe(
+    false
+  );
+  expect(canStore(new Response('gone', { status: 410 }), { missing: true })).toBe(false);
 });

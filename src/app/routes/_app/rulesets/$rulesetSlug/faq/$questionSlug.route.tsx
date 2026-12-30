@@ -110,6 +110,7 @@ function FaqDetailError({ error }: ErrorComponentProps) {
             Back to ruleset
           </PageMessage.Back>
         }
+        recent
         noun="FAQ question"
       />
     );

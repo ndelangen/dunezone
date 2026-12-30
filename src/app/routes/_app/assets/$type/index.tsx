@@ -310,6 +310,7 @@ function AssetTypePastTheEnd({ data }: NotFoundRouteProps) {
         pageCount={pageCount}
         noun={label.toLowerCase()}
         pageLinkProps={(page) => assetTypePageLink(type, page)}
+        recent
       />
     </PageMessage>
   );
