@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { isVideoDay, isVideoSuggestionValue, parseVideoLink, videoSourceUrl } from './videos';
+import { guessVideoLanguage, isVideoDay, isVideoSuggestionValue, parseVideoLink, videoSourceUrl } from './videos';
 
 test.each([
   ['https://www.youtube.com/watch?v=teFtMnO17_s', 'teFtMnO17_s'],
@@ -48,4 +48,19 @@ test('a recording date is a real calendar day', () => {
   expect(isVideoDay('2024-02-29')).toBe(true);
   expect(isVideoDay('2024-13-01')).toBe(false);
   expect(isVideoDay('yesterday')).toBe(false);
+});
+
+test.each([
+  ["Let's play: DUNE - Brettspiel German 6 Personen full gameplay, Runde 1 mit Regeln und Erklärung", 'German'],
+  ['Dune - Basic Rules: How to Play and Tips', 'English'],
+  ['Dune Board Game, first look at box, and contents!', 'English'],
+  ['MCDM Plays Dune - Round 1', 'English'],
+  ['Dune : les règles du jeu expliquées, comment jouer une partie', 'French'],
+  ['Dune: cómo jugar, reglas del juego de mesa', 'Spanish'],
+  ['Dune: come si gioca, le regole del gioco da tavolo', 'Italian'],
+  ['Diuna: zasady gry planszowej, jak grać', 'Polish'],
+  ['Dune: hoe speel je het bordspel, uitleg van de regels', 'Dutch'],
+  ['Dune', 'English'],
+])('guesses the language of "%s" as %s', (title, language) => {
+  expect(guessVideoLanguage(title)).toBe(language);
 });

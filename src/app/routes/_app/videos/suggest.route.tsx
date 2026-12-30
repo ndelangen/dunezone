@@ -5,6 +5,7 @@ import {
   VIDEO_NOTE_MAX,
   VIDEO_RULESETS,
   VIDEO_TITLE_MAX,
+  guessVideoLanguage,
   parseVideoLink,
 } from '@shared/videos/videos';
 import type { VideoCategory, VideoLink } from '@shared/videos/videos';
@@ -86,7 +87,8 @@ function SuggestPage() {
   const [title, setTitle] = useState('');
   const [channel, setChannel] = useState('');
   const [category, setCategory] = useState<VideoCategory>('play');
-  const [language, setLanguage] = useState<string>(VIDEO_LANGUAGES[0]);
+  /* Null until the poster picks one: until then the language is guessed from the title and channel. */
+  const [chosenLanguage, setLanguage] = useState<string | null>(null);
   const [recordedOn, setRecordedOn] = useState('');
   const [minutes, setMinutes] = useState<number | string>('');
   const [ruleset, setRuleset] = useState<string | null>(null);
@@ -97,6 +99,7 @@ function SuggestPage() {
   const parsed = parseVideoLink(link);
   const lookup = useLookup(parsed);
   const named = lookup.state === 'found' ? lookup.found : { title: title.trim(), channel: channel.trim() };
+  const language = chosenLanguage ?? guessVideoLanguage(`${named.title} ${named.channel}`);
   const unreadable = link.trim() !== '' && parsed === null;
   const blocked = (() => {
     if (!signedIn) {
@@ -221,13 +224,13 @@ function SuggestPage() {
             <div className={styles.pair}>
               <ControlBlock
                 title="Language spoken"
-                description="Viewers can correct it later."
+                description={'Guessed from the title.\nChange it if it is wrong; viewers can correct it later.'}
                 input={(field) => (
                   <Select
                     {...field}
                     data={[...VIDEO_LANGUAGES]}
                     value={language}
-                    onChange={(value) => setLanguage(value ?? VIDEO_LANGUAGES[0])}
+                    onChange={setLanguage}
                     allowDeselect={false}
                   />
                 )}

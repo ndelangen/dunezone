@@ -118,3 +118,170 @@ export function videoSourceUrl({ source, sourceId }: VideoLink): string {
 export function isVideoDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 }
+
+/*
+ * Everyday words that give a language away in a short title.
+ * Letters with marks are folded off before matching, so "règles" and "regles" count the same.
+ * Words two of these languages share ("de", "en", "la", "die") are left out of both.
+ */
+const LANGUAGE_WORDS: Readonly<Record<Exclude<VideoLanguage, 'English' | 'Another language'>, readonly string[]>> = {
+  German: [
+    'der',
+    'das',
+    'und',
+    'mit',
+    'fur',
+    'ein',
+    'eine',
+    'spiel',
+    'brettspiel',
+    'regeln',
+    'wir',
+    'spielen',
+    'ist',
+    'nicht',
+    'personen',
+    'deutsch',
+    'runde',
+    'erklart',
+    'anleitung',
+  ],
+  French: [
+    'les',
+    'des',
+    'une',
+    'est',
+    'jeu',
+    'regles',
+    'partie',
+    'avec',
+    'pour',
+    'nous',
+    'comment',
+    'jouer',
+    'francais',
+    'du',
+    'et',
+    'sur',
+  ],
+  Spanish: [
+    'los',
+    'las',
+    'una',
+    'juego',
+    'reglas',
+    'como',
+    'jugar',
+    'partida',
+    'espanol',
+    'con',
+    'para',
+    'mesa',
+    'el',
+    'y',
+    'resena',
+  ],
+  Italian: [
+    'gli',
+    'una',
+    'gioco',
+    'regole',
+    'come',
+    'giocare',
+    'partita',
+    'italiano',
+    'il',
+    'di',
+    'che',
+    'tavolo',
+    'giochi',
+    'recensione',
+    'si',
+  ],
+  Polish: [
+    'gra',
+    'zasady',
+    'jak',
+    'grac',
+    'rozgrywka',
+    'planszowa',
+    'planszowe',
+    'po',
+    'polsku',
+    'sie',
+    'jest',
+    'nie',
+    'czyli',
+    'recenzja',
+    'w',
+    'z',
+  ],
+  Dutch: [
+    'het',
+    'een',
+    'spel',
+    'regels',
+    'hoe',
+    'speel',
+    'spelen',
+    'bordspel',
+    'wij',
+    'niet',
+    'voor',
+    'met',
+    'nederlands',
+    'uitleg',
+    'van',
+    'je',
+  ],
+};
+
+/* Words that mark a title as English, so one stray foreign-looking word does not outvote them. */
+const ENGLISH_WORDS = [
+  'the',
+  'and',
+  'how',
+  'to',
+  'play',
+  'of',
+  'for',
+  'with',
+  'in',
+  'rules',
+  'game',
+  'board',
+  'review',
+  'part',
+  'we',
+  'is',
+  'a',
+  'on',
+  'vs',
+  'first',
+];
+
+/**
+ * A first guess at the language a video is spoken in, from its title and channel, for the form that posts it.
+ * It counts the everyday words each language would use and names the clear winner, and says English when nothing stands out, since most Dune videos are.
+ * It is only a guess: the poster sees it before posting, and any viewer can correct it afterwards.
+ */
+export function guessVideoLanguage(text: string): VideoLanguage {
+  const words = text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean);
+  const count = (list: readonly string[]) => words.filter((word) => list.includes(word)).length;
+  const english = count(ENGLISH_WORDS);
+  let best: VideoLanguage = 'English';
+  let bestScore = 0;
+  for (const [language, list] of Object.entries(LANGUAGE_WORDS) as [VideoLanguage, readonly string[]][]) {
+    const score = count(list);
+    if (score > bestScore) {
+      best = language;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 2 && bestScore > english ? best : 'English';
+}
