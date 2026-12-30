@@ -149,7 +149,7 @@ export function LabeledAction({
   const vars =
     pressed || (!provider && emphasis === 'standard') ? () => tileVars(intent, pressed === true, 'button') : undefined;
   const classes = clsx(className, pressed && styles.pressed);
-  const leftSection = busy ? <Loader size="xs" /> : <span aria-hidden>{icon}</span>;
+  const leftSection = busy ? <Loader size="xs" /> : <span aria-hidden style={{ display: "flex" }}>{icon}</span>;
   const disabled = disabledReason != null;
   /*
    * One tree for both states, so the button a reader is focused on stays that button when its reason comes or goes.

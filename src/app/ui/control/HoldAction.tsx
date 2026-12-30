@@ -143,7 +143,7 @@ function HoldLabeled({ props, hold, blocked, busy, countdown, atRest }: HoldStat
         color={INTENT_COLOR[intent]}
         variant={EMPHASIS_VARIANT.standard}
         vars={() => tileVars(intent, false, 'button')}
-        leftSection={busy ? <Loader size="xs" /> : <span aria-hidden>{glyph}</span>}
+        leftSection={busy ? <Loader size="xs" /> : <span aria-hidden style={{ display: "flex" }}>{glyph}</span>}
         data-disabled={blocked || undefined}
         aria-disabled={blocked || busy || undefined}
         aria-label={props.label}

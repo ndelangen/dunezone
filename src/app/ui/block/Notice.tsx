@@ -81,7 +81,7 @@ export function Notice({
 }: NoticeProps) {
   const { color, icon } = TONE[tone];
   /* Mantine's Alert is an assertive live region by default; a notice is a note unless it follows the reader's own action. */
-  const alert = { color, variant: 'light', icon: <span aria-hidden>{icon}</span>, role: live ? 'status' : 'note' };
+  const alert = { color, variant: 'light', icon: <span aria-hidden style={{ display: "flex" }}>{icon}</span>, role: live ? 'status' : 'note' };
   if (collapsible) {
     return (
       <Alert {...alert} className={styles.collapsible}>

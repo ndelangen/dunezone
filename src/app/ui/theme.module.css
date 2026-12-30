@@ -75,3 +75,13 @@ input:checked:not(:disabled, [data-disabled]) + .selectedSwitch {
 :global(html[data-dragging]) .tooltip {
   display: none;
 }
+
+/* Text outside a Mantine component inherits the app's re-centred Candara too; styles/fonts.css keeps the print capture page on the original. */
+:global(html body) {
+  font-family: "C_Candara_UI", "C_Candara", Candara, sans-serif;
+}
+
+/* An icon set in a link's line of text sits on the capitals' middle rather than standing on the baseline, where it read as 2px high. */
+:global(a) > :global(svg.lucide) {
+  vertical-align: -0.15em;
+}
