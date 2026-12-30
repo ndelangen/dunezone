@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 
-vi.mock('../src/shared/videos/starterVideos', () => {
+vi.mock('./lib/starterVideos', () => {
   const video = {
     source: 'youtube',
     channel: 'Games Made Easy',
@@ -33,15 +33,16 @@ test('an admin adds the starter videos once, as reviewed posts, and a broken ent
   const viewer = t.withIdentity({ subject: ids.viewer });
   const admin = t.withIdentity({ subject: ids.admin });
 
-  expect((await admin.query(api.videos.reviewQueue, {})).starter).toBe(3);
+  /* The entry with a broken date is never counted, so it cannot keep the section up. */
+  expect((await admin.query(api.videos.reviewQueue, {})).starter).toBe(2);
   await expect(viewer.mutation(api.videos.addStarterVideos, {})).rejects.toThrow();
-  await expect(admin.mutation(api.videos.addStarterVideos, {})).resolves.toEqual({ added: 2, skipped: 1 });
+  await expect(admin.mutation(api.videos.addStarterVideos, {})).resolves.toEqual({ added: 2 });
 
   const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
   expect(page?.video).toMatchObject({ title: 'Dune - Basic Rules', review: 'reviewed', rulesets: ['GF9'] });
   const queue = await admin.query(api.videos.reviewQueue, {});
   expect(queue.fresh).toEqual([]);
-  expect(queue.starter).toBe(1);
-  await expect(admin.mutation(api.videos.addStarterVideos, {})).resolves.toEqual({ added: 0, skipped: 1 });
+  expect(queue.starter).toBe(0);
+  await expect(admin.mutation(api.videos.addStarterVideos, {})).resolves.toEqual({ added: 0 });
   expect(await t.run(async (ctx) => (await ctx.db.query('videos').collect()).length)).toBe(2);
 });

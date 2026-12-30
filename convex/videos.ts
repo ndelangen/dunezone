@@ -1,8 +1,6 @@
 import { DAY, HOUR, MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 
-import { STARTER_VIDEOS } from '../src/shared/videos/starterVideos';
-import type { StarterVideo } from '../src/shared/videos/starterVideos';
 import {
   VIDEO_CATEGORIES,
   VIDEO_SOURCES,
@@ -22,6 +20,7 @@ import { adminQuery, internalMutation, mutation, publicQuery, viewerQuery } from
 import { optionalActiveUserId } from './lib/accountLifecycle';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { profileSummaryReader } from './lib/profileSummary';
+import { STARTER_VIDEOS } from './lib/starterVideos';
 import type { MutationCtx, QueryCtx } from './types';
 
 /* How many videos one shelf shows before its "All" link, and how many a category page lists. */
@@ -440,55 +439,54 @@ async function flagReasons(ctx: QueryCtx, video: Doc<'videos'>): Promise<string[
   return VIDEO_FLAG_REASONS.filter((_, nth) => found[nth] !== null);
 }
 
-/* The starter videos not on the site yet: one small read per video, and the list is short. */
-async function missingStarterVideos(ctx: QueryCtx | MutationCtx): Promise<StarterVideo[]> {
-  const found = await Promise.all(STARTER_VIDEOS.map((video) => videoBySourceId(ctx, video.sourceId)));
-  return STARTER_VIDEOS.filter((_, nth) => found[nth] === null);
+/* The starter videos that pass the checks a post gets, with their text trimmed as a post's is. */
+const VALID_STARTER_VIDEOS = STARTER_VIDEOS.flatMap((video) => {
+  const parsed = videoPostSchema.safeParse({ ...video, summary: video.note });
+  return parsed.success ? [{ ...video, ...parsed.data }] : [];
+});
+
+/*
+ * The starter videos not on the site yet: one small read per video, and the list is short.
+ * A broken entry is never counted, so it cannot keep the review page asking for it.
+ */
+async function missingStarterVideos(ctx: QueryCtx | MutationCtx) {
+  const found = await Promise.all(VALID_STARTER_VIDEOS.map((video) => videoBySourceId(ctx, video.sourceId)));
+  return VALID_STARTER_VIDEOS.filter((_, nth) => found[nth] === null);
 }
 
 /* How far apart the starter videos' pictures are copied, so adding them all does not ask for every picture at once. */
 const STARTER_PICTURE_GAP_MS = 2000;
 
-/**
- * An admin adds every starter video the site does not have yet, as their own posts, so none waits for review.
- * A video that fails the same checks a post gets is left out and counted, never added half right.
- */
+/** An admin adds every starter video the site does not have yet, as their own posts, so none waits for review. */
 export const addStarterVideos = mutation({
   args: {},
-  returns: v.object({ added: v.number(), skipped: v.number() }),
+  returns: v.object({ added: v.number() }),
   handler: async (ctx) => {
     const userId = await requireAdminUserId(ctx);
     const now = Date.now();
-    let added = 0;
-    let skipped = 0;
-    for (const video of await missingStarterVideos(ctx)) {
-      const parsed = videoPostSchema.safeParse({ ...video, summary: video.note });
-      if (!parsed.success) {
-        skipped += 1;
-        continue;
-      }
+    const missing = await missingStarterVideos(ctx);
+    for (const [nth, video] of missing.entries()) {
       const videoId = await ctx.db.insert('videos', {
         source: video.source,
         source_id: video.sourceId,
-        title: parsed.data.title,
-        channel: parsed.data.channel,
+        title: video.title,
+        channel: video.channel,
         category: video.category,
         language: video.language,
-        ...optionalDetails(video, parsed.data.summary),
+        ...optionalDetails(video, video.summary),
         rulesets: oneOf(VIDEO_RULESETS, video.rulesets),
         factions: oneOf(VIDEO_FACTIONS, video.factions),
         posted_by: userId,
         /* A millisecond apart, in the list's order, so the newest-first pages keep that order. */
-        created_at: now - added,
+        created_at: now - nth,
         reviewed_at: now,
         open_flags: 0,
       });
       if (video.source === 'youtube') {
-        await ctx.scheduler.runAfter(added * STARTER_PICTURE_GAP_MS, internal.videoThumbnails.copy, { videoId });
+        await ctx.scheduler.runAfter(nth * STARTER_PICTURE_GAP_MS, internal.videoThumbnails.copy, { videoId });
       }
-      added += 1;
     }
-    return { added, skipped };
+    return { added: missing.length };
   },
 });
 

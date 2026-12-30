@@ -1,6 +1,5 @@
 import { expect, test } from 'vite-plus/test';
 
-import { STARTER_VIDEOS } from './starterVideos';
 import {
   VIDEO_CATEGORIES,
   VIDEO_FACTIONS,
@@ -8,7 +7,8 @@ import {
   VIDEO_SOURCES,
   parseVideoLink,
   videoPostSchema,
-} from './videos';
+} from '../../src/shared/videos/videos';
+import { STARTER_VIDEOS } from './starterVideos';
 
 const link = (video: (typeof STARTER_VIDEOS)[number]) =>
   video.source === 'youtube'

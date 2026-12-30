@@ -1,5 +1,5 @@
+import type { VideoCategory, VideoSource } from '../../src/shared/videos/videos';
 import starterVideos from './starterVideos.json';
-import type { VideoCategory, VideoSource } from './videos';
 
 /*
  * The videos an admin can add in one go from the review page, so the section does not open empty.
