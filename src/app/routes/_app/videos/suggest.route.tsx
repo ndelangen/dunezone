@@ -56,15 +56,20 @@ function answered(answer: Answer, youtubeId: string): Lookup {
   return answer.found ? { state: 'found', found: answer.found } : { state: 'manual' };
 }
 
+/* The YouTube id to look up: none for another source, and none for a signed-out visitor, who types the fields in. */
+function lookupId(link: VideoLink | null, signedIn: boolean): string | null {
+  return signedIn && link?.source === 'youtube' ? link.sourceId : null;
+}
+
 /*
  * Looks a YouTube link up once it reads as one and the poster is signed in, since the lookup is theirs to spend.
  * The answer is kept with the id it answers, so a later link never shows an earlier one's title.
  */
 function useLookup(link: VideoLink | null, signedIn: boolean): Lookup {
   const [answer, setAnswer] = useState<Answer>(null);
-  const youtubeId = link?.source === 'youtube' ? link.sourceId : null;
+  const youtubeId = lookupId(link, signedIn);
   useEffect(() => {
-    if (youtubeId === null || !signedIn) {
+    if (youtubeId === null) {
       return;
     }
     let current = true;
@@ -75,9 +80,8 @@ function useLookup(link: VideoLink | null, signedIn: boolean): Lookup {
     return () => {
       current = false;
     };
-  }, [youtubeId, signedIn]);
-  /* A signed-out visitor gets the fields to type in, since nothing is looked up for them. */
-  if (youtubeId !== null && signedIn) {
+  }, [youtubeId]);
+  if (youtubeId !== null) {
     return answered(answer, youtubeId);
   }
   return { state: link === null ? 'idle' : 'manual' };
