@@ -51,7 +51,7 @@ jobs:
                  line: (.concrete.location.start_point.row + 1), message: ($audit.ident + "  " + .symbolic.annotation)}]
               ' > "$tree.zizmor.json"
           done
-          jq -sr --arg tool zizmor -f "$GITHUB_WORKSPACE/.github/advisory-findings.jq" \
+          jq -sr -L "$GITHUB_WORKSPACE/.github" 'include "advisory-findings"; summary("zizmor")' \
             base.zizmor.json proposed.zizmor.json >> "$GITHUB_STEP_SUMMARY"
       # A failed workflow scan still leaves the two source trees available for import review.
       - uses: ./.github/actions/setup
@@ -113,7 +113,7 @@ jobs:
                 {file: $file, line, message: .text}]
             ' "$tree.stylelint.json" > "$tree.css.json"
           done
-          jq -sr --arg tool Stylelint -f "$GITHUB_WORKSPACE/.github/advisory-findings.jq" \
+          jq -sr -L "$GITHUB_WORKSPACE/.github" 'include "advisory-findings"; summary("Stylelint")' \
             base.css.json proposed.css.json >> "$GITHUB_STEP_SUMMARY"
       - name: Check local Markdown links and headings offline with Lychee
         if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
@@ -133,5 +133,8 @@ jobs:
                 {file: $file, line: .span.line, message: ((.url | ltrimstr($root)) + "  " + .status.text)}]
             ' "$tree.lychee.json" > "$tree.links.json"
           done
-          jq -sr --arg tool Lychee -f "$GITHUB_WORKSPACE/.github/advisory-findings.jq" \
+          jq -sr -L "$GITHUB_WORKSPACE/.github" 'include "advisory-findings"; summary("Lychee")' \
             base.links.json proposed.links.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Test the advisory summary
+        if: ${{ !cancelled() }}
+        run: jq -ne -L .github -f .github/advisory-findings.test.jq
