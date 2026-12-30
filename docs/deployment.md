@@ -340,8 +340,9 @@ The unit test of that file holds each job's list to the import graph of its suit
 points. A file a job reads without importing it must be listed by hand.
 Prose and the files only agents, editors and other services load (`.agents/`, `.claude/`,
 `skills-lock.json` and the like) count for no job but `lint`, so a pull request that changes only
-those reuses every other job's pass from `main`. The unit test also refuses a script, configuration
-or workflow that names one of those paths, unless it is a lint check or only leaves the path out.
+those reuses every other job's pass from `main`. The unit test flags references to those paths
+in scripts, configurations and workflows. It allows lint checks, exclusion rules and the
+independent scanner workflows that install tools from `.github/requirements`.
 `test` records a pass only from a full run, since a draft runs only the affected unit tests.
 The visual review runs only when the merge commit gives the story job another key than the base branch
 does; otherwise every story renders as it does on `main`.
