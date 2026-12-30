@@ -38,6 +38,9 @@ const config: KnipConfig = {
         'content/gf9/authoring.ts',
         /* esbuild bundles the load runner by filename before the isolated stack launches it. */
         'scripts/play-load/run.ts',
+        /* Python launches the TTS driver and collector by filename. The collector finds scenario exports at runtime. */
+        'tools/tts/runner/{collect,driver}.ts',
+        'tools/tts/scenarios/**/*.scenario.ts',
         /* A service worker, registered by its URL from .storybook/storyImages.ts. */
         'workers/storybook/story-images.sw.ts',
         /* The speech worker imports these pinned adapters by their content-addressed runtime URLs. */
