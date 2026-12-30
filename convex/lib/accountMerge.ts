@@ -371,7 +371,10 @@ async function foldVideoFlag(ctx: MutationCtx, row: Doc<'video_flags'>, twin: Do
   }
   await ctx.db.delete(row._id);
   if (video) {
-    await ctx.db.patch(video._id, { open_flags: Math.max(0, video.open_flags - 1) });
+    await ctx.db.patch(video._id, {
+      open_flags: Math.max(0, video.open_flags - 1),
+      flag_version: (video.flag_version ?? 0) + 1,
+    });
   }
 }
 

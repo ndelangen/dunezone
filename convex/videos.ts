@@ -334,7 +334,7 @@ export const flag = mutation({
       created_at: Date.now(),
       round,
     });
-    await ctx.db.patch(video._id, { open_flags: video.open_flags + 1 });
+    await ctx.db.patch(video._id, { open_flags: video.open_flags + 1, flag_version: (video.flag_version ?? 0) + 1 });
     if (video.open_flags === 0) {
       await ctx.scheduler.runAfter(0, internal.videoAlerts.flagged, {});
     }
@@ -438,7 +438,7 @@ async function flagReasons(ctx: QueryCtx, video: Doc<'videos'>): Promise<string[
   return VIDEO_FLAG_REASONS.filter((_, nth) => found[nth] !== null);
 }
 
-const queueVideoValidator = v.object({ video: videoCardValidator, postedBy: posterValidator });
+const queueVideoValidator = v.object({ video: videoCardValidator, postedBy: posterValidator, seen: v.number() });
 
 /** The admin's page: flagged videos with their reasons, videos nobody has reviewed, and suggested details. */
 export const reviewQueue = adminQuery({
@@ -449,7 +449,7 @@ export const reviewQueue = adminQuery({
         video: videoCardValidator,
         postedBy: posterValidator,
         reasons: v.array(v.string()),
-        flags: v.number(),
+        seen: v.number(),
       })
     ),
     fresh: v.array(queueVideoValidator),
@@ -487,12 +487,16 @@ export const reviewQueue = adminQuery({
           video: card(video),
           postedBy: await poster(video.posted_by),
           reasons: await flagReasons(ctx, video),
-          flags: video.open_flags,
+          seen: video.flag_version ?? 0,
         };
       })
     );
     const fresh = await Promise.all(
-      freshRows.map(async (video) => ({ video: card(video), postedBy: await poster(video.posted_by) }))
+      freshRows.map(async (video) => ({
+        video: card(video),
+        postedBy: await poster(video.posted_by),
+        seen: video.flag_version ?? 0,
+      }))
     );
     const suggestions = await Promise.all(
       suggestionRows.map(async (row) => {
@@ -543,16 +547,17 @@ export const clearOlderFlags = internalMutation({
 
 /**
  * An admin keeps a video: it counts as reviewed and its flags are answered.
- * `flags` is how many flags the admin's page showed, so a flag that arrived since is never answered unseen.
+ * `seen` is the flag version the admin's page showed, so flags that changed since are never answered unseen.
  */
 export const keep = mutation({
-  args: { videoId: v.id('videos'), flags: v.optional(v.number()) },
+  args: { videoId: v.id('videos'), seen: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireAdminUserId(ctx);
     const video = await ctx.db.get('videos', args.videoId);
     if (video) {
-      if (args.flags !== undefined && args.flags !== video.open_flags) {
+      const version = video.flag_version ?? 0;
+      if (args.seen !== undefined && args.seen !== version) {
         refuse('This video was flagged again since you looked. Check its flags, then answer.');
       }
       const round = video.flag_round ?? 0;
@@ -561,6 +566,7 @@ export const keep = mutation({
         reviewed_at: video.reviewed_at ?? Date.now(),
         open_flags: 0,
         flag_round: round + 1,
+        flag_version: version + 1,
       });
     }
     return null;

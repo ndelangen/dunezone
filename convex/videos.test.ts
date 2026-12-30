@@ -306,14 +306,21 @@ test('a video nobody has reviewed waits in the admin queue until it is kept', as
   expect((await admin.query(api.videos.reviewQueue, {})).fresh).toEqual([]);
 });
 
-test('keeping a video is refused when a flag arrived after the admin looked', async () => {
+test('keeping a video is refused when its flags changed after the admin looked', async () => {
   const { admin, viewer, videoId } = await posted();
-  await expect(admin.mutation(api.videos.keep, { videoId, flags: 0 })).resolves.toBeNull();
+  const seen = async () => {
+    const queue = await admin.query(api.videos.reviewQueue, {});
+    return [...queue.flagged, ...queue.fresh][0].seen;
+  };
+  const unflagged = await seen();
   await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
-  await expect(admin.mutation(api.videos.keep, { videoId, flags: 0 })).rejects.toThrow(/flagged again/);
-  const [entry] = (await admin.query(api.videos.reviewQueue, {})).flagged;
-  expect(entry.flags).toBe(1);
-  await admin.mutation(api.videos.keep, { videoId, flags: entry.flags });
+  await expect(admin.mutation(api.videos.keep, { videoId, seen: unflagged })).rejects.toThrow(/flagged again/);
+  /* One admin's page shows one flag; another admin answers it and a new flag arrives, so the count is one again. */
+  const stale = await seen();
+  await admin.mutation(api.videos.keep, { videoId, seen: stale });
+  await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
+  await expect(admin.mutation(api.videos.keep, { videoId, seen: stale })).rejects.toThrow(/flagged again/);
+  await admin.mutation(api.videos.keep, { videoId, seen: await seen() });
   expect((await admin.query(api.videos.reviewQueue, {})).flagged).toEqual([]);
 });
 

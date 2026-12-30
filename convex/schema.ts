@@ -942,6 +942,8 @@ export default defineSchema({
     open_flags: v.number(),
     /** How many times an admin has answered this video's flags; a flag carries the round it was made in. */
     flag_round: v.optional(v.number()),
+    /** Goes up each time this video's open flags change, so an admin's answer can say which flags it saw. */
+    flag_version: v.optional(v.number()),
   })
     .index('by_source_id', ['source_id'])
     .index('by_category_created', ['category', 'created_at'])
