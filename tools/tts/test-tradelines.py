@@ -1,12 +1,11 @@
 """Exercise the Trade line Game Key against the compiled TTS save."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
@@ -39,8 +38,7 @@ Player.Red.seated, Player.Red.steam_id = true, "private-guest"
 class TradeLines(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.save = fresh_save()
 
     def deal(self, change_colors=False, count=2, wait=True):
         lua = self.lua = LuaRuntime()

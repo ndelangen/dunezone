@@ -2,12 +2,12 @@
 
 import json
 import math
-import subprocess
 import unittest
 from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
@@ -64,8 +64,7 @@ def spot(index, radius=16.5):
 class CrestRing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         cls.script = save["LuaScript"] + FIXTURE
 
     def runtime(self):

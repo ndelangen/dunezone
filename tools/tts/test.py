@@ -2,7 +2,6 @@
 
 import json
 import math
-import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +12,7 @@ here = str(Path(__file__).resolve().parent)
 if here not in sys.path:
     sys.path.insert(0, here)
 
+from compiled_table import fresh_save
 from smoke_payments import bid_option_button, check_auction, check_auction_setup, check_charity, check_payments, check_transfers
 from smoke_phases import check_phases, check_revival, check_sudden_death_result, check_weather
 from smoke_setup import check_opening, check_pieces, check_prediction, check_seat_changes, offer_trade, start_play
@@ -503,7 +503,7 @@ def _restore_plan(game, load, wheel, token):
 
 def test_save():
     root = Path(__file__).resolve().parents[2]
-    save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+    save = fresh_save()
     _check_starter(save)
     lua = LuaRuntime()
     game = lua.globals()

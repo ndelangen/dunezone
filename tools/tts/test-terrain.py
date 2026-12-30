@@ -1,12 +1,11 @@
 """Check the board sweep and saves made while the territories are still landing."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, responses, to_python
 
 
@@ -19,8 +18,7 @@ Time = setmetatable({}, {__index=function() return now/60 end})
 class TerrainTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         cls.script = save["LuaScript"] + "\nterrain = Terrain"
 
     def setUp(self):

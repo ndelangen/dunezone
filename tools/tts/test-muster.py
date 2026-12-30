@@ -1,12 +1,11 @@
 """Turn a faction crest during setup to find the reserves and starting territories."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, to_python
 
 
@@ -60,8 +59,7 @@ SECOND = "Start with 10 troops in Arrakeen."
 class MusterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         cls.script = save["LuaScript"] + FIXTURE
 
     def table(self, instructions):

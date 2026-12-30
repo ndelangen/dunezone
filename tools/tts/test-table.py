@@ -2,12 +2,11 @@
 
 import json
 import math
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE
 
 
@@ -80,8 +79,7 @@ return Tabletop
 class TableSupport(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        cls.script = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))["LuaScript"]
+        cls.script = fresh_save()["LuaScript"]
 
     def setUp(self):
         self.lua = LuaRuntime()

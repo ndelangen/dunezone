@@ -1,20 +1,18 @@
 """Check territory name visibility and fit inside stronghold insets."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, to_python
 
 
 class LetteringTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        script = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))["LuaScript"]
+        script = fresh_save()["LuaScript"]
         cls.script = script + "\nreturn Lettering"
 
     def setUp(self):

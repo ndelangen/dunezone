@@ -1,12 +1,11 @@
 """Exercise setup card transfers in the compiled table, including hidden zones and reloads."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from opening_packing import OpeningPacking
 from opening_treachery import OpeningTreachery
 from test import TABLE, to_python
@@ -158,8 +157,7 @@ end
 class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        compiled = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        compiled = fresh_save()
         cls.script = compiled["LuaScript"] + FIXTURE
 
     def setUp(self):

@@ -1,12 +1,11 @@
 """Exercise the central bidder and native hand transfers in the offline table."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, bid_option_button, to_python
 
 
@@ -167,8 +166,7 @@ lot = card(-19.03)
 class AwardTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         cls.script = save["LuaScript"] + """
             seats = {"White", "Red"}
             state.play = saved and JSON.decode(saved) or {
@@ -215,6 +213,23 @@ class AwardTest(unittest.TestCase):
         self.game.saved = self.game.onSave()
         self.game.discardCallbacks()
         self.start()
+
+    def prepare_turns(self):
+        self.execute("""
+            lot.destruct()
+            play.phases = {{id="storm"}, {id="bidding"}}
+            play.auction.count = 1
+            function enter(step)
+                play.phaseStep = step
+                Decks.phase(play)
+                flush()
+            end
+            function refill()
+                draw = card(-19.03)
+                draw.setPosition({-19.03, 1, 3.34})
+            end
+            refill()
+        """)
 
     def sale(self, winner="White", funds=9):
         game = self.game

@@ -1,12 +1,11 @@
 """Run python tools/tts/test-setup.py to exercise the compiled deal with late TTS callbacks."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from setup_deals import OpeningDeals
 from setup_decks import SetupDecks
 from setup_fixtures import LEADERS, PLANNERS, SEATS, inventory, position_xyz, position_xz, setup_data
@@ -92,8 +91,7 @@ end
 class SetupTest(OpeningDeals, SetupDecks, SetupStorm, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.save = fresh_save()
 
     def setUp(self):
         self.new_table(setup_data())

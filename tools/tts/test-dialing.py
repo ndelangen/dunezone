@@ -2,12 +2,12 @@
 
 import itertools
 import json
-import subprocess
 import unittest
-from pathlib import Path
 from typing import NamedTuple, Optional
 
 from lupa.lua52 import LuaRuntime
+
+from compiled_table import fresh_save
 
 
 def face(strength, full, cost=1):
@@ -28,8 +28,7 @@ class Spend(NamedTuple):
 class DialingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         lua = LuaRuntime()
         cls.lua = lua
         lua.globals().JSON = lua.table(decode=lambda raw: lua.table_from(json.loads(raw), recursive=True))

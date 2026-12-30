@@ -1,12 +1,11 @@
 """Run python tools/tts/test-attachments.py to check saves made while models are loading."""
 
 import json
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, responses, to_python
 
 
@@ -32,8 +31,7 @@ def attachments(piece):
 
 class AttachmentTest(unittest.TestCase):
     def setUp(self):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         self.script = save["LuaScript"]
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()

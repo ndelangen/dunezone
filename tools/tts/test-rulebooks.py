@@ -2,12 +2,11 @@
 
 import json
 import re
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from rulebook_catalogue import RulebookCatalogue
 from rulebook_fixtures import INDEX, PAIR, READER, TITLE, TOGGLE_BOOKS, VOTE, WELCOME, pdf
 from rulebook_guide import RulebookGuide
@@ -18,8 +17,7 @@ from test import TABLE, pick_factions, responses, start_draft, to_python
 class RulebookTest(RulebookCatalogue, RulebookGuide, RulebookReaders, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.save = fresh_save()
 
     def setUp(self):
         lua = self.lua = LuaRuntime()

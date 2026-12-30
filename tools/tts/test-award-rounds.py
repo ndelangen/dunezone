@@ -7,23 +7,6 @@ award = import_module("test-award")
 
 
 class AwardRoundTest(award.AwardTest):
-    def prepare_turns(self):
-        self.execute("""
-            lot.destruct()
-            play.phases = {{id="storm"}, {id="bidding"}}
-            play.auction.count = 1
-            function enter(step)
-                play.phaseStep = step
-                Decks.phase(play)
-                flush()
-            end
-            function refill()
-                draw = card(-19.03)
-                draw.setPosition({-19.03, 1, 3.34})
-            end
-            refill()
-        """)
-
     def test_opener_cannot_bid_before_the_host_starts(self):
         old_raise = self.game.bidButton("+")
         self.assertIsNotNone(old_raise)

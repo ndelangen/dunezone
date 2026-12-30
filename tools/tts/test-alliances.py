@@ -2,13 +2,12 @@
 
 import json
 import math
-import subprocess
 import unittest
 from itertools import combinations
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, to_python
 
 
@@ -81,8 +80,7 @@ function startRing() Ring.start(state.play) flush() end
 class AllianceTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         cls.script = save["LuaScript"] + FIXTURE
 
     def table(self, count=6, troop_count=None, planets=None):

@@ -2,13 +2,12 @@
 
 import json
 import math
-import subprocess
 import unittest
-from pathlib import Path
 from string import ascii_lowercase
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, finish_setup, responses, to_python
 
 
@@ -42,8 +41,7 @@ def point(piece):
 class LeaderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.save = fresh_save()
 
     def load(self, state):
         self.table = self.lua.execute(self.save["LuaScript"] + "\nreturn Tabletop")

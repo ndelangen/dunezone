@@ -2,13 +2,12 @@
 
 import json
 import math
-import subprocess
 import unittest
 from importlib import import_module
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, to_python
 
 
@@ -43,8 +42,7 @@ end
 class SnapTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.save = fresh_save()
 
     def load(self, play):
         self.lua.execute(self.save["LuaScript"])

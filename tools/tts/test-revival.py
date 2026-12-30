@@ -3,12 +3,11 @@
 import json
 import math
 import re
-import subprocess
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
+from compiled_table import fresh_save
 from test import TABLE, to_python
 
 
@@ -109,8 +108,7 @@ function printToColor(message, color) notice = message end
 class RevivalTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[2]
-        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        save = fresh_save()
         cls.script = save["LuaScript"] + FIXTURE
 
     def init_table(self, before="", after=""):
