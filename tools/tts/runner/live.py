@@ -1,5 +1,6 @@
 """Replay a scenario on a locally hosted table via the official TTS CLI."""
 
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,28 @@ def _error_code(response):
     return (response.get("error") or {}).get("code")
 
 
+def _read_response(process):
+    try:
+        return json.loads(process.stdout or process.stderr)
+    except ValueError as exc:
+        raise RuntimeError(f"TTS CLI returned no valid JSON (exit {process.returncode}).") from exc
+
+
+def _pending(response):
+    return _error_code(response) == "wait_timeout" or response.get("state") in ("running", "queued")
+
+
+@contextmanager
+def _test_save(folder, save):
+    with tempfile.NamedTemporaryFile(dir=folder, suffix=".json", delete=False) as file:
+        path = Path(file.name)
+    try:
+        path.write_text(json.dumps(save, allow_nan=False), encoding="utf-8")
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
 class Live:
     """Keep one recovery save across a batch. Only replace tables we still control."""
 
@@ -46,16 +69,16 @@ class Live:
         self._instance = None
         self._table = None
         self._loaded = False
+        self._loading = None
+        self._ticket = None
+        self._files = ExitStack()
 
     def _invoke(self, args, stdin=None):
         process = subprocess.run(
             [self.cli, "--json", "--timeout", "30", *args],
             input=stdin, text=True, capture_output=True, timeout=35,
         )
-        try:
-            response = json.loads(process.stdout or process.stderr)
-        except ValueError as exc:
-            raise RuntimeError(f"TTS CLI returned no valid JSON (exit {process.returncode}).") from exc
+        response = _read_response(process)
         if self._instance and response.get("instanceId", self._instance) != self._instance:
             raise RuntimeError("The TTS client restarted during the run.")
         return response
@@ -80,10 +103,7 @@ class Live:
         # A timeout can mean the game has already accepted the action.
         # Poll the original operation. Sending it again could flip a piece twice.
         deadline = time.monotonic() + 35
-        while time.monotonic() < deadline:
-            timed_out = _error_code(response) == "wait_timeout"
-            if not timed_out and response.get("state") not in ("running", "queued"):
-                break
+        while _pending(response) and time.monotonic() < deadline:
             response = self._poll_once(response)
         return response
 
@@ -94,7 +114,10 @@ class Live:
         return self._invoke(["poll", response["operationId"], "--instance", response["instanceId"]])
 
     def _command(self, *args, stdin=None, pin=True):
-        response = self._poll(self._submit(args, stdin, pin))
+        return self._result(self._submit(args, stdin, pin), args)
+
+    def _result(self, ticket, args):
+        response = self._poll(ticket)
         if response.get("error") or response.get("state") != "succeeded":
             detail = response.get("error") or response.get("state", "unknown result")
             raise RuntimeError(f"TTS {' '.join(args[:2])} failed. {detail}")
@@ -105,9 +128,8 @@ class Live:
         if self._table and state.get("phase") == "loading":
             self._command("wait", "ready", "--seconds", "25")
             state = self._command("status")
-        ready = all((state.get("ready"), state.get("tableId"), state.get("creatorAvailable")))
-        local = state.get("authority") == "local_player_and_host_creator" and not state.get("serverId")
-        if not ready or not local:
+        if not all((state.get("ready"), state.get("tableId"), state.get("creatorAvailable"),
+                    state.get("authority") == "local_player_and_host_creator", not state.get("serverId"))):
             raise RuntimeError("Live tests require a ready, locally hosted table without a server ID.")
         return state
 
@@ -120,41 +142,57 @@ class Live:
 
     def _replace(self, path):
         before = self._table
-        accepted = self._command("saves", "load", path.name)
+        # Keep the operation ID until the game confirms the exact table we own.
+        # A timeout during polling must not submit another load.
+        self._loading = path
+        self._ticket = None
+        self._ticket = self._invoke(["--expect-table", before, "--no-wait", "saves", "load", path.name])
+        self._finish_load()
+        self._wait_for_table(before)
+
+    def _finish_load(self):
+        if self._ticket is None:
+            raise RuntimeError("The client did not acknowledge the load. Cannot identify the table.")
+        accepted = self._result(self._ticket, ("saves", "load"))
         new_id = accepted.get("tableId")
-        if not new_id or new_id == before:
+        if not new_id or new_id == self._table:
             raise RuntimeError(f"TTS did not identify the new table. Recovery save at {self.backup}.")
         # Pin the accepted load before waiting. A failing wait still needs cleanup,
         # and a different table cannot be claimed by the wait's response.
         self._table = new_id
-        self._loaded = path != self.backup
+        self._loaded = self._loading != self.backup
+        self._loading = None
+
+    def _wait_for_table(self, before):
         ready = self._command("wait", "table-changed", "--after-table", before, "--seconds", "25", pin=False)
-        if ready["tableId"] != new_id:
+        if ready["tableId"] != self._table:
             raise RuntimeError("The host changed tables while the test save was loading.")
         self._host()
 
-    def load(self, save):
-        self._host()
+    def _backup(self):
         if not self.saves.is_dir():
             raise RuntimeError("Set TTS_SAVES_DIR to the local Tabletop Simulator Saves folder.")
-        if not self.backup:
-            backup = self.saves / f"Before TTS scenarios {uuid.uuid4().hex}.json"
-            self._command("saves", "save", backup.name)
-            if not backup.is_file() or not backup.stat().st_size:
-                raise RuntimeError(f"TTS wrote no backup at {backup}. Check TTS_SAVES_DIR.")
-            self.backup = backup
-            print(f"TTS recovery save at {backup}", file=sys.stderr, flush=True)
+        backup = self.saves / f"Before TTS scenarios {uuid.uuid4().hex}.json"
+        self._command("saves", "save", backup.name)
+        if not backup.is_file() or not backup.stat().st_size:
+            raise RuntimeError(f"TTS wrote no backup at {backup}. Check TTS_SAVES_DIR.")
+        self.backup = backup
+        print(f"TTS recovery save at {backup}", file=sys.stderr, flush=True)
 
+    def _start_observing(self):
         self._log = self._command("logs", "--limit", "1")["latestSequence"]
         self._events = self._command("events", "--limit", "1")["latestCursor"]
-        with tempfile.NamedTemporaryFile(dir=self.saves, suffix=".json", delete=False, mode="w") as file:
-            path = Path(file.name)
-        try:
-            path.write_text(json.dumps(save, allow_nan=False), encoding="utf-8")
-            self._replace(path)
-            self._check(loading=True)
-        finally:
-            path.unlink(missing_ok=True)
+
+    def load(self, save):
+        if self._loading:
+            raise RuntimeError("The previous TTS load is still unconfirmed.")
+        self._host()
+        if not self.backup:
+            self._backup()
+        self._start_observing()
+        path = self._files.enter_context(_test_save(self.saves, save))
+        self._replace(path)
+        self._check(loading=True)
 
     @staticmethod
     def _check_event_page(page):
@@ -216,15 +254,18 @@ class Live:
     def frame_count(self):
         return int(self._command("lua", "run", "--stdin", stdin="return Time.frame_count")["value"])
 
+    def _wait_frames(self, frames):
+        target = self.frame_count() + frames
+        deadline = time.monotonic() + 10 + frames / 15
+        while self.frame_count() < target:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"TTS did not advance {frames} frames.")
+            time.sleep(.05)
+
     def advance(self, frames):
         """Wait at least this many real engine frames. The desktop clock never pauses."""
         if frames:
-            target = self.frame_count() + frames
-            deadline = time.monotonic() + 10 + frames / 15
-            while self.frame_count() < target:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"TTS did not advance {frames} frames.")
-                time.sleep(.05)
+            self._wait_frames(frames)
         self._check()
 
     def flip(self, guid, color=None):
@@ -243,9 +284,13 @@ class Live:
         return image
 
     def close(self):
-        if self._loaded:
-            try:
+        try:
+            if self._loading:
+                self._finish_load()
+            if self._loaded:
                 self._host()
                 self._replace(self.backup)
-            except Exception as exc:
-                raise RuntimeError(f"{exc} Check the table. Recovery save at {self.backup}.") from exc
+        except Exception as exc:
+            raise RuntimeError(f"{exc} Check the table. Recovery save at {self.backup}.") from exc
+        finally:
+            self._files.close()

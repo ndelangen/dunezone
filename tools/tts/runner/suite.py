@@ -48,15 +48,18 @@ def scenario_files(paths):
 
 
 def is_scenario(node):
-    return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    if not node.name.startswith("test_"):
+        return False
+    if isinstance(node, ast.AsyncFunctionDef):
+        raise ValueError("Scenario functions must be synchronous.")
+    return True
 
 
 def test_names(path):
     tree = ast.parse(path.read_bytes(), filename=str(path))
-    tests = [node for node in tree.body if is_scenario(node)]
-    if any(isinstance(node, ast.AsyncFunctionDef) for node in tests):
-        raise ValueError("Scenario functions must be synchronous.")
-    names = [node.name for node in tests]
+    names = [node.name for node in tree.body if is_scenario(node)]
     if not names or len(set(names)) != len(names):
         raise ValueError("Expected distinct top-level functions named test_*(table).")
     return names
@@ -122,12 +125,22 @@ def exercise(table, run):
     return result
 
 
+def stop_windows_tree(process):
+    try:
+        subprocess.run(["taskkill.exe", "/T", "/F", "/PID", str(process.pid)],
+                       capture_output=True, check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        process.kill()
+
+
 def stop_worker(process):
     if os.name == "posix":
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+    elif os.name == "nt":
+        stop_windows_tree(process)
     else:
         process.kill()
     process.wait()
@@ -217,6 +230,13 @@ def suite_error(name):
     return {"file": "runner", "name": name, "runs": {}, "seconds": 0, "error": traceback.format_exc()}
 
 
+def run_scenarios(args, evidence, live):
+    if sys.flags.optimize:
+        raise RuntimeError("Run without -O so Python assertions execute.")
+    for i, scenario in enumerate(discover(args.paths, args.filter), 1):
+        yield run_case(scenario, evidence / f"case-{i:03}", args, live)
+
+
 def run(args):
     from .live import Live
     from .reports import report
@@ -227,10 +247,7 @@ def run(args):
     started = time.monotonic()
     live = Live() if args.engine != "sim" else None
     try:
-        if sys.flags.optimize:
-            raise RuntimeError("Run without -O so Python assertions execute.")
-        for i, scenario in enumerate(discover(args.paths, args.filter), 1):
-            results.append(run_case(scenario, evidence / f"case-{i:03}", args, live))
+        results.extend(run_scenarios(args, evidence, live))
         if not results:
             raise RuntimeError("No matching scenarios found. Check the paths and --filter.")
     except BaseException:

@@ -7,10 +7,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
 from runner.session import compare, matches
-from runner.suite import scenario_imports
+from runner.suite import scenario_imports, stop_windows_tree
 
 
 class SuiteTest(unittest.TestCase):
@@ -140,6 +141,30 @@ with open("compiler", "w") as lock:
             with self.assertRaises(AssertionError):
                 compare([check], checks)
         self.assertFalse(matches({"x": False}, {"x": 0}))
+
+    def test_windows_timeout_targets_the_worker_and_its_children(self):
+        worker = Mock(pid=57)
+        with patch("runner.suite.subprocess.run") as command:
+            stop_windows_tree(worker)
+            self.assertEqual(command.call_args.args[0], ["taskkill.exe", "/T", "/F", "/PID", "57"])
+            worker.kill.assert_not_called()
+            command.side_effect = FileNotFoundError()
+            stop_windows_tree(worker)
+            worker.kill.assert_called_once()
+
+    def test_rejects_boolean_tolerances(self):
+        self.scenario("invalid", """
+def test_approx(table):
+    table.approx(1, True)
+
+def test_checkpoint(table):
+    table.load()
+    table.checkpoint("value", "1", tolerance=False)
+""")
+        report = self.cli(1)
+        self.assertEqual(report["failed"], 2)
+        for case in report["cases"]:
+            self.assertIn("tolerance must be a number", case["error"])
 
     def test_numeric_tolerance_is_explicit_and_saved(self):
         self.scenario("position", """

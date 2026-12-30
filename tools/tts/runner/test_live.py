@@ -23,11 +23,15 @@ class LiveTest(unittest.TestCase):
         self.loads = []
         self.live._invoke = Mock(side_effect=self.host)
 
-    def host(self, args, stdin):
+    def host(self, args, stdin=None):
+        if args[:1] == ["poll"]:
+            return self.dispatch(args)
         if args[:1] == ["--expect-table"]:
             if args[1] != self.table:
                 return {"state": "failed", "error": {"code": "stale_table", "message": "table changed"}}
             args = args[2:]
+            if args[:1] == ["--no-wait"]:
+                args = args[1:]
         elif args[0] not in ("wait", "status"):
             self.fail(f"Missing table precondition on {args[0]}")
         return self.dispatch(args)
@@ -70,7 +74,7 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(self.live.backup.is_file())
 
     def test_failed_wait_still_restores_the_accepted_save(self):
-        def interrupted(args, stdin):
+        def interrupted(args, stdin=None):
             if args[:2] == ["wait", "table-changed"] and self.table == "first":
                 raise TimeoutError("wait expired")
             return self.host(args, stdin)
@@ -80,8 +84,47 @@ class LiveTest(unittest.TestCase):
         self.live.close()
         self.assertEqual(self.loads, ["first", "original"])
 
+    def test_recover_by_polling_after_losing_the_load_response(self):
+        polls = []
+
+        def delayed(args, stdin=None):
+            if args[2:5] == ["--no-wait", "saves", "load"] and self.table == "original":
+                self.request = args
+                return {"state": "queued", "operationId": "loading", "instanceId": "client"}
+            if args[0] == "poll":
+                polls.append(args[1])
+                if len(polls) == 1:
+                    raise TimeoutError("lost response")
+                return self.host(self.request)
+            return self.host(args, stdin)
+
+        self.live._invoke.side_effect = delayed
+        with patch("runner.live.time.sleep"):
+            with self.assertRaises(TimeoutError):
+                self.live.load({"SaveName": "first"})
+            with self.assertRaisesRegex(RuntimeError, "unconfirmed"):
+                self.live.load({"SaveName": "second"})
+            self.live.close()
+        self.assertEqual(polls, ["loading", "loading"])
+        self.assertEqual(self.loads, ["first", "original"])
+        self.assertEqual(list(self.live.saves.iterdir()), [self.live.backup])
+
+    def test_unacknowledged_load_reports_recovery_and_never_guesses_table(self):
+        def disconnected(args, stdin=None):
+            result = self.host(args, stdin)
+            if "--no-wait" in args:
+                raise TimeoutError("client timed out")
+            return result
+        self.live._invoke.side_effect = disconnected
+        with self.assertRaises(TimeoutError):
+            self.live.load({"SaveName": "first"})
+        with self.assertRaisesRegex(RuntimeError, "Cannot identify.*Recovery save at"):
+            self.live.close()
+        self.assertEqual(self.loads, ["first"])
+        self.assertTrue(self.live.backup.exists())
+
     def test_unrelated_load_during_wait_is_never_claimed(self):
-        def competing(args, stdin):
+        def competing(args, stdin=None):
             if args[:2] == ["wait", "table-changed"]:
                 self.table = "someone-else"
             return self.host(args, stdin)

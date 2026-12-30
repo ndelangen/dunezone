@@ -17,15 +17,19 @@ TABLES = {
 }
 
 
+def validate_save(save):
+    if not isinstance(save, dict) or not isinstance(save.get("ObjectStates", []), list):
+        raise ValueError("Expected a TTS save with an ObjectStates array.")
+    if save.get("Table") and save["Table"] not in TABLES:
+        raise ValueError(f"Unknown TTS table prefab {save['Table']!r}. Check the saved Table field.")
+
+
 def read_save(save):
     if save is None:
         raise ValueError("Pass a TTS save to table.load() or supply --save.")
     if isinstance(save, (str, Path)):
         save = json.loads(Path(save).read_text(encoding="utf-8-sig"))
-    if not isinstance(save, dict) or not isinstance(save.get("ObjectStates", []), list):
-        raise ValueError("Expected a TTS save with an ObjectStates array.")
-    if save.get("Table") and save["Table"] not in TABLES:
-        raise ValueError(f"Unknown TTS table prefab {save['Table']!r}. Check the saved Table field.")
+    validate_save(save)
     return save
 
 
@@ -35,6 +39,8 @@ def check_frames(frames):
 
 
 def check_tolerance(tolerance):
+    if type(tolerance) not in (float, int):
+        raise ValueError("tolerance must be a number")
     if not math.isfinite(tolerance) or tolerance < 0:
         raise ValueError("tolerance must be finite and nonnegative")
 
