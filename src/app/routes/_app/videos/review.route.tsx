@@ -1,101 +1,61 @@
 import { Group, Stack, Text } from '@mantine/core';
 import { createFileRoute } from '@tanstack/react-router';
+import { EmptyResults } from '@ui/block/EmptyResults';
+import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { EmptyNote } from '@ui/content/EmptyNote';
+import { Pending } from '@ui/content/Pending';
 import { StatusBadge } from '@ui/content/StatusBadge';
+import { HoldAction } from '@ui/control/HoldAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
-import { Check, Flag, Hourglass, Trash2, X } from 'lucide-react';
+import { Check, Flag, Hourglass, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useAnswerVideoSuggestion, useKeepVideo, useRemoveVideo, useVideoReviewQueue, videoRefusal } from '@db/videos';
+import type { Video, VideoPoster } from '@db/videos';
+import { useViewerIsAdmin, useViewerUserId } from '@app/db/viewerAccess';
+import { pageHead } from '@app/routes/pageTitle';
+
 import styles from './review.module.css';
 import { VideoRow } from './videoParts';
-import { videoBySlug } from './videos';
-import type { Video } from './videos';
 
 /*
- * PROTOTYPE (design round two, 2026-12-30): the admin's page for everything the community posted that no admin has looked at yet.
- * Flags first, since those are what an admin is alerted about, then new videos, then suggested tags and language corrections.
- * Every entry and name here is sample data; the buttons only take the entry off the list.
+ * The admin's page for everything the community posted that no admin has looked at yet.
+ * Flags first, since those are what an admin is emailed about, then new videos, then suggested tags and language corrections.
+ * Everything listed is already live; deciding only takes the mark off, or takes the thing off the site.
  */
 
 export const Route = createFileRoute('/_app/videos/review')({
+  head: () => pageHead('Videos to review', { noindex: true }),
   component: ReviewPage,
 });
 
-type Entry = Readonly<{ id: string; video: Video; note: ReactNode; by: string; when: string }>;
+type Entry = Readonly<{
+  id: string;
+  video: Video;
+  note: ReactNode;
+  by: string;
+  keep: () => void;
+  /** Taking the thing off: a video is removed for good, so that asks to be held; a suggestion is only declined. */
+  drop: ReactNode;
+}>;
 
-const FLAGS: readonly Entry[] = [
-  {
-    id: 'flag-1',
-    video: videoBySlug('sLXvi9V98B0'),
-    note: (
-      <>
-        <StatusBadge tone="negative" icon={<Flag size={12} aria-hidden />}>
-          Flagged
-        </StatusBadge>
-        <Text size="sm">Its details are wrong</Text>
-      </>
-    ),
-    by: 'Chani',
-    when: '2 hours ago',
-  },
-];
+const SUGGESTED: Record<'language' | 'ruleset' | 'faction', string> = {
+  language: 'Language',
+  ruleset: 'Related Ruleset',
+  faction: 'Related faction',
+};
 
-const NEW_VIDEOS: readonly Entry[] = [
-  {
-    id: 'new-1',
-    video: videoBySlug('hiofWvad3vQ'),
-    note: (
-      <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
-        Awaiting review
-      </StatusBadge>
-    ),
-    by: 'Stilgar',
-    when: 'yesterday',
-  },
-];
-
-const change = (label: string, value: string) => (
-  <>
-    <Text size="sm" c="dimmed">
-      {label}
-    </Text>
-    <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
-      {value}
-    </StatusBadge>
-  </>
-);
-
-const SUGGESTIONS: readonly Entry[] = [
-  {
-    id: 'tag-1',
-    video: videoBySlug('hiofWvad3vQ'),
-    note: change('Related faction', 'Emperor'),
-    by: 'Irulan',
-    when: '3 hours ago',
-  },
-  {
-    id: 'tag-2',
-    video: videoBySlug('hiofWvad3vQ'),
-    note: change('Related Ruleset', 'GF9'),
-    by: 'Irulan',
-    when: '3 hours ago',
-  },
-  {
-    id: 'tag-3',
-    video: videoBySlug('Js_WINTqtjo'),
-    note: change('Language', 'English, was German'),
-    by: 'Gurney',
-    when: 'yesterday',
-  },
-];
+const by = (poster: VideoPoster) => poster?.username ?? 'a member';
 
 function ReviewPage() {
+  const userId = useViewerUserId();
+  const admin = useViewerIsAdmin();
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
@@ -106,68 +66,137 @@ function ReviewPage() {
         />
       </PageLayout.Header>
       <PageLayout.Content>
-        <Stack gap="xl" className={styles.column}>
-          <Queue
-            title="Flagged"
-            help={
-              'A viewer flagged these, and you were alerted.\nThe video stays up, marked as flagged, until you decide.'
-            }
-            entries={FLAGS}
-            keep="Keep it"
-            drop="Remove video"
-            done="No flags left."
-          />
-          <Queue
-            title="New videos"
-            help={'Posted and live, marked as awaiting review.\nApproving takes the mark off.'}
-            entries={NEW_VIDEOS}
-            keep="Approve"
-            drop="Remove video"
-            done="No new videos left."
-          />
-          <Queue
-            title="Suggested details"
-            help={'Tags and corrections from viewers, live with a dashed edge.\nAccepting makes them ordinary.'}
-            entries={SUGGESTIONS}
-            keep="Accept"
-            drop="Decline"
-            done="No suggestions left."
-            dropIcon={<X size={16} />}
-          />
-        </Stack>
+        {admin ? (
+          <Queues />
+        ) : (
+          <Surface padding="xl">
+            {userId === undefined ? (
+              <Pending>Checking who you are</Pending>
+            ) : (
+              <EmptyResults title="Only admins review videos">
+                Flag a video on its own page and an admin will have a look.
+              </EmptyResults>
+            )}
+          </Surface>
+        )}
       </PageLayout.Content>
     </PageLayout>
   );
 }
 
-/* One kind of thing to review, as a list; deciding on an entry takes it off the list. */
+function Queues() {
+  const { data } = useVideoReviewQueue();
+  const keep = useKeepVideo();
+  const remove = useRemoveVideo();
+  const answer = useAnswerVideoSuggestion();
+  const [refusal, setRefusal] = useState<string | null>(null);
+  if (!data) {
+    return <Pending>Loading what waits for review</Pending>;
+  }
+  const onError = (error: Error) => setRefusal(videoRefusal(error));
+  const removal = (video: Video) => (
+    <HoldAction
+      label="Remove video"
+      verb="remove"
+      pending={remove.isPending}
+      onConfirm={() => remove.mutate({ videoId: video.id }, { onError })}
+    />
+  );
+  const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons }) => ({
+    id: video.id,
+    video,
+    note: (
+      <>
+        <StatusBadge tone="negative" icon={<Flag size={12} aria-hidden />}>
+          Flagged
+        </StatusBadge>
+        <Text size="sm">{reasons.join(', ')}</Text>
+      </>
+    ),
+    by: `Posted by ${by(postedBy)}`,
+    keep: () => keep.mutate({ videoId: video.id }, { onError }),
+    drop: removal(video),
+  }));
+  const fresh: Entry[] = data.fresh.map(({ video, postedBy }) => ({
+    id: video.id,
+    video,
+    note: (
+      <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+        Awaiting review
+      </StatusBadge>
+    ),
+    by: `Posted by ${by(postedBy)}`,
+    keep: () => keep.mutate({ videoId: video.id }, { onError }),
+    drop: removal(video),
+  }));
+  const suggestions: Entry[] = data.suggestions.map((suggestion) => ({
+    id: suggestion.id,
+    video: suggestion.video,
+    note: (
+      <>
+        <Text size="sm" c="dimmed">
+          {SUGGESTED[suggestion.kind]}
+        </Text>
+        <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+          {suggestion.kind === 'language' ? `${suggestion.value}, was ${suggestion.video.language}` : suggestion.value}
+        </StatusBadge>
+      </>
+    ),
+    by: `Suggested by ${by(suggestion.suggestedBy)}`,
+    keep: () => answer.mutate({ suggestionId: suggestion.id, accept: true }, { onError }),
+    drop: (
+      <LabeledAction
+        intent="negative"
+        icon={<X size={16} />}
+        onClick={() => answer.mutate({ suggestionId: suggestion.id, accept: false }, { onError })}
+      >
+        Decline
+      </LabeledAction>
+    ),
+  }));
+  return (
+    <Stack gap="xl" className={styles.column}>
+      {refusal ? <Notice tone="caution">{refusal}</Notice> : null}
+      <Queue
+        title="Flagged"
+        help={'A viewer flagged these, and you were emailed.\nThe video stays up, marked as flagged, until you decide.'}
+        entries={flagged}
+        keep="Keep it"
+        done="No flags left."
+      />
+      <Queue
+        title="New videos"
+        help={'Posted and live, marked as awaiting review.\nApproving takes the mark off.'}
+        entries={fresh}
+        keep="Approve"
+        done="No new videos left."
+      />
+      <Queue
+        title="Suggested details"
+        help={'Tags and corrections from viewers, live and marked as suggested.\nAccepting makes them ordinary.'}
+        entries={suggestions}
+        keep="Accept"
+        done="No suggestions left."
+      />
+    </Stack>
+  );
+}
+
+/* One kind of thing to review, as a list; a decided entry leaves the list when the backend says so. */
 function Queue({
   title,
   help,
   entries,
   keep,
-  drop,
   done,
-  dropIcon = <Trash2 size={16} />,
-}: Readonly<{
-  title: string;
-  help: string;
-  entries: readonly Entry[];
-  keep: string;
-  drop: string;
-  done: string;
-  dropIcon?: ReactNode;
-}>) {
-  const [decided, setDecided] = useState<readonly string[]>([]);
-  const open = entries.filter((entry) => !decided.includes(entry.id));
-  const decide = (id: string) => setDecided((list) => [...list, id]);
+}: Readonly<{ title: string; help: string; entries: readonly Entry[]; keep: string; done: string }>) {
   return (
-    <Section title={`${title} (${open.length})`} help={help}>
-      {open.length === 0 ? (
+    <Section title={`${title} (${entries.length})`} help={help}>
+      {entries.length === 0 ? (
         <EmptyNote>{done}</EmptyNote>
       ) : (
         <Stack gap="md">
-          {open.map((entry) => (
+          {entries.map((entry) => (
             <Surface key={entry.id} padding="sm" className={styles.entry}>
               <div>
                 <VideoRow video={entry.video} plain summary={false} mark={false} />
@@ -175,16 +204,14 @@ function Queue({
               <Stack gap="xs" className={styles.entryNote}>
                 <Group gap="xs">{entry.note}</Group>
                 <Text size="xs" c="dimmed">
-                  {`By ${entry.by}, ${entry.when}`}
+                  {entry.by}
                 </Text>
               </Stack>
               <Group gap="sm" className={styles.entryActions}>
-                <LabeledAction intent="positive" icon={<Check size={16} />} onClick={() => decide(entry.id)}>
+                <LabeledAction intent="positive" icon={<Check size={16} />} onClick={entry.keep}>
                   {keep}
                 </LabeledAction>
-                <LabeledAction intent="negative" icon={dropIcon} onClick={() => decide(entry.id)}>
-                  {drop}
-                </LabeledAction>
+                {entry.drop}
               </Group>
             </Surface>
           ))}

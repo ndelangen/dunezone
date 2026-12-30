@@ -1,6 +1,7 @@
 import type { VideoCategory, VideoSuggestionKind } from '@shared/videos/videos';
 import type { FunctionReturnType } from 'convex/server';
 
+import { db } from '@db/core';
 import { toLiveQueryResult, useLiveMutation, useLiveQuery } from '@app/db/core/live';
 
 import { api } from '../../../convex/_generated/api';
@@ -59,9 +60,7 @@ export function useFlagVideo() {
 }
 
 export function useSuggestVideoDetail() {
-  return useLiveMutation<{ videoId: Id<'videos'>; kind: VideoSuggestionKind; value: string }, null>(
-    api.videos.suggest
-  );
+  return useLiveMutation<{ videoId: Id<'videos'>; kind: VideoSuggestionKind; value: string }, null>(api.videos.suggest);
 }
 
 export function useKeepVideo() {
@@ -73,9 +72,7 @@ export function useRemoveVideo() {
 }
 
 export function useAnswerVideoSuggestion() {
-  return useLiveMutation<{ suggestionId: Id<'video_suggestions'>; accept: boolean }, null>(
-    api.videos.answerSuggestion
-  );
+  return useLiveMutation<{ suggestionId: Id<'video_suggestions'>; accept: boolean }, null>(api.videos.answerSuggestion);
 }
 
 /** The sentence a refused video action gave, or a plain fallback: the backend refuses in words meant for the person. */
@@ -84,25 +81,11 @@ export function videoRefusal(error: unknown): string {
   return typeof data === 'string' ? data : 'That did not work. Try again in a moment.';
 }
 
-type OEmbed = { title?: unknown; author_name?: unknown };
-
 /**
- * Reads a YouTube video's title and channel from YouTube's public oEmbed address, straight from the browser.
- * Null when YouTube does not know the video or cannot be reached; the form then asks for both by hand.
- * Twitch has no such address without an account, so its recordings are always typed in.
+ * A YouTube video's title and channel as YouTube reports them, read through the backend because the page may not call YouTube itself.
+ * Null when YouTube does not know the video;
+ * the form then asks for both by hand.
  */
-export async function lookUpYouTubeVideo(sourceId: string, signal?: AbortSignal) {
-  try {
-    const watch = encodeURIComponent(`https://www.youtube.com/watch?v=${sourceId}`);
-    const response = await fetch(`https://www.youtube.com/oembed?format=json&url=${watch}`, { signal });
-    if (!response.ok) {
-      return null;
-    }
-    const found = (await response.json()) as OEmbed;
-    return typeof found.title === 'string' && typeof found.author_name === 'string'
-      ? { title: found.title, channel: found.author_name }
-      : null;
-  } catch {
-    return null;
-  }
+export async function lookUpYouTubeVideo(sourceId: string) {
+  return await db.action(api.videoLookup.youtube, { sourceId });
 }

@@ -213,6 +213,7 @@ import type * as steamAuth from "../steamAuth.js";
 import type * as treacheryTrackerTool from "../treacheryTrackerTool.js";
 import type * as types from "../types.js";
 import type * as videoAlerts from "../videoAlerts.js";
+import type * as videoLookup from "../videoLookup.js";
 import type * as videos from "../videos.js";
 
 import type {
@@ -428,6 +429,7 @@ const fullApi: ApiFromModules<{
   treacheryTrackerTool: typeof treacheryTrackerTool;
   types: typeof types;
   videoAlerts: typeof videoAlerts;
+  videoLookup: typeof videoLookup;
   videos: typeof videos;
 }> = anyApi as unknown as typeof fullApi;
 

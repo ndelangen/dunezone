@@ -1,5 +1,6 @@
 import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { resolveAsset } from '@shared/media/resolveAsset';
+import type { VideoCategory } from '@shared/videos/videos';
 import { Link } from '@tanstack/react-router';
 import { formatStableDate } from '@ui/content/dates';
 import { StatusBadge } from '@ui/content/StatusBadge';
@@ -7,33 +8,19 @@ import type { StatusBadgeTone } from '@ui/content/StatusBadge';
 import { IconAction } from '@ui/control/IconAction';
 import { Surface } from '@ui/surface';
 import clsx from 'clsx';
-import {
-  Clock,
-  Flag,
-  GraduationCap,
-  Hourglass,
-  Languages,
-  Megaphone,
-  Microscope,
-  Play,
-  Radio,
-  Swords,
-} from 'lucide-react';
+import { Clock, Flag, GraduationCap, Hourglass, Languages, Megaphone, Microscope, Play, Swords } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import type { Video } from '@db/videos';
 import { Token } from '@game/assets/faction/token/Token';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
 import { BASE_FACTION_TOKENS } from '../baseFactionTokens';
 import styles from './videoParts.module.css';
 import { categoryOf, lengthOf, sourceName } from './videos';
-import type { BaseFaction, Video, VideoCategory } from './videos';
 
-/*
- * PROTOTYPE parts shared by the videos design variants (2026-12-30): the picture frame, the marks, and the two shapes a video takes in a list.
- * Each variant arranges these; the look of one video stays the same from variant to variant so the layouts are what differ.
- */
+/* The parts the videos pages share: the picture frame, the marks, and the two shapes a video takes in a list. */
 
 const CATEGORY_TONE: Record<VideoCategory, StatusBadgeTone> = {
   teaching: 'positive',
@@ -78,7 +65,7 @@ export function ReviewMark({ video }: Readonly<{ video: Video }>) {
   ) : null;
 }
 
-/** Where a video opens: its own page, carrying the watch page's design variant along when a story names one. */
+/** Where a video opens: its own page, addressed by the video's id at its source. */
 export function WatchLink({
   video,
   className,
@@ -86,16 +73,16 @@ export function WatchLink({
   id,
 }: Readonly<{ video: Video; className?: string; children: ReactNode; id?: string }>) {
   return (
-    <Link to="/videos/watch" search={{ v: video.slug }} className={className} id={id}>
+    <Link to="/videos/watch" search={{ v: video.sourceId }} className={className} id={id}>
       {children}
     </Link>
   );
 }
 
 /**
- * The picture of a video at 16:9, with its length and, for a stream that is on now, a live mark.
+ * The picture of a video at 16:9, with its length when known and its language when not English.
  * A YouTube video shows its own thumbnail;
- * an example, or a picture that does not load, shows a dark frame with a play mark.
+ * a Twitch recording, or a picture that does not load, shows a dark frame with a play mark.
  */
 export function VideoFrame({
   video,
@@ -107,7 +94,7 @@ export function VideoFrame({
   const [step, setStep] = useState(0);
   const setFailed = (_failed: true) => setStep((current) => current + 1);
   const picture =
-    video.source === 'youtube' && video.sourceId && step < sizes.length
+    video.source === 'youtube' && step < sizes.length
       ? `https://i.ytimg.com/vi/${video.sourceId}/${sizes[step]}.jpg`
       : null;
   return (
@@ -124,20 +111,17 @@ export function VideoFrame({
       ) : (
         <div className={styles.noPicture} aria-hidden>
           <Play size={large ? 44 : 26} />
-          <Text size="xs">{video.example ? 'Example video' : sourceName(video.source)}</Text>
+          <Text size="xs">{sourceName(video.source)}</Text>
         </div>
       )}
       {bare ? null : (
         <span className={styles.frameMarks}>
-          {video.live ? (
-            <StatusBadge tone="negative" icon={<Radio size={12} aria-hidden />}>
-              Live
-            </StatusBadge>
-          ) : null}
           {video.language === 'English' ? null : (
             <StatusBadge icon={<Languages size={12} aria-hidden />}>{video.language}</StatusBadge>
           )}
-          <StatusBadge icon={<Clock size={12} aria-hidden />}>{lengthOf(video.minutes)}</StatusBadge>
+          {video.minutes === null ? null : (
+            <StatusBadge icon={<Clock size={12} aria-hidden />}>{lengthOf(video.minutes)}</StatusBadge>
+          )}
         </span>
       )}
     </div>
@@ -154,7 +138,9 @@ export function VideoByline({ video, withDate = true }: Readonly<{ video: Video;
       </Text>
       {withDate ? (
         <Text size="xs" c="dimmed" lh={1.4} lineClamp={1}>
-          {`Recorded ${formatStableDate(video.recorded)}`}
+          {video.recordedOn === null
+            ? `Added ${formatStableDate(new Date(video.addedAt).toISOString())}`
+            : `Recorded ${formatStableDate(video.recordedOn)}`}
         </Text>
       ) : null}
     </Stack>
@@ -170,7 +156,7 @@ const smallTexture = (background: FactionTokenData['background']): FactionTokenD
 export function FactionTokens({
   factions,
   size = 'sm',
-}: Readonly<{ factions: readonly BaseFaction[]; size?: 'sm' | 'md' }>) {
+}: Readonly<{ factions: readonly string[]; size?: 'sm' | 'md' }>) {
   return (
     <span className={styles.tokens} data-size={size} role="list" aria-label="Factions at the table">
       {factions.map((name) => {
@@ -221,7 +207,7 @@ export function VideoTile({
             </WatchLink>
           </Text>
           <VideoByline video={video} />
-          {tokens && video.factions ? <FactionTokens factions={video.factions} /> : null}
+          {tokens && video.factions.length > 0 ? <FactionTokens factions={video.factions} /> : null}
         </div>
       </div>
     </Surface>
@@ -264,13 +250,13 @@ export function VideoRow({
             {video.title}
           </WatchLink>
         </Text>
-        {summary ? (
+        {summary && video.summary ? (
           <Text size="sm" c="dimmed" lh={1.4} lineClamp={2}>
             {video.summary}
           </Text>
         ) : null}
         <VideoByline video={video} />
-        {tokens && video.factions ? <FactionTokens factions={video.factions} /> : null}
+        {tokens && video.factions.length > 0 ? <FactionTokens factions={video.factions} /> : null}
       </div>
     </>
   );
@@ -289,19 +275,24 @@ export function VideoRow({
   );
 }
 
+/* The source's own player, started at once: the reader already pressed play on the picture. */
+function embedAddress(video: Video): string {
+  return video.source === 'youtube'
+    ? `https://www.youtube-nocookie.com/embed/${video.sourceId}?autoplay=1`
+    : `https://player.twitch.tv/?video=${video.sourceId}&parent=${window.location.hostname}&autoplay=true`;
+}
+
 /**
  * The player: the video's picture with a play button, and the source's own player only once the reader presses it, so nothing loads from YouTube or Twitch before then.
- * An example has no video behind it, so its button only shows the frame.
  */
 export function VideoPlayer({ video }: Readonly<{ video: Video }>) {
   const [playing, setPlaying] = useState<string | null>(null);
-  const canPlay = video.source === 'youtube' && video.sourceId !== undefined;
   return (
     <div className={styles.player}>
-      {playing === video.slug && canPlay ? (
+      {playing === video.sourceId ? (
         <iframe
           className={styles.embed}
-          src={`https://www.youtube-nocookie.com/embed/${video.sourceId}?autoplay=1`}
+          src={embedAddress(video)}
           title={video.title}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
@@ -316,7 +307,7 @@ export function VideoPlayer({ video }: Readonly<{ video: Video }>) {
               icon={<Play size={28} />}
               size="xl"
               emphasis="strong"
-              onClick={() => setPlaying(video.slug)}
+              onClick={() => setPlaying(video.sourceId)}
             />
           </div>
         </>

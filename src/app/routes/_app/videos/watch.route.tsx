@@ -1,103 +1,139 @@
 import { Divider, Group, Popover, Radio, Select, Stack, Text, Tooltip } from '@mantine/core';
+import {
+  VIDEO_FACTIONS,
+  VIDEO_FLAG_REASONS,
+  VIDEO_LANGUAGES,
+  VIDEO_RULESETS,
+  videoSourceUrl,
+} from '@shared/videos/videos';
+import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
+import { EmptyResults } from '@ui/block/EmptyResults';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
+import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { formatStableDate } from '@ui/content/dates';
 import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
+import { Pending } from '@ui/content/Pending';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { SelectableRow } from '@ui/control/SelectableRow';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { ChipList } from '@ui/list/ChipList';
 import { Stats } from '@ui/list/Stats';
+import { Surface } from '@ui/surface';
 import { Card } from '@ui/surface/Card';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { CalendarDays, Clock, ExternalLink, Flag, Hourglass, Pencil, Plus, Send } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useFlagVideo, useSuggestVideoDetail, useVideoPage, useViewerFlaggedVideo, videoRefusal } from '@db/videos';
+import type { Video, VideoPage, VideoPoster } from '@db/videos';
+import { useViewerUserId } from '@app/db/viewerAccess';
+import { pageHead } from '@app/routes/pageTitle';
+
 import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from './videoParts';
-import { categoryOf, lengthOf, newestFirst, sourceName, videoBySlug, videosIn } from './videos';
-import type { BaseFaction, Video } from './videos';
+import { categoryOf, lengthOf, sourceName } from './videos';
 import styles from './watch.module.css';
 
 /*
- * PROTOTYPE (design round two, 2026-12-30): one video's page, the extra-wide theatre Norbert picked, with what he asked for added.
- * A video is posted at once and marked until an admin has looked; a viewer can flag it, suggest a related faction or Ruleset, and correct its language.
- * `v` names the video, `viewer=out` shows it signed out. Nothing is sent anywhere.
+ * One video's page: an extra-wide screen, then one pane with everything about it.
+ * A video shows as soon as it is posted and is marked until an admin has looked;
+ * a signed-in viewer can flag it, suggest a related faction or Ruleset, and correct its language.
+ * `v` names the video by its id at its source.
  */
 
 export const Route = createFileRoute('/_app/videos/watch')({
-  validateSearch: (search: Record<string, unknown>): { v?: string; viewer?: 'out' } => ({
-    ...(typeof search.v === 'string' ? { v: search.v } : {}),
-    ...(search.viewer === 'out' ? { viewer: 'out' as const } : {}),
-  }),
+  validateSearch: (search: Record<string, unknown>): { v?: string } =>
+    typeof search.v === 'string' ? { v: search.v } : {},
+  head: () => pageHead('Video'),
   component: WatchPage,
 });
-
-const FACTIONS: readonly BaseFaction[] = [
-  'Atreides',
-  'Harkonnen',
-  'Emperor',
-  'Spacing Guild',
-  'Fremen',
-  'Bene Gesserit',
-];
-const RULESETS = ['GF9', 'Dreamrules', 'KISS'];
-const LANGUAGES = ['English', 'German', 'French', 'Spanish', 'Italian', 'Polish', 'Dutch', 'Another language'];
-const FLAG_REASONS = [
-  'Not about the Dune board game',
-  'Its details are wrong',
-  'Offensive or spam',
-  'The video is gone',
-];
 
 const SIGN_IN = 'Sign in to help';
 const PENDING = 'Suggested by a viewer.\nAn admin will review this.';
 
 type Tag = Readonly<{ name: string; pending: boolean }>;
 
-/* What a viewer has changed on this page: every suggestion shows at once, marked until an admin has looked. */
-function useVideoEdits(video: Video) {
-  const [language, setLanguage] = useState<Tag>({ name: video.language, pending: false });
-  const [rulesets, setRulesets] = useState<readonly Tag[]>([
-    ...(video.ruleset ? [{ name: video.ruleset, pending: false }] : []),
-    ...(video.suggested?.rulesets ?? []).map((name) => ({ name, pending: true })),
-  ]);
-  const [factions, setFactions] = useState<readonly Tag[]>([
-    ...(video.factions ?? []).map((name) => ({ name, pending: false })),
-    ...(video.suggested?.factions ?? []).map((name) => ({ name, pending: true })),
-  ]);
-  const [flagged, setFlagged] = useState(video.review === 'flagged');
-  const add = (list: readonly Tag[], name: string) =>
-    list.some((tag) => tag.name === name) ? list : [...list, { name, pending: true }];
+/**
+ * What the page shows of a video's language, Rulesets and factions, and the ways to change them.
+ * A suggestion is saved at once and comes back from the backend marked as waiting, so everyone sees it, not only who made it.
+ */
+function useVideoEdits({ video, suggested }: VideoPage) {
+  const suggest = useSuggestVideoDetail();
+  const flag = useFlagVideo();
+  const mine = useViewerFlaggedVideo(video.sourceId);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const waiting = (kind: VideoSuggestionKind) => suggested.filter((entry) => entry.kind === kind);
+  const tags = (settled: readonly string[], kind: VideoSuggestionKind): Tag[] => [
+    ...settled.map((name) => ({ name, pending: false })),
+    ...waiting(kind).map(({ value }) => ({ name: value, pending: true })),
+  ];
+  const send = (kind: VideoSuggestionKind) => (value: string) => {
+    setRefusal(null);
+    suggest.mutate({ videoId: video.id, kind, value }, { onError: (error) => setRefusal(videoRefusal(error)) });
+  };
+  const language = waiting('language').at(-1);
   return {
-    language,
-    rulesets,
-    factions,
-    flagged,
-    correctLanguage: (name: string) => setLanguage({ name, pending: name !== video.language }),
-    addRuleset: (name: string) => setRulesets((list) => add(list, name)),
-    addFaction: (name: string) => setFactions((list) => add(list, name)),
-    flag: () => setFlagged(true),
+    language: language ? { name: language.value, pending: true } : { name: video.language, pending: false },
+    rulesets: tags(video.rulesets, 'ruleset'),
+    factions: tags(video.factions, 'faction'),
+    flagged: video.review === 'flagged',
+    flaggedByViewer: mine,
+    refusal,
+    correctLanguage: send('language'),
+    addRuleset: send('ruleset'),
+    addFaction: send('faction'),
+    flag: (reason: string) => {
+      setRefusal(null);
+      flag.mutate({ videoId: video.id, reason }, { onError: (error) => setRefusal(videoRefusal(error)) });
+    },
   };
 }
 
 type Edits = ReturnType<typeof useVideoEdits>;
 
 function WatchPage() {
-  const { v, viewer } = Route.useSearch();
-  const video = videoBySlug(v);
-  /* Keyed by the video, so one video's suggestions never show on the next. */
-  return <Theatre key={video.slug} video={video} signedIn={viewer !== 'out'} />;
+  const { v } = Route.useSearch();
+  const { data } = useVideoPage(v ?? '');
+  const signedIn = useViewerUserId() != null;
+  if (data === undefined) {
+    return (
+      <PageLayout>
+        <PageLayout.Content>
+          <Pending>Loading the video</Pending>
+        </PageLayout.Content>
+      </PageLayout>
+    );
+  }
+  return data === null ? <Missing /> : <Theatre key={data.video.id} page={data} signedIn={signedIn} />;
 }
 
-function Theatre({ video, signedIn }: Readonly<{ video: Video; signedIn: boolean }>) {
-  const edits = useVideoEdits(video);
+/* No video has this address: it was never posted, or an admin took it off. */
+function Missing() {
+  return (
+    <PageLayout>
+      <PageLayout.Header size="compact">
+        <PageTitle title="Video not found" breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>} />
+      </PageLayout.Header>
+      <PageLayout.Content>
+        <Surface padding="xl">
+          <EmptyResults title="This video is not on Dune Zone">
+            It may have been taken off, or the link is wrong.
+          </EmptyResults>
+        </Surface>
+      </PageLayout.Content>
+    </PageLayout>
+  );
+}
+
+function Theatre({ page, signedIn }: Readonly<{ page: VideoPage; signedIn: boolean }>) {
+  const { video } = page;
+  const edits = useVideoEdits(page);
   return (
     <PageLayout>
       <PageLayout.Header size="collapsed">
@@ -126,8 +162,9 @@ function Theatre({ video, signedIn }: Readonly<{ video: Video; signedIn: boolean
           </div>
           <div className={styles.column}>
             <Stack gap="lg">
-              <ReviewNotice video={video} flagged={edits.flagged} />
-              <About video={video} edits={edits} signedIn={signedIn} />
+              <ReviewNotice page={page} />
+              {edits.refusal ? <Notice tone="caution">{edits.refusal}</Notice> : null}
+              <About page={page} edits={edits} signedIn={signedIn} />
             </Stack>
           </div>
         </Stack>
@@ -137,8 +174,8 @@ function Theatre({ video, signedIn }: Readonly<{ video: Video; signedIn: boolean
 }
 
 /* Above the details, only when the video is not settled: it was flagged, or it was posted and no admin has looked yet. */
-function ReviewNotice({ video, flagged }: Readonly<{ video: Video; flagged: boolean }>) {
-  if (flagged) {
+function ReviewNotice({ page: { video, postedBy } }: Readonly<{ page: VideoPage }>) {
+  if (video.review === 'flagged') {
     return (
       <Notice tone="caution" title="This video has been flagged">
         An admin will have a look soon.
@@ -147,12 +184,15 @@ function ReviewNotice({ video, flagged }: Readonly<{ video: Video; flagged: bool
   }
   return video.review === 'new' ? (
     <Notice tone="neutral" title="New on Dune Zone">
-      {`${video.postedBy} posted this video on ${formatStableDate(video.added)}. An admin will review it.`}
+      {`${posterName(postedBy)} posted this video on ${addedOn(video)}. An admin will review it.`}
     </Notice>
   ) : null;
 }
 
-const factionFigure = (name: string) => <FactionTokens factions={[name as BaseFaction]} />;
+const posterName = (poster: VideoPoster) => poster?.username ?? 'A member';
+const addedOn = (video: Video) => formatStableDate(new Date(video.addedAt).toISOString());
+
+const factionFigure = (name: string) => <FactionTokens factions={[name]} />;
 
 /**
  * One line of tags, all from the kit: the settled ones as a chip list, and each suggested one as a pending badge that says on hover that an admin will review it.
@@ -273,10 +313,13 @@ function SuggestIcon({
 /* Flagging: a reason, then send. Once flagged the page says so on top, and the button says it is done. */
 function FlagAction({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
   const [opened, setOpened] = useState(false);
-  const [reason, setReason] = useState(FLAG_REASONS[0]);
-  if (edits.flagged || !signedIn) {
+  const [reason, setReason] = useState<string>(VIDEO_FLAG_REASONS[0]);
+  if (edits.flaggedByViewer || !signedIn) {
     return (
-      <LabeledAction icon={<Flag size={16} />} disabledReason={edits.flagged ? 'Already flagged' : SIGN_IN}>
+      <LabeledAction
+        icon={<Flag size={16} />}
+        disabledReason={edits.flaggedByViewer ? 'You flagged this video' : SIGN_IN}
+      >
         Flag this video
       </LabeledAction>
     );
@@ -295,7 +338,7 @@ function FlagAction({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: bool
             input={
               <Radio.Group aria-label="What is wrong with it?" value={reason} onChange={setReason}>
                 <Stack gap="xs">
-                  {FLAG_REASONS.map((entry) => (
+                  {VIDEO_FLAG_REASONS.map((entry) => (
                     <Radio key={entry} value={entry} label={entry} color="selected" />
                   ))}
                 </Stack>
@@ -308,7 +351,7 @@ function FlagAction({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: bool
               intent="negative"
               icon={<Flag size={16} />}
               onClick={() => {
-                edits.flag();
+                edits.flag(reason);
                 setOpened(false);
               }}
             >
@@ -325,11 +368,7 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
   return (
     <LabeledAction
       icon={<ExternalLink size={16} />}
-      href={
-        video.source === 'youtube'
-          ? `https://www.youtube.com/watch?v=${video.sourceId ?? ''}`
-          : 'https://www.twitch.tv/'
-      }
+      href={videoSourceUrl(video)}
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -353,7 +392,7 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
               icon={<Pencil size={14} />}
               signedIn={signedIn}
               title="What language is spoken?"
-              options={LANGUAGES}
+              options={VIDEO_LANGUAGES}
               placeholder="Pick a language"
               send="Correct"
               onSend={edits.correctLanguage}
@@ -372,7 +411,7 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
               icon={<Plus size={14} />}
               signedIn={signedIn}
               title="Which Ruleset is related?"
-              options={RULESETS}
+              options={VIDEO_RULESETS}
               placeholder="Pick a Ruleset"
               onSend={edits.addRuleset}
             />
@@ -390,7 +429,7 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
               icon={<Plus size={14} />}
               signedIn={signedIn}
               title="Which faction is related?"
-              options={FACTIONS}
+              options={VIDEO_FACTIONS}
               placeholder="Pick a faction"
               onSend={edits.addFaction}
             />
@@ -401,80 +440,67 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
   );
 }
 
-/* A video's chapters as a list of moments; pressing one would move the player there. */
-function Chapters({ video }: Readonly<{ video: Video }>) {
-  return (
-    <ol className={styles.chapters}>
-      {(video.chapters ?? []).map((chapter) => (
-        <li key={chapter.at}>
-          <SelectableRow onSelect={() => undefined}>
-            <span className={styles.chapterAt}>{chapter.at}</span>
-            {chapter.label}
-          </SelectableRow>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /**
  * Everything about the video on one pane under the screen, the layout Norbert picked (2026-12-30).
  * Left, what it is: its kind and the facts that tell videos apart (length, when it was recorded), the summary, who made and posted it, then the language, Rulesets and factions with the way to suggest one.
+ * Right, what to watch next: more of its kind.
  * The two actions, watching it at its source and flagging it, stand in the toolbar beside the way back.
- * Right, where to go: its chapters when it has them, then what to watch next.
  */
-function About({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits; signedIn: boolean }>) {
-  const next = newestFirst(videosIn(video.category))
-    .filter((other) => other.slug !== video.slug)
-    .slice(0, video.chapters ? 2 : 4);
+function About({ page, edits, signedIn }: Readonly<{ page: VideoPage; edits: Edits; signedIn: boolean }>) {
+  const { video, postedBy, more } = page;
+  const facts = [
+    ...(video.minutes === null
+      ? []
+      : [
+          {
+            key: 'length',
+            icon: <Clock size={16} />,
+            value: lengthOf(video.minutes),
+            label: `${lengthOf(video.minutes)} long`,
+          },
+        ]),
+    ...(video.recordedOn === null
+      ? []
+      : [
+          {
+            key: 'recorded',
+            icon: <CalendarDays size={16} />,
+            value: `Recorded ${formatStableDate(video.recordedOn)}`,
+            label: `Recorded on ${formatStableDate(video.recordedOn)}`,
+          },
+        ]),
+  ];
   return (
     <Card title={video.title} padding="xl">
       <div className={styles.split}>
         <Stack gap="lg" align="flex-start">
           <Group gap="lg">
             <CategoryMark video={video} />
-            <Stats
-              items={[
-                {
-                  key: 'length',
-                  icon: <Clock size={16} />,
-                  value: lengthOf(video.minutes),
-                  label: `${lengthOf(video.minutes)} long`,
-                },
-                {
-                  key: 'recorded',
-                  icon: <CalendarDays size={16} />,
-                  value: `Recorded ${formatStableDate(video.recorded)}`,
-                  label: `Recorded on ${formatStableDate(video.recorded)}`,
-                },
-              ]}
-            />
+            {facts.length === 0 ? null : <Stats items={facts} />}
           </Group>
-          <Text fz="lg" lh={1.5}>
-            {video.summary}
-          </Text>
+          {video.summary ? (
+            <Text fz="lg" lh={1.5}>
+              {video.summary}
+            </Text>
+          ) : null}
           <Text size="sm" c="dimmed" lh={1.5}>
             {`By ${video.channel} on ${sourceName(video.source)}. `}
-            {`Added to Dune Zone on ${formatStableDate(video.added)} by ${video.postedBy}.`}
+            {`Added to Dune Zone on ${addedOn(video)} by ${posterName(postedBy)}.`}
           </Text>
           <Divider w="100%" />
           <Related edits={edits} signedIn={signedIn} />
         </Stack>
-        <Stack gap="lg">
-          {video.chapters ? (
-            <Stack gap="xs">
-              <Eyebrow tone="accent">Chapters</Eyebrow>
-              <Chapters video={video} />
-            </Stack>
-          ) : null}
-          <Stack gap="xs">
-            <Eyebrow tone="accent">{`More ${categoryOf(video).label.toLowerCase()}`}</Eyebrow>
+        <Stack gap="xs">
+          <Eyebrow tone="accent">{`More ${categoryOf(video).label.toLowerCase()}`}</Eyebrow>
+          {more.length === 0 ? (
+            <EmptyNote>Nothing else here yet.</EmptyNote>
+          ) : (
             <Stack gap={0}>
-              {next.map((other) => (
-                <VideoRow key={other.slug} video={other} plain summary={false} mark={false} />
+              {more.map((other) => (
+                <VideoRow key={other.id} video={other} plain summary={false} mark={false} />
               ))}
             </Stack>
-          </Stack>
+          )}
         </Stack>
       </div>
     </Card>

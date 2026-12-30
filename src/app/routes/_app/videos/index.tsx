@@ -1,10 +1,14 @@
 import { Anchor, Checkbox, Group, Select, Stack, Text, ThemeIcon } from '@mantine/core';
+import { VIDEO_LANGUAGES } from '@shared/videos/videos';
+import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
+import { Pending } from '@ui/content/Pending';
 import { CallToAction } from '@ui/control/CallToAction';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
@@ -14,18 +18,21 @@ import { fadingItemClass, ScrollLane } from '@ui/list/ScrollLane';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowRight, Video as VideoIcon } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Video as VideoIcon } from 'lucide-react';
 import { useState } from 'react';
+
+import { useVideoCategory, useVideoShelves } from '@db/videos';
+import type { Video } from '@db/videos';
+import { useViewerIsAdmin } from '@app/db/viewerAccess';
+import { pageHead } from '@app/routes/pageTitle';
 
 import styles from './index.module.css';
 import { CategoryIcon, CategoryMark, ReviewMark, VideoByline, VideoFrame, VideoTile } from './videoParts';
-import { CATEGORIES, newestFirst, VIDEOS, videosIn } from './videos';
-import type { Video, VideoCategory, VideoSource } from './videos';
+import { CATEGORIES } from './videos';
 
 /*
- * PROTOTYPE (design round two, 2026-12-30): the videos page as shelves, the layout Norbert picked, on fixture data.
+ * The videos page as shelves, the layout Norbert picked (2026-12-30).
  * `category` opens one category whole, the page a shelf's "All" link leads to.
- * Nothing here ships as it is; it is rebuilt properly once the design is settled.
  */
 
 const CATEGORY_IDS = CATEGORIES.map((category) => category.id);
@@ -35,6 +42,7 @@ export const Route = createFileRoute('/_app/videos/')({
     const category = CATEGORY_IDS.find((id) => id === search.category);
     return category ? { category } : {};
   },
+  head: () => pageHead('Videos'),
   component: VideosPage,
 });
 
@@ -60,10 +68,22 @@ function ShelvesPage() {
         <Stack gap="xl">
           <Shelves />
           <SuggestAVideo />
+          <ReviewLink />
         </Stack>
       </PageLayout.Content>
     </PageLayout>
   );
+}
+
+/* For admins only: the way to the page where posts, flags and suggestions wait. */
+function ReviewLink() {
+  return useViewerIsAdmin() ? (
+    <Group justify="flex-end">
+      <LabeledAction icon={<ShieldCheck size={16} />} renderRoot={(props) => <Link {...props} to="/videos/review" />}>
+        Review videos
+      </LabeledAction>
+    </Group>
+  ) : null;
 }
 
 /* Under the shelves: the way to post a video that is not here yet. */
@@ -90,13 +110,13 @@ function SuggestAVideo() {
   );
 }
 
-const seeAll = (category: (typeof CATEGORIES)[number]) => (
+const seeAll = (category: (typeof CATEGORIES)[number], total: number) => (
   <Anchor
     renderRoot={(props) => <Link {...props} to="/videos" search={{ category: category.id }} />}
     fw={700}
     size="sm"
   >
-    All {videosIn(category.id).length} {category.label.toLowerCase()} <ArrowRight size={14} aria-hidden />
+    All {total} {category.label.toLowerCase()} <ArrowRight size={14} aria-hidden />
   </Anchor>
 );
 
@@ -116,13 +136,15 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
           <CategoryMark video={video} />
           <ReviewMark video={video} />
         </Group>
-        <Text c="dimmed" lh={1.5}>
-          {video.summary}
-        </Text>
+        {video.summary ? (
+          <Text c="dimmed" lh={1.5}>
+            {video.summary}
+          </Text>
+        ) : null}
         <VideoByline video={video} />
         <CallToAction
           direction="forward"
-          renderRoot={(props) => <Link {...props} to="/videos/watch" search={{ v: video.slug }} />}
+          renderRoot={(props) => <Link {...props} to="/videos/watch" search={{ v: video.sourceId }} />}
         >
           Watch
         </CallToAction>
@@ -137,34 +159,45 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
  * Reads like a streaming service: the reader sees every category at once and browses by sliding.
  */
 function Shelves() {
-  const newest = newestFirst(VIDEOS).find((video) => !video.example) ?? VIDEOS[0];
+  const { data } = useVideoShelves();
+  if (!data) {
+    return <Pending>Loading videos</Pending>;
+  }
   return (
     <>
-      <Featured video={newest} eyebrow="Newest" />
-      {CATEGORIES.map((category) => (
-        <Section
-          key={category.id}
-          title={category.label}
-          help={category.about}
-          icon={<CategoryIcon category={category.id} size={20} />}
-          action={seeAll(category)}
-        >
-          <div className={styles.shelf}>
-            <ScrollLane as="ul" aria-label={category.label} focusable fade="items">
-              {newestFirst(videosIn(category.id)).map((video) => (
-                <li key={video.slug} className={styles.shelfCell}>
-                  <VideoTile video={video} tokens className={fadingItemClass} />
-                </li>
-              ))}
-            </ScrollLane>
-          </div>
-        </Section>
-      ))}
+      {data.featured ? <Featured video={data.featured} eyebrow="Newest" /> : null}
+      {CATEGORIES.map((category) => {
+        const shelf = data.shelves.find((entry) => entry.category === category.id);
+        const videos = shelf?.videos ?? [];
+        return (
+          <Section
+            key={category.id}
+            title={category.label}
+            help={category.about}
+            icon={<CategoryIcon category={category.id} size={20} />}
+            action={videos.length === 0 ? undefined : seeAll(category, shelf?.total ?? videos.length)}
+          >
+            {videos.length === 0 ? (
+              <EmptyNote>{`No ${category.label.toLowerCase()} posted yet.`}</EmptyNote>
+            ) : (
+              <div className={styles.shelf}>
+                <ScrollLane as="ul" aria-label={category.label} focusable fade="items">
+                  {videos.map((video) => (
+                    <li key={video.id} className={styles.shelfCell}>
+                      <VideoTile video={video} tokens className={fadingItemClass} />
+                    </li>
+                  ))}
+                </ScrollLane>
+              </div>
+            )}
+          </Section>
+        );
+      })}
     </>
   );
 }
 
-const LANGUAGES = ['Every language', ...new Set(VIDEOS.map((video) => video.language))];
+const LANGUAGES: string[] = ['Every language', ...VIDEO_LANGUAGES];
 const ORDERS = ['Newest on Dune Zone', 'Most recently recorded', 'Oldest recording first'];
 
 /**
@@ -176,7 +209,10 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
   const [language, setLanguage] = useState(LANGUAGES[0]);
   const [order, setOrder] = useState(ORDERS[0]);
   const [sources, setSources] = useState<VideoSource[]>(['youtube', 'twitch']);
-  const shown = [...videosIn(category.id)]
+  const { data: videos } = useVideoCategory(category.id);
+  /* A video with no recording date sorts by the day it was added. */
+  const recorded = (video: Video) => video.recordedOn ?? new Date(video.addedAt).toISOString().slice(0, 10);
+  const shown = [...(videos ?? [])]
     .filter(
       (video) =>
         sources.includes(video.source) &&
@@ -185,11 +221,11 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
     )
     .sort((first, second) => {
       if (order === ORDERS[0]) {
-        return second.added.localeCompare(first.added);
+        return second.addedAt - first.addedAt;
       }
       return order === ORDERS[1]
-        ? second.recorded.localeCompare(first.recorded)
-        : first.recorded.localeCompare(second.recorded);
+        ? recorded(second).localeCompare(recorded(first))
+        : recorded(first).localeCompare(recorded(second));
     });
   const orderSelect = (
     <Select
@@ -272,14 +308,22 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="lg">
-          {shown.length === 0 ? (
+          {videos === undefined ? <Pending>{`Loading ${category.label.toLowerCase()}`}</Pending> : null}
+          {videos !== undefined && shown.length === 0 ? (
             <Surface padding="xl">
-              <EmptyResults title="No video matches">Try fewer words, another language or another source.</EmptyResults>
+              {videos.length === 0 ? (
+                <EmptyResults title={`No ${category.label.toLowerCase()} yet`}>Post the first one below.</EmptyResults>
+              ) : (
+                <EmptyResults title="No video matches">
+                  Try fewer words, another language or another source.
+                </EmptyResults>
+              )}
             </Surface>
-          ) : (
+          ) : null}
+          {shown.length === 0 ? null : (
             <TileGrid size="wide" aria-label={category.label}>
               {shown.map((video) => (
-                <VideoTile key={video.slug} video={video} tokens />
+                <VideoTile key={video.id} video={video} tokens />
               ))}
             </TileGrid>
           )}

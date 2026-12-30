@@ -30,6 +30,7 @@ import type {
   WithSeedReferences,
   WorkerIdentity,
 } from './protocol';
+import { VIDEO_SEED } from './videoSeed';
 
 const STORY_TIME = '2026-01-01T12:00:00.000Z';
 const VIEWER_KEY = 'storybook-viewer';
@@ -230,6 +231,50 @@ function baselineDatabase(): StorybookDatabase {
     answered_by: ref(VIEWER_KEY),
     created_at: STORY_TIME,
   });
+  for (const video of VIDEO_SEED) {
+    const key = `video:${video.source_id}`;
+    const added = Date.parse(`${video.added}T12:00:00.000Z`);
+    baseline.videos.push({
+      $key: key,
+      source: 'youtube',
+      source_id: video.source_id,
+      title: video.title,
+      channel: video.channel,
+      category: video.category,
+      language: video.language,
+      recorded_on: video.recorded_on,
+      minutes: video.minutes,
+      summary: video.summary,
+      rulesets: [...video.rulesets],
+      factions: [...video.factions],
+      posted_by: ref(VIEWER_KEY),
+      created_at: added,
+      ...(video.review === 'new' ? {} : { reviewed_at: added }),
+      open_flags: video.review === 'flagged' ? 1 : 0,
+    });
+    if (video.review === 'flagged') {
+      baseline.video_flags.push({
+        video_id: ref(key),
+        flagged_by: ref(VIEWER_KEY),
+        reason: 'Wrong category or details',
+        created_at: added,
+      });
+    }
+    for (const [kind, values] of [
+      ['ruleset', video.suggested?.rulesets ?? []],
+      ['faction', video.suggested?.factions ?? []],
+    ] as const) {
+      for (const value of values) {
+        baseline.video_suggestions.push({
+          video_id: ref(key),
+          kind,
+          value,
+          suggested_by: ref(VIEWER_KEY),
+          created_at: added,
+        });
+      }
+    }
+  }
   baseline.admin_settings.push({
     key: 'publication',
     publication_pickup_enabled: true,

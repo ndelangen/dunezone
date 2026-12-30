@@ -1,43 +1,137 @@
-import { Checkbox, Group, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { Checkbox, Group, NumberInput, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import {
+  VIDEO_FACTIONS,
+  VIDEO_LANGUAGES,
+  VIDEO_NOTE_MAX,
+  VIDEO_RULESETS,
+  VIDEO_TITLE_MAX,
+  parseVideoLink,
+} from '@shared/videos/videos';
+import type { VideoCategory, VideoLink } from '@shared/videos/videos';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
-import { formatStableDate } from '@ui/content/dates';
-import { Eyebrow } from '@ui/content/Eyebrow';
 import { HelpMark } from '@ui/content/HelpMark';
+import { Pending } from '@ui/content/Pending';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
-import { ArrowRight, Link as LinkIcon, Send } from 'lucide-react';
-import { useState } from 'react';
+import { Link as LinkIcon, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+import { lookUpYouTubeVideo, usePostVideo, videoRefusal } from '@db/videos';
+import { useViewerUserId } from '@app/db/viewerAccess';
+import { pageHead } from '@app/routes/pageTitle';
 
 import styles from './suggest.module.css';
-import { VideoRow } from './videoParts';
-import { CATEGORIES, videoBySlug } from './videos';
-import type { VideoCategory } from './videos';
+import { CATEGORIES } from './videos';
 
 /*
- * PROTOTYPE (design round two, 2026-12-30): posting a video.
+ * Posting a video.
  * Anyone signed in posts a link and it shows at once, marked until an admin has looked (Norbert, 2026-12-30).
- * The language and the recording date are read from the source and can be corrected here; nothing is sent anywhere.
- * The link field starts filled with a real video so the design shows what a pasted link turns into.
+ * A YouTube link fills in its own title and channel; a Twitch recording, or a video YouTube will not describe, asks for both.
  */
 
 export const Route = createFileRoute('/_app/videos/suggest')({
+  head: () => pageHead('Post a video', { noindex: true }),
   component: SuggestPage,
 });
 
-const PASTED = videoBySlug('IF-YAIOuNUk');
-const PASTED_LINK = `https://www.youtube.com/watch?v=${PASTED.slug}`;
-const LANGUAGES = ['English', 'German', 'French', 'Spanish', 'Italian', 'Polish', 'Dutch', 'Another language'];
+type Found = Readonly<{ title: string; channel: string }>;
+/* What is known about the pasted link: nothing yet, being looked up, found, or to be typed by hand. */
+type Lookup = { state: 'idle' | 'looking' | 'manual' } | { state: 'found'; found: Found };
+
+/*
+ * Looks a YouTube link up once it reads as one.
+ * The answer is kept with the id it answers, so a later link never shows an earlier one's title.
+ */
+function useLookup(link: VideoLink | null): Lookup {
+  const [answer, setAnswer] = useState<{ sourceId: string; found: Found | null } | null>(null);
+  const youtubeId = link?.source === 'youtube' ? link.sourceId : null;
+  useEffect(() => {
+    if (youtubeId === null) {
+      return;
+    }
+    let current = true;
+    void lookUpYouTubeVideo(youtubeId)
+      .catch(() => null)
+      .then((found) => {
+        if (current) {
+          setAnswer({ sourceId: youtubeId, found });
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [youtubeId]);
+  if (link === null) {
+    return { state: 'idle' };
+  }
+  if (youtubeId === null) {
+    return { state: 'manual' };
+  }
+  if (answer?.sourceId !== youtubeId) {
+    return { state: 'looking' };
+  }
+  return answer.found ? { state: 'found', found: answer.found } : { state: 'manual' };
+}
 
 function SuggestPage() {
-  const [link, setLink] = useState(PASTED_LINK);
+  const navigate = useNavigate();
+  const signedIn = useViewerUserId() != null;
+  const post = usePostVideo();
+  const [link, setLink] = useState('');
+  const [title, setTitle] = useState('');
+  const [channel, setChannel] = useState('');
   const [category, setCategory] = useState<VideoCategory>('play');
-  const [language, setLanguage] = useState(PASTED.language);
-  const [posted, setPosted] = useState(false);
+  const [language, setLanguage] = useState<string>(VIDEO_LANGUAGES[0]);
+  const [recordedOn, setRecordedOn] = useState('');
+  const [minutes, setMinutes] = useState<number | string>('');
+  const [ruleset, setRuleset] = useState<string | null>(null);
+  const [factions, setFactions] = useState<string[]>([]);
+  const [summary, setSummary] = useState('');
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  const parsed = parseVideoLink(link);
+  const lookup = useLookup(parsed);
+  const named = lookup.state === 'found' ? lookup.found : { title: title.trim(), channel: channel.trim() };
+  const unreadable = link.trim() !== '' && parsed === null;
+  const blocked = (() => {
+    if (!signedIn) {
+      return 'Sign in to post a video';
+    }
+    if (parsed === null) {
+      return 'Paste a YouTube or Twitch link first';
+    }
+    if (lookup.state === 'looking') {
+      return 'Looking the video up';
+    }
+    return named.title === '' || named.channel === '' ? 'Give the video its title and channel' : undefined;
+  })();
+
+  const send = () => {
+    setRefusal(null);
+    post.mutate(
+      {
+        link,
+        ...named,
+        category,
+        language,
+        recordedOn: recordedOn === '' ? null : recordedOn,
+        minutes: typeof minutes === 'number' ? minutes : null,
+        rulesets: ruleset ? [ruleset] : [],
+        factions,
+        summary,
+      },
+      {
+        onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
+        onError: (error) => setRefusal(videoRefusal(error)),
+      }
+    );
+  };
+
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
@@ -52,7 +146,8 @@ function SuggestPage() {
           <Stack gap="lg">
             <ControlBlock
               title="Link to the video"
-              description="A YouTube or Twitch address."
+              description={'A YouTube video, or a Twitch recording\n(twitch.tv/videos/…).'}
+              warning={unreadable ? 'That is not a YouTube video or a Twitch recording.' : undefined}
               input={(field) => (
                 <TextInput
                   {...field}
@@ -63,12 +158,40 @@ function SuggestPage() {
                 />
               )}
             />
-            {link.trim() === '' ? null : (
-              <Stack gap="xs">
-                <Eyebrow tone="accent">We found this video</Eyebrow>
-                <VideoRow video={PASTED} plain summary={false} mark={false} />
-              </Stack>
-            )}
+            {lookup.state === 'looking' ? <Pending>Looking the video up</Pending> : null}
+            {lookup.state === 'found' ? (
+              <Notice tone="positive" title={lookup.found.title}>
+                {`By ${lookup.found.channel} on YouTube.`}
+              </Notice>
+            ) : null}
+            {lookup.state === 'manual' ? (
+              <div className={styles.pair}>
+                <ControlBlock
+                  title="Title"
+                  description="As it reads at its source."
+                  input={(field) => (
+                    <TextInput
+                      {...field}
+                      maxLength={VIDEO_TITLE_MAX}
+                      value={title}
+                      onChange={(event) => setTitle(event.currentTarget.value)}
+                    />
+                  )}
+                />
+                <ControlBlock
+                  title="Channel"
+                  description="Who made the video."
+                  input={(field) => (
+                    <TextInput
+                      {...field}
+                      maxLength={VIDEO_TITLE_MAX}
+                      value={channel}
+                      onChange={(event) => setChannel(event.currentTarget.value)}
+                    />
+                  )}
+                />
+              </div>
+            ) : null}
             <ControlBlock
               title="What kind of video is it?"
               input={
@@ -98,42 +221,66 @@ function SuggestPage() {
             <div className={styles.pair}>
               <ControlBlock
                 title="Language spoken"
-                description={'Detected from the video.\nChange it if it is wrong.'}
+                description="Viewers can correct it later."
                 input={(field) => (
                   <Select
                     {...field}
-                    data={LANGUAGES}
+                    data={[...VIDEO_LANGUAGES]}
                     value={language}
-                    onChange={(value) => setLanguage(value ?? PASTED.language)}
+                    onChange={(value) => setLanguage(value ?? VIDEO_LANGUAGES[0])}
                     allowDeselect={false}
                   />
                 )}
               />
               <ControlBlock
-                title="Recorded on"
-                description={'Taken from the video.\nChange it if it was recorded earlier.'}
-                input={(field) => <TextInput {...field} defaultValue={formatStableDate(PASTED.recorded)} />}
+                title="Recorded on (optional)"
+                description="The day it was recorded or published."
+                input={(field) => (
+                  <TextInput
+                    {...field}
+                    type="date"
+                    value={recordedOn}
+                    onChange={(event) => setRecordedOn(event.currentTarget.value)}
+                  />
+                )}
               />
             </div>
-            <ControlBlock
-              title="Ruleset (optional)"
-              description={'The rules the video teaches,\nor the table plays by.'}
-              input={(field) => (
-                <Select
-                  {...field}
-                  placeholder="Not sure"
-                  data={['GF9', 'Dreamrules', 'KISS', 'Another Ruleset']}
-                  clearable
-                />
-              )}
-            />
+            <div className={styles.pair}>
+              <ControlBlock
+                title="Length in minutes (optional)"
+                input={(field) => (
+                  <NumberInput
+                    {...field}
+                    min={1}
+                    max={24 * 60 - 1}
+                    allowDecimal={false}
+                    value={minutes}
+                    onChange={setMinutes}
+                  />
+                )}
+              />
+              <ControlBlock
+                title="Ruleset (optional)"
+                description={'The rules the video teaches,\nor the table plays by.'}
+                input={(field) => (
+                  <Select
+                    {...field}
+                    placeholder="Not sure"
+                    data={[...VIDEO_RULESETS]}
+                    value={ruleset}
+                    onChange={setRuleset}
+                    clearable
+                  />
+                )}
+              />
+            </div>
             <ControlBlock
               title="Factions (optional)"
               description={'The factions the video is about,\nor the ones at its table.'}
               input={
-                <Checkbox.Group aria-label="Factions">
+                <Checkbox.Group aria-label="Factions" value={factions} onChange={setFactions}>
                   <Group gap="md">
-                    {['Atreides', 'Harkonnen', 'Emperor', 'Spacing Guild', 'Fremen', 'Bene Gesserit'].map((name) => (
+                    {VIDEO_FACTIONS.map((name) => (
                       <Checkbox key={name} value={name} label={name} color="selected" />
                     ))}
                   </Group>
@@ -141,41 +288,34 @@ function SuggestPage() {
               }
             />
             <ControlBlock
-              title="Anything the admins should know? (optional)"
+              title="What is it about? (optional)"
+              description="One or two sentences, shown with the video."
               input={(field) => (
                 <Textarea
                   {...field}
-                  placeholder="Why it belongs here, or where the good part starts."
+                  maxLength={VIDEO_NOTE_MAX}
                   autosize
                   minRows={2}
+                  value={summary}
+                  onChange={(event) => setSummary(event.currentTarget.value)}
                 />
               )}
             />
-            {posted ? (
-              <Notice
-                tone="positive"
-                title="Posted"
-                action={
-                  <LabeledAction
-                    icon={<ArrowRight size={16} />}
-                    renderRoot={(props) => <Link {...props} to="/videos/watch" search={{ v: PASTED.slug }} />}
-                  >
-                    See it
-                  </LabeledAction>
-                }
+            {refusal ? <Notice tone="caution">{refusal}</Notice> : null}
+            <Group>
+              <LabeledAction
+                emphasis="strong"
+                icon={<Send size={16} />}
+                disabledReason={blocked}
+                busy={post.isPending}
+                onClick={send}
               >
-                It shows on Dune Zone now. An admin will review it.
-              </Notice>
-            ) : (
-              <Group>
-                <LabeledAction emphasis="strong" icon={<Send size={16} />} onClick={() => setPosted(true)}>
-                  Post video
-                </LabeledAction>
-                <Text size="sm" c="dimmed">
-                  Others can add to these details later.
-                </Text>
-              </Group>
-            )}
+                Post video
+              </LabeledAction>
+              <Text size="sm" c="dimmed">
+                Others can add to these details later.
+              </Text>
+            </Group>
           </Stack>
         </Surface>
       </PageLayout.Content>

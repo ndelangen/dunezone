@@ -26,6 +26,7 @@ export const PRIMARY_LINKS: readonly NavLinkItem[] = [
   { label: 'Profiles', to: '/profiles' },
   { label: 'Assets', to: '/assets' },
   { label: 'Tools', to: '/tools' },
+  { label: 'Videos', to: '/videos' },
   { label: 'Blog', to: '/blog' },
 ];
 
