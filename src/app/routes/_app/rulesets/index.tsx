@@ -291,7 +291,7 @@ function RulesetsPastTheEnd({ data }: NotFoundRouteProps) {
   const pageCount = (data as { pageCount?: number } | undefined)?.pageCount ?? 1;
   return (
     <PageMessage title="Rulesets">
-      <PastTheEnd pageCount={pageCount} noun="rulesets" pageLinkProps={rulesetPageLink} />
+      <PastTheEnd pageCount={pageCount} noun="rulesets" pageLinkProps={rulesetPageLink} recent />
     </PageMessage>
   );
 }

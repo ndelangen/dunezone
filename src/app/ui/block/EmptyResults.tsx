@@ -58,13 +58,15 @@ export interface PastTheEndProps {
   noun: string;
   /** The props that make a link to one page, as `CataloguePager` takes them. */
   pageLinkProps: (page: number) => PageLinkProps;
+  /** A server 404 that the edge keeps for a minute: says to refresh, in case new entries just made the page. */
+  recent?: boolean;
 }
 
 /**
  * A page past the end, from an old link or a list that shrank: where the list ends, and a link there.
- * Public pages keep a 404 for a minute at the edge, so a page that new entries just created can still show this.
+ * A route's 404 passes `recent`, since the edge keeps it for a minute and new entries may have made the page since.
  */
-export function PastTheEnd({ pageCount, noun, pageLinkProps }: PastTheEndProps) {
+export function PastTheEnd({ pageCount, noun, pageLinkProps, recent = false }: PastTheEndProps) {
   const { component: Root, ...linkProps } = pageLinkProps(pageCount);
   return (
     <EmptyResults
@@ -75,7 +77,12 @@ export function PastTheEnd({ pageCount, noun, pageLinkProps }: PastTheEndProps) 
         </LabeledAction>
       }
     >
-      {`${pageCount === 1 ? `The ${noun} fit on one page.` : `The ${noun} end on page ${pageCount}.`} ${recentPageHint(noun)}`}
+      {[
+        pageCount === 1 ? `The ${noun} fit on one page.` : `The ${noun} end on page ${pageCount}.`,
+        recent ? recentPageHint(noun) : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}
     </EmptyResults>
   );
 }

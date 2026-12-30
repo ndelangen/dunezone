@@ -76,7 +76,8 @@ no invented modification time. Dates describe edits to the record, not changes t
   the browser shell, which says `noindex`, instead of a server render
   ([query strings](public-response-cache.md#query-strings)); once rendered in a browser they point
   to the unfiltered catalogue as canonical. They are not listed separately in sitemaps.
-- A rename moves the public address, and the old address answers with a 301 to the current one.
+- A rename moves the public address, and the old address answers with a 301 to the current one
+  (with a query string the render does not read, the browser shell answers instead and moves to it).
   This covers factions, assets (including a type conversion), Groups, Rulesets, Rulebooks, profiles,
   and the Rulebook and FAQ pages below a renamed Ruleset; see
   [former addresses](slug-allocation.md#former-addresses). Deleted records and unknown public
