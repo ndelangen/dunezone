@@ -23,6 +23,12 @@ checks GitHub workflows and local actions offline. Each tool lists up to 25 new 
 in the job summary. Both have read-only access. Findings leave the job green. A red job
 means the review failed to run or finish. Check the log before relying on its summary.
 
+To update zizmor, copy the version and SHA-256 digest of the x86-64 Linux wheel from
+[PyPI](https://pypi.org/project/zizmor/#files) into [zizmor.txt](../../.github/requirements/zizmor.txt).
+Check that a new workflow finding still shows its filename and line number. The report
+reads the scanner's JSON fields directly. Bun locks dependency-cruiser with the rest of
+the development tools.
+
 Vortex and PR Quorum post review comments. Their GitHub Apps can read code and post checks
 without permission to push commits. Keep Vortex findings neutral and leave Auto patch and
 Auto land off for this repository.

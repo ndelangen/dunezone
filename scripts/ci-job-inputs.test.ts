@@ -216,7 +216,7 @@ describe('the verify jobs a pull request run can reuse', () => {
 
   /*
    * A path no job reads may still be named in code that opens it. Prose aside, the excluded paths are specific enough to search for,
-   * so check references in scripts, configurations and workflows that reused verify jobs run.
+   * so check references in scripts, configurations and workflows that count as inputs to a reused job.
    */
   test('nothing a reused job runs names a path no job reads', () => {
     /* A path starts a string or follows a slash, so a property such as `style.cursor` does not count as naming `.cursor`. */
