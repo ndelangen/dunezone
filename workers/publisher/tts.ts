@@ -16,6 +16,7 @@ const GEOMETRY_SECONDS = 86_400;
 const MAX_GEOMETRY_BYTES = 8 * 1024 * 1024;
 
 type GeometryBucket = Pick<R2Bucket, 'head' | 'get' | 'put'>;
+type GeometryStore = { url: URL; cache: PublicCache; bucket: GeometryBucket };
 type TtsEnv = Pick<Env, 'CONVEX_CLOUD_BASE_URL'> & { ASSET_BUCKET: GeometryBucket };
 
 const captures: readonly string[] = CAPTURE_TYPES;
@@ -105,13 +106,7 @@ async function loadGeometry(bucket: GeometryBucket, key: string, hash: string) {
  * The manifest comes first and warms one edge entry for all of its territory requests.
  * Only coordinates from a published board can populate R2. A model URL can only read them.
  */
-async function geometryResponse(
-  url: URL,
-  cache: PublicCache,
-  bucket: GeometryBucket,
-  hash: string,
-  generated?: Uint8Array
-) {
+async function geometryResponse({ url, cache, bucket }: GeometryStore, hash: string, generated?: Uint8Array) {
   const key = `tts/v1/geometry/${hash}.json`;
   return await publicCachedResponse(
     cache,
@@ -122,20 +117,20 @@ async function geometryResponse(
   );
 }
 
-async function boardManifest(url: URL, cache: PublicCache, bucket: GeometryBucket, slug: string, query: TtsQuery) {
+async function boardManifest(store: GeometryStore, slug: string, query: TtsQuery) {
   const result = await (await import('./tts-board')).ttsBoard(query, slug);
   if (!result) {
     return null;
   }
   const { geometry, ...board } = result;
-  const response = await geometryResponse(url, cache, bucket, geometry.hash, geometry.bytes);
+  const response = await geometryResponse(store, geometry.hash, geometry.bytes);
   await response.body?.cancel();
   return board;
 }
 
-async function modelResponse(url: URL, cache: PublicCache, bucket: GeometryBucket, model: RegExpExecArray) {
+async function modelResponse(store: GeometryStore, model: RegExpExecArray) {
   const [, hash, index, skin] = model;
-  const response = await geometryResponse(url, cache, bucket, hash!);
+  const response = await geometryResponse(store, hash!);
   if (!response.ok) {
     return response;
   }
@@ -158,14 +153,15 @@ async function catalogueResponse(value: Promise<unknown>) {
 function endpoint(url: URL, env: TtsEnv, cache: PublicCache, fetcher: typeof fetch): Endpoint | null {
   const board = /^\/api\/tts\/v1\/boards\/([a-z0-9-]{1,160})\.json$/.exec(url.pathname);
   const model = /^\/api\/tts\/v1\/boards\/([0-9a-f]{64})\/(0|[1-9]\d{0,2})(-skin)?\.obj$/.exec(url.pathname);
+  const store = { url, cache, bucket: env.ASSET_BUCKET };
   if (model) {
-    return { seconds: GEOMETRY_SECONDS, load: () => modelResponse(url, cache, env.ASSET_BUCKET, model) };
+    return { seconds: GEOMETRY_SECONDS, load: () => modelResponse(store, model) };
   }
   const query = (signal: AbortSignal) => readPublic(env.CONVEX_CLOUD_BASE_URL, signal, fetcher);
   if (board) {
     return {
       seconds: LIST_SECONDS,
-      load: (signal) => catalogueResponse(boardManifest(url, cache, env.ASSET_BUCKET, board[1]!, query(signal))),
+      load: (signal) => catalogueResponse(boardManifest(store, board[1]!, query(signal))),
     };
   }
   const read = route(url.pathname);
