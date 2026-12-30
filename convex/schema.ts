@@ -17,6 +17,7 @@ import { tableSeatCountSchema } from '../src/shared/play/seatCountSchema';
 import { rulebookIllustrationConfigurationSchema } from '../src/shared/rulebooks/annotatedIllustration';
 import { rulebookCoverImageSchema } from '../src/shared/rulebooks/coverImage';
 import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
+import { VIDEO_CATEGORIES, VIDEO_SOURCES, VIDEO_SUGGESTION_KINDS } from '../src/shared/videos/videos';
 import { authProviderValidator } from './lib/accountMethods';
 import { directOwnershipKindValidator } from './lib/directOwnership';
 import { discordRetryState } from './lib/discordRetry';
@@ -51,6 +52,10 @@ const publicationJobFields = v.object({
   created_at: v.number(),
   updated_at: v.number(),
 });
+
+const videoSourceValidator = v.union(...VIDEO_SOURCES.map((source) => v.literal(source)));
+const videoCategoryValidator = v.union(...VIDEO_CATEGORIES.map((category) => v.literal(category)));
+const videoSuggestionKindValidator = v.union(...VIDEO_SUGGESTION_KINDS.map((kind) => v.literal(kind)));
 
 export default defineSchema({
   ...authTables,
@@ -909,4 +914,55 @@ export default defineSchema({
     .index('by_faq_item_created', ['faq_item_id', 'created_at'])
     .index('by_answered_by_created', ['answered_by', 'created_at'])
     .index('by_faq_item_answered_by', ['faq_item_id', 'answered_by']),
+  /**
+   * A video someone posted: a link to YouTube or Twitch and what it is about (map #videos, 2026-12-30).
+   * It shows as soon as it is posted;
+   * `reviewed_at` is unset until an admin has looked.
+   */
+  videos: defineTable({
+    source: videoSourceValidator,
+    /** The video's id at its source, which is also how the site addresses it. */
+    source_id: v.string(),
+    title: v.string(),
+    channel: v.string(),
+    category: videoCategoryValidator,
+    language: v.string(),
+    /** The day it was recorded, `YYYY-MM-DD`, when the poster knew it. */
+    recorded_on: v.optional(v.string()),
+    minutes: v.optional(v.number()),
+    summary: v.optional(v.string()),
+    rulesets: v.array(v.string()),
+    factions: v.array(v.string()),
+    posted_by: v.id('users'),
+    created_at: v.number(),
+    reviewed_at: v.optional(v.number()),
+    /** How many viewers' flags an admin has not answered yet; above zero the page says so. */
+    open_flags: v.number(),
+  })
+    .index('by_source_id', ['source_id'])
+    .index('by_category_created', ['category', 'created_at'])
+    .index('by_created', ['created_at'])
+    .index('by_reviewed_created', ['reviewed_at', 'created_at'])
+    .index('by_open_flags', ['open_flags'])
+    .index('by_posted_by_created', ['posted_by', 'created_at']),
+  /** One viewer's flag on a video, kept until an admin answers it. */
+  video_flags: defineTable({
+    video_id: v.id('videos'),
+    flagged_by: v.id('users'),
+    reason: v.string(),
+    created_at: v.number(),
+  })
+    .index('by_video_flagged_by', ['video_id', 'flagged_by'])
+    .index('by_flagged_by', ['flagged_by']),
+  /** A detail a viewer suggested for a video: it shows at once, marked, until an admin accepts or declines it. */
+  video_suggestions: defineTable({
+    video_id: v.id('videos'),
+    kind: videoSuggestionKindValidator,
+    value: v.string(),
+    suggested_by: v.id('users'),
+    created_at: v.number(),
+  })
+    .index('by_video_created', ['video_id', 'created_at'])
+    .index('by_created', ['created_at'])
+    .index('by_suggested_by', ['suggested_by']),
 });

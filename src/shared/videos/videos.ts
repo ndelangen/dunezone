@@ -1,0 +1,120 @@
+/*
+ * What the videos section means by its words, shared by the backend and the pages.
+ * A video is a link to YouTube or Twitch that someone posted: the site stores what it is about, never the video itself.
+ */
+
+export const VIDEO_CATEGORIES = ['teaching', 'analysis', 'announcement', 'play'] as const;
+export type VideoCategory = (typeof VIDEO_CATEGORIES)[number];
+
+export const VIDEO_SOURCES = ['youtube', 'twitch'] as const;
+export type VideoSource = (typeof VIDEO_SOURCES)[number];
+
+/* The six factions of the base game, the ones a viewer can tag a video with. */
+export const VIDEO_FACTIONS = ['Atreides', 'Bene Gesserit', 'Emperor', 'Fremen', 'Harkonnen', 'Spacing Guild'] as const;
+export type VideoFaction = (typeof VIDEO_FACTIONS)[number];
+
+/* The Rulesets a video can be tagged with, by name. */
+export const VIDEO_RULESETS = ['GF9', 'Dreamrules', 'KISS'] as const;
+export type VideoRuleset = (typeof VIDEO_RULESETS)[number];
+
+/* Spoken languages offered when posting or correcting; "Another language" keeps the list short without refusing anyone. */
+export const VIDEO_LANGUAGES = [
+  'English',
+  'German',
+  'French',
+  'Spanish',
+  'Italian',
+  'Polish',
+  'Dutch',
+  'Another language',
+] as const;
+export type VideoLanguage = (typeof VIDEO_LANGUAGES)[number];
+
+export const VIDEO_FLAG_REASONS = [
+  'Not about Dune',
+  'Wrong category or details',
+  'Spam or advertising',
+  'Offensive',
+] as const;
+export type VideoFlagReason = (typeof VIDEO_FLAG_REASONS)[number];
+
+/* What a viewer may suggest about a video someone else posted. */
+export const VIDEO_SUGGESTION_KINDS = ['language', 'ruleset', 'faction'] as const;
+export type VideoSuggestionKind = (typeof VIDEO_SUGGESTION_KINDS)[number];
+
+export const VIDEO_NOTE_MAX = 400;
+export const VIDEO_TITLE_MAX = 200;
+
+const member = <T extends string>(values: readonly T[], value: string): value is T =>
+  (values as readonly string[]).includes(value);
+
+/** Whether a suggested value is one the kind accepts. */
+export function isVideoSuggestionValue(kind: VideoSuggestionKind, value: string): boolean {
+  if (kind === 'language') {
+    return member(VIDEO_LANGUAGES, value);
+  }
+  return kind === 'ruleset' ? member(VIDEO_RULESETS, value) : member(VIDEO_FACTIONS, value);
+}
+
+export type VideoLink = Readonly<{ source: VideoSource; sourceId: string }>;
+
+const YOUTUBE_ID = /^[\w-]{11}$/;
+const TWITCH_ID = /^\d{6,12}$/;
+
+function youtubeId(url: URL): string | null {
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  if (host === 'youtu.be') {
+    return url.pathname.slice(1).split('/')[0] ?? null;
+  }
+  if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') {
+    return null;
+  }
+  if (url.pathname === '/watch') {
+    return url.searchParams.get('v');
+  }
+  const [, kind, id] = url.pathname.split('/');
+  return kind === 'embed' || kind === 'live' || kind === 'shorts' || kind === 'v' ? (id ?? null) : null;
+}
+
+function twitchId(url: URL): string | null {
+  const host = url.hostname.replace(/^(www|m)\./, '');
+  if (host !== 'twitch.tv') {
+    return null;
+  }
+  const [, kind, id] = url.pathname.split('/');
+  return kind === 'videos' ? (id ?? null) : null;
+}
+
+/**
+ * Reads a pasted link as a YouTube video or a Twitch recording, or null when it is neither.
+ * Only recordings are accepted from Twitch: a channel link plays whatever is live, which is a different video tomorrow.
+ */
+export function parseVideoLink(input: string): VideoLink | null {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return null;
+  }
+  const youtube = youtubeId(url);
+  if (youtube !== null && YOUTUBE_ID.test(youtube)) {
+    return { source: 'youtube', sourceId: youtube };
+  }
+  const twitch = twitchId(url);
+  return twitch !== null && TWITCH_ID.test(twitch) ? { source: 'twitch', sourceId: twitch } : null;
+}
+
+/** Where a video plays at its source. */
+export function videoSourceUrl({ source, sourceId }: VideoLink): string {
+  return source === 'youtube'
+    ? `https://www.youtube.com/watch?v=${sourceId}`
+    : `https://www.twitch.tv/videos/${sourceId}`;
+}
+
+/** A calendar day as `YYYY-MM-DD`, the form a recording date is stored in. */
+export function isVideoDay(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}

@@ -1,0 +1,167 @@
+import { expect, test, vi } from 'vite-plus/test';
+
+import { api } from './_generated/api';
+import { applicationTest } from './application.test.fixture';
+
+const LINK = 'https://www.youtube.com/watch?v=teFtMnO17_s';
+const details = {
+  link: LINK,
+  title: 'Dune - Basic Rules',
+  channel: 'Games Made Easy',
+  category: 'teaching' as const,
+  language: 'English',
+  recordedOn: '2020-02-14',
+  minutes: 34,
+  rulesets: ['GF9', 'Not a ruleset'],
+  factions: ['Fremen', 'Fremen'],
+  summary: ' The basic game. ',
+};
+
+async function people() {
+  const t = applicationTest();
+  const ids = await t.run(async (ctx) => ({
+    poster: await ctx.db.insert('users', { account_state: 'active', name: 'Poster', isAdmin: false }),
+    viewer: await ctx.db.insert('users', { account_state: 'active', name: 'Viewer', isAdmin: false }),
+    admin: await ctx.db.insert('users', { account_state: 'active', name: 'Admin', isAdmin: true }),
+  }));
+  return {
+    t,
+    poster: t.withIdentity({ subject: ids.poster }),
+    viewer: t.withIdentity({ subject: ids.viewer }),
+    admin: t.withIdentity({ subject: ids.admin }),
+  };
+}
+
+async function posted() {
+  const cast = await people();
+  await cast.poster.mutation(api.videos.post, details);
+  const page = await cast.t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
+  return { ...cast, videoId: page!.video.id };
+}
+
+test('a posted video shows at once, marked new, with only the tags the site knows', async () => {
+  const { t } = await posted();
+  const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
+  expect(page?.video).toMatchObject({
+    title: 'Dune - Basic Rules',
+    review: 'new',
+    rulesets: ['GF9'],
+    factions: ['Fremen'],
+    summary: 'The basic game.',
+    recordedOn: '2020-02-14',
+  });
+  const { featured, shelves } = await t.query(api.videos.shelves, {});
+  expect(featured?.sourceId).toBe('teFtMnO17_s');
+  expect(shelves.map(({ category, total }) => [category, total])).toEqual([
+    ['teaching', 1],
+    ['analysis', 0],
+    ['announcement', 0],
+    ['play', 0],
+  ]);
+});
+
+test('posting needs an account and a real link, and the same video is not posted twice', async () => {
+  const { t, poster, viewer } = await people();
+  await expect(t.mutation(api.videos.post, details)).rejects.toThrow();
+  await expect(poster.mutation(api.videos.post, { ...details, link: 'https://example.com/v' })).rejects.toThrow(
+    'not a YouTube video'
+  );
+  expect(await poster.mutation(api.videos.post, details)).toEqual({ sourceId: 'teFtMnO17_s', existed: false });
+  expect(await viewer.mutation(api.videos.post, { ...details, link: 'https://youtu.be/teFtMnO17_s' })).toEqual({
+    sourceId: 'teFtMnO17_s',
+    existed: true,
+  });
+  expect(await t.query(api.videos.category, { category: 'teaching' })).toHaveLength(1);
+});
+
+test("an admin's own post counts as reviewed", async () => {
+  const { t, admin } = await people();
+  await admin.mutation(api.videos.post, details);
+  expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('reviewed');
+});
+
+test('a flag marks the video, counts once per person, alerts once, and an admin keeping it clears it', async () => {
+  vi.useFakeTimers();
+  try {
+    const { t, viewer, poster, admin, videoId } = await posted();
+    await expect(t.mutation(api.videos.flag, { videoId, reason: 'Offensive' })).rejects.toThrow();
+    await expect(viewer.mutation(api.videos.flag, { videoId, reason: 'Because' })).rejects.toThrow('reason');
+    await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
+    await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
+    await poster.mutation(api.videos.flag, { videoId, reason: 'Not about Dune' });
+    expect(await viewer.query(api.videos.viewer, { sourceId: 'teFtMnO17_s' })).toEqual({ flagged: true, admin: false });
+    expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('flagged');
+    const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+    expect(scheduled).toHaveLength(1);
+
+    await expect(viewer.query(api.videos.reviewQueue, {})).rejects.toThrow();
+    const queue = await admin.query(api.videos.reviewQueue, {});
+    expect(queue.flagged.map((entry) => entry.reasons.toSorted())).toEqual([['Not about Dune', 'Offensive']]);
+    expect(queue.fresh).toEqual([]);
+
+    await expect(viewer.mutation(api.videos.keep, { videoId })).rejects.toThrow();
+    await admin.mutation(api.videos.keep, { videoId });
+    expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('reviewed');
+    expect(await viewer.query(api.videos.viewer, { sourceId: 'teFtMnO17_s' })).toEqual({
+      flagged: false,
+      admin: false,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a suggestion shows at once and lands on the video only when an admin accepts it', async () => {
+  const { t, viewer, admin, videoId } = await posted();
+  await expect(viewer.mutation(api.videos.suggest, { videoId, kind: 'faction', value: 'German' })).rejects.toThrow();
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'faction', value: 'Emperor' });
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'faction', value: 'Emperor' });
+  /* Already on the video, so nothing to suggest. */
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'faction', value: 'Fremen' });
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'German' });
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'French' });
+  const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
+  expect(page?.suggested).toEqual([
+    { kind: 'faction', value: 'Emperor' },
+    { kind: 'language', value: 'French' },
+  ]);
+  expect(page?.video.factions).toEqual(['Fremen']);
+
+  const queue = await admin.query(api.videos.reviewQueue, {});
+  const faction = queue.suggestions.find((row) => row.kind === 'faction')!;
+  const language = queue.suggestions.find((row) => row.kind === 'language')!;
+  await expect(
+    viewer.mutation(api.videos.answerSuggestion, { suggestionId: faction.id, accept: true })
+  ).rejects.toThrow();
+  await admin.mutation(api.videos.answerSuggestion, { suggestionId: faction.id, accept: true });
+  await admin.mutation(api.videos.answerSuggestion, { suggestionId: language.id, accept: false });
+  const after = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
+  expect(after?.video).toMatchObject({ factions: ['Fremen', 'Emperor'], language: 'English' });
+  expect(after?.suggested).toEqual([]);
+});
+
+test('an admin removing a video takes its flags and suggestions with it', async () => {
+  const { t, viewer, admin, videoId } = await posted();
+  await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'ruleset', value: 'KISS' });
+  await admin.mutation(api.videos.remove, { videoId });
+  expect(await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' })).toBeNull();
+  const left = await t.run(async (ctx) => [
+    ...(await ctx.db.query('video_flags').collect()),
+    ...(await ctx.db.query('video_suggestions').collect()),
+  ]);
+  expect(left).toEqual([]);
+});
+
+test('one person posts a bounded number of videos a day', async () => {
+  const { poster } = await people();
+  for (let index = 0; index < 10; index++) {
+    await poster.mutation(api.videos.post, {
+      ...details,
+      link: `https://youtu.be/aaaaaaaaa${String(index).padStart(2, '0')}`,
+    });
+  }
+  await expect(poster.mutation(api.videos.post, { ...details, link: 'https://youtu.be/bbbbbbbbbbb' })).rejects.toThrow(
+    'enough videos'
+  );
+});
