@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 
 import { internal } from './_generated/api';
-import { internalAction } from './_generated/server';
+import { type ActionCtx, internalAction } from './_generated/server';
 
 /* The route on the game Worker that emails the admin inbox; see `handleVideoAlert` in workers/game/alerts.ts. */
 const VIDEO_ALERT_PATH = '/__play/alerts/video-flagged';
@@ -31,6 +31,19 @@ async function knock(site: string, secret: string, attempt: number): Promise<boo
   }
 }
 
+/*
+ * Schedules the next try, while tries are left.
+ * Flags that arrive together share one later try, so they end in one more email rather than one each.
+ */
+async function tryLater(ctx: ActionCtx, attempt: number) {
+  if (attempt >= MAX_ATTEMPTS) {
+    return;
+  }
+  if (await ctx.runMutation(internal.videos.admitAlertRetry, {})) {
+    await ctx.scheduler.runAfter(RETRY_MS, internal.videoAlerts.flagged, { attempt });
+  }
+}
+
 /**
  * Tells the admin by email that a video was flagged.
  * The Worker holds the inbox and sends the email;
@@ -54,9 +67,8 @@ export const flagged = internalAction({
       return null;
     }
     const sent = await knock(site, secret, attempt);
-    /* Flags that arrive together share one later try, so they end in one more email rather than one each. */
-    if (!sent && attempt + 1 < MAX_ATTEMPTS && (await ctx.runMutation(internal.videos.admitAlertRetry, {}))) {
-      await ctx.scheduler.runAfter(RETRY_MS, internal.videoAlerts.flagged, { attempt: attempt + 1 });
+    if (!sent) {
+      await tryLater(ctx, attempt + 1);
     }
     return null;
   },
