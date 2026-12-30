@@ -16,6 +16,12 @@ when none qualify. GitHub's path filters only check the first 300 files, so we l
 The job summary shows new findings. A red job means the scan failed. Findings leave the job
 green. Neither result blocks a merge.
 
+The [import and workflow reviews](../../.github/workflows/advisory-review.yml) compare the
+proposed merge with its first parent. dependency-cruiser flags new runtime cycles and paths
+from the kit to the database or from shared and server code to the browser app. zizmor
+checks GitHub workflows and local actions offline. Each tool lists up to 25 new findings
+in the job summary. Both have read-only access.
+
 Vortex and PR Quorum post review comments. Their GitHub Apps can read code and post checks
 without permission to push commits. Keep Vortex findings neutral and leave Auto patch and
 Auto land off for this repository.
@@ -24,6 +30,9 @@ Auto land off for this repository.
 description, review conversations and merge decision to the people working on the change.
 [CodeAnt](../../.codeant/quality_gates_conditions.json) has its quality gate disabled.
 These settings apply when the corresponding GitHub App has access to this repository.
+
+DeepSource reviews JavaScript and TypeScript with its failure conditions off. Qlty posts
+inline comments on new issues. Leave its formatting and coverage checks off.
 
 ## Source and test reports
 
