@@ -22,26 +22,23 @@ export const ShelvesPhone = meta.story({ args: { path: '/videos' }, globals: pho
 /** One category whole, where a shelf's "All" link leads: narrowed by language and source, ordered by added or recorded. */
 export const Category = meta.story({ args: { path: '/videos?category=play' } });
 
-/** A video, details A: one pane with the tags as lines and a plus at the end of each. A teaching with chapters. */
-export const WatchDetailsAOnePane = meta.story({ args: { path: '/videos/watch?v=teFtMnO17_s&details=row' } });
+/** A video: the wide screen, then one pane with what it is on the left and its chapters and what to watch next on the right. */
+export const Watch = meta.story({ args: { path: '/videos/watch?v=teFtMnO17_s' } });
 
-/** A video, details B: reading, helping and chapters on three cards. */
-export const WatchDetailsBThreeCards = meta.story({ args: { path: '/videos/watch?v=teFtMnO17_s&details=card' } });
-
-/** A video just posted: the notice on top, and two tags a viewer suggested shown with a dashed edge. */
-export const WatchJustPosted = meta.story({ args: { path: '/videos/watch?v=hiofWvad3vQ&details=row' } });
+/** A video just posted: the notice on top, and two tags a viewer suggested marked as suggested. */
+export const WatchJustPosted = meta.story({ args: { path: '/videos/watch?v=hiofWvad3vQ' } });
 
 /** A flagged video: "This video has been flagged. An admin will have a look soon." */
-export const WatchFlagged = meta.story({ args: { path: '/videos/watch?v=sLXvi9V98B0&details=row' } });
+export const WatchFlagged = meta.story({ args: { path: '/videos/watch?v=sLXvi9V98B0' } });
 
 /** A video in German, with its six factions. */
-export const WatchOtherLanguage = meta.story({ args: { path: '/videos/watch?v=IF-YAIOuNUk&details=row' } });
+export const WatchOtherLanguage = meta.story({ args: { path: '/videos/watch?v=IF-YAIOuNUk' } });
 
 /** Signed out: suggesting and flagging are there and ask to sign in. */
-export const WatchSignedOut = meta.story({ args: { path: '/videos/watch?v=teFtMnO17_s&details=row&viewer=out' } });
+export const WatchSignedOut = meta.story({ args: { path: '/videos/watch?v=teFtMnO17_s&viewer=out' } });
 
 export const WatchPhone = meta.story({
-  args: { path: '/videos/watch?v=hiofWvad3vQ&details=row' },
+  args: { path: '/videos/watch?v=hiofWvad3vQ' },
   globals: phone,
 });
 

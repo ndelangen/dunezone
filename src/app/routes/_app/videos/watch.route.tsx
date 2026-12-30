@@ -1,10 +1,8 @@
-import { Group, Popover, Radio, Select, Stack, Text, Tooltip } from '@mantine/core';
+import { Divider, Group, Popover, Radio, Select, Stack, Text, Tooltip } from '@mantine/core';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
-import { Section } from '@ui/block/Section';
-import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { formatStableDate } from '@ui/content/dates';
 import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
@@ -15,13 +13,14 @@ import { LabeledAction } from '@ui/control/LabeledAction';
 import { SelectableRow } from '@ui/control/SelectableRow';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { ChipList } from '@ui/list/ChipList';
-import { TileGrid } from '@ui/list/TileGrid';
+import { Stats } from '@ui/list/Stats';
 import { Card } from '@ui/surface/Card';
-import { ExternalLink, Flag, Hourglass, Pencil, Plus, Send } from 'lucide-react';
+import { Toolbar } from '@ui/surface/Toolbar';
+import { CalendarDays, Clock, ExternalLink, Flag, Hourglass, Pencil, Plus, Send } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { CategoryMark, FactionTokens, VideoPlayer, VideoTile } from './videoParts';
+import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from './videoParts';
 import { categoryOf, lengthOf, newestFirst, sourceName, videoBySlug, videosIn } from './videos';
 import type { BaseFaction, Video } from './videos';
 import styles from './watch.module.css';
@@ -29,21 +28,14 @@ import styles from './watch.module.css';
 /*
  * PROTOTYPE (design round two, 2026-12-30): one video's page, the extra-wide theatre Norbert picked, with what he asked for added.
  * A video is posted at once and marked until an admin has looked; a viewer can flag it, suggest a related faction or Ruleset, and correct its language.
- * `v` names the video, `details` picks how the details are drawn, `viewer=out` shows it signed out. Nothing is sent anywhere.
+ * `v` names the video, `viewer=out` shows it signed out. Nothing is sent anywhere.
  */
 
-const DETAILS = ['row', 'card'] as const;
-type Details = (typeof DETAILS)[number];
-
 export const Route = createFileRoute('/_app/videos/watch')({
-  validateSearch: (search: Record<string, unknown>): { v?: string; details?: Details; viewer?: 'out' } => {
-    const details = DETAILS.find((name) => name === search.details);
-    return {
-      ...(typeof search.v === 'string' ? { v: search.v } : {}),
-      ...(details ? { details } : {}),
-      ...(search.viewer === 'out' ? { viewer: 'out' as const } : {}),
-    };
-  },
+  validateSearch: (search: Record<string, unknown>): { v?: string; viewer?: 'out' } => ({
+    ...(typeof search.v === 'string' ? { v: search.v } : {}),
+    ...(search.viewer === 'out' ? { viewer: 'out' as const } : {}),
+  }),
   component: WatchPage,
 });
 
@@ -98,45 +90,44 @@ function useVideoEdits(video: Video) {
 type Edits = ReturnType<typeof useVideoEdits>;
 
 function WatchPage() {
-  const { v, details = 'row', viewer } = Route.useSearch();
+  const { v, viewer } = Route.useSearch();
   const video = videoBySlug(v);
   /* Keyed by the video, so one video's suggestions never show on the next. */
-  return <Theatre key={video.slug} video={video} details={details} signedIn={viewer !== 'out'} />;
+  return <Theatre key={video.slug} video={video} signedIn={viewer !== 'out'} />;
 }
 
-function Theatre({ video, details, signedIn }: Readonly<{ video: Video; details: Details; signedIn: boolean }>) {
+function Theatre({ video, signedIn }: Readonly<{ video: Video; signedIn: boolean }>) {
   const edits = useVideoEdits(video);
-  const others = newestFirst(videosIn(video.category)).filter((other) => other.slug !== video.slug);
   return (
     <PageLayout>
       <PageLayout.Header size="collapsed">
-        <PageTitle title={video.title} breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>} />
+        <PageTitle title={video.title} />
       </PageLayout.Header>
       <PageLayout.Toolbar>
-        <BackToolbar label="All videos" renderRoot={(props) => <Link {...props} to="/videos" />} />
+        <BackToolbar
+          label="All videos"
+          renderRoot={(props) => <Link {...props} to="/videos" />}
+          right={
+            <Toolbar.Right label="Video actions">
+              <Toolbar.Cluster kind="content">
+                <SourceLink video={video} />
+                <FlagAction edits={edits} signedIn={signedIn} />
+              </Toolbar.Cluster>
+            </Toolbar.Right>
+          }
+        />
       </PageLayout.Toolbar>
       <PageLayout.Content width="viewport">
-        <Stack gap="xl">
+        <Stack gap="lg">
           <div className={styles.screen}>
             <div className={styles.screenPlayer}>
               <VideoPlayer video={video} />
             </div>
           </div>
           <div className={styles.column}>
-            <Stack gap="xl">
+            <Stack gap="lg">
               <ReviewNotice video={video} flagged={edits.flagged} />
-              {details === 'row' ? (
-                <DetailsRow video={video} edits={edits} signedIn={signedIn} />
-              ) : (
-                <DetailsCards video={video} edits={edits} signedIn={signedIn} />
-              )}
-              <Section title={`More ${categoryOf(video).label.toLowerCase()}`}>
-                <TileGrid size="wide">
-                  {others.slice(0, 3).map((other) => (
-                    <VideoTile key={other.slug} video={other} />
-                  ))}
-                </TileGrid>
-              </Section>
+              <About video={video} edits={edits} signedIn={signedIn} />
             </Stack>
           </div>
         </Stack>
@@ -185,7 +176,7 @@ function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[];
       {pending.map((tag) => (
         <Tooltip key={tag.name} label={PENDING} multiline withArrow>
           <span>
-            <StatusBadge tone="pending" icon={figures ? factionFigure(tag.name) : <Hourglass size={12} aria-hidden />}>
+            <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
               {`${tag.name}, suggested`}
             </StatusBadge>
           </span>
@@ -350,7 +341,7 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
 /* The three lines a viewer can add to: the language, the Rulesets and the factions, each a kit field block with its way to suggest beside its name. */
 function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
   return (
-    <Stack gap="md">
+    <div className={styles.related}>
       <ControlBlock
         title="Language"
         description={'Detected from the video.\nCorrect it if it is wrong.'}
@@ -406,7 +397,7 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
           </Group>
         }
       />
-    </Stack>
+    </div>
   );
 }
 
@@ -426,85 +417,66 @@ function Chapters({ video }: Readonly<{ video: Video }>) {
   );
 }
 
-function Facts({ video }: Readonly<{ video: Video }>) {
-  return (
-    <Text size="sm" c="dimmed" lh={1.5}>
-      {`Recorded ${formatStableDate(video.recorded)} · ${video.channel} on ${sourceName(video.source)} · `}
-      {`Added ${formatStableDate(video.added)} by ${video.postedBy}`}
-    </Text>
-  );
-}
-
 /**
- * Details A: one pane.
- * Everything about the video on one pane under the screen: what it is, when it was recorded, then the language, Rulesets and factions as lines of tags with a small plus at the end of each.
- * Suggesting is always in view, and a suggested tag sits among the others with a dashed edge.
+ * Everything about the video on one pane under the screen, the layout Norbert picked (2026-12-30).
+ * Left, what it is: its kind and the facts that tell videos apart (length, when it was recorded), the summary, who made and posted it, then the language, Rulesets and factions with the way to suggest one.
+ * The two actions, watching it at its source and flagging it, stand in the toolbar beside the way back.
+ * Right, where to go: its chapters when it has them, then what to watch next.
  */
-function DetailsRow({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits; signedIn: boolean }>) {
+function About({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits; signedIn: boolean }>) {
+  const next = newestFirst(videosIn(video.category))
+    .filter((other) => other.slug !== video.slug)
+    .slice(0, video.chapters ? 2 : 4);
   return (
-    <Card title={video.title} padding="lg">
-      <div className={styles.split} data-chapters={video.chapters ? true : undefined}>
-        <Stack gap="md" align="flex-start">
-          <Group gap="xs">
+    <Card title={video.title} padding="xl">
+      <div className={styles.split}>
+        <Stack gap="lg" align="flex-start">
+          <Group gap="lg">
             <CategoryMark video={video} />
-            <Text size="sm" c="dimmed">
-              {lengthOf(video.minutes)}
-            </Text>
+            <Stats
+              items={[
+                {
+                  key: 'length',
+                  icon: <Clock size={16} />,
+                  value: lengthOf(video.minutes),
+                  label: `${lengthOf(video.minutes)} long`,
+                },
+                {
+                  key: 'recorded',
+                  icon: <CalendarDays size={16} />,
+                  value: formatStableDate(video.recorded),
+                  label: `Recorded on ${formatStableDate(video.recorded)}`,
+                },
+              ]}
+            />
           </Group>
-          <Text lh={1.5}>{video.summary}</Text>
-          <Facts video={video} />
+          <Text fz="lg" lh={1.5}>
+            {video.summary}
+          </Text>
+          <Text size="sm" c="dimmed" lh={1.5}>
+            {`By ${video.channel} on ${sourceName(video.source)}. `}
+            {`Added to Dune Zone on ${formatStableDate(video.added)} by ${video.postedBy}.`}
+          </Text>
+          <Divider w="100%" />
           <Related edits={edits} signedIn={signedIn} />
-          <Group gap="sm">
-            <SourceLink video={video} />
-            <FlagAction edits={edits} signedIn={signedIn} />
-          </Group>
         </Stack>
-        {video.chapters ? (
+        <Stack gap="lg">
+          {video.chapters ? (
+            <Stack gap="xs">
+              <Eyebrow tone="accent">Chapters</Eyebrow>
+              <Chapters video={video} />
+            </Stack>
+          ) : null}
           <Stack gap="xs">
-            <Eyebrow>Chapters</Eyebrow>
-            <Chapters video={video} />
+            <Eyebrow tone="accent">{`More ${categoryOf(video).label.toLowerCase()}`}</Eyebrow>
+            <Stack gap={0}>
+              {next.map((other) => (
+                <VideoRow key={other.slug} video={other} plain summary={false} mark={false} />
+              ))}
+            </Stack>
           </Stack>
-        ) : null}
+        </Stack>
       </div>
     </Card>
-  );
-}
-
-/**
- * Details B: three cards.
- * The video in words on the first card, its tags on a card of their own named for what a viewer can do there, and the chapters on a third.
- * Helping out is set apart from reading, and says in words that suggestions show at once and get reviewed.
- */
-function DetailsCards({ video, edits, signedIn }: Readonly<{ video: Video; edits: Edits; signedIn: boolean }>) {
-  return (
-    <div className={styles.cards} data-chapters={video.chapters ? true : undefined}>
-      <Card title={video.title} padding="lg">
-        <Stack gap="md" align="flex-start">
-          <Group gap="xs">
-            <CategoryMark video={video} />
-            <Text size="sm" c="dimmed">
-              {lengthOf(video.minutes)}
-            </Text>
-          </Group>
-          <Text lh={1.5}>{video.summary}</Text>
-          <Facts video={video} />
-          <SourceLink video={video} />
-        </Stack>
-      </Card>
-      <Card title="Help sort this video" padding="lg">
-        <Stack gap="md" align="flex-start">
-          <Text size="sm" c="dimmed" lh={1.5}>
-            Your suggestions show right away. An admin will review them.
-          </Text>
-          <Related edits={edits} signedIn={signedIn} />
-          <FlagAction edits={edits} signedIn={signedIn} />
-        </Stack>
-      </Card>
-      {video.chapters ? (
-        <Card title="Chapters" padding="lg">
-          <Chapters video={video} />
-        </Card>
-      ) : null}
-    </div>
   );
 }

@@ -22,28 +22,29 @@
   margin-inline: auto;
 }
 
-.split,
-.cards {
+.split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xl);
   align-items: start;
 }
 
-.cards {
-  gap: var(--space-lg);
-}
-
 @container page-frame (width >= 62rem) {
-  .split[data-chapters] {
+  .split {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
+}
 
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* The three lines a viewer can add to: stacked on a narrow pane, side by side once there is room for three. */
+.related {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md) var(--space-lg);
+  width: 100%;
+}
 
-  .cards[data-chapters] {
+@container page-frame (width >= 48rem) {
+  .related {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

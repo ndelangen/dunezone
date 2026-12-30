@@ -1,4 +1,4 @@
-import { Group, Text, Tooltip } from '@mantine/core';
+import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { resolveAsset } from '@shared/media/resolveAsset';
 import { Link } from '@tanstack/react-router';
 import { formatStableDate } from '@ui/content/dates';
@@ -94,7 +94,8 @@ export function WatchLink({
 
 /**
  * The picture of a video at 16:9, with its length and, for a stream that is on now, a live mark.
- * A YouTube video shows its own thumbnail; an example, or a picture that does not load, shows a dark frame with a play mark.
+ * A YouTube video shows its own thumbnail;
+ * an example, or a picture that does not load, shows a dark frame with a play mark.
  */
 export function VideoFrame({
   video,
@@ -143,13 +144,20 @@ export function VideoFrame({
   );
 }
 
-/** One quiet line under a title: who made it, where it is hosted and when it was recorded. */
+/** Two quiet lines under a title, each kept to one line so tiles in a row stay level: who made it, then when it was recorded. */
 export function VideoByline({ video, withDate = true }: Readonly<{ video: Video; withDate?: boolean }>) {
   return (
-    <Text size="xs" c="dimmed" lh={1.35}>
-      {video.channel} · {sourceName(video.source)}
-      {withDate ? ` · Recorded ${formatStableDate(video.recorded)}` : null}
-    </Text>
+    <Stack gap={0}>
+      <Text size="sm" c="dimmed" lh={1.4} lineClamp={1}>
+        {video.channel}
+        {video.source === 'twitch' ? ` on ${sourceName(video.source)}` : null}
+      </Text>
+      {withDate ? (
+        <Text size="xs" c="dimmed" lh={1.4} lineClamp={1}>
+          {`Recorded ${formatStableDate(video.recorded)}`}
+        </Text>
+      ) : null}
+    </Stack>
   );
 }
 
