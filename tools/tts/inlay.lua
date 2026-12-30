@@ -50,7 +50,7 @@ end
 function Inlay.set(seat, row)
     local count = #seats
     local path = seats[seat] and emblem(row)
-    local tag = path and ("dz:inlay:" .. seat .. ":" .. count .. ":" .. path .. mediaVersion)
+    local tag = path and ("dz:inlay:" .. seat .. ":" .. count .. ":" .. path .. sceneryVersion)
     local old = current[seat]
     if old and not old.isDestroyed() then
         if old.getGMNotes() == tag then

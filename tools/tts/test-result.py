@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, to_python
 
 
@@ -102,7 +102,7 @@ class ResultTest(unittest.TestCase):
         game.phase(2)
         coin = game.find("dz:result:coin")
         relief = coin.getAttachments()[1]
-        self.assertEqual(relief.url.split("?")[0], "https://dune.zone/obj/icon/wreath.obj")
+        self.assertEqual(relief.url, static_url("/obj/icon/wreath.obj"))
         self.assertFalse(game.tryObjectEnterContainer(None, coin))
         game.flip(coin)
         self.assertEqual(game.play.result.kind, "none")

@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, responses, to_python
 
 
@@ -93,6 +93,22 @@ class AttachmentTest(unittest.TestCase):
             self.assertEqual(len(attachments(coin)), 1)
             if i != 1 + play["phaseStep"]:
                 self.assertTrue(coin.getLock())
+
+    def test_cleanup_matches_the_pending_relief_in_old_and_new_saves(self):
+        pieces = self.lua.execute(self.script + "\nreturn Pieces")
+        for url, remove in (
+            (static_url(RELIEF), True),
+            ("https://dune.zone" + RELIEF, True),
+            ("https://dune.zone" + RELIEF + "?v=previous", True),
+            (static_url("/obj/icon/balance.obj"), False),
+            ("https://example.org" + RELIEF, False),
+        ):
+            with self.subTest(url=url):
+                data = dict(Name="Custom_Model", GMNotes=RELIEF, Locked=True,
+                            CustomMesh=dict(MeshURL=url), Transform=dict(posY=-2))
+                model = self.game.spawnObjectData(self.lua.table_from(dict(data=data), recursive=True))
+                pieces.clearUnattached()
+                self.assertEqual(model.isDestroyed(), remove)
 
     def test_reload_while_attaching(self):
         self.finish_setup()

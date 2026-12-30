@@ -1,7 +1,7 @@
 local Rulebooks = {}
 local readers, pending, queue, shelf = {}, {}, {}, nil
 local onPublished
-local guideUrl = "https://dune.zone/obj/books/table-guide.pdf" .. mediaVersion
+local guideUrl = Files.url("/obj/books/table-guide.pdf")
 
 local function url(entry)
     if type(entry) ~= "table" or type(entry.name) ~= "string" or type(entry.id) ~= "string"

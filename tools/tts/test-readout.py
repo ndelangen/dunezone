@@ -5,6 +5,8 @@ from importlib import import_module
 from unittest.mock import patch
 from xml.etree import ElementTree
 
+from compiled_table import static_url
+
 
 payment = import_module("test-battle-payment")
 
@@ -60,7 +62,7 @@ class ReadoutTest(unittest.TestCase):
         # only registers children added through addAttachment.
         rim = self.wheel.data.ChildObjects[1]
         self.rim = rim.CustomMesh.MeshURL
-        self.assertIn("/wheel/rim.obj", self.rim)
+        self.assertEqual(self.rim, static_url("/obj/wheel/rim.obj"))
         self.wheel.addAttachment(self.game.spawnObjectData(self.lua.table(data=rim)))
         self.lua.execute(WATCH)
 

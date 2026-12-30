@@ -3,6 +3,7 @@
 import json
 from xml.etree import ElementTree
 
+from compiled_table import static_url
 from smoke_payments import check_auction_setup
 from smoke_table import (
     FIRST_FACTION,
@@ -27,11 +28,11 @@ def _choose_ruleset(game, check_relief):
     assert all(o.getGMNotes() != "dz:welcome:scope" for o in game.getObjects().values())
     assert len(game.views) == 1
     assert token.data.Name == "Custom_Model"
-    assert "/obj/ruleset/base.obj" in token.data.CustomMesh.MeshURL
-    assert "/obj/ruleset/collider.obj" in token.data.CustomMesh.ColliderURL
+    assert token.data.CustomMesh.MeshURL == static_url("/obj/ruleset/base.obj")
+    assert token.data.CustomMesh.ColliderURL == static_url("/obj/ruleset/collider.obj")
     cover = token.data.ChildObjects[1].CustomMesh
-    assert "/obj/ruleset/cover.obj" in cover.MeshURL
-    assert cover.DiffuseURL.endswith("/image/rulebook-cover/desert-citadel.png")
+    assert cover.MeshURL == static_url("/obj/ruleset/cover.obj")
+    assert cover.DiffuseURL == static_url("/image/rulebook-cover/desert-citadel-large.jpg")
     game.rotate(token, 0, True, "Red")
     assert json.loads(game.onSave())["stage"] == "welcome"
     game.Player.Red.seated = True
@@ -359,8 +360,8 @@ def _check_placement(game, setup):
     assert len(game.find("dz:terrain:1").lines) == 1
     assert game.find("dz:terrain:1").tooltip is False
     glyphs = game.find("dz:letters:1").data.ChildObjects
-    assert [glyphs[i].CustomMesh.MeshURL.split("?")[0] for i in range(1, len(glyphs) + 1)] == [
-        f"https://dune.zone/obj/copperplate/{ord(ch)}.obj" for ch in "HILLVALLEY"
+    assert [glyphs[i].CustomMesh.MeshURL for i in range(1, len(glyphs) + 1)] == [
+        static_url(f"/obj/copperplate/{ord(ch)}.obj") for ch in "HILLVALLEY"
     ]
 
 
@@ -451,7 +452,7 @@ def _check_cases(game):
             assert not case.data.DragSelectable
             assert not case.data.Sticky
             assert to_python(case.getScale()) == {"x": radius, "y": .1, "z": radius}
-            assert case.data.CustomMesh.MeshURL.split("?")[0].endswith(f"/cases/{symbol}-symbol.obj")
+            assert case.data.CustomMesh.MeshURL == static_url(f"/obj/cases/{symbol}-symbol.obj")
             assert not case.data.CustomMesh.DiffuseURL
             assert not case.data.AttachedVectorLines
             assert abs(case.getPosition().y - .56) < .001

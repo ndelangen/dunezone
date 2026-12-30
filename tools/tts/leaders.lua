@@ -30,8 +30,7 @@ function Leaders.sort(pieces, ranks)
     local keys = {}
     local unknown = {index=math.huge, value=-math.huge}
     for _, piece in ipairs(pieces) do
-        local art = piece.getData().CustomImage
-        keys[piece] = art and ranks[art.ImageURL] or unknown
+        keys[piece] = ranks[Pieces.tileFront(piece.getData())] or unknown
     end
     table.sort(pieces, function(a, b)
         local x, y = keys[a], keys[b]
@@ -54,8 +53,7 @@ end
 function Leaders.slotFor(object)
     local seat = tonumber((object.getGMNotes() or ""):match("^dz:leader:(%d+)$"))
     if not seat or not slots[seat] then return end
-    local image = object.getData().CustomImage
-    return image and slots[seat][image.ImageURL]
+    return slots[seat][Pieces.tileFront(object.getData())]
 end
 
 function Leaders.atHome(object)

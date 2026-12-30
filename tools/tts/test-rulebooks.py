@@ -1,12 +1,11 @@
 """Exercise the compiled TTS rulebook controls with offline publication responses."""
 
 import json
-import re
 import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from rulebook_catalogue import RulebookCatalogue
 from rulebook_fixtures import INDEX, PAIR, READER, TITLE, TOGGLE_BOOKS, VOTE, WELCOME, pdf
 from rulebook_guide import RulebookGuide
@@ -133,9 +132,7 @@ class RulebookTest(RulebookCatalogue, RulebookGuide, RulebookReaders, unittest.T
         self.assertCountEqual(actual, [prefix + key for key in keys])
 
     def check_chapter(self, obj, chapter):
-        version = re.search(r'local mediaVersion = "([^"]+)"', self.save["LuaScript"]).group(1)
-        guide = "https://dune.zone/obj/books/table-guide.pdf" + version
-        self.assertEqual(obj.data.CustomPDF.PDFUrl, guide)
+        self.assertEqual(obj.data.CustomPDF.PDFUrl, static_url("/obj/books/table-guide.pdf"))
         self.assertEqual(obj.data.CustomPDF.PDFPage, chapter)
 
     def check_book(self, obj, key, book):

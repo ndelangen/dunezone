@@ -10,6 +10,7 @@ from test import TABLE, click_control, pick_factions, responses, start_draft, to
 
 
 REVISION = "a1" * 16
+RESOLVE = "https://dune.zone/published/files/resolve?path="
 
 
 def sheet(prefix):
@@ -39,12 +40,19 @@ class SheetTest(unittest.TestCase):
         lua.execute(TABLE)
         for data in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
-        lua.execute(self.save["LuaScript"])
+        self.sheets = lua.execute(self.save["LuaScript"] + "\nreturn Sheets")
         game.onLoad(json.dumps(dict(stage="draft", count=2, rule="kiss")))
         game.flush()
         self.requests = []
         game.WebRequest.head = lambda url, callback: self.requests.append(url)
-        game.WebRequest.get = lambda url, callback: self.requests.append(url)
+        self.lookups = []
+
+        def lookup(url, callback):
+            self.assertTrue(url.startswith(RESOLVE))
+            self.lookups.append(url[len(RESOLVE):])
+            callback(lua.table(response_code=404))
+
+        game.WebRequest.get = lookup
 
     def state(self):
         return json.loads(self.game.onSave())
@@ -112,6 +120,7 @@ class SheetTest(unittest.TestCase):
         before = self.state()
         self.drop(4)
         self.check_sheet()
+        self.assertEqual(self.lookups, [])
         self.assertEqual(self.state(), before)
 
     def test_missing_unsafe_and_mismatched_editions_are_refused(self):
@@ -123,13 +132,108 @@ class SheetTest(unittest.TestCase):
                 before = self.state()
                 self.drop(1)
                 self.check_sheet()
+                self.assertEqual(self.lookups, [])
                 self.assertEqual(self.state(), before)
 
-    def test_old_catalogue_uses_canonical_address_without_probe(self):
+    def test_old_catalogue_falls_back_to_canonical_address_without_head(self):
         del self.variants[0]["sheet"]
         self.load()
         self.drop(1)
         self.check_sheet(sheet("a"))
+
+    def test_resolve_only_the_requested_variant_and_reuse_its_pdf(self):
+        requests = []
+        self.game.WebRequest.get = lambda url, callback: requests.append((url, callback))
+        self.game.turn(self.game.find("dz:draft:crest:1"), 15)
+        self.assertEqual(requests, [])
+        self.drop(1)
+        [(url, callback)] = requests
+        path = sheet("c").removeprefix("https://dune.zone")
+        self.assertEqual(url, RESOLVE + path)
+        file = "/published/files/" + "f" * 64 + ".pdf"
+        callback(self.lua.table(response_code=200, text=json.dumps({"files": {path: file}})))
+        self.check_sheet("https://dune.zone" + file)
+        self.drop(1)
+        self.check_sheet()
+        self.drop(1)
+        self.check_sheet("https://dune.zone" + file)
+        self.assertEqual(len(requests), 1)
+
+    def test_bad_lookup_keeps_the_catalogue_edition(self):
+        path = sheet("a").removeprefix("https://dune.zone")
+        wrong_type = {"files": {path: "/published/files/" + "f" * 64 + ".jpg"}}
+        for reply in ("not json", '{"files":false}', json.dumps(wrong_type)):
+            with self.subTest(reply=reply):
+                self.game.WebRequest.get = lambda url, cb: cb(self.lua.table(response_code=200, text=reply))
+                self.drop(1)
+                self.check_sheet(sheet("a") + "?v=" + REVISION)
+                self.drop(1)
+
+    def private_reader(self, seat=1):
+        pose = self.lua.table(at=self.lua.table(0, 1, 0), scale=1, yaw=0)
+        row = self.lua.table_from(self.variants[0])
+        self.sheets.show(f"shield:{seat}", row, "White", pose)
+
+    def test_failed_shared_lookup_keeps_draft_edition_while_private_readers_check_etag(self):
+        for draft_first in (True, False):
+            with self.subTest(draft_first=draft_first):
+                self.load()
+                lookups, heads = [], []
+                self.game.WebRequest.get = lambda url, callback: lookups.append(callback)
+                self.game.WebRequest.head = lambda url, callback: heads.append((url, callback))
+                if draft_first:
+                    self.drop(1)
+                self.private_reader()
+                if not draft_first:
+                    self.drop(1)
+                [resolve] = lookups
+                resolve(self.lua.table(response_code=503))
+                self.check_sheet(sheet("a") + "?v=" + REVISION)
+                self.private_reader(2)
+                self.drop(1)
+                self.drop(1)
+                self.check_sheet(sheet("a") + "?v=" + REVISION)
+                [(url, head)] = heads
+                self.assertEqual(url, sheet("a"))
+                self.assertEqual(len(lookups), 1)
+                head(self.lua.table(response_code=200, getResponseHeader={"ETag": '"abc123"'}.get))
+                for seat in (1, 2):
+                    page = self.game.find(f"dz:sheet:shield:{seat}")
+                    self.assertEqual(page.data.CustomPDF.PDFUrl, sheet("a") + "?v=abc123")
+                draft = self.game.find("dz:sheet:draft")
+                self.assertEqual(draft.data.CustomPDF.PDFUrl, sheet("a") + "?v=" + REVISION)
+
+    def test_closing_the_private_reader_skips_the_extra_edition_check(self):
+        lookups = []
+        self.game.WebRequest.get = lambda url, callback: lookups.append(callback)
+        self.private_reader()
+        self.drop(1)
+        self.sheets.close("shield:1")
+        [resolve] = lookups
+        resolve(self.lua.table(response_code=503))
+        self.check_sheet(sheet("a") + "?v=" + REVISION)
+
+    def test_successful_shared_lookup_delivers_one_file_to_both_readers_without_head(self):
+        lookups = []
+        self.game.WebRequest.get = lambda url, callback: lookups.append(callback)
+        self.drop(1)
+        self.private_reader()
+        [resolve] = lookups
+        path = sheet("a").removeprefix("https://dune.zone")
+        file = "/published/files/" + "f" * 64 + ".pdf"
+        resolve(self.lua.table(response_code=200, text=json.dumps({"files": {path: file}})))
+        self.assertEqual(self.requests, [])
+        for key in ("draft", "shield:1"):
+            self.assertEqual(self.game.find("dz:sheet:" + key).data.CustomPDF.PDFUrl, "https://dune.zone" + file)
+
+    def test_late_reply_cannot_reopen_a_closed_preview(self):
+        requests = []
+        self.game.WebRequest.get = lambda url, callback: requests.append(callback)
+        self.drop(1)
+        self.drop(1)
+        [callback] = requests
+        callback(self.lua.table(response_code=503))
+        self.check_sheet()
 
     def test_deal_clears_the_sheet(self):
         pick_factions(self.game)

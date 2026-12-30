@@ -276,6 +276,16 @@ jobs:
           bun run media:publish --await-token
           bun run media:publish --rotated-token
 
+      # If the last deploy stopped after switching Workers, players may have saved a game
+      # with files that only that Worker still has. Finish copying them before replacing it.
+      - name: Preserve the live table files before replacing the Worker
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          MEDIA_PUBLISH_TOKEN="$(cat "$RUNNER_TEMP/media-publish-token")"
+          export MEDIA_PUBLISH_TOKEN
+          bun run ./scripts/publish-table-files.ts --live
+
       - name: Deploy exact Worker release
         run: >-
           bunx wrangler deploy
@@ -288,6 +298,16 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Only the new Worker has this release's models and index. It can already serve each hash
+      # from those files while it copies the new ones to R2 for saves that outlive the release.
+      - name: Preserve generated table files for saved games
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          MEDIA_PUBLISH_TOKEN="$(cat "$RUNNER_TEMP/media-publish-token")"
+          export MEDIA_PUBLISH_TOKEN
+          bun run ./scripts/publish-table-files.ts
 
       - name: Smoke scheduled Worker release
         run: bun run ./scripts/publisher-deployment-contract.ts smoke

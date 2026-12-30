@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Scene, Mesh, MeshBasicMaterial } from 'three';
 
 import { stackTopHeight } from '../src/shared/play/tableGeometry.ts';
+import { TABLE_FILE_RESOLVE_PATH } from '../src/shared/tableFiles.ts';
 import type { HostedToolkit } from './verify-hosted-play-browser.ts';
 import { required, requireView } from './verify-hosted-types.ts';
 import type { HostedPeer } from './verify-hosted-types.ts';
@@ -101,6 +102,11 @@ export async function verifyDecks({
   const frontPath = publishedPath(required(dealt.front, 'dealt front'), origin);
   const outage = { on: true, failed: new Set<string>() };
   await b.context.addInitScript(observeScenes);
+  /* Fail the lookup too, so both old URLs and newly addressed files exercise the outage. */
+  await b.context.route(
+    (url) => url.origin === origin && url.pathname === TABLE_FILE_RESOLVE_PATH,
+    (route) => (outage.on ? route.fulfill({ status: 503, body: '' }) : route.fallback())
+  );
   await b.context.route(
     (url) => url.origin === origin && (url.pathname === backPath || url.pathname === frontPath),
     async (route) => {
@@ -168,8 +174,8 @@ function texturedFaces(path: string) {
       const image: unknown = material?.map?.image;
       /* A table card scales its face onto a canvas and names the published image it came from. */
       const scaledFrom: unknown = material?.map?.userData.publishedHref;
-      const source =
-        image instanceof HTMLImageElement ? image.src : typeof scaledFrom === 'string' ? scaledFrom : undefined;
+      const imageSource = image instanceof HTMLImageElement ? image.src : undefined;
+      const source = typeof scaledFrom === 'string' ? scaledFrom : imageSource;
       if (source && new URL(source, location.href).pathname === path) {
         count += 1;
       }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import rasterLock from '../../media/raster.lock.json';
@@ -5,18 +6,20 @@ import { pointer, timerArcs } from '../../scripts/tts/bidDial';
 import { bidType } from '../../scripts/tts/bidType';
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
+import { prepareTableAssets } from '../../scripts/tts/media';
 import { rimHeight, rimTints, stationDistance } from '../../scripts/tts/rim';
 import { stormArt } from '../../scripts/tts/storm';
 import { wellTints } from '../../scripts/tts/wells';
 import { tableDimensions } from '../../scripts/tts/table';
+import { fallbackCoverPaths, tableFileManifest } from '../../scripts/tts/table-file-manifest';
 import { tanksPad } from '../../scripts/tts/vats';
-import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
 import { PLANET } from '../../src/shared/assetIds';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
+import { TABLE_FILE_PREFIX } from '../../src/shared/tableFiles';
 import { battleDialingLua } from './battleDialingLua';
 import { strongholdFootprints } from './strongholdFootprints';
 
@@ -51,15 +54,6 @@ const host = {
   Transform: { posX: 0, posY: 5.25, posZ: -39.1, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1.8 },
 };
 
-/**
- * The wheel uses the generated texture.
- * Its source revision also exists in a clean checkout.
- */
-const mediaVersion = digestOf([
-  ...OBJ_INPUTS.filter((path) => path !== 'public/image/texture/004.jpg'),
-  'src/shared/media/map.generated.ts',
-  'workers/publisher/tts-shield.ts',
-]).slice(0, 20);
 const tableSizes = TABLE_SEAT_COUNTS.filter((count) => count <= colors.length).map((count) => ({
   ...tableDimensions(count),
   /* The first TTS chair faces Play's first station from the opposite side of the board. */
@@ -83,6 +77,7 @@ const planetArt = Object.fromEntries(
   })
 );
 const script = [
+  'local defaultCovers = JSON.decode([====[' + JSON.stringify(fallbackCoverPaths) + ']====])',
   'local planetArt = JSON.decode([====[' + JSON.stringify(planetArt) + ']====])',
   'local defaultPlanetArt = planetArt[' + JSON.stringify(PLANET.options[0]) + ']',
   'local bidPointer = JSON.decode([====[' + JSON.stringify({ ...pointer, timerArcs }) + ']====])',
@@ -95,7 +90,6 @@ const script = [
   `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
   'local setupAxis = 13.95',
   `local bankX, bankZ = ${bank.position[0]*bankScale}, ${-bank.position[2]*bankScale}`,
-  `local mediaVersion = "?v=${mediaVersion}"`,
   'local api = "https://dune.zone/api/tts/v1/"',
   'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
   'local seats = {}',
@@ -113,6 +107,7 @@ const script = [
   'local sheetId = 100',
   'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
   ...[
+    'Files',
     'Motion',
     'Tabletop',
     'Pieces',
@@ -196,7 +191,7 @@ const script = [
   source('global'),
 ].join('\n');
 
-export const ttsStarter = JSON.stringify({
+const starter = {
   SaveName: 'Dune Zone',
   GameMode: 'Dune Zone',
   GameType: 'Game',
@@ -217,10 +212,31 @@ export const ttsStarter = JSON.stringify({
   Gravity: 0.5,
   PlayArea: 0.5,
   Hands: { Enable: true, DisableUnused: false, Hiding: 0 },
-  LuaScript: script,
   ObjectStates: [host],
-});
+};
+
+/** Only objects that use the scenery tag on reload contribute to its revision. */
+export function sceneryVersion(files: Record<string, string>) {
+  const scenery = Object.entries(files).filter(([source]) =>
+    /^\/obj\/(?:(?:table|rim|storm|icon|generic|emblem)\/|vats\/pad\.obj$|wells\/tray\.png$|copperplate\/collider\.obj$)/.test(source)
+  );
+  return createHash('sha256').update(JSON.stringify(scenery)).digest('hex').slice(0, 20);
+}
+
+export function buildTtsStarter() {
+  prepareTableAssets();
+  const ttsTableFiles = tableFileManifest();
+  const fileNames = Object.fromEntries(
+    Object.entries(ttsTableFiles).map(([key, url]) => [key, url.slice(TABLE_FILE_PREFIX.length)])
+  );
+  const LuaScript = [
+    'local tableFiles = JSON.decode([====[' + JSON.stringify(fileNames) + ']====])',
+    `local sceneryVersion = "?v=${sceneryVersion(ttsTableFiles)}"`,
+    script,
+  ].join('\n');
+  return { ttsStarter: JSON.stringify({ ...starter, LuaScript }), ttsTableFiles };
+}
 
 if (import.meta.main) {
-  process.stdout.write(ttsStarter);
+  process.stdout.write(buildTtsStarter().ttsStarter);
 }
