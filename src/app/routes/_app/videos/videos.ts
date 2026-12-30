@@ -131,8 +131,7 @@ export const VIDEOS: readonly Video[] = [
     category: 'teaching',
     minutes: 18,
     added: '2026-12-11',
-    summary: 'The first part of a series: the board, the pieces and the setup.',
-    ruleset: 'GF9',
+    summary: 'The first part of a series on the smaller Dune: the board, the pieces and the setup.',
   }),
   youtube('CRliPFaXsXI', {
     title: 'Dune Board Game - How To Play',
