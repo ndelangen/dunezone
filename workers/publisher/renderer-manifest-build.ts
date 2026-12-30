@@ -38,6 +38,7 @@ export const RENDERER_RUNTIME_CLOSURE_PATHS = [
   'workers/publisher/pdf-object-stream-inspection.ts',
   'workers/publisher/pdf-recompress.ts',
   'workers/publisher/image-encode.ts',
+  'workers/publisher/piece-jpeg.ts',
   'workers/publisher/image-inspection.ts',
   'src/shared/asset-publishing/publisher-diagnostics.ts',
   /*
@@ -104,7 +105,7 @@ export function isRendererManifestInputPath(relativePath: string): boolean {
 }
 
 /** DevDependencies whose exact versions are renderer-identity ingredients. */
-const PINNED_TOOLCHAIN_DEPENDENCIES = ['sharp', 'svgo', 'svgpath', 'linkedom'] as const;
+const PINNED_TOOLCHAIN_DEPENDENCIES = ['sharp', 'svgo', 'svgpath', 'linkedom', '@jsquash/jpeg', 'pdf-lib'] as const;
 
 function digestEntries(prefix: string, entries: RendererManifestEntry[]): string {
   const sorted = [...entries].sort((left, right) => left.path.localeCompare(right.path));

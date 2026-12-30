@@ -4,13 +4,17 @@ import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicati
 import { publishedImageTarget } from '../../src/shared/asset-publishing/publishedThumbnail';
 import {
   matchUserImagePath,
+  USER_IMAGE_JPEG_QUALITY,
   USER_IMAGE_THUMB_EDGE_PX,
   userImagePublicPath,
 } from '../../src/shared/user-images/contract';
-import { jpegProfile, pngDimensions } from './image-inspection';
+import { pieceCapture, pieceShape } from './image-encode';
+import type { PieceShape } from './image-encode';
+import { hasMatchingChroma, jpegProfile, pngDimensions, sameDimensions } from './image-inspection';
+import type { PieceEncoding } from './piece-jpeg';
 import { canStore, PUBLIC_CACHE_SECONDS, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
-import { cancelBody, readTarget, refusal, sameDimensions, serveRead, TTS_HEADERS } from './tts-media';
+import { cancelBody, readTarget, refusal, serveRead, TTS_HEADERS } from './tts-media';
 import { planImageSize, roundedPlanCard } from './tts-png';
 
 type TtsImages = {
@@ -19,7 +23,7 @@ type TtsImages = {
 };
 
 const IMAGE_PATH = /^\/api\/tts\/v1\/images\/([^/]+\/[^/]+\/[^/]+)\.(?:png|jpg)$/;
-const COVER_PATH = /^\/api\/tts\/v1\/covers\/([^/]+)\.png$/;
+const COVER_PATH = /^\/api\/tts\/v1\/covers\/([^/]+)\.(?:png|jpg)$/;
 const SOURCE_ETAG = 'X-TTS-Source-ETag';
 const REVISION = 'X-TTS-Revision';
 const PREVIEW = 'X-TTS-Preview';
@@ -96,34 +100,28 @@ async function boundedBytes(source: Response, limit: number) {
   return bytes.subarray(0, length);
 }
 
-type PieceShape = 'card' | 'disc';
-
 type ImageTarget = NonNullable<ReturnType<typeof imageTarget>>;
 type ImageRevision = { slot: string; revision: string; pinned: boolean; crest: boolean };
-type Rendering = { format: 'png' } | { format: 'plan' | 'jpeg'; shape: PieceShape };
+type PieceCapture = NonNullable<ReturnType<typeof pieceCapture>>;
+type Rendering =
+  | { format: 'png' }
+  | { format: 'plan'; shape: PieceShape }
+  | { format: 'jpeg'; capture: PieceCapture | null };
 type ImageSpec = ImageRevision & { original: URL; cover: boolean } & Rendering;
 
 function isCrest(target: ImageTarget) {
   return target.assetType === 'faction-token' && !target.assetId.endsWith('.back');
 }
 
-function pieceShape(target: ImageTarget, plan: boolean): PieceShape | null {
+function planShape(target: ImageTarget) {
   if (target.assetType === 'cover') {
     return null;
   }
-  switch (PUBLICATION_TARGETS[target.assetType].file) {
-    case 'card.jpg':
-      return 'card';
-    case 'cardback.jpg':
-      return plan ? null : 'card';
-    case 'leader.jpg':
-    case 'troop.jpg':
-      return 'disc';
-    case 'token.jpg':
-      return !plan || isCrest(target) ? 'disc' : null;
-    default:
-      return null;
+  const { file } = PUBLICATION_TARGETS[target.assetType];
+  if (file === 'cardback.jpg' || (file === 'token.jpg' && !isCrest(target))) {
+    return null;
   }
+  return pieceShape(target.assetType);
 }
 
 /* A publication token may contain characters that need encoding in a cache header. */
@@ -167,8 +165,15 @@ function rendering(url: URL, target: ImageTarget): Rendering | null {
   if (jpeg && wantsPlan) {
     return null;
   }
-  const shape = pieceShape(target, wantsPlan);
-  return shape && { format: wantsPlan ? 'plan' : 'jpeg', shape };
+  if (wantsPlan) {
+    const shape = planShape(target);
+    return shape && { format: 'plan', shape };
+  }
+  if (target.assetType === 'cover') {
+    return { format: 'jpeg', capture: null };
+  }
+  const capture = pieceCapture(target.assetType);
+  return capture && { format: 'jpeg', capture };
 }
 
 function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
@@ -202,20 +207,21 @@ function thumbnailEdge(edge: number) {
   return edge >= 1 && edge <= USER_IMAGE_THUMB_EDGE_PX;
 }
 
-async function readPieceJpeg(source: Response, shape: PieceShape) {
-  const limit = planImageSize(shape === 'disc');
-
-  const jpeg = await boundedBytes(source, limit.maxBytes);
-  const original = jpegProfile(jpeg);
-  return sameDimensions(original, limit) ? { jpeg, original } : null;
+function pieceLimit(spec: Rendering) {
+  if (spec.format === 'plan') {
+    return planImageSize(spec.shape === 'disc');
+  }
+  return spec.format === 'jpeg' ? spec.capture : null;
 }
 
 async function readJpeg(source: Response, spec: ImageSpec) {
-  if (spec.format !== 'png') {
-    return await readPieceJpeg(source, spec.shape);
-  }
-  const jpeg = await source.bytes();
+  const limit = pieceLimit(spec);
+  const maxBytes = limit?.maxBytes ?? (spec.cover ? USER_IMAGE_THUMB_EDGE_PX ** 2 * 5 : undefined);
+  const jpeg = maxBytes ? await boundedBytes(source, maxBytes) : await source.bytes();
   const original = jpegProfile(jpeg);
+  if (limit && !sameDimensions(original, limit)) {
+    return null;
+  }
   /* Full-size user images share the thumbnail namespace. */
   if (spec.cover && ![original.widthPx, original.heightPx].every(thumbnailEdge)) {
     return null;
@@ -234,15 +240,13 @@ async function renderPng(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape?: 
   return roundedPlanCard(await boundedBytes(output, widthPx * heightPx * 5), shape === 'disc');
 }
 
-async function renderJpeg(images: TtsImages['IMAGES'], jpeg: Uint8Array, shape: PieceShape) {
-  const { tableJpeg } = await import('./tts-jpeg');
-  const [width, height] = shape === 'card' ? [730, 1024] : [384, 384];
-  const result = await images
-    .input(new Response(jpeg).body!)
-    .transform({ width, height, fit: 'squeeze' })
-    .output({ format: 'image/png' });
-  const png = await boundedBytes(new Response(result.image()), width * height * 5);
-  return await tableJpeg(png, { widthPx: width, heightPx: height });
+/* Some historical publications used different sampling for Cb and Cr. Repair only
+ * those files and preserve pinned originals for saved games. */
+async function repairJpeg(images: TtsImages['IMAGES'], jpeg: Uint8Array, size: PieceEncoding) {
+  const result = await images.input(new Response(jpeg).body!).output({ format: 'image/png' });
+  const png = await boundedBytes(new Response(result.image()), size.widthPx * size.heightPx * 5 + 1024);
+  const { encodePieceJpeg } = await import('./piece-jpeg');
+  return await encodePieceJpeg(png, size);
 }
 
 async function transcode(images: TtsImages['IMAGES'], source: Response, spec: ImageSpec) {
@@ -252,7 +256,19 @@ async function transcode(images: TtsImages['IMAGES'], source: Response, spec: Im
     return null;
   }
   if (spec.format === 'jpeg') {
-    return imageResponse(await renderJpeg(images, input.jpeg, spec.shape), spec, etag);
+    /* A complete header alone cannot distinguish a truncated upload. */
+    if (input.jpeg.at(-2) !== 0xff || input.jpeg.at(-1) !== 0xd9) {
+      throw new Error('Missing JPEG end marker.');
+    }
+    const bytes =
+      input.original.progressive && hasMatchingChroma(input.jpeg)
+        ? input.jpeg
+        : await repairJpeg(
+            images,
+            input.jpeg,
+            spec.capture ?? { ...input.original, jpegQuality: USER_IMAGE_JPEG_QUALITY }
+          );
+    return imageResponse(bytes, spec, etag);
   }
   const bytes = await renderPng(images, input.jpeg, spec.format === 'plan' ? spec.shape : undefined);
   if (!sameDimensions(pngDimensions(bytes), input.original)) {
@@ -365,7 +381,7 @@ async function refreshImage(env: TtsImages, spec: ImageSpec, entry: ImageCache) 
 }
 
 /*
- * Some TTS clients reject progressive JPEGs. Older saves and transparent battle previews still use PNG.
+ * Older saves and transparent battle previews still use PNG.
  * The ordinary publication handler owns source access, including the component lookup for leaders.
  * Most revisions are hints, so a change asks that handler to revalidate the JPEG against its ETag.
  * Leaders can pin a specific revision. All pins for one leader share a slot separate from its current portrait.

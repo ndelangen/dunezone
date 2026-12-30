@@ -372,7 +372,7 @@ describe('production TTS starter check', () => {
     'base64'
   );
   const pngResponse = () => new Response(png, { headers: { 'Content-Type': 'image/png' } });
-  const jpeg = (width = 384, height = 384, progressive = false) =>
+  const jpeg = (width = 600, height = 600, progressive = true) =>
     sharp({ create: { width, height, channels: 3, background: '#d59b40' } })
       .jpeg({ progressive })
       .toBuffer();
@@ -513,12 +513,25 @@ describe('production TTS starter check', () => {
     await expect(verify()).rejects.toThrow(imagePath(own.id, format) + ' is missing for a published JPEG');
   });
 
+  test('rejects a TTS token whose chroma channels use different sampling factors', async () => {
+    const { fetcher, verify } = responses();
+    const bytes = await jpeg();
+    const frame = bytes.indexOf(Buffer.from('ffc2', 'hex'));
+    expect(frame).toBeGreaterThan(0);
+    /* Leave Cb at 1 by 1 and change only Cr to 2 by 1 in the frame header. */
+    expect(bytes[frame + 14]).toBe(0x11);
+    bytes[frame + 17] = 0x21;
+    fetcher.mockResolvedValueOnce(pngResponse()).mockResolvedValueOnce(jpegResponse(bytes));
+    await expect(verify()).rejects.toThrow('matching chroma sampling factors');
+  });
+
   test.each([
     ['image/jpeg', () => pngResponse()],
     ['not a JPEG', () => jpegResponse(png)],
-    ['baseline', async () => jpegResponse(await jpeg(384, 384, true))],
-    ['384 by 384', async () => jpegResponse(await jpeg(600, 384))],
-    ['384 by 384', async () => jpegResponse(await jpeg(384, 600))],
+    ['progressive', async () => jpegResponse(await jpeg(600, 600, false))],
+    ['600 by 600', async () => jpegResponse(await jpeg(600, 384))],
+    ['600 by 600', async () => jpegResponse(await jpeg(384, 600))],
+    ['600 by 600', async () => jpegResponse(await jpeg(384, 384))],
     ['incomplete', async () => jpegResponse((await jpeg()).subarray(0, -2))],
     ['HTTP 503', () => new Response(null, { status: 503 })],
   ] as const)('rejects unusable token JPEGs (%s)', async (error, makeResponse) => {

@@ -62,11 +62,10 @@ export type PublicationCapture =
       readonly output: 'image';
       readonly widthPx: number;
       readonly heightPx: number;
-      /**
-       * Passed to the Images binding, which exposes quality and nothing else.
-       * A visual call rather than a size target: JPEG turns fine grain into directional streaks long before it turns expensive.
-       */
+      /** The JPEG quality for the published file, including its use on the table. */
       readonly jpegQuality: number;
+      /** Keep fine map outlines sharp by giving all spatial frequencies equal weight. */
+      readonly flatQuantization?: true;
       /** A ceiling on the encoded JPEG, sized to catch something pathological rather than to shape the output. */
       readonly maxBytes: number;
     };
@@ -124,13 +123,18 @@ function tokenTarget(shape: string, widthPx: number, heightPx: number): Publicat
 }
 
 /* Every card draws at the card renderer's own 900x1263, from `@game/data/sizes`. */
-function cardTarget(collection: string, file: string, downloadFilename: string): PublicationTarget {
+function cardTarget(
+  collection: string,
+  file: string,
+  downloadFilename: string,
+  encoding: { jpegQuality: number; flatQuantization?: true } = { jpegQuality: 88 }
+): PublicationTarget {
   return {
     collection,
     file,
     contentType: 'image/jpeg',
     downloadFilename,
-    capture: { output: 'image', widthPx: 900, heightPx: 1263, jpegQuality: 88, maxBytes: 2_000_000 },
+    capture: { output: 'image', widthPx: 900, heightPx: 1263, ...encoding, maxBytes: 2_000_000 },
   };
 }
 
@@ -235,7 +239,7 @@ export const PUBLICATION_TARGETS: Record<PublicationAssetType, PublicationTarget
   'card-homeworld': cardTarget('homeworld-cards', 'card.jpg', 'homeworld-card.jpg'),
   'card-nexus': cardTarget('nexus-cards', 'card.jpg', 'nexus-card.jpg'),
   'card-storm': cardTarget('storm-cards', 'card.jpg', 'storm-card.jpg'),
-  'card-spice': cardTarget('spice-cards', 'card.jpg', 'spice-card.jpg'),
+  'card-spice': cardTarget('spice-cards', 'card.jpg', 'spice-card.jpg', { jpegQuality: 78, flatQuantization: true }),
   /*
    * A deck publishes its Cardback and nothing else (wayfinder #495), so the row is a card in every dimension that matters.
    * `CardBack` is the card renderer at the card's own size, and the quality number was measured on that renderer's output.

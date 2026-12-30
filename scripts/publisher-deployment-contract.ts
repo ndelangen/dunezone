@@ -7,7 +7,7 @@ import sharp from 'sharp';
 
 import { PUBLICATION_MAX_PICKUP } from '../src/shared/asset-publishing/publication';
 import { compareCodeUnits } from '../src/shared/compareText';
-import { jpegProfile, pngDimensions } from '../workers/publisher/image-inspection';
+import { hasMatchingChroma, jpegProfile, pngDimensions } from '../workers/publisher/image-inspection';
 import { PUBLISHER_RENDERER_CONTRACT } from '../workers/publisher/renderer-contract';
 import { rendererManifest } from '../workers/publisher/renderer-manifest.generated';
 import { assertActiveDeployment } from './cloudflare-deployment';
@@ -198,7 +198,7 @@ async function checkTokenImages(request: TtsRequest, candidate: JsonObject) {
   const revision = candidate.token.slice(front.length);
   const root = TTS_API + 'images/faction-tokens/' + candidate.id + '/token';
   const jpg = root + '.jpg' + revision;
-  /* Older saves request the PNG. New tables use a baseline JPEG of the same print. */
+  /* Older saves request the PNG. New tables use a progressive JPEG of the same print. */
   for (const [url, verify] of [
     [root + '.png' + revision, verifyTokenPng],
     [jpg, verifyTokenJpeg],
@@ -234,9 +234,10 @@ async function verifyTokenPng(response: Response, png: string) {
 async function verifyTokenJpeg(response: Response, jpg: string) {
   const bytes = await readTtsResponse(response, jpg, MAX_TTS_BYTES);
   invariant(response.headers.get('Content-Type')?.split(';')[0] === 'image/jpeg', `${jpg} must serve image/jpeg`);
-  const { startOfFrame, widthPx, heightPx } = jpegProfile(bytes);
-  invariant(startOfFrame === 'FFC0', `${jpg} must be a baseline JPEG`);
-  invariant(widthPx === 384 && heightPx === 384, `${jpg} must be 384 by 384 pixels`);
+  const { progressive, widthPx, heightPx } = jpegProfile(bytes);
+  invariant(progressive, `${jpg} must be a progressive JPEG`);
+  invariant(widthPx === 600 && heightPx === 600, `${jpg} must be 600 by 600 pixels`);
+  invariant(hasMatchingChroma(bytes), `${jpg} must use matching chroma sampling factors`);
   invariant(bytes.subarray(-2).equals(Buffer.from('ffd9', 'hex')), `${jpg} is incomplete`);
   /* A complete header and end marker can still surround an unreadable scan. */
   try {

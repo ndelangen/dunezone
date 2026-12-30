@@ -10,6 +10,13 @@ SUPPLY_CONTROL = "dz:draft:supply"
 
 
 class DraftControls:
+    def test_welcome_loads_the_published_cover_thumbnail(self):
+        digest = "f" * 64
+        self.fixtures["catalogue"]["rulesets"][0]["cover"] = f"/user-images/{digest}.jpg"
+        self.load({"stage": "welcome", "page": 1})
+        cover = self.game.find("KISS").data.ChildObjects[1].CustomMesh
+        self.assertEqual(cover.DiffuseURL, f"https://dune.zone/api/tts/v1/covers/{digest}.jpg")
+
     def test_seated_nonhost_can_choose_rules_by_token_or_link(self):
         game = self.game
         for method in ("token", "link"):

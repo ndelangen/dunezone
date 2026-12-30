@@ -604,9 +604,15 @@ faction kits and assets for an hour, and terrain meshes for a day. It keeps boar
 shields in R2 by revision. Published artwork can change at its original URL.
 
 The draft loads crests as they appear and reuses them when a search brings them
-back. The Worker serves cards at 730 × 1024 and tokens at 384 × 384 as baseline
-JPEGs. Some TTS clients reject progressive JPEGs. Older saves can still request
-the original PNGs, and battle previews use PNG for transparent corners.
+back. New cards, tokens and ruleset thumbnails use the same progressive JPEG
+on the web and in TTS. Cards keep their 900 × 1263 pixels and tokens keep
+their 600 × 600 pixels.
+
+The TTS image route passes compatible JPEGs through unchanged. On the Mac
+client, some older images with different sampling factors for the two colour
+channels loaded as blank pieces. The Worker repairs those images on demand
+and caches the result without overwriting the original. Older saves can still
+request PNGs. Battle previews use PNG for transparent corners.
 
 For a renamed extra, the Worker checks the public record of former addresses.
 A single card that belongs to no deck gets the published back for its card type.
