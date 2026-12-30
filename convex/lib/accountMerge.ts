@@ -339,6 +339,56 @@ async function moveAnswers(ctx: MutationCtx, operation: Doc<'account_merge_opera
   return rows.length;
 }
 
+async function moveVideos(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const source = operation.source_user_id;
+  const rows = await ctx.db
+    .query('videos')
+    .withIndex('by_posted_by_created', (q) => q.eq('posted_by', source))
+    .take(BATCH);
+  for (const row of rows) {
+    await ctx.db.patch(row._id, { posted_by: operation.target_user_id });
+  }
+  return rows.length;
+}
+
+/* A flag is one per person per video: where the target already flagged the video, the source's flag is dropped and the count follows. */
+async function moveVideoFlags(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const source = operation.source_user_id;
+  const target = operation.target_user_id;
+  const rows = await ctx.db
+    .query('video_flags')
+    .withIndex('by_flagged_by', (q) => q.eq('flagged_by', source))
+    .take(BATCH);
+  for (const row of rows) {
+    const twin = await ctx.db
+      .query('video_flags')
+      .withIndex('by_video_flagged_by', (q) => q.eq('video_id', row.video_id).eq('flagged_by', target))
+      .first();
+    if (!twin) {
+      await ctx.db.patch(row._id, { flagged_by: target });
+      continue;
+    }
+    await ctx.db.delete(row._id);
+    const video = await ctx.db.get('videos', row.video_id);
+    if (video) {
+      await ctx.db.patch(video._id, { open_flags: Math.max(0, video.open_flags - 1) });
+    }
+  }
+  return rows.length;
+}
+
+async function moveVideoSuggestions(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const source = operation.source_user_id;
+  const rows = await ctx.db
+    .query('video_suggestions')
+    .withIndex('by_suggested_by', (q) => q.eq('suggested_by', source))
+    .take(BATCH);
+  for (const row of rows) {
+    await ctx.db.patch(row._id, { suggested_by: operation.target_user_id });
+  }
+  return rows.length;
+}
+
 async function moveRulebooks(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const target = operation.target_user_id;
@@ -521,6 +571,9 @@ const MERGE_BATCHES = [
   revokeSourceSessions,
   moveLinkedAccountProfiles,
   moveFactionFamilies,
+  moveVideos,
+  moveVideoFlags,
+  moveVideoSuggestions,
 ] as const;
 
 /** Every phase drains an indexed source range, so retries need no cursor and never repeat user-visible writes. */
