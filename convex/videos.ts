@@ -1,6 +1,8 @@
 import { DAY, HOUR, MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 
+import { STARTER_VIDEOS } from '../src/shared/videos/starterVideos';
+import type { StarterVideo } from '../src/shared/videos/starterVideos';
 import {
   VIDEO_CATEGORIES,
   VIDEO_SOURCES,
@@ -438,6 +440,58 @@ async function flagReasons(ctx: QueryCtx, video: Doc<'videos'>): Promise<string[
   return VIDEO_FLAG_REASONS.filter((_, nth) => found[nth] !== null);
 }
 
+/* The starter videos not on the site yet: one small read per video, and the list is short. */
+async function missingStarterVideos(ctx: QueryCtx | MutationCtx): Promise<StarterVideo[]> {
+  const found = await Promise.all(STARTER_VIDEOS.map((video) => videoBySourceId(ctx, video.sourceId)));
+  return STARTER_VIDEOS.filter((_, nth) => found[nth] === null);
+}
+
+/* How far apart the starter videos' pictures are copied, so adding them all does not ask for every picture at once. */
+const STARTER_PICTURE_GAP_MS = 2000;
+
+/**
+ * An admin adds every starter video the site does not have yet, as their own posts, so none waits for review.
+ * A video that fails the same checks a post gets is left out and counted, never added half right.
+ */
+export const addStarterVideos = mutation({
+  args: {},
+  returns: v.object({ added: v.number(), skipped: v.number() }),
+  handler: async (ctx) => {
+    const userId = await requireAdminUserId(ctx);
+    const now = Date.now();
+    let added = 0;
+    let skipped = 0;
+    for (const video of await missingStarterVideos(ctx)) {
+      const parsed = videoPostSchema.safeParse({ ...video, summary: video.note });
+      if (!parsed.success) {
+        skipped += 1;
+        continue;
+      }
+      const videoId = await ctx.db.insert('videos', {
+        source: video.source,
+        source_id: video.sourceId,
+        title: parsed.data.title,
+        channel: parsed.data.channel,
+        category: video.category,
+        language: video.language,
+        ...optionalDetails(video, parsed.data.summary),
+        rulesets: oneOf(VIDEO_RULESETS, video.rulesets),
+        factions: oneOf(VIDEO_FACTIONS, video.factions),
+        posted_by: userId,
+        /* A millisecond apart, in the list's order, so the newest-first pages keep that order. */
+        created_at: now - added,
+        reviewed_at: now,
+        open_flags: 0,
+      });
+      if (video.source === 'youtube') {
+        await ctx.scheduler.runAfter(added * STARTER_PICTURE_GAP_MS, internal.videoThumbnails.copy, { videoId });
+      }
+      added += 1;
+    }
+    return { added, skipped };
+  },
+});
+
 const queueVideoValidator = v.object({ video: videoCardValidator, postedBy: posterValidator, seen: v.number() });
 
 /** The admin's page: flagged videos with their reasons, videos nobody has reviewed, and suggested details. */
@@ -453,6 +507,7 @@ export const reviewQueue = adminQuery({
       })
     ),
     fresh: v.array(queueVideoValidator),
+    starter: v.number(),
     suggestions: v.array(
       v.object({
         id: v.id('video_suggestions'),
@@ -512,7 +567,8 @@ export const reviewQueue = adminQuery({
           : null;
       })
     );
-    return { flagged, fresh, suggestions: suggestions.filter((row) => row !== null) };
+    const starter = (await missingStarterVideos(ctx)).length;
+    return { flagged, fresh, starter, suggestions: suggestions.filter((row) => row !== null) };
   },
 });
 

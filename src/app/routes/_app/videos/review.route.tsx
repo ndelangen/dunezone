@@ -12,11 +12,18 @@ import { HoldAction } from '@ui/control/HoldAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
-import { Check, Flag, Hourglass, X } from 'lucide-react';
+import { Check, Flag, Hourglass, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { useAnswerVideoSuggestion, useKeepVideo, useRemoveVideo, useVideoReviewQueue, videoRefusal } from '@db/videos';
+import {
+  useAddStarterVideos,
+  useAnswerVideoSuggestion,
+  useKeepVideo,
+  useRemoveVideo,
+  useVideoReviewQueue,
+  videoRefusal,
+} from '@db/videos';
 import type { Video, VideoPoster } from '@db/videos';
 import { useViewerIsAdmin, useViewerUserId } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
@@ -93,6 +100,7 @@ function Queues() {
   const keep = useKeepVideo();
   const remove = useRemoveVideo();
   const answer = useAnswerVideoSuggestion();
+  const starter = useAddStarterVideos();
   const [refusal, setRefusal] = useState<string | null>(null);
   if (!data) {
     return <Pending>Loading what waits for review</Pending>;
@@ -115,7 +123,11 @@ function Queues() {
    * Every action waits while any answer is on its way.
    * So a second press cannot repeat the first, and the opposite press cannot race it.
    */
-  const busy = [keep, remove, answer].some((action) => action.isPending);
+  const addStarter = () => {
+    setRefusal(null);
+    starter.mutate({}, { onError });
+  };
+  const busy = [keep, remove, answer, starter].some((action) => action.isPending);
   const waiting = busy ? 'Sending your answer' : undefined;
   const removal = (video: Video) => (
     <HoldAction
@@ -185,6 +197,23 @@ function Queues() {
   return (
     <Stack gap="xl" className={styles.column}>
       {refusal ? <FormError title="That did not go through">{refusal}</FormError> : null}
+      {data.starter > 0 ? (
+        <Section
+          title={`Starter videos (${data.starter})`}
+          help={'Videos we picked to open the section with.\nAdding posts them as you, already reviewed.'}
+        >
+          <Group>
+            <LabeledAction
+              icon={<Plus size={16} />}
+              busy={starter.isPending}
+              disabledReason={starter.isPending ? undefined : waiting}
+              onClick={addStarter}
+            >
+              Add them all
+            </LabeledAction>
+          </Group>
+        </Section>
+      ) : null}
       <Queue
         title="Flagged"
         help={'A viewer flagged these.\nThe video stays up, marked as flagged, until you decide.'}
