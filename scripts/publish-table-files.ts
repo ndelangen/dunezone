@@ -15,6 +15,14 @@ import { readVerified, writeVerified } from './lib/media-verified';
 const delaysMs = [1000, 2000, 4000, 8000, 16_000, 32_000];
 const manifestPath = '/obj/table-files.json';
 
+function predatesFileIndex(bytes: Uint8Array) {
+  const { LuaScript } = JSON.parse(new TextDecoder().decode(bytes));
+  if (typeof LuaScript !== 'string') {
+    return false;
+  }
+  return LuaScript.includes('local mediaVersion') && !LuaScript.includes(TABLE_FILE_PREFIX);
+}
+
 /** A failed deploy may already have handed out a starter. Preserve its files before replacing the Worker. */
 export async function liveTableFiles(origin: string): Promise<string[] | null> {
   const read = (file: string) =>
@@ -30,15 +38,8 @@ export async function liveTableFiles(origin: string): Promise<string[] | null> {
   if (manifest.status === 404) {
     /* Only the legacy starter predates this index. A broken or missing index on a newer release stops the deploy. */
     const starter = await read('/downloads/dune-zone.json');
-    if (starter.status === 200) {
-      const { LuaScript } = JSON.parse(new TextDecoder().decode(starter.bytes));
-      if (
-        typeof LuaScript === 'string' &&
-        LuaScript.includes('local mediaVersion') &&
-        !LuaScript.includes(TABLE_FILE_PREFIX)
-      ) {
-        return null;
-      }
+    if (starter.status === 200 && predatesFileIndex(starter.bytes)) {
+      return null;
     }
   }
   throw new Error(`The live table file index is unavailable. HTTP ${manifest.status}`);
@@ -80,8 +81,11 @@ async function verifySample(origin: string, file: string) {
 
 /** Copy each new hash once and download one file of each type, even on a deploy with no changes. */
 export async function publishTableFiles(files: string[], origin: string, token: string, cache: string) {
-  if (!files.length || !files.every(isTableFilePath) || !token) {
-    throw new Error('Publishing table files requires a populated manifest and MEDIA_PUBLISH_TOKEN');
+  if (!token) {
+    throw new Error('Publishing table files requires MEDIA_PUBLISH_TOKEN');
+  }
+  if (!files.length || !files.every(isTableFilePath)) {
+    throw new Error('Publishing table files requires a populated manifest of file hashes');
   }
   const verified = readVerified(cache, origin);
   const pending = files.filter((file) => !verified.has(file));

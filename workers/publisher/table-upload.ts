@@ -2,7 +2,6 @@ import {
   bundledTableFileExtension,
   tableFilePath,
   isTableFilePath,
-  parseTableFilePath,
   TABLE_FILE_UPLOAD_BATCH_SIZE,
   TABLE_FILE_UPLOAD_PATH,
 } from '../../src/shared/tableFiles';
@@ -37,10 +36,10 @@ async function releaseFiles(url: string, assets: TableSources['ASSETS']): Promis
 }
 
 /* The release chooses the source. Neither the deploy nor an unauthenticated GET can supply bytes or a source URL. */
-async function readFile(url: string, env: TableSources, files: Manifest, path: string): Promise<Uint8Array | null> {
-  const source = files[path];
-  const extension = source && bundledTableFileExtension(source);
-  if (!source || !extension) {
+async function readFile(url: string, env: TableSources, files: Manifest, path: string) {
+  const source = files[path] ?? '';
+  const extension = bundledTableFileExtension(source);
+  if (!extension) {
     return null;
   }
   const request = new Request(new URL(source, url));
@@ -50,13 +49,28 @@ async function readFile(url: string, env: TableSources, files: Manifest, path: s
     return null;
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
-  return path === tableFilePath(await sha256Hex(bytes), extension) ? bytes : null;
+  return path === tableFilePath(await sha256Hex(bytes), extension) ? { bytes, extension } : null;
 }
 
 /** Serve a current-release file while the deploy copies it to R2, or in a local Worker with empty buckets. */
 export async function readBundledTableFile(request: Request, env: TableSources): Promise<Uint8Array | null> {
   const files = await releaseFiles(request.url, env.ASSETS);
-  return readFile(request.url, env, files, new URL(request.url).pathname);
+  const file = await readFile(request.url, env, files, new URL(request.url).pathname);
+  return file ? file.bytes : null;
+}
+
+function isUploadPath(path: unknown): path is string {
+  return typeof path === 'string' && isTableFilePath(path);
+}
+
+function validBatch(paths: unknown): paths is string[] {
+  if (!Array.isArray(paths)) {
+    return false;
+  }
+  if (paths.length === 0 || paths.length > TABLE_FILE_UPLOAD_BATCH_SIZE) {
+    return false;
+  }
+  return paths.every(isUploadPath);
 }
 
 async function parseBatch(request: Request): Promise<string[] | null> {
@@ -66,15 +80,33 @@ async function parseBatch(request: Request): Promise<string[] | null> {
   }
   try {
     const paths: unknown = JSON.parse(new TextDecoder().decode(body));
-    return Array.isArray(paths) &&
-      paths.length > 0 &&
-      paths.length <= TABLE_FILE_UPLOAD_BATCH_SIZE &&
-      paths.every((path) => typeof path === 'string' && isTableFilePath(path))
-      ? paths
-      : null;
+    return validBatch(paths) ? paths : null;
   } catch {
     return null;
   }
+}
+
+async function copyFile(url: string, env: UploadEnv, files: Manifest, path: string) {
+  const file = await readFile(url, env, files, path);
+  if (!file) {
+    return null;
+  }
+  return storeTableFile(env.ASSET_BUCKET, file.bytes, file.extension);
+}
+
+/* Bound concurrent reads and R2 writes even when a batch contains the largest meshes. */
+async function copyBatch(url: string, env: UploadEnv, paths: string[]): Promise<Response> {
+  const files = await releaseFiles(url, env.ASSETS);
+  const concurrency = 4;
+  for (let i = 0; i < paths.length; i += concurrency) {
+    const group = paths.slice(i, i + concurrency);
+    const stored = await Promise.all(group.map((path) => copyFile(url, env, files, path)));
+    const missing = stored.indexOf(null);
+    if (missing !== -1) {
+      return jsonError({ status: 409, message: `This release cannot supply ${group[missing]}` });
+    }
+  }
+  return Response.json(paths, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 /** Copy one batch of the active release's generated files into permanent storage. Retries reuse previous writes. */
@@ -93,25 +125,5 @@ export async function handleTableUpload(request: Request, env: UploadEnv): Promi
   if (!paths) {
     return jsonError({ status: 400, message: `Expected one to ${TABLE_FILE_UPLOAD_BATCH_SIZE} table file paths` });
   }
-  const files = await releaseFiles(request.url, env.ASSETS);
-  const stored: string[] = [];
-  /* Bound concurrent reads and R2 writes even when a batch contains the largest meshes. */
-  for (let i = 0; i < paths.length; i += 4) {
-    const slice = await Promise.all(
-      paths.slice(i, i + 4).map(async (path) => {
-        const bytes = await readFile(request.url, env, files, path);
-        if (!bytes) {
-          return null;
-        }
-        return storeTableFile(env.ASSET_BUCKET, bytes, parseTableFilePath(path)!.extension);
-      })
-    );
-    for (const [index, path] of slice.entries()) {
-      if (!path) {
-        return jsonError({ status: 409, message: `This release cannot supply ${paths[i + index]}` });
-      }
-      stored.push(path);
-    }
-  }
-  return Response.json(stored, { headers: { 'Cache-Control': 'no-store' } });
+  return copyBatch(request.url, env, paths);
 }

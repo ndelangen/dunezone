@@ -5,56 +5,74 @@ import type { ResolveTableArt } from './table-resolve';
 import { cancelBody } from './tts-media';
 
 /* Leave room for cold image reads, conversion, and storage within one Worker invocation. */
-export const TTS_FILE_PAGE_SIZE = 96;
+const TTS_FILE_PAGE_SIZE = 96;
 export type TtsFileSources = {
   page?: number;
   resolve: ResolveTableArt;
   shield: (path: string) => Promise<Response>;
 };
 type FileMap = Record<string, string>;
+type Catalogue = Record<string, unknown>;
 
-function addImage(paths: Set<string>, path: string, faction: boolean, prediction: unknown) {
-  if (path.startsWith('skins/')) {
-    paths.add('/api/tts/v1/' + path);
-  } else if (path.startsWith('/user-images/')) {
-    paths.add(path);
-  } else if (path.startsWith('/published/') && /\.jpg(?:\?|$)/.test(path)) {
-    const png = path.replace('/published/', '/api/tts/v1/images/').replace(/\.jpg(?=\?|$)/, '.png');
-    const skin = /^\/published\/(?:custom-)?board-skins\//.test(path);
-    paths.add(skin ? png : path);
-    /* Only seated factions need transparent battle portraits, never the entire draft. */
-    if (faction && (path === prediction || /^\/published\/faction-(?:troops|tokens)\//.test(path))) {
-      paths.add(png + (png.includes('?') ? '&' : '?') + 'shape=plan');
-    }
-  }
+function isObject(value: unknown): value is Catalogue {
+  return value !== null && typeof value === 'object';
 }
 
-function artworkPaths(data: Record<string, unknown>) {
+/* Only seated factions need transparent battle portraits, never the entire draft. */
+function needsPlanPreview(data: Catalogue, path: string) {
+  if (!data.faction) {
+    return false;
+  }
+  return path === data.prediction || /^\/published\/faction-(?:troops|tokens)\//.test(path);
+}
+
+function publishedImages(data: Catalogue, path: string) {
+  const png = path.replace('/published/', '/api/tts/v1/images/').replace(/\.jpg(?=\?|$)/, '.png');
+  const skin = /^\/published\/(?:custom-)?board-skins\//.test(path);
+  const images = [skin ? png : path];
+  if (needsPlanPreview(data, path)) {
+    images.push(png + (png.includes('?') ? '&' : '?') + 'shape=plan');
+  }
+  return images;
+}
+
+function imagePaths(data: Catalogue, path: string) {
+  if (path.startsWith('skins/')) {
+    return ['/api/tts/v1/' + path];
+  }
+  if (path.startsWith('/user-images/')) {
+    return [path];
+  }
+  if (path.startsWith('/published/') && /\.jpg(?:\?|$)/.test(path)) {
+    return publishedImages(data, path);
+  }
+  return [];
+}
+
+function artworkPaths(data: Catalogue) {
   const paths = new Set<string>();
   const collect = (value: unknown) => {
     if (typeof value === 'string') {
-      addImage(paths, value, Boolean(data.faction), data.prediction);
-    } else if (value && typeof value === 'object') {
-      for (const item of Object.values(value)) {
-        collect(item);
-      }
+      imagePaths(data, value).forEach((path) => paths.add(path));
+    } else if (isObject(value)) {
+      Object.values(value).forEach(collect);
     }
   };
   collect(data);
   return [...paths];
 }
 
-async function shieldFiles(
-  bucket: TableFileStore,
-  sources: TtsFileSources,
-  id: string,
-  revision: string,
-  files: FileMap
-) {
-  const base = '/api/tts/v1/';
-  const paths = ['shield.obj', 'shield-foot.obj', 'shields/' + id + '.png?v=' + revision];
-  for (const name of paths) {
-    const path = base + name;
+function shieldPaths(data: Catalogue) {
+  const faction = data.faction as { id?: string } | undefined;
+  if (!faction?.id || typeof data.shieldRevision !== 'string') {
+    return [];
+  }
+  return ['shield.obj', 'shield-foot.obj', 'shields/' + faction.id + '.png?v=' + data.shieldRevision];
+}
+
+async function shieldFiles(bucket: TableFileStore, sources: TtsFileSources, data: Catalogue, files: FileMap) {
+  for (const name of shieldPaths(data)) {
+    const path = '/api/tts/v1/' + name;
     const result = await sources.shield(path);
     if (!result.ok) {
       await cancelBody(result);
@@ -64,31 +82,32 @@ async function shieldFiles(
   }
 }
 
+function artworkPage(data: Catalogue, page: number) {
+  const paths = artworkPaths(data);
+  const end = page * TTS_FILE_PAGE_SIZE;
+  return {
+    paths: paths.slice(end - TTS_FILE_PAGE_SIZE, end),
+    more: end < paths.length && page < 32,
+  };
+}
+
 /** Keep all references in the catalogue stable. Only newly built tables opt into the additional map. */
 export async function withTtsFiles(value: unknown, bucket: TableFileStore, sources: TtsFileSources) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isObject(value) || Array.isArray(value)) {
     return value;
   }
-  const data = value as Record<string, unknown>;
-  const paths = artworkPaths(data);
   const page = sources.page ?? 1;
-  const end = page * TTS_FILE_PAGE_SIZE;
+  const data = page === 1 ? value : {};
+  const { paths, more } = artworkPage(value, page);
   const files: FileMap = {};
   try {
-    Object.assign(files, await sources.resolve(paths.slice(end - TTS_FILE_PAGE_SIZE, end)));
-    const faction = data.faction as { id?: string } | undefined;
-    if (page === 1 && faction?.id && typeof data.shieldRevision === 'string') {
-      await shieldFiles(bucket, sources, faction.id, data.shieldRevision, files);
-    }
+    Object.assign(files, await sources.resolve(paths));
+    await shieldFiles(bucket, sources, data, files);
   } catch {
     /* A failed lookup must leave the original URLs usable for this game. */
     console.warn(JSON.stringify({ event: 'tts_file_resolution_failed' }));
   }
-  return {
-    ...(page === 1 ? data : {}),
-    files,
-    ...(end < paths.length && page < 32 ? { nextFilePage: page + 1 } : {}),
-  };
+  return { ...data, files, ...(more ? { nextFilePage: page + 1 } : {}) };
 }
 
 /** A redraw can change one territory. Keep the others addressable by their own exported OBJ bytes. */

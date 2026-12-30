@@ -21,7 +21,7 @@ function publication(src: string): string | undefined {
   } catch {
     return;
   }
-  if (url.origin !== origin && url.origin !== 'https://dune.zone') {
+  if (![origin, 'https://dune.zone'].includes(url.origin)) {
     return;
   }
   if (url.pathname.startsWith('/published/') && !url.pathname.startsWith(TABLE_FILE_PREFIX)) {
@@ -49,28 +49,30 @@ async function resolveBatch(paths: string[]) {
   }
 }
 
+function remember(entries: Map<string, string>, path: string, href: string) {
+  entries.set(path, href);
+  if (entries.size > MAX_FILES) {
+    entries.delete(entries.keys().next().value!);
+  }
+}
+
+function acceptFile(path: string, file: unknown) {
+  loading.delete(path);
+  const previousFailure = failedFiles.get(path);
+  failedFiles.delete(path);
+  if (typeof file !== 'string' || !isTableFilePath(file)) {
+    return;
+  }
+  const href = file === previousFailure ? path : file;
+  remember(files, path, href);
+  return href;
+}
+
 async function flush(entries: [string, (file: string | undefined) => void][]) {
   const requests = loading;
   const resolved = await resolveBatch(entries.map(([path]) => path));
   for (const [path, finish] of entries) {
-    if (requests !== loading) {
-      finish(undefined);
-      continue;
-    }
-    loading.delete(path);
-    const file = resolved?.[path];
-    const previousFailure = failedFiles.get(path);
-    failedFiles.delete(path);
-    if (typeof file === 'string' && isTableFilePath(file)) {
-      const href = file === previousFailure ? path : file;
-      files.set(path, href);
-      if (files.size > MAX_FILES) {
-        files.delete(files.keys().next().value!);
-      }
-      finish(href);
-    } else {
-      finish(undefined);
-    }
+    finish(requests === loading ? acceptFile(path, resolved?.[path]) : undefined);
   }
 }
 
@@ -117,10 +119,7 @@ export const tableImageFiles = {
     const path = publication(src);
     if (path && files.get(path) === href) {
       files.delete(path);
-      failedFiles.set(path, href);
-      if (failedFiles.size > MAX_FILES) {
-        failedFiles.delete(failedFiles.keys().next().value!);
-      }
+      remember(failedFiles, path, href);
     }
   },
 };

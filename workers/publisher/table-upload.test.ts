@@ -48,7 +48,7 @@ test('the first release serves the model before publishing it, then keeps it thr
   const first = release({ [old]: mesh }, { [mesh]: 'v 0 0 0' });
   const read = (path: string, method: string, env: typeof first) => {
     const request = new Request(origin + path, { method });
-    return handleTableFile(request, first.ASSET_BUCKET, undefined, undefined, () => readBundledTableFile(request, env));
+    return handleTableFile(request, first.ASSET_BUCKET, { fallback: () => readBundledTableFile(request, env) });
   };
   const head = await read(old, 'HEAD', first);
   expect(head.status).toBe(200);
@@ -90,6 +90,24 @@ test('one deploy batch can mix bundled meshes and omitted rasters from the media
   }
 });
 
+test('a later group reports the missing path and a retry skips earlier writes', async () => {
+  const meshes = Array.from({ length: 9 }, (_, i) => ({ source: `/obj/table/${i}.obj`, bytes: `v ${i} 0 0` }));
+  const paths = meshes.map(({ bytes }) => file(bytes));
+  const manifest = Object.fromEntries(meshes.map(({ source }, i) => [paths[i], source]));
+  const assets = Object.fromEntries(meshes.map(({ source, bytes }) => [source, bytes]));
+  const env = release(manifest, assets);
+  const missing = meshes[5];
+  delete assets[missing.source];
+  const failed = await handleTableUpload(put(paths), env);
+  expect(failed?.status).toBe(409);
+  expect(await failed?.json()).toEqual({ error: `This release cannot supply ${paths[5]}` });
+  expect(env.ASSET_BUCKET.puts).toBe(7);
+  assets[missing.source] = missing.bytes;
+  const retry = await handleTableUpload(put(paths), env);
+  expect(await retry?.json()).toEqual(paths);
+  expect(env.ASSET_BUCKET.puts).toBe(paths.length);
+});
+
 test('the deploy cannot choose a source or send file bytes and a missing token disables publishing', async () => {
   const path = file('mesh');
   const env = release({ [path]: mesh }, { [mesh]: 'mesh' });
@@ -101,6 +119,7 @@ test('the deploy cannot choose a source or send file bytes and a missing token d
     [],
     [mesh],
     [path, null],
+    [[path]],
     { [path]: mesh },
     [path + '?x'],
     Array(65).fill(path),

@@ -13,7 +13,7 @@ const repoRoot = path.resolve(import.meta.dirname, '../..');
 /* bun.lock pins svgo, svgpath, linkedom and three, so an upgrade of any of them redraws the art too. */
 export const VECTOR_INPUTS = ['media/vector', 'src/shared/vectorRules.ts', 'src/shared/vectorNormalize.ts', 'bun.lock'];
 
-export const OBJ_INPUTS = [
+const OBJ_INPUTS = [
   ...VECTOR_INPUTS,
   'scripts/generate-vectors.ts',
   'scripts/generate-objs.ts',
@@ -102,15 +102,24 @@ export function objectsCurrent() {
   return existsSync(models) && existsSync(objStamp) && readFileSync(objStamp, 'utf8') === objDigest();
 }
 
+function tableImagesCurrent() {
+  if (!generatedImagesCurrent(repoRoot, imageInputsDigest(repoRoot, sharp.versions))) {
+    return false;
+  }
+  return ['image/texture/004.jpg', ...tableRasterFiles].every((file) =>
+    existsSync(path.join(repoRoot, 'public', file))
+  );
+}
+
+/** Bun builds the starter. Node runs the same package scripts during the assembly tests. */
+function generate(script: 'generate:images' | 'generate:objs') {
+  const run = process.versions.bun ? 'run' : '--run';
+  execFileSync(process.execPath, [run, script], { cwd: repoRoot, stdio: ['ignore', 'ignore', 'inherit'] });
+}
+
 /** The CLI writes a save to stdout. Only generator diagnostics may reach stderr. */
 export function prepareTableAssets() {
-  const generate = (script: string) =>
-    execFileSync('bun', ['run', script], { cwd: repoRoot, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (
-    !generatedImagesCurrent(repoRoot, imageInputsDigest(repoRoot, sharp.versions)) ||
-    !existsSync(path.join(repoRoot, 'public/image/texture/004.jpg')) ||
-    tableRasterFiles.some((file) => !existsSync(path.join(repoRoot, 'public', file)))
-  ) {
+  if (!tableImagesCurrent()) {
     generate('generate:images');
   }
   if (!objectsCurrent()) {

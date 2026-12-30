@@ -20,12 +20,13 @@ const batch = z
   })
   .strict();
 
-async function requestedPaths(request: Request) {
-  /* Open one sheet on demand. A draft can list dozens of PDFs that nobody opens. */
-  if (request.method === 'GET') {
-    const path = new URL(request.url).searchParams.get('path');
-    return path && /^\/published\/factions\/[a-z0-9]{32}\/sheet\.pdf$/.test(path) ? [path] : null;
-  }
+/* Open one sheet on demand. A draft can list dozens of PDFs that nobody opens. */
+function requestedSheet(request: Request) {
+  const path = new URL(request.url).searchParams.get('path') ?? '';
+  return /^\/published\/factions\/[a-z0-9]{32}\/sheet\.pdf$/.test(path) ? [path] : null;
+}
+
+async function requestedBatch(request: Request) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     return null;
   }
@@ -41,7 +42,7 @@ export async function handleTableResolve(request: Request, resolve: ResolveTable
   if (request.method !== 'POST' && request.method !== 'GET') {
     return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
   }
-  const paths = await requestedPaths(request);
+  const paths = request.method === 'GET' ? requestedSheet(request) : await requestedBatch(request);
   if (!paths) {
     return new Response(null, { status: 400, headers });
   }

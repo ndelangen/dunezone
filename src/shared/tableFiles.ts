@@ -5,7 +5,7 @@ export const TABLE_FILE_BATCH_SIZE = 40;
 
 const extensions = ['jpg', 'png', 'webp', 'obj', 'pdf'] as const;
 export type TableFileExtension = (typeof extensions)[number];
-const filePattern = new RegExp('^' + TABLE_FILE_PREFIX + '([a-f0-9]{64})\\.(' + extensions.join('|') + ')$');
+const filePattern = new RegExp(String.raw`^${TABLE_FILE_PREFIX}([a-f0-9]{64})\.(${extensions.join('|')})$`);
 
 export function parseTableFilePath(value: string) {
   const match = filePattern.exec(value);

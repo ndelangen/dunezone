@@ -174,8 +174,8 @@ function texturedFaces(path: string) {
       const image: unknown = material?.map?.image;
       /* A table card scales its face onto a canvas and names the published image it came from. */
       const scaledFrom: unknown = material?.map?.userData.publishedHref;
-      const source =
-        typeof scaledFrom === 'string' ? scaledFrom : image instanceof HTMLImageElement ? image.src : undefined;
+      const imageSource = image instanceof HTMLImageElement ? image.src : undefined;
+      const source = typeof scaledFrom === 'string' ? scaledFrom : imageSource;
       if (source && new URL(source, location.href).pathname === path) {
         count += 1;
       }

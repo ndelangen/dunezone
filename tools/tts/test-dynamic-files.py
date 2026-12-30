@@ -148,7 +148,7 @@ class TableFilesTest(unittest.TestCase):
         self.assertEqual(urls["predictionBase"], SITE + file("d", "png"))
         self.assertEqual(urls["token1"], SITE + file("e", "png"))
 
-    def test_dials_leader_slots_and_redeals_survive_a_reload_without_catalogue_access(self):
+    def add_faction_files(self):
         faction = self.data["factions/" + FIRST]
         faction["data"].update(extraPhases=[], leaders=[dict(memberId=name, name=name) for name in "AB"])
         leaders = [dict(memberId=name, front=f"/published/leaders/a/{name}.jpg?v=one") for name in "AB"]
@@ -162,28 +162,26 @@ class TableFilesTest(unittest.TestCase):
             API + "shield.obj": file("d", "obj"), API + "shield-foot.obj": file("e", "obj"),
             API + "shields/" + FIRST + ".png?v=" + faction["shieldRevision"]: file("f", "png"),
         }
-        self.data["boards/plain"]["files"] = {API + "boards/b/0-skin.obj": file("c", "obj")}
-        self.data["rulesets/r"]["files"] = {API + "images/custom-board-skins/x/skin.png?v=one": file("b", "png")}
+
+    def add_treachery_files(self):
         deck = self.data["assets/deck/treachery"]
         faces = [f"/published/cards/{key}/card.jpg?v=two" for key in "12"]
         deck["members"] = [dict(front=front, count=1, asset=dict(type="card-treachery", data=dict(battlePriority=i)))
                            for i, front in enumerate(faces, 1)]
         deck["files"] = {faces[0]: file("1"), faces[1]: file("1"), deck["back"]: file("2")}
-        picks = [dict(id=key, seat=i, ready=True) for i, key in enumerate((FIRST, SECOND), 1)]
-        self.load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks, skin="custom")))
-        game = self.game
-        game.flip(game.find("dz:swap:start"))
-        finish_setup(game)
-        hill = game.find("dz:terrain:1").data.CustomMesh
+        return faces
+
+    def check_terrain_and_shield(self):
+        hill = self.game.find("dz:terrain:1").data.CustomMesh
         self.assertEqual(hill.MeshURL, SITE + file("c", "obj"))
         self.assertEqual(hill.DiffuseURL, SITE + file("b", "png"))
-        shield = game.find("dz:shield:1").data.CustomMesh
+        shield = self.game.find("dz:shield:1").data.CustomMesh
         self.assertEqual(shield.MeshURL, SITE + file("d", "obj"))
         self.assertEqual(shield.ColliderURL, SITE + file("e", "obj"))
         self.assertEqual(shield.DiffuseURL, SITE + file("f", "png"))
-        saved = game.onSave()
-        self.data.clear()
-        self.load(saved)
+
+    def check_leader_slots_and_dials(self):
+        game = self.game
         for i, name in enumerate("AB", 1):
             leader = game.find(name)
             self.assertEqual(leader.data.CustomImage.ImageURL, SITE + file("a"))
@@ -198,7 +196,7 @@ class TableFilesTest(unittest.TestCase):
         self.modules.plan.paint(wheel, "White", None, ink)
         self.assertEqual(game.dialAssets[1].url, SITE + file("e", "png"))
 
-        source = json.loads(saved)["opening"]["treacherySource"]
+    def check_redeal(self, source, faces):
         self.assertEqual([card["front"] for card in source], faces)
         fresh = self.modules.pieces.deck("Treachery", self.lua.table_from(source, recursive=True))
         self.assertNotEqual(fresh.DeckIDs[1], fresh.DeckIDs[2])
@@ -209,6 +207,23 @@ class TableFilesTest(unittest.TestCase):
             front, _ = self.modules.pieces.cardFaces(card, sheet)
             rank = self.modules.pieces.battlePriority(self.lua.table(memo=card.Memo))
             self.assertIn(f"/{rank}/card.jpg?v=two", front)
+
+    def test_dials_leader_slots_and_redeals_survive_a_reload_without_catalogue_access(self):
+        self.add_faction_files()
+        faces = self.add_treachery_files()
+        self.data["boards/plain"]["files"] = {API + "boards/b/0-skin.obj": file("c", "obj")}
+        self.data["rulesets/r"]["files"] = {API + "images/custom-board-skins/x/skin.png?v=one": file("b", "png")}
+        picks = [dict(id=key, seat=i, ready=True) for i, key in enumerate((FIRST, SECOND), 1)]
+        self.load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks, skin="custom")))
+        self.game.flip(self.game.find("dz:swap:start"))
+        finish_setup(self.game)
+        self.check_terrain_and_shield()
+
+        saved = self.game.onSave()
+        self.data.clear()
+        self.load(saved)
+        self.check_leader_slots_and_dials()
+        self.check_redeal(json.loads(saved)["opening"]["treacherySource"], faces)
 
     def test_shared_storm_art_keeps_each_cards_own_effect_after_shuffling(self):
         faces = [f"/published/cards/{key}/card.jpg" for key in "36"]

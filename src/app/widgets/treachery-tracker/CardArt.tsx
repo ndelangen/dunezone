@@ -1,6 +1,6 @@
 import { HoverCard, Portal } from '@mantine/core';
 import { publishedThumbnailSrc } from '@shared/asset-publishing/publishedThumbnail';
-import { useImageFile } from '@ui/content/imageFiles';
+import { useImageDownload } from '@ui/content/imageFiles';
 import { useTouchSurface } from '@ui/surface/TouchSheet';
 import { useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -42,9 +42,19 @@ export function faceCopies(face: string): string[] {
 }
 
 /** One tracker image at the size the caller selected, including its hover target ref and handlers. */
-export function CardImage({ src, alt, ...props }: ComponentProps<'img'>) {
-  const href = useImageFile(src);
-  return <img {...props} src={href ?? undefined} alt={alt} />;
+export function CardImage({ src, alt, onError: onImageError, ...props }: ComponentProps<'img'>) {
+  const { href, onError } = useImageDownload(src);
+  return (
+    <img
+      {...props}
+      src={href ?? undefined}
+      alt={alt}
+      onError={(event) => {
+        onError();
+        onImageError?.(event);
+      }}
+    />
+  );
 }
 
 /**

@@ -37,9 +37,15 @@ function displayedFiles(): ImageFiles {
       });
     },
     onFailed(src, href) {
+      const current = shown.get(src) ?? tableImageFiles.current(src);
       tableImageFiles.failed(src, href);
-      if (shown.get(src) === href) {
-        shown.delete(src);
+      if (current !== href || href === src) {
+        return;
+      }
+      const group = listeners.get(src);
+      if (group) {
+        shown.set(src, src);
+        group.forEach((notify) => notify());
       }
     },
   };

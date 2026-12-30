@@ -73,7 +73,7 @@ test('the edge serves the same GET, HEAD and conditional reads as R2 without spl
   const cache = memoryCache();
   const path = await storeTableFile(bucket, BYTES, 'jpg');
   const read = (suffix: string, init?: RequestInit) =>
-    handleTableFile(new Request(ORIGIN + path + suffix, init), bucket, cache, cache.serving.ctx);
+    handleTableFile(new Request(ORIGIN + path + suffix, init), bucket, cache.serving);
   for (const location of ['bucket', 'edge']) {
     if (location === 'edge') {
       bucket.objects.clear();
@@ -101,7 +101,7 @@ test('a bundled file can fill the edge cache while R2 is empty, only if its byte
   const cache = memoryCache();
   const bundled = vi.fn(async (): Promise<Uint8Array | null> => BYTES);
   const read = (init?: RequestInit) =>
-    handleTableFile(new Request(ORIGIN + PATH, init), bucket, cache, cache.serving.ctx, bundled);
+    handleTableFile(new Request(ORIGIN + PATH, init), bucket, { ...cache.serving, fallback: bundled });
   bundled.mockResolvedValueOnce(null);
   expect((await read()).status).toBe(404);
   bundled.mockResolvedValueOnce(BYTES.slice(1));
@@ -123,12 +123,22 @@ test('a bundled file can fill the edge cache while R2 is empty, only if its byte
   expect(bundled).not.toHaveBeenCalled();
 });
 
+test('a matching ETag cannot hide a corrupt bundled file', async () => {
+  const bucket = memoryR2Bucket();
+  const get = vi.spyOn(bucket, 'get');
+  const request = new Request(ORIGIN + PATH, { headers: { 'If-None-Match': `"${HASH}"` } });
+  const answer = await handleTableFile(request, bucket, { fallback: async () => BYTES.slice(1) });
+  expect(answer.status).toBe(503);
+  expect(answer.headers.get('Cache-Control')).toBe('no-store');
+  expect(get).not.toHaveBeenCalled();
+});
+
 test('an unknown file stays missing even when the caller guesses its ETag, and the route never accepts uploads', async () => {
   const bucket = memoryR2Bucket();
   const cache = memoryCache();
   for (const method of ['GET', 'HEAD', 'PUT', 'POST', 'DELETE']) {
     const request = new Request(ORIGIN + PATH, { method, headers: { 'If-None-Match': `"${HASH}"` } });
-    const response = await handleTableFile(request, bucket, cache, cache.serving.ctx);
+    const response = await handleTableFile(request, bucket, cache.serving);
     expect(response.status).toBe(method === 'GET' || method === 'HEAD' ? 404 : 405);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   }

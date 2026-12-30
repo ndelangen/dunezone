@@ -3,7 +3,7 @@ import type { setupStep } from '@shared/play/setup';
 import { playUiColors } from '@shared/uiPalette';
 import { Section } from '@ui/block/Section';
 import { InlineFormattedTextSource } from '@ui/content/FormattedText';
-import { useImageFile } from '@ui/content/imageFiles';
+import { useImageDownload } from '@ui/content/imageFiles';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
@@ -78,7 +78,7 @@ export type SetupPanelProps = Readonly<{
 }>;
 
 function PredictionCards({ name, token, turn }: PredictedWinner) {
-  const href = useImageFile(token);
+  const { href, onError } = useImageDownload(token);
   return (
     <svg width="300" height="190" viewBox="0 0 300 190" role="img" aria-label={`${name}, turn ${turn}`}>
       <rect
@@ -101,7 +101,7 @@ function PredictionCards({ name, token, turn }: PredictedWinner) {
         stroke={playUiColors.demoCardBorder}
         strokeWidth="3"
       />
-      {href && <image href={href} x="23" y="20" width="100" height="100" />}
+      {href && <image href={href} onError={onError} x="23" y="20" width="100" height="100" />}
       <text x="73" y="153" textAnchor="middle" fill={playUiColors.demoCardInk} fontSize="13">
         {name}
       </text>

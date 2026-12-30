@@ -2,7 +2,7 @@ import { Avatar } from '@mantine/core';
 import clsx from 'clsx';
 import type { ComponentPropsWithoutRef, Ref } from 'react';
 
-import { useImageFile } from './imageFiles';
+import { useImageDownload } from './imageFiles';
 import styles from './NameDisc.module.css';
 
 /* An initial reads at two fifths of the disc, but never smaller than this, so a small disc's initial stays legible. */
@@ -52,7 +52,7 @@ export function NameDisc({
   ref,
   ...rest
 }: NameDiscProps) {
-  const href = useImageFile(src);
+  const { href, onError } = useImageDownload(src);
   const fill = size === 'fill';
   /* A number is pixels at the default text size, drawn in rem so a disc grows with the text beside it where the root font size is raised (the Play table on a large screen). */
   const length = fill ? '100%' : typeof size === 'number' ? `${size / 16}rem` : size;
@@ -66,6 +66,7 @@ export function NameDisc({
       {...rest}
       ref={ref}
       src={href || null}
+      imageProps={{ onError }}
       size={length}
       radius={shape === 'tile' ? 'md' : '50%'}
       variant={color ? 'filled' : undefined}

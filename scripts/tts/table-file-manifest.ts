@@ -13,15 +13,17 @@ export const fallbackCoverPaths = [
 
 export const tableRasterFiles = [...PLANET.options.map((key) => resolveAsset(key, 'large')), ...fallbackCoverPaths];
 
-/** Both the Lua save and the deploy name the final files by the bytes players download. */
-export function tableFileManifest(root = path.resolve(import.meta.dirname, '../../public')): Record<string, string> {
-  const sources = readdirSync(path.join(root, 'obj'), { recursive: true, withFileTypes: true })
+function bundleSources(root: string) {
+  const models = readdirSync(path.join(root, 'obj'), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.(obj|png|pdf|jpg)$/.test(entry.name))
     .map((entry) => '/' + path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
-  sources.push(...tableRasterFiles);
+  return [...models, ...tableRasterFiles].sort();
+}
 
+/** Both the Lua save and the deploy name the final files by the bytes players download. */
+export function tableFileManifest(root = path.resolve(import.meta.dirname, '../../public')): Record<string, string> {
   const files: Record<string, string> = {};
-  for (const source of sources.sort()) {
+  for (const source of bundleSources(root)) {
     const extension = bundledTableFileExtension(source);
     if (!extension) {
       throw new Error(`The Worker cannot archive the table file ${source}`);

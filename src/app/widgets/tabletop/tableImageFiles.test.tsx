@@ -3,7 +3,7 @@
 import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { TABLE_FILE_BATCH_SIZE, TABLE_FILE_RESOLVE_PATH } from '@shared/tableFiles';
 import { act, cleanup, render, renderHook } from '@testing-library/react';
-import { ImageFilesContext, useImageFile } from '@ui/content/imageFiles';
+import { ImageFilesContext, useImageDownload, useImageFile } from '@ui/content/imageFiles';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import type { ReactNode } from 'react';
 import { Texture, TextureLoader } from 'three';
@@ -197,6 +197,23 @@ test('a retry can still show the original artwork when the same download keeps f
   table();
   await Promise.resolve();
   expect(await tableImageFiles.resolve(path)).toBe(bad);
+});
+
+test('a failed native image switches all visible copies to the original path without a retry loop', async () => {
+  const path = published('t');
+  const hash = file('8');
+  const fetches = vi.fn(async () => Response.json({ files: { [path]: hash } }));
+  vi.stubGlobal('fetch', fetches);
+  const view = renderHook(() => [useImageDownload(path), useImageDownload(path)], { wrapper: PlayImages });
+  await act(async () => {
+    await tableImageFiles.resolve(path);
+  });
+  expect(view.result.current.map(({ href }) => href)).toEqual([hash, hash]);
+  act(() => view.result.current[0].onError());
+  expect(view.result.current.map(({ href }) => href)).toEqual([path, path]);
+  act(() => view.result.current[1].onError());
+  expect(view.result.current[1].href).toBe(path);
+  expect(fetches).toHaveBeenCalledTimes(1);
 });
 
 test('a late reply from a closed table cannot overwrite a newer lookup', async () => {

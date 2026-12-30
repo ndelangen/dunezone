@@ -189,7 +189,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       componentClient: client(env, env.CONVEX_EXECUTOR_BASE_URL),
     });
   if (url.pathname.startsWith(TABLE_FILE_PREFIX) && url.pathname !== TABLE_FILE_RESOLVE_PATH) {
-    return handleTableFile(request, env.ASSET_BUCKET, caches.default, ctx, () => readBundledTableFile(request, env));
+    return handleTableFile(request, env.ASSET_BUCKET, {
+      ctx,
+      fallback: () => readBundledTableFile(request, env),
+    });
   }
   const cache = { storage: caches.default, release: applicationReleaseIdentity(env) };
   const original = async (source: Request) => {

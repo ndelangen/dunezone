@@ -23,9 +23,21 @@ export function useImageFile(src: string | null | undefined) {
   const read = () => (files && src ? files.current(src) : src);
   const href = useSyncExternalStore(subscribe, read, read);
   useEffect(() => {
-    if (files && src && !href) {
-      files.onNeed(src);
+    if (src && !href) {
+      files?.onNeed(src);
     }
   }, [files, href, src]);
   return href;
+}
+
+/** Native images can retry the original publication when a resolved download fails. */
+export function useImageDownload(src: string | null | undefined) {
+  const files = useContext(ImageFilesContext);
+  const href = useImageFile(src);
+  function onError() {
+    if (src && href) {
+      files?.onFailed(src, href);
+    }
+  }
+  return { href, onError };
 }
