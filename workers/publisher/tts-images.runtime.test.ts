@@ -43,6 +43,75 @@ async function checkJpeg(bytes: Buffer, width: number, height: number) {
   }
 }
 
+async function checkSharedPublications(mf: Miniflare) {
+  for (const [path, width, height] of [
+    [card, 900, 1263],
+    [`spice-cards/${id}/card`, 900, 1263],
+    [token, 600, 600],
+  ] as const) {
+    const address = published + path + '.jpg?v=one';
+    const capture = await picture(width, height).png().toBuffer();
+    expect((await mf.dispatchFetch(address, { method: 'POST', body: capture })).status).toBe(201);
+    const web = await mf.dispatchFetch(address);
+    expect(web.status).toBe(200);
+    expect(web.headers.get('Content-Type')).toBe('image/jpeg');
+    const source = Buffer.from(await web.arrayBuffer());
+    await checkJpeg(source, width, height);
+
+    const tableAddress = tts + path + '.jpg?v=one';
+    const piece = await mf.dispatchFetch(tableAddress);
+    expect(piece.status).toBe(200);
+    expect(piece.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(piece.headers.get('X-Public-Cache')).toBe('miss');
+    expect(Buffer.from(await piece.arrayBuffer()).equals(source)).toBe(true);
+    const cached = await mf.dispatchFetch(tableAddress, { method: 'HEAD' });
+    expect(cached.headers.get('X-Public-Cache')).toBe('hit');
+    expect(cached.headers.get('Content-Length')).toBe(String(source.length));
+    const revalidated = await mf.dispatchFetch(tts + path + '.jpg?v=two');
+    expect(revalidated.headers.get('X-Public-Cache')).toBe('hit');
+    expect(Buffer.from(await revalidated.arrayBuffer()).equals(source)).toBe(true);
+  }
+}
+
+async function checkTokenPreviews(mf: Miniflare) {
+  for (const plan of [false, true]) {
+    const suffix = '.png?v=one' + (plan ? '&shape=plan' : '');
+    const response = await mf.dispatchFetch(tts + token + suffix);
+    expect(response.headers.get('Content-Type')).toBe('image/png');
+    expect(response.headers.get('X-Public-Cache')).toBe('miss');
+    const { data, info } = await sharp(await response.arrayBuffer())
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info).toMatchObject({ width: 600, height: 600, channels: 4 });
+    expect(data[3]).toBe(plan ? 0 : 255);
+    expect(data[4 * (300 * 600 + 300) + 3]).toBe(255);
+  }
+}
+
+async function checkHistoricalRepairs(mf: Miniflare) {
+  /* Brown field and blue square, encoded with cjpeg -sample 2x2,2x2,1x1 -progressive -quality 91. */
+  const unequal = await readFile(path.join(import.meta.dirname, 'fixtures/unequal-chroma.jpg'));
+  const baseline = await picture(600, 600).jpeg({ progressive: false }).toBuffer();
+  for (const [letter, old] of [
+    ['b', baseline],
+    ['c', unequal],
+  ] as const) {
+    const key = `faction-tokens/${letter.repeat(32)}/token.jpg`;
+    await (await mf.getR2Bucket('ASSET_BUCKET')).put(key, old);
+    const repaired = await mf.dispatchFetch(tts + key);
+    expect(repaired.status).toBe(200);
+    const replacement = Buffer.from(await repaired.arrayBuffer());
+    await checkJpeg(replacement, 600, 600);
+    expect(replacement.equals(old)).toBe(false);
+    const cached = await mf.dispatchFetch(tts + key);
+    expect(cached.headers.get('X-Public-Cache')).toBe('hit');
+    expect(Buffer.from(await cached.arrayBuffer()).equals(replacement)).toBe(true);
+    const historical = await mf.dispatchFetch(published + key);
+    expect(Buffer.from(await historical.arrayBuffer()).equals(old)).toBe(true);
+  }
+}
+
 test('the website and TTS serve the same published card and token and preserve older textures', async () => {
   const { directory, modules } = await bundleRuntimeWorker(
     `import { matchPublishedPath } from '../../src/shared/asset-publishing/publicationTargets';
@@ -75,68 +144,17 @@ test('the website and TTS serve the same published card and token and preserve o
     })
   );
   try {
-    for (const [path, width, height] of [
-      [card, 900, 1263],
-      [`spice-cards/${id}/card`, 900, 1263],
-      [token, 600, 600],
-    ] as const) {
-      const address = published + path + '.jpg?v=one';
-      const capture = await picture(width, height).png().toBuffer();
-      expect((await mf.dispatchFetch(address, { method: 'POST', body: capture })).status).toBe(201);
-      const web = await mf.dispatchFetch(address);
-      expect(web.status).toBe(200);
-      expect(web.headers.get('Content-Type')).toBe('image/jpeg');
-      const source = Buffer.from(await web.arrayBuffer());
-      await checkJpeg(source, width, height);
-
-      const tableAddress = tts + path + '.jpg?v=one';
-      const piece = await mf.dispatchFetch(tableAddress);
-      expect(piece.status).toBe(200);
-      expect(piece.headers.get('Content-Type')).toBe('image/jpeg');
-      expect(piece.headers.get('X-Public-Cache')).toBe('miss');
-      expect(Buffer.from(await piece.arrayBuffer()).equals(source)).toBe(true);
-      const cached = await mf.dispatchFetch(tableAddress, { method: 'HEAD' });
-      expect(cached.headers.get('X-Public-Cache')).toBe('hit');
-      expect(cached.headers.get('Content-Length')).toBe(String(source.length));
-      const revalidated = await mf.dispatchFetch(tts + path + '.jpg?v=two');
-      expect(revalidated.headers.get('X-Public-Cache')).toBe('hit');
-      expect(Buffer.from(await revalidated.arrayBuffer()).equals(source)).toBe(true);
-    }
-
-    for (const plan of [false, true]) {
-      const suffix = '.png?v=one' + (plan ? '&shape=plan' : '');
-      const response = await mf.dispatchFetch(tts + token + suffix);
-      expect(response.headers.get('Content-Type')).toBe('image/png');
-      expect(response.headers.get('X-Public-Cache')).toBe('miss');
-      const { data, info } = await sharp(await response.arrayBuffer())
-        .ensureAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-      expect(info).toMatchObject({ width: 600, height: 600, channels: 4 });
-      expect(data[3]).toBe(plan ? 0 : 255);
-      expect(data[4 * (300 * 600 + 300) + 3]).toBe(255);
-    }
-
-    /* Brown field and blue square, encoded with cjpeg -sample 2x2,2x2,1x1 -progressive -quality 91. */
-    const unequal = await readFile(path.join(import.meta.dirname, 'fixtures/unequal-chroma.jpg'));
-    const baseline = await picture(600, 600).jpeg({ progressive: false }).toBuffer();
-    for (const [letter, old] of [
-      ['b', baseline],
-      ['c', unequal],
-    ] as const) {
-      const key = `faction-tokens/${letter.repeat(32)}/token.jpg`;
-      await (await mf.getR2Bucket('ASSET_BUCKET')).put(key, old);
-      const repaired = await mf.dispatchFetch(tts + key);
-      expect(repaired.status).toBe(200);
-      const replacement = Buffer.from(await repaired.arrayBuffer());
-      await checkJpeg(replacement, 600, 600);
-      expect(replacement.equals(old)).toBe(false);
-      const cached = await mf.dispatchFetch(tts + key);
-      expect(cached.headers.get('X-Public-Cache')).toBe('hit');
-      expect(Buffer.from(await cached.arrayBuffer()).equals(replacement)).toBe(true);
-      const historical = await mf.dispatchFetch(published + key);
-      expect(Buffer.from(await historical.arrayBuffer()).equals(old)).toBe(true);
-    }
+    await checkSharedPublications(mf);
+    const bucket = await mf.getR2Bucket('ASSET_BUCKET');
+    expect((await bucket.list()).objects.map(({ key }) => key)).toEqual([
+      card + '.jpg',
+      token + '.jpg',
+      `spice-cards/${id}/card.jpg`,
+    ]);
+    await checkTokenPreviews(mf);
+    await checkHistoricalRepairs(mf);
+    /* Previews and repairs live in the cache. Only the two historical fixtures add objects. */
+    expect((await bucket.list()).objects).toHaveLength(5);
   } finally {
     await mf.dispose();
     await rm(directory, { recursive: true, force: true });

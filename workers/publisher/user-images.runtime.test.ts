@@ -10,6 +10,37 @@ import { bundleRuntimeWorker } from './runtime-bundle.test-helper';
 const sourceUrl = 'https://covers.example/source.png';
 const ledger = 'https://ledger.test';
 
+async function checkCoverRenditions(mf: Miniflare) {
+  const bucket = await mf.getR2Bucket('USER_IMAGE_BUCKET');
+  const { objects } = await bucket.list();
+  const renditions = await Promise.all(
+    objects.map(async ({ key }) => {
+      const object = await bucket.get(key);
+      const bytes = Buffer.from(await object!.arrayBuffer());
+      return { bytes, metadata: await sharp(bytes).metadata() };
+    })
+  );
+  expect(renditions.map(({ metadata }) => metadata.width).sort((a, b) => a - b)).toEqual([320, 960]);
+  const thumb = renditions.find(({ metadata }) => metadata.width === 320)!;
+  expect(thumb.metadata).toMatchObject({
+    format: 'jpeg',
+    height: 32,
+    isProgressive: true,
+    chromaSubsampling: '4:4:4',
+    hasAlpha: false,
+  });
+  const pixels = await sharp(thumb.bytes).raw().toBuffer();
+  for (const [x, rgb] of [
+    [48, [255, 255, 255]],
+    [160, [255, 127, 127]],
+    [272, [255, 0, 0]],
+  ] as const) {
+    for (const [channel, expected] of rgb.entries()) {
+      expect(Math.abs(pixels[(16 * 320 + x) * 3 + channel]! - expected)).toBeLessThanOrEqual(3);
+    }
+  }
+}
+
 test('ruleset cover thumbnails keep their colours and flatten transparency onto white', async () => {
   const source = await sharp(
     Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96">
@@ -54,34 +85,7 @@ test('ruleset cover thumbnails keep their colours and flatten transparency onto 
       body: JSON.stringify({ source_url: sourceUrl, token: 'a'.repeat(64) }),
     });
     expect(response.status).toBe(200);
-    const bucket = await mf.getR2Bucket('USER_IMAGE_BUCKET');
-    const { objects } = await bucket.list();
-    const renditions = await Promise.all(
-      objects.map(async ({ key }) => {
-        const object = await bucket.get(key);
-        const bytes = Buffer.from(await object!.arrayBuffer());
-        return { bytes, metadata: await sharp(bytes).metadata() };
-      })
-    );
-    expect(renditions.map(({ metadata }) => metadata.width).sort((a, b) => a - b)).toEqual([320, 960]);
-    const thumb = renditions.find(({ metadata }) => metadata.width === 320)!;
-    expect(thumb.metadata).toMatchObject({
-      format: 'jpeg',
-      height: 32,
-      isProgressive: true,
-      chromaSubsampling: '4:4:4',
-      hasAlpha: false,
-    });
-    const pixels = await sharp(thumb.bytes).raw().toBuffer();
-    for (const [x, rgb] of [
-      [48, [255, 255, 255]],
-      [160, [255, 127, 127]],
-      [272, [255, 0, 0]],
-    ] as const) {
-      for (const [channel, expected] of rgb.entries()) {
-        expect(Math.abs(pixels[(16 * 320 + x) * 3 + channel]! - expected)).toBeLessThanOrEqual(3);
-      }
-    }
+    await checkCoverRenditions(mf);
   } finally {
     await mf.dispose();
     await rm(directory, { force: true, recursive: true });

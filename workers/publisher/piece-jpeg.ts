@@ -58,7 +58,10 @@ export async function encodePieceJpeg(bytes: Uint8Array, size: PieceEncoding) {
   }
   const jpeg = new Uint8Array(await encodePixels(opaquePixels(bytes), size));
   const profile = jpegProfile(jpeg);
-  if (!profile.progressive || !sameDimensions(profile, size) || !hasMatchingChroma(jpeg)) {
+  if (!sameDimensions(profile, size)) {
+    throw new ImageInspectionError('JPEG encoding changed the piece dimensions.');
+  }
+  if (!profile.progressive || !hasMatchingChroma(jpeg)) {
     throw new ImageInspectionError('Expected a progressive piece JPEG with matching colour channels.');
   }
   return jpeg;
