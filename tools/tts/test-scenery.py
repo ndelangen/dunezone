@@ -14,6 +14,29 @@ TANK_HEIGHTS = {
     "dz:revival:coin": 0.516,
 }
 PLANNER_TAGS = ("dz:wheel:", "dz:mount:", "dz:dial:")
+PLANNERS = [
+    f"dz:{role}:{owner}:{key}" for owner in ("White", "Red")
+    for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))
+]
+FIXED_SCENERY = (
+    "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
+    "dz:phase:title", "dz:phase:rail", *TANK_HEIGHTS,
+)
+SCENERY_COUNTS = {
+    "dz:hand": 2, "dz:private": 2, "dz:inlay:": 3, "dz:table:": 1, "dz:bay:tray:": 12,
+}
+
+
+def matching_pieces(pieces, prefix):
+    return [piece for piece in pieces if piece.getGMNotes().startswith(prefix)]
+
+
+def hidden_colors(piece):
+    return set(piece.hidden.values()) if piece.hidden else set()
+
+
+def force_steps(opening):
+    return [step for step in opening["steps"] if step["kind"] == "forces"]
 
 
 class SceneryTable(unittest.TestCase):
@@ -73,43 +96,43 @@ class SceneryTable(unittest.TestCase):
         self.assertEqual(len(g.find("dz:map").getVectorLines()), 0)
         hidden = set(g.find("dz:map").hidden.values())
         self.assertLessEqual({"White", "Red", "Grey", "Black"}, hidden)
-        by_tag = {p.getGMNotes(): p for p in g.getObjects().values()}
-        waiting = ("dz:terrain:", "dz:troop:", "dz:reserve:", "dz:planet:", "dz:reserves:",
-                   "dz:tanks:", "dz:revival:", "dz:letters:", "dz:preload:bay:")
-        for tag in ("dz:terrain:1", "dz:terrain:2", "dz:troop:1:1", "dz:troop:2:1",
-                    "dz:tanks:rim", "dz:letters:1"):
-            self.assertIn(tag, by_tag)
-        for tag, piece in by_tag.items():
-            if tag.startswith(waiting):
-                self.assertLess(piece.getPosition().y, 0 if legacy else -3, tag)
-                self.assertEqual(set(piece.hidden.values()), hidden, tag)
-                self.assertTrue(piece.getLock(), tag)
-                self.assertFalse(piece.interactable, tag)
+        pieces = list(g.getObjects().values())
+        tags = {piece.getGMNotes() for piece in pieces}
+        required = {"dz:terrain:1", "dz:terrain:2", "dz:troop:1:1", "dz:troop:2:1",
+                    "dz:tanks:rim", "dz:letters:1"}
+        self.assertFalse(required - tags)
+        self.check_parked_pieces(pieces, hidden, 0 if legacy else -3)
         self.assertGreater(g.find("dz:setup:coin").getPosition().y, 0)
-        tags = set(by_tag)
         self.assertNotIn("dz:storm", tags)
         self.assertNotIn("stormGuid", json.loads(g.onSave()))
 
+    def check_parked_pieces(self, pieces, hidden, ceiling):
+        waiting = ("dz:terrain:", "dz:troop:", "dz:reserve:", "dz:planet:", "dz:reserves:",
+                   "dz:tanks:", "dz:revival:", "dz:letters:", "dz:preload:bay:")
+        for piece in matching_pieces(pieces, waiting):
+            tag = piece.getGMNotes()
+            self.assertLess(piece.getPosition().y, ceiling, tag)
+            self.assertEqual(hidden_colors(piece), hidden, tag)
+            self.assertTrue(piece.getLock(), tag)
+            self.assertFalse(piece.interactable, tag)
+
     def check_planners(self, visible):
-        pieces = [piece for piece in self.game.getObjects().values()
-                  if piece.getGMNotes().startswith(PLANNER_TAGS)]
+        pieces = matching_pieces(self.game.getObjects().values(), PLANNER_TAGS)
         if visible:
-            self.assertCountEqual([piece.getGMNotes() for piece in pieces], [
-                f"dz:{role}:{owner}:{key}" for owner in ("White", "Red")
-                for role, key in (("wheel", "advanced"), ("mount", 1), ("dial", 0), ("dial", 1))
-            ])
+            self.assertCountEqual([piece.getGMNotes() for piece in pieces], PLANNERS)
         for piece in pieces:
             self.check_planner_piece(piece, visible)
 
     def check_planner_piece(self, piece, visible):
         tag = piece.getGMNotes()
         _, role, owner, _ = tag.split(":")
-        hidden = set(piece.hidden.values()) if piece.hidden else set()
+        hidden = hidden_colors(piece)
+        interactable = visible and role != "mount"
         self.assertEqual(piece.getPosition().y > 0, visible, tag)
         self.assertEqual(owner not in hidden, visible, tag)
         self.assertEqual(piece.getLock(), not visible or role != "dial", tag)
-        self.assertEqual(piece.interactable, visible and role != "mount", tag)
-        if not visible or role == "mount":
+        self.assertEqual(piece.interactable, interactable, tag)
+        if not interactable:
             self.assertLessEqual({"Grey", "Black", "White", "Red"} - {owner}, hidden, tag)
 
     def check_station_pieces(self, by_tag, seat, visible, legacy):
@@ -154,31 +177,30 @@ class SceneryTable(unittest.TestCase):
         g.turn(crest, -15)
 
     def check_table(self, legacy=False):
-        game = self.game
         self.check_stations(False, legacy)
-        pieces = list(game.getObjects().values())
-        tags = [o.getGMNotes() for o in pieces]
+        pieces = list(self.game.getObjects().values())
+        self.check_removed_pieces(pieces)
+        self.check_fixed_scenery(pieces)
+        self.check_placement_controls()
+
+    def check_removed_pieces(self, pieces):
+        tags = {piece.getGMNotes() for piece in pieces}
         for removed in ("dz:tanks:label", "dz:bay:count", "dz:bay:auction"):
             self.assertNotIn(removed, tags)
-        self.assertFalse(any(tag.startswith(("dz:bidder:", "dz:auction:")) for tag in tags))
-        fixed = [
-            "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
-            "dz:phase:title", "dz:phase:rail",
-            "dz:tanks:rim", "dz:revival:coin",
-        ]
-        for seat in (1, 2):
-            fixed.append(f"dz:tanks:{seat}")
-        scenery = [game.find(tag) for tag in fixed]
-        for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 3),
-                              ("dz:table:", 1), ("dz:bay:tray:", 12)):
-            found = [o for o in pieces if o.getGMNotes().startswith(prefix)]
+        self.assertFalse(matching_pieces(pieces, ("dz:bidder:", "dz:auction:")))
+
+    def check_fixed_scenery(self, pieces):
+        scenery = [self.game.find(tag) for tag in FIXED_SCENERY]
+        for prefix, count in SCENERY_COUNTS.items():
+            found = matching_pieces(pieces, prefix)
             self.assertEqual(len(found), count, prefix)
             scenery.extend(found)
         for piece in scenery:
             self.assertTrue(piece.getLock(), piece.getGMNotes())
             self.assertIs(piece.interactable, False, piece.getGMNotes())
 
-        # Players can use these pieces while placing troops.
+    def check_placement_controls(self):
+        game = self.game
         self.assertTrue(game.find("dz:phase:1").getLock())
         for name in ("Storm", "dz:setup:coin", "dz:bank",
                      "dz:purse:1", "dz:shield:1",
@@ -234,7 +256,7 @@ class SceneryTest(SceneryTable):
         kit["planets"] = [dict(name="Home", image="/image/planet/08.png", description="Home")]
         g.flush()
         saved = json.loads(g.onSave())
-        forces = next(step for step in saved["opening"]["steps"] if step["kind"] == "forces")
+        forces = force_steps(saved["opening"])[0]
         saved["opening"]["steps"] = [
             dict(kind="treachery", title="Deal treachery", text="Trade", symbol="/vector/icon/treachery.svg"),
             forces
@@ -242,17 +264,17 @@ class SceneryTest(SceneryTable):
         saved["opening"]["index"] = 1
         self.reload(json.dumps(saved))
         self.reveal_covered_map()
-        troops = [g.find(f"dz:troop:{seat}:1") for seat in (1, 2)]
-        worlds = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:planet:")]
-        wells = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:reserve:")]
-        self.assertEqual((len(worlds), len(wells)), (1, 1))
-        for troop in troops:
-            p = troop.getPosition()
-            self.assertAlmostEqual(p.y, 0.65)
+        for seat in (1, 2):
+            troop = g.find(f"dz:troop:{seat}:1")
+            self.assertAlmostEqual(troop.getPosition().y, 0.65)
             self.assertFalse(troop.getLock())
             self.assertTrue(troop.interactable)
             self.assertEqual(len(troop.hidden), 0)
             self.assertEqual(troop.getQuantity(), 4)
+        pieces = list(g.getObjects().values())
+        worlds = matching_pieces(pieces, "dz:planet:")
+        wells = matching_pieces(pieces, "dz:reserve:")
+        self.assertEqual((len(worlds), len(wells)), (1, 1))
         for piece in worlds + wells:
             self.assertTrue(piece.getLock())
             self.assertAlmostEqual(piece.getPosition().y, 0.51)
@@ -263,20 +285,26 @@ class SceneryTest(SceneryTable):
     def start_placement_animation(self):
         g = self.game
         g.rotate(g.find("dz:setup:coin"), 15, False, "White", 0)
-        for _ in range(240):
-            g.flush(1)
-            if g.find("dz:tanks:rim").getPosition().y > -1:
+        self.wait_for_rise("dz:tanks:rim", -1, 240)
+
+    def wait_for_rise(self, tag, height, frames):
+        for _ in range(frames):
+            self.game.flush(1)
+            if self.game.find(tag).getPosition().y > height:
                 return
-        self.fail("Troop placement did not finish loading")
+        self.fail(f"{tag} did not rise above {height} in {frames} frames")
+
+    def tank_positions(self):
+        return {tag: self.game.find(tag).getPosition() for tag in TANK_HEIGHTS}
 
     def test_tanks_rise_in_place_and_settle_within_the_first_69_frames(self):
         g = self.game
         g.enableClock()
         g.flush()
         self.start_placement_animation()
-        start = {tag: g.find(tag).getPosition() for tag in TANK_HEIGHTS}
+        start = self.tank_positions()
         g.flush(32)
-        midway = {tag: g.find(tag).getPosition() for tag in TANK_HEIGHTS}
+        midway = self.tank_positions()
         for tag, height in TANK_HEIGHTS.items():
             piece = g.find(tag)
             self.assertTrue(piece.getLock(), tag)
@@ -328,7 +356,7 @@ class SceneryTest(SceneryTable):
         saved["opening"]["index"] += 1
         saved["assembling"] = True
         first = g.find("dz:terrain:1")
-        terrain = {first.getGMNotes(): first.getGUID()}
+        first_tag, first_guid = first.getGMNotes(), first.getGUID()
         last = g.find("dz:terrain:2")
         saved["queue"] = [to_python(last.getData())]
         last.destruct()
@@ -337,8 +365,7 @@ class SceneryTest(SceneryTable):
         tags = [piece.getGMNotes() for piece in g.getObjects().values()]
         for tag in ("dz:terrain:1", "dz:terrain:2", "dz:troop:1:1", "dz:troop:2:1"):
             self.assertEqual(tags.count(tag), 1, tag)
-        for tag, guid in terrain.items():
-            self.assertEqual(g.find(tag).getGUID(), guid)
+        self.assertEqual(g.find(first_tag).getGUID(), first_guid)
         resumed = json.loads(g.onSave())
         self.assertNotIn("queue", resumed)
         self.assertNotIn("assembling", resumed)
@@ -348,15 +375,10 @@ class SceneryTest(SceneryTable):
         g = self.game
         g.enableClock()
         g.flush()
-        before = {o.getGMNotes(): o.getGUID() for o in g.getObjects().values()
-                  if o.getGMNotes().startswith(("dz:letters:", "dz:terrain:", "dz:tanks:", "dz:troop:"))}
+        moving = ("dz:letters:", "dz:terrain:", "dz:tanks:", "dz:troop:")
+        before = {o.getGMNotes(): o.getGUID() for o in matching_pieces(g.getObjects().values(), moving)}
         self.start_placement_animation()
-        for _ in range(200):
-            g.flush(1)
-            if g.find("dz:terrain:1").getPosition().y > 0.7:
-                break
-        else:
-            self.fail("No map sweep after the case docked")
+        self.wait_for_rise("dz:terrain:1", 0.7, 200)
         g.flush(310)
         self.assertLess(g.find("dz:map").getPosition().y, 0)
         self.assertIn("Grey", g.find("dz:map").hidden.values())
@@ -385,9 +407,9 @@ class SceneryTest(SceneryTable):
         for data in before.pop("later"):
             g.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
         original = {tag: g.find(tag).getGUID() for tag in TANK_HEIGHTS}
-        before["opening"]["steps"] = [dict(kind=kind, title=kind, text="Choose", ready=True,
-                                          symbol="/vector/icon/traitor.svg") for kind in ("traitors", "returns")] + [
-            step for step in before["opening"]["steps"] if step["kind"] == "forces"]
+        choices = [dict(kind=kind, title=kind, text="Choose", ready=True,
+                        symbol="/vector/icon/traitor.svg") for kind in ("traitors", "returns")]
+        before["opening"]["steps"] = choices + force_steps(before["opening"])
         before["opening"]["index"] = 1
         before["opening"].pop("shown", None)
         self.reload(json.dumps(before))
