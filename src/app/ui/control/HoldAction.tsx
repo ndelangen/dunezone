@@ -1,4 +1,4 @@
-import { Button, Loader, Menu, Text, Tooltip } from '@mantine/core';
+import { Button, Center, Loader, Menu, Text, Tooltip } from '@mantine/core';
 import { BookUp2, Replace, Trash2 } from 'lucide-react';
 import type { PointerEvent, ReactNode } from 'react';
 
@@ -143,7 +143,15 @@ function HoldLabeled({ props, hold, blocked, busy, countdown, atRest }: HoldStat
         color={INTENT_COLOR[intent]}
         variant={EMPHASIS_VARIANT.standard}
         vars={() => tileVars(intent, false, 'button')}
-        leftSection={busy ? <Loader size="xs" /> : <span aria-hidden>{glyph}</span>}
+        leftSection={
+          busy ? (
+            <Loader size="xs" />
+          ) : (
+            <Center component="span" aria-hidden>
+              {glyph}
+            </Center>
+          )
+        }
         data-disabled={blocked || undefined}
         aria-disabled={blocked || busy || undefined}
         aria-label={props.label}

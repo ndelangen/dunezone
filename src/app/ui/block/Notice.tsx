@@ -1,4 +1,4 @@
-import { Alert, Stack } from '@mantine/core';
+import { Alert, Center, Stack } from '@mantine/core';
 import { CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -81,7 +81,16 @@ export function Notice({
 }: NoticeProps) {
   const { color, icon } = TONE[tone];
   /* Mantine's Alert is an assertive live region by default; a notice is a note unless it follows the reader's own action. */
-  const alert = { color, variant: 'light', icon: <span aria-hidden>{icon}</span>, role: live ? 'status' : 'note' };
+  const alert = {
+    color,
+    variant: 'light',
+    icon: (
+      <Center component="span" aria-hidden>
+        {icon}
+      </Center>
+    ),
+    role: live ? 'status' : 'note',
+  };
   if (collapsible) {
     return (
       <Alert {...alert} className={styles.collapsible}>

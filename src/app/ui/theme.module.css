@@ -1,3 +1,25 @@
+/*
+ * Candara for the app's own text: the same files as C_Candara, with the line box re-centred on the capitals.
+ * Candara's own metrics put a capital's middle 0.095em above the middle of its line, so a label sat about 1.5px above the icon beside it.
+ * Ascent minus descent equals the cap height (0.64em), and the line gap shrinks so a normal line keeps its height.
+ * 89 and 25 rather than the 82 and 18 that keep the sum at 1em: browsers snap both to device pixels, macOS by rounding and Linux and Android by rounding the ascent down, and only this pair stays within half a pixel on all of them.
+ * The face lives beside the theme and not in styles/fonts.css, because the print capture page loads that file and its bytes are part of the publisher's renderer identity.
+ * Game faces and printed sheets stay on C_Candara, whose metrics they were set against.
+ * Safari ignores these descriptors and renders as before.
+ */
+@font-face {
+  font-family: "C_Candara_UI";
+  font-display: swap;
+  src:
+    url("/font/candara.woff2") format("woff2"),
+    url("/font/candara.woff") format("woff");
+  font-weight: normal;
+  font-style: normal;
+  ascent-override: 89%;
+  descent-override: 25%;
+  line-gap-override: 8.07%;
+}
+
 .focus:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
@@ -74,4 +96,17 @@ input:checked:not(:disabled, [data-disabled]) + .selectedSwitch {
 /* While something is being dragged, no tooltip opens: the pointer is carrying a piece, not asking what it passes over (`styles/dragMark.ts`). */
 :global(html[data-dragging]) .tooltip {
   display: none;
+}
+
+/*
+ * Text outside a Mantine component inherits the app's re-centred Candara too.
+ * `html body` and not `body`: it has to outrank the `body` rule in styles/fonts.css whichever stylesheet loads last.
+ */
+:global(html body) {
+  font-family: "C_Candara_UI", "C_Candara", Candara, sans-serif;
+}
+
+/* An icon set in a link's line of text sits on the capitals' middle rather than standing on the baseline, where it read as 2px high. */
+:global(a) > :global(svg.lucide) {
+  vertical-align: -0.15em;
 }

@@ -1,5 +1,6 @@
 import { createTheme, defaultVariantColorsResolver } from '@mantine/core';
 import type {
+  ActionIconFactory,
   CheckboxFactory,
   ExtendComponent,
   FactoryPayload,
@@ -41,7 +42,7 @@ export const appColorSchemeManager: MantineColorSchemeManager = {
 
 const { slate, confirm, red: danger, dark: warmDark } = themeRamps;
 
-const contentFontFamily = '"C_Candara", Candara, sans-serif';
+const contentFontFamily = '"C_Candara_UI", "C_Candara", Candara, sans-serif';
 
 /**
  * The engraved face the wordmark uses.
@@ -208,6 +209,10 @@ export const appContentTheme = createTheme({
   },
   components: {
     Button: { classNames: { root: styles.button } },
+    /* A large icon action is as tall as the button or field it sits beside (36px); Mantine's own lg is 34px, which left the pair 2px apart. */
+    ActionIcon: extend<ActionIconFactory>({
+      vars: (_, { size }) => ({ root: size === 'lg' ? { '--ai-size': '2.25rem' } : {} }),
+    }),
     Input: {
       vars: () => ({ wrapper: { '--input-bd-focus': 'var(--color-focus-ring)' } }),
     },
