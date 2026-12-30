@@ -1,4 +1,4 @@
-import { Button, Loader, Tooltip, VisuallyHidden } from '@mantine/core';
+import { Button, Center, Loader, Tooltip, VisuallyHidden } from '@mantine/core';
 import type { ButtonProps } from '@mantine/core';
 import clsx from 'clsx';
 import { useId } from 'react';
@@ -149,7 +149,13 @@ export function LabeledAction({
   const vars =
     pressed || (!provider && emphasis === 'standard') ? () => tileVars(intent, pressed === true, 'button') : undefined;
   const classes = clsx(className, pressed && styles.pressed);
-  const leftSection = busy ? <Loader size="xs" /> : <span aria-hidden>{icon}</span>;
+  const leftSection = busy ? (
+    <Loader size="xs" />
+  ) : (
+    <Center component="span" aria-hidden>
+      {icon}
+    </Center>
+  );
   const disabled = disabledReason != null;
   /*
    * One tree for both states, so the button a reader is focused on stays that button when its reason comes or goes.
