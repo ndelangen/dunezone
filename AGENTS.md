@@ -21,6 +21,8 @@ Convex agent skills for common tasks can be installed by running
   [`docs/state-management.md`](docs/state-management.md) for what Convex holds instead. The one
   exception is the saved Arrakis board, which pages fetch per revision from the Worker's
   `/data/arrakis-board/*` route (`src/app/db/arrakis.ts`).
+- UI shown to anyone, prototypes included, is built from the kit and passes lint first; see the
+  [`ui-create-standards`](.agents/skills/ui-create-standards/SKILL.md) skill.
 - Non-obvious workflow: `bun run generate` refreshes generated game data outputs.
 - Vite+ (`vp`, package `vite-plus`) is the toolchain behind the `bun run` scripts.
 - Import from `vite-plus` and `vite-plus/test`, not `vite` or `vitest`.
