@@ -18,7 +18,9 @@ function point(x: number, y: number) {
   return { X: Math.round(x * precision), Y: Math.round(y * precision) };
 }
 
-function decal(svg: string, scale: number, left: number, top: number, height: number) {
+type DecalPlacement = { scale: number; left: number; top: number; height: number };
+
+function decal(svg: string, { scale, left, top, height }: DecalPlacement) {
   const paths = new SVGLoader()
     .parse(svg)
     .paths.flatMap((part) =>
@@ -71,7 +73,10 @@ export async function emptyLeader(directory: string): Promise<number> {
    * The SVG viewBox is 99 by 98.
    */
   const scale = 50 / 99;
-  writeFileSync(join(directory, 'cheap-hero.obj'), decal(hero, scale, radius - 50, radius - 50 + scale / 2, 0.09));
+  writeFileSync(
+    join(directory, 'cheap-hero.obj'),
+    decal(hero, { scale, left: radius - 50, top: radius - 50 + scale / 2, height: 0.09 })
+  );
   /* Size the line at 25x to keep Satori's pixel rounding below the bevel width. */
   const label = await satori(
     createElement(
@@ -102,6 +107,9 @@ export async function emptyLeader(directory: string): Promise<number> {
       ],
     }
   );
-  writeFileSync(join(directory, 'no-leader.obj'), decal(label, 1 / 25, -radius, radius * 0.2 - 5.4, 0.104));
+  writeFileSync(
+    join(directory, 'no-leader.obj'),
+    decal(label, { scale: 1 / 25, left: -radius, top: radius * 0.2 - 5.4, height: 0.104 })
+  );
   return 2;
 }

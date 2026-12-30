@@ -2,13 +2,20 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const pixel = 0.024;
+type Circle = [x: number, y: number, radius: number];
+type Sweep = [start: number, end: number, steps: number];
+type Button = { width: number; bottomLeft: number; bottomRight: number };
+type Vector = [x: number, y: number, z: number];
+type Triangle = [a: number, b: number, c: number];
+type Solid = { height: number; token?: boolean };
+type Ring = { first: number; previous: number; centre: number; ny: number };
 type Point = { x: number; z: number; nx: number; nz: number };
 
 /**
  * Draw in the website's coordinates.
  * TTS mirrors OBJ X, and page Y runs towards negative Z.
  */
-function arc(points: Point[], x: number, y: number, r: number, start: number, end: number, steps: number) {
+function arc(points: Point[], [x, y, r]: Circle, [start, end, steps]: Sweep) {
   const outward = end > start ? 1 : -1;
   for (let i = 0; i <= steps; i++) {
     const angle = ((start + ((end - start) * i) / steps) * Math.PI) / 180;
@@ -24,29 +31,30 @@ function arc(points: Point[], x: number, y: number, r: number, start: number, en
  */
 function panel() {
   const points: Point[] = [];
-  arc(points, 138, 0, 112, -90, 90, 48);
-  arc(points, 106, 124, 12, -90, -180, 8);
-  arc(points, 70, 125, 24, 0, 90, 12);
-  arc(points, -70, 125, 24, 90, 180, 12);
-  arc(points, -106, 124, 12, 0, -90, 8);
-  arc(points, -138, 0, 112, 90, 270, 48);
+  arc(points, [138, 0, 112], [-90, 90, 48]);
+  arc(points, [106, 124, 12], [-90, -180, 8]);
+  arc(points, [70, 125, 24], [0, 90, 12]);
+  arc(points, [-70, 125, 24], [90, 180, 12]);
+  arc(points, [-106, 124, 12], [0, -90, 8]);
+  arc(points, [-138, 0, 112], [90, 270, 48]);
   return points;
 }
 
 /* BattleControls.module.css rounds only the outer lower corners of the split row. */
-function action(width: number, bottomLeft: number, bottomRight: number) {
+function action({ width, bottomLeft, bottomRight }: Button) {
   const points: Point[] = [];
   const half = width / 2;
-  arc(points, half - 4, -12, 4, -90, 0, 4);
-  arc(points, half - bottomRight, 16 - bottomRight, bottomRight, 0, 90, bottomRight === 4 ? 4 : 8);
-  arc(points, bottomLeft - half, 16 - bottomLeft, bottomLeft, 90, 180, bottomLeft === 4 ? 4 : 8);
-  arc(points, 4 - half, -12, 4, 180, 270, 4);
+  arc(points, [half - 4, -12, 4], [-90, 0, 4]);
+  arc(points, [half - bottomRight, 16 - bottomRight, bottomRight], [0, 90, bottomRight === 4 ? 4 : 8]);
+  arc(points, [bottomLeft - half, 16 - bottomLeft, bottomLeft], [90, 180, bottomLeft === 4 ? 4 : 8]);
+  arc(points, [4 - half, -12, 4], [180, 270, 4]);
   return points;
 }
 
-function disc(steps: number) {
+function disc(part: 'collider' | 'token') {
   const points: Point[] = [];
-  arc(points, 0, 0, 90, 0, 360, steps);
+  const steps = part === 'collider' ? 28 : 96;
+  arc(points, [0, 0, 90], [0, 360, steps]);
   points.pop();
   return points;
 }
@@ -77,19 +85,19 @@ function projection() {
   const vertices: string[] = [];
   const normals: string[] = [];
   const faces: string[] = [];
+  const edges = Array.from({ length: steps }, (_, i) => ({
+    base: `${2 * i + 1}/1/${i + 1}`,
+    top: `${2 * i + 2}/1/${i + 1}`,
+  }));
   for (let i = 0; i < steps; i++) {
     const angle = (2 * Math.PI * i) / steps;
     const x = Math.cos(angle);
     const z = Math.sin(angle);
     vertices.push(`v ${base * x} 0 ${base * z}`, `v ${top * x} 1 ${top * z}`);
     normals.push(`vn ${x / length} ${slope / length} ${z / length}`);
-    const j = (i + 1) % steps;
-    const ref = (step: number, height: number) => `${2 * step + height + 1}/1/${step + 1}`;
-    const a = ref(i, 0);
-    const b = ref(i, 1);
-    const c = ref(j, 1);
-    const d = ref(j, 0);
-    faces.push(`f ${a} ${b} ${c}`, `f ${a} ${c} ${d}`);
+    const here = edges[i]!;
+    const next = edges[(i + 1) % steps]!;
+    faces.push(`f ${here.base} ${here.top} ${next.top}`, `f ${here.base} ${next.top} ${next.base}`);
   }
   return [...vertices, 'vt 0.5 0.5', ...normals, ...faces, ''].join('\n');
 }
@@ -116,13 +124,13 @@ f 2 3 7
 f 2 7 6
 `;
 
-function solid(points: Point[], height: number, token = false) {
+function solid(points: Point[], { height, token = false }: Solid) {
   const vertices: string[] = [];
   const normals: string[] = [];
   const uv: string[] = [];
   const faces: string[] = [];
   const round = (n: number) => Number(n.toFixed(6));
-  function vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+  function vertex([x, y, z]: Vector, [nx, ny, nz]: Vector) {
     vertices.push(`v ${round(x)} ${round(y)} ${round(z)}`);
     normals.push(`vn ${round(nx)} ${ny} ${round(nz)}`);
     /* Keep token art upright on either face when a player flips their disc. */
@@ -132,21 +140,21 @@ function solid(points: Point[], height: number, token = false) {
     return vertices.length;
   }
   const ref = (i: number) => `${i}/${i}/${i}`;
-  function face(a: number, b: number, c: number) {
+  function face([a, b, c]: Triangle) {
     faces.push(`f ${ref(a)} ${ref(b)} ${ref(c)}`);
   }
-  function joinRings(first: number, previous: number, centre: number, ny: number) {
+  function joinRings({ first, previous, centre, ny }: Ring) {
     for (let i = 0; i < points.length; i++) {
       const j = (i + 1) % points.length;
       if (ny > 0) {
-        face(centre, first + j, first + i);
+        face([centre, first + j, first + i]);
       }
       if (ny < 0) {
-        face(centre, first + i, first + j);
+        face([centre, first + i, first + j]);
       }
       if (previous) {
-        face(previous + i, previous + j, first + j);
-        face(previous + i, first + j, first + i);
+        face([previous + i, previous + j, first + j]);
+        face([previous + i, first + j, first + i]);
       }
     }
   }
@@ -167,10 +175,10 @@ function solid(points: Point[], height: number, token = false) {
   for (const [y, inset, ny] of profile) {
     const first = vertices.length + 1;
     for (const { x, z, nx, nz } of points) {
-      vertex(x - inset * nx, y, z - inset * nz, ny ? 0 : nx, ny, ny ? 0 : nz);
+      vertex([x - inset * nx, y, z - inset * nz], ny ? [0, ny, 0] : [nx, 0, nz]);
     }
-    const centre = ny ? vertex(0, y, 0, 0, ny, 0) : 0;
-    joinRings(first, previous, centre, ny);
+    const centre = ny ? vertex([0, y, 0], [0, ny, 0]) : 0;
+    joinRings({ first, previous, centre, ny });
     previous = first;
   }
   return [...vertices, ...uv, ...normals, ...faces, ''].join('\n');
@@ -179,18 +187,19 @@ function solid(points: Point[], height: number, token = false) {
 export function generateBattleCallout(objRoot: string) {
   const root = join(objRoot, 'battle');
   mkdirSync(root, { recursive: true });
+  const actionTile = (button: Button) => solid(action(button), { height: 0.08 });
   const models = {
-    panel: solid(panel(), 0.04),
+    panel: solid(panel(), { height: 0.04 }),
     projection: projection(),
     'pointer-left': pointer(1),
     'pointer-right': pointer(-1),
     'point-collider': pointCollider,
-    claim: solid(disc(96), 0.08, true),
-    'claim-collider': solid(disc(28), 0.08),
-    cancel: solid(action(176, 18, 18), 0.08),
-    left: solid(action(86, 18, 4), 0.08),
-    right: solid(action(86, 4, 18), 0.08),
-    choice: solid(action(106, 4, 4), 0.08),
+    claim: solid(disc('token'), { height: 0.08, token: true }),
+    'claim-collider': solid(disc('collider'), { height: 0.08 }),
+    cancel: actionTile({ width: 176, bottomLeft: 18, bottomRight: 18 }),
+    left: actionTile({ width: 86, bottomLeft: 18, bottomRight: 4 }),
+    right: actionTile({ width: 86, bottomLeft: 4, bottomRight: 18 }),
+    choice: actionTile({ width: 106, bottomLeft: 4, bottomRight: 4 }),
   };
   for (const [name, data] of Object.entries(models)) {
     writeFileSync(join(root, name + '.obj'), data);

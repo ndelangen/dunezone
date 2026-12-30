@@ -22,7 +22,9 @@ const emblemPadding = 15;
 const digitSize = 170;
 const outline = 6;
 
-async function stamp(file: string, paths: string, size: number, padding = 0, scale = 1) {
+type Stamp = { size: number; padding?: number; scale?: number };
+
+async function stamp(file: string, paths: string, { size, padding = 0, scale = 1 }: Stamp) {
   const paper = gameAssetColors.predictionPaper;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size * 2}" height="${size * 2}" viewBox="0 0 ${size} ${size}">
     <g transform="translate(${padding} ${padding}) scale(${scale})" stroke-linejoin="round" stroke-linecap="round">
@@ -38,13 +40,11 @@ export async function predictionEmblem(directory: string, name: string, normaliz
   if (!svg.querySelector('path')) {
     return 0;
   }
-  await stamp(
-    join(directory, name + '.png'),
-    svg.innerHTML,
-    emblemSize + 2 * emblemPadding,
-    emblemPadding,
-    emblemSize / VECTOR_VIEWBOX_SIZE
-  );
+  await stamp(join(directory, name + '.png'), svg.innerHTML, {
+    size: emblemSize + 2 * emblemPadding,
+    padding: emblemPadding,
+    scale: emblemSize / VECTOR_VIEWBOX_SIZE,
+  });
   return 1;
 }
 
@@ -71,7 +71,7 @@ export async function predictionDigits(directory: string) {
     if (!path) {
       throw new Error('Empty Advokat digit ' + digit);
     }
-    await stamp(join(directory, 'digit-' + digit + '.png'), `<path d="${path}"/>`, digitSize);
+    await stamp(join(directory, 'digit-' + digit + '.png'), `<path d="${path}"/>`, { size: digitSize });
   }
   return 10;
 }

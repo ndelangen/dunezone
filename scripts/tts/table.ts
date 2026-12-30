@@ -7,6 +7,7 @@ const top = 1.25;
 const handRail = 6.9;
 const cornerRadius = 1.55;
 type Point = { x: number; z: number; nx: number; nz: number };
+type Vector = [x: number, y: number, z: number];
 
 /* The save embeds these same measurements for the hand zones and player pieces. */
 export function tableDimensions(count: number) {
@@ -125,6 +126,27 @@ const profile: [offset: number, height: number, angle: number, finish?: keyof ty
   [-0.94, -top, 180],
 ];
 
+type Band = { previous: number; start: number; texture: number; bottom: boolean };
+type TableFaces = { count: number; center: number; base: number; faces: string[] };
+
+function joinRings({ count, center, base, faces }: TableFaces, { previous, start, texture, bottom }: Band) {
+  function face(a: number, b: number, c: number, texture = 1) {
+    faces.push(`f ${a}/${texture}/${a} ${b}/${texture}/${b} ${c}/${texture}/${c}`);
+  }
+  for (let i = 0; i < count; i++) {
+    const j = (i + 1) % count;
+    if (!previous) {
+      face(center, start + j, start + i);
+    } else {
+      face(previous + i, previous + j, start + j, texture);
+      face(previous + i, start + j, start + i, texture);
+    }
+    if (bottom) {
+      face(base, start + i, start + j);
+    }
+  }
+}
+
 export function tableObj(count: number, collider = false) {
   const points = outline(count, collider);
   const uv = collider ? ['vt 0.5 0.5'] : finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
@@ -132,16 +154,14 @@ export function tableObj(count: number, collider = false) {
   const normals: string[] = [];
   const faces: string[] = [];
   const round = (n: number) => Number(n.toFixed(5));
-  function vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+  function vertex([x, y, z]: Vector, [nx, ny, nz]: Vector) {
     vertices.push(`v ${round(x)} ${y} ${round(z)}`);
     normals.push(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
     return vertices.length;
   }
-  function face(a: number, b: number, c: number, texture = 1) {
-    faces.push(`f ${a}/${texture}/${a} ${b}/${texture}/${b} ${c}/${texture}/${c}`);
-  }
-  const center = vertex(0, top, 0, 0, 1, 0);
-  const base = vertex(0, -top, 0, 0, -1, 0);
+  const center = vertex([0, top, 0], [0, 1, 0]);
+  const base = vertex([0, -top, 0], [0, -1, 0]);
+  const table = { count: points.length, center, base, faces };
   let previous = 0;
   for (const [offset, height, angle, finish = 'charcoal'] of collider ? profile.slice(0, 1) : profile) {
     const texture = finishes.indexOf(finish) + 1;
@@ -149,20 +169,9 @@ export function tableObj(count: number, collider = false) {
     const side = Math.sin((angle * Math.PI) / 180),
       up = Math.cos((angle * Math.PI) / 180);
     for (const { x, z, nx, nz } of points) {
-      vertex(x + nx * offset, height, z + nz * offset, nx * side, up, nz * side);
+      vertex([x + nx * offset, height, z + nz * offset], [nx * side, up, nz * side]);
     }
-    for (let i = 0; i < points.length; i++) {
-      const j = (i + 1) % points.length;
-      if (!previous) {
-        face(center, start + j, start + i);
-      } else {
-        face(previous + i, previous + j, start + j, texture);
-        face(previous + i, start + j, start + i, texture);
-      }
-      if (collider || height === -top) {
-        face(base, start + i, start + j);
-      }
-    }
+    joinRings(table, { previous, start, texture, bottom: collider || height === -top });
     previous = start;
   }
   return [...vertices, ...uv, ...normals, ...faces, ''].join('\n');
