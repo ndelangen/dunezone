@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-30',
+    title: 'Play Dune Zone in Tabletop Simulator',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'The Tabletop Simulator mod loads published rulesets and factions from Dune Zone and lets you save and resume a game.',
+      },
+    ],
+  },
+  {
     date: '2026-12-29',
     title: 'Old sheet links and older browsers fixed',
     changes: [
