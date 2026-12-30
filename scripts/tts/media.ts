@@ -1,6 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+
+import sharp from 'sharp';
+
+import { generatedImagesCurrent, imageInputsDigest } from '../lib/media-store';
+import { tableRasterFiles } from './table-file-manifest';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -81,4 +87,33 @@ export function digestOf(inputs: readonly string[]): string {
     }
   }
   return hash.digest('hex');
+}
+
+export const objStamp = path.join(repoRoot, '.cache/media/obj-stamp');
+const models = path.join(repoRoot, 'public/obj');
+
+/** Include the output names so deleting one model also invalidates the stamp. */
+export function objDigest() {
+  const outputs = readdirSync(models, { recursive: true, encoding: 'utf8' }).sort();
+  return createHash('sha256').update(digestOf(OBJ_INPUTS)).update(JSON.stringify(outputs)).digest('hex');
+}
+
+export function objectsCurrent() {
+  return existsSync(models) && existsSync(objStamp) && readFileSync(objStamp, 'utf8') === objDigest();
+}
+
+/** The CLI writes a save to stdout. Only generator diagnostics may reach stderr. */
+export function prepareTableAssets() {
+  const generate = (script: string) =>
+    execFileSync('bun', ['run', script], { cwd: repoRoot, stdio: ['ignore', 'ignore', 'inherit'] });
+  if (
+    !generatedImagesCurrent(repoRoot, imageInputsDigest(repoRoot, sharp.versions)) ||
+    !existsSync(path.join(repoRoot, 'public/image/texture/004.jpg')) ||
+    tableRasterFiles.some((file) => !existsSync(path.join(repoRoot, 'public', file)))
+  ) {
+    generate('generate:images');
+  }
+  if (!objectsCurrent()) {
+    generate('generate:objs');
+  }
 }

@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, check_control, click_control, pick_factions, responses, start_draft, start_trade, to_python
 
 
@@ -138,7 +138,7 @@ class DealTest(unittest.TestCase):
         self.assertEqual(self.picks(), self.assignments)
         game.flush(43)
         seal = self.piece("seal:1")
-        self.assertIn("/obj/generic/sun.obj", seal.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(seal.data.ChildObjects[1].CustomMesh.MeshURL, static_url("/obj/generic/sun.obj"))
         self.assertGreater(seal.getPosition().y, 1.1)
         self.assertGreater(seal.getRotation().z, 0)
         game.Player.Red.seated = True

@@ -1,5 +1,5 @@
 local Sheets = {}
-local open, requests = {}, {}
+local open, requests, resolved = {}, {}, {}
 
 local function path(id)
     if type(id) == "string" and #id == 32 and id:match("^[a-z0-9]+$") then
@@ -20,31 +20,58 @@ local function draftUrl(row)
     end
 end
 
--- Private readers can reopen an old save after the publisher changes a PDF.
-local function lookup(id, key, done)
+-- Older publishers expose the current edition through the PDF's ETag.
+local function current(url, done)
+    WebRequest.head(url, function(response)
+        if response.is_error or response.response_code ~= 200 then return done(nil) end
+        local mime = response.getResponseHeader and response.getResponseHeader("Content-Type")
+        if mime and mime ~= "" and not mime:lower():match("^application/pdf") then return done(nil) end
+        local etag = response.getResponseHeader and response.getResponseHeader("ETag") or ""
+        local version = etag:match('^"([%x%-]+)"$')
+        done(version and (url .. "?v=" .. version) or url)
+    end)
+end
+
+local function resolvedUrl(url, response)
+    if response.is_error or response.response_code ~= 200 then return end
+    local ok, data = pcall(JSON.decode, response.text)
+    if not ok or type(data) ~= "table" or type(data.files) ~= "table" then return end
+    local href = Files.resolve(url, data.files)
+    if href ~= url then return href end
+end
+
+-- Resolve a sheet only when a reader opens it. Anyone opening the same
+-- faction shares that request and the resulting file until the next load.
+local function lookup(id, key, done, draft)
     local file = path(id)
     if not file then return done(nil) end
-    local request = requests[id]
-    if request then
-        request[key] = done
-        return
-    end
-    request = {[key] = done}
+    if resolved[id] then return done(resolved[id]) end
+    local request = requests[id] or {readers = {}}
+    if draft and request.checkingEdition then return done(draft) end
+    request.readers[key] = done
+    if draft then request.previewUrl = draft end
+    if requests[id] then return end
     requests[id] = request
     local url = "https://dune.zone" .. file
-    WebRequest.head(url, function(response)
+    local function finish(href)
         if requests[id] ~= request then return end
         requests[id] = nil
-        local href
-        if not response.is_error and response.response_code == 200 then
-            local mime = response.getResponseHeader and response.getResponseHeader("Content-Type")
-            if not mime or mime == "" or mime:lower():match("^application/pdf") then
-                local etag = response.getResponseHeader and response.getResponseHeader("ETag") or ""
-                local version = etag:match('^"([%x%-]+)"$')
-                href = version and (url .. "?v=" .. version) or url
-            end
+        for _, fn in pairs(request.readers) do fn(href) end
+    end
+    WebRequest.get("https://dune.zone/published/files/resolve?path=" .. file, function(response)
+        if requests[id] ~= request then return end
+        resolved[id] = resolvedUrl(url, response)
+        if resolved[id] then return finish(resolved[id]) end
+        -- The draft already has its edition. Private readers share a HEAD
+        -- request for the latest copy, even if they joined a draft lookup.
+        request.checkingEdition = true
+        local preview = request.readers.draft
+        if preview then
+            request.readers.draft = nil
+            preview(request.previewUrl)
         end
-        for _, fn in pairs(request) do fn(href) end
+        if not next(request.readers) then return finish(nil) end
+        current(url, finish)
     end)
 end
 
@@ -62,6 +89,8 @@ function Sheets.close(key)
     local slot = open[key]
     open[key] = nil
     if not slot then return false end
+    local request = requests[slot.id]
+    if request then request.readers[key] = nil end
     if slot.page then
         if slot.page.isDestroyed() then return false end
         slot.page.destruct()
@@ -84,6 +113,13 @@ function Sheets.page(tag, name, url, pose, bookmark)
     return spawnObjectData({data = Sheets.pageData(tag, name, url, pose, bookmark)})
 end
 
+-- Two factions can publish identical files. Keep the faction on the page
+-- so a later edition still reaches the right reader after a reload.
+local function spawnSheet(data, id)
+    data.Memo = "dz:sheet:" .. id
+    return spawnObjectData({data = data})
+end
+
 -- A slot owns both its pending request and its eventual physical page.
 -- Replacing a preview never changes a faction choice or accepts a trade.
 function Sheets.show(key, row, color, pose, changed)
@@ -94,7 +130,7 @@ function Sheets.show(key, row, color, pose, changed)
     local name = ((row.name .. "   /   " .. (row.variantName or "Original")):gsub("[%[%]<>%c]", ""))
     local function show(url)
         if open[key] ~= slot then return end
-        if url then slot.page = Sheets.page("dz:sheet:" .. key, name, url, pose) end
+        if url then slot.page = spawnSheet(Sheets.pageData("dz:sheet:" .. key, name, url, pose), slot.id) end
         if slot.page then
             protect(key, slot.page)
         else
@@ -103,8 +139,9 @@ function Sheets.show(key, row, color, pose, changed)
         end
         if changed then changed(slot.page ~= nil) end
     end
-    if key == "draft" then return show(draftUrl(row)) end
-    lookup(row.id, key, show)
+    local draft = key == "draft" and draftUrl(row)
+    if key == "draft" and not draft then return show(nil) end
+    lookup(row.id, key, show, draft)
 end
 
 function Sheets.inspect(row, color, pose, changed)
@@ -123,15 +160,17 @@ end
 -- must leave the saved copy usable, and closing it cancels any replacement.
 local function restore(key, page)
     protect(key, page)
-    local pdf = page.getData().CustomPDF
-    local id = pdf and (pdf.PDFUrl or ""):match("^https://dune%.zone/published/factions/([a-z0-9]+)/sheet%.pdf")
+    local saved = page.getData()
+    local pdf = saved.CustomPDF
+    local id = (saved.Memo or ""):match("^dz:sheet:([a-z0-9]+)$")
+        or pdf and (pdf.PDFUrl or ""):match("^https://dune%.zone/published/factions/([a-z0-9]+)/sheet%.pdf")
     local slot = {id = id, page = page}
     open[key] = slot
     lookup(id, key, function(url)
-        if not url or open[key] ~= slot or page.isDestroyed() or url == pdf.PDFUrl then return end
+        if not url or open[key] ~= slot or page.isDestroyed() or not pdf or url == pdf.PDFUrl then return end
         local data = page.getData()
         data.GUID, data.CustomPDF.PDFUrl = nil, url
-        local replacement = spawnObjectData({data = data})
+        local replacement = spawnSheet(data, id)
         if replacement then
             protect(key, replacement)
             slot.page = replacement
@@ -141,7 +180,7 @@ local function restore(key, page)
 end
 
 function Sheets.restore()
-    open, requests = {}, {}
+    open, requests, resolved = {}, {}, {}
     for _, piece in ipairs(getObjects()) do
         local key = (piece.getGMNotes() or ""):match("^dz:sheet:(shield:%d+)$")
         if key then restore(key, piece) end

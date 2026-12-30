@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+
+import { tableImageFiles } from './tableImageFiles';
 
 /* How many faces download at once, so the table's own images are not held behind a long preload. */
 const PARALLEL_LOADS = 4;
@@ -6,7 +8,6 @@ const PARALLEL_LOADS = 4;
 /*
  * Every card face an open table asked for.
  * Holding the image keeps it in the browser's memory cache, so a face shown later is drawn from there instead of fetched again.
- * Published images are served `no-cache`, so the memory cache is what spares a reveal its round trip.
  * A table that asks for its faces lets go of those no open table wants, so the faces of games already left do not add up
  * for the page's life, while going back to the game just left still finds its faces.
  */
@@ -78,17 +79,35 @@ function dropUnwantedFaces() {
  * Downloads every card face in the game while the table is open, so a card turned up shows its face at once instead of fetching it then.
  * The room sends the whole set sorted, so loading it tells nobody which card lies where.
  */
-export function usePreloadedCardFaces(hrefs: readonly string[] | undefined) {
+export function usePreloadedCardFaces(hrefs: readonly string[] = []) {
+  /* A fresh snapshot can carry the same sorted list, even while the first lookup is still in flight. */
+  const [faces, setFaces] = useState(hrefs);
+  if (faces.length !== hrefs.length || hrefs.some((href, index) => faces[index] !== href)) {
+    setFaces(hrefs);
+  }
   useEffect(() => {
-    if (!hrefs?.length) {
+    if (!faces.length) {
       return;
     }
     const table = {};
-    tables.set(table, hrefs);
-    preloadCardFaces(hrefs);
-    dropUnwantedFacesSoon();
+    let closed = false;
+    const preload = (files: readonly string[]) => {
+      if (!closed) {
+        tables.set(table, files);
+        preloadCardFaces(files);
+        dropUnwantedFacesSoon();
+      }
+    };
+    /* Resolve the sorted public list together and reuse downloads by file, even across games. */
+    const files = faces.map(tableImageFiles.current);
+    if (files.every((file) => typeof file === 'string')) {
+      preload(files);
+    } else {
+      void Promise.all(faces.map(tableImageFiles.resolve)).then(preload);
+    }
     return () => {
+      closed = true;
       tables.delete(table);
     };
-  }, [hrefs]);
+  }, [faces]);
 }

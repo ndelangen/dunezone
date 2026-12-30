@@ -12,7 +12,7 @@ here = str(Path(__file__).resolve().parent)
 if here not in sys.path:
     sys.path.insert(0, here)
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from smoke_payments import bid_option_button, check_auction, check_auction_setup, check_charity, check_payments, check_transfers
 from smoke_phases import check_phases, check_revival, check_sudden_death_result, check_weather
 from smoke_setup import check_opening, check_pieces, check_prediction, check_seat_changes, offer_trade, start_play
@@ -95,7 +95,11 @@ function flush(duration)
     if stop then now = stop end
 end
 WebRequest = {get = function(url, callback)
-    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json$"), url)
+    if url:find("https://dune.zone/published/files/resolve?", 1, true) == 1 then
+        return callback({response_code=404})
+    end
+    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json%?files=1$")
+        or url:match("^https://dune%.zone/api/tts/v1/(rulebooks/.+)%.json$"), url)
     Wait.frames(function()
         if key:match("^rulebooks/") then
             return callback({response_code=200, text=fetchBooks and fetchBooks(key) or '{"books":[]}'})
@@ -434,11 +438,11 @@ def plan_battle(game, lua, token):
     assert all(not o.getGMNotes().startswith("dz:plan:") for o in game.getObjects().values())
     privacy = {o.data.FogColor: o for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
     assert set(privacy) == {"White", "Red"}
-    assert wheel.data.CustomMesh.MeshURL.split("?")[0].endswith("/wheel/paper.obj")
-    assert wheel.data.ChildObjects[1].CustomMesh.MeshURL.split("?")[0].endswith("/wheel/rim.obj")
+    assert wheel.data.CustomMesh.MeshURL == static_url("/obj/wheel/paper.obj")
+    assert wheel.data.ChildObjects[1].CustomMesh.MeshURL == static_url("/obj/wheel/rim.obj")
     for index, name in enumerate(("token", "cheap-hero", "no-leader"), 2):
         layer = wheel.data.ChildObjects[index]
-        assert layer.CustomMesh.MeshURL.split("?")[0].endswith(f"/wheel/{name}.obj")
+        assert layer.CustomMesh.MeshURL == static_url(f"/obj/wheel/{name}.obj")
         assert layer.CustomMesh.CastShadows is False
     assert wheel.data.ChildObjects[2].CustomMesh.DiffuseURL
     assert not game.tryObjectEnterContainer(wheel, token)
@@ -529,7 +533,7 @@ def test_save():
         else:
             assert len(attachments) == 1, name
             mesh = attachments[1].url
-        assert mesh.split("?")[0] == f"https://dune.zone/obj/{symbol}.obj", name
+        assert mesh == static_url(f"/obj/{symbol}.obj"), name
         assert (root / "media/vector" / f"{symbol}.svg").is_file(), symbol
 
     load(save.get("LuaScriptState", ""))

@@ -2,12 +2,13 @@ local Discoveries = {}
 
 -- A tech token is the size of a leader. The gear mesh wears one print on
 -- both sides. A homebrew token with two prints keeps its reversible tile.
-local function tech(token, asset)
+local function tech(token, member)
+    local asset = member.asset
     local t, image = token.Transform, token.CustomImage
     local size = asset.data and asset.data.physicalSize or 1
     t.scaleX, t.scaleZ = 0.975 * size, 0.975 * size
     token.Description = asset.data and asset.data.about
-    if image.ImageURL ~= image.ImageSecondaryURL then return end
+    if Pieces.printUrl(member.front) ~= Pieces.printUrl(member.back) then return end
     local mesh = Pieces.model("/obj/cases/tech.obj")
     t.rotY = 0
     token.Name, token.CustomImage = "Custom_Model", nil
@@ -23,7 +24,7 @@ local function add(shared, token, member)
     -- Play identifies a Discovery pile by its published back. The cache
     -- version belongs on the artwork, but two versions still name one pile.
     local back = token.CustomImage.ImageSecondaryURL
-    local key = isTech and "tech" or back:gsub("%?.*$", "")
+    local key = isTech and "tech" or Pieces.printUrl(member.back):gsub("%?.*$", "")
     shared.draws = shared.draws or {}
     local draws = shared.draws
     if not draws[key] then
@@ -32,7 +33,7 @@ local function add(shared, token, member)
         if not isTech then draws[#draws + 1] = group end
     end
     if isTech then
-        tech(token, member.asset)
+        tech(token, member)
         token.HideWhenFaceDown = false
         if token.CustomImage then token.CustomImage.CustomTile.Stackable = false end
     else
@@ -223,7 +224,7 @@ local function arrange(play, cases, plates, animate)
         end
         -- Early saves used a round bag wider than the current tray.
         local mesh = piece.getData().CustomMesh
-        if mesh and (mesh.MeshURL or ""):find("/obj/cases/reserve.obj", 1, true) then
+        if mesh and Files.matches(mesh.MeshURL, "/obj/cases/reserve.obj") then
             local scale = piece.getScale()
             if scale.x > 0.72 then piece.setScale({0.72, scale.y, 0.72}) end
         end

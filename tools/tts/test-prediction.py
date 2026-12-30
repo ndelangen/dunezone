@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, choose_prediction, finish_setup, prediction_buttons, responses, to_python
 
 
@@ -95,7 +95,8 @@ class PredictionTest(unittest.TestCase):
         self.assertTrue(urls["predictionBase"].endswith("/prediction.png?shape=plan"))
         for name in ("token1", "token2", "mark1", "mark2"):
             self.assertTrue(urls[name].endswith("/token.png?shape=plan"))
-        self.assertTrue({f"digit{i}" for i in range(10)}.issubset(urls))
+        for i in range(10):
+            self.assertEqual(urls[f"digit{i}"], static_url(f"/obj/prediction/digit-{i}.png"))
         choose_prediction(game, "White", "pick1", "plus", "confirm")
         choose_prediction(game, owner, "minus", "confirm")
         self.assertIn("Choose a faction", game.stormXml)

@@ -144,7 +144,7 @@ end
 
 function Ring.start(play)
     local tokens, ring, savedFrame = {}, {}
-    local revision = mediaVersion .. ":clear:" .. play.count
+    local revision = sceneryVersion .. ":clear:" .. play.count
     for seat = 1, play.count do ring[seat] = Ring.initial(seat, play.count) end
     for _, piece in ipairs(getObjects()) do
         if piece.getGMNotes() == "dz:inlay:rim" then

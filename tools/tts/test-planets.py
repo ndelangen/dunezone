@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE
 
 
@@ -61,7 +61,7 @@ class PlanetTest(unittest.TestCase):
             self.assertIsNone(data[f"dz:reserve:1:{index}"])
         solo = self.station([("Old", "https://example.org/world.png")], [False])
         self.assertEqual(solo["dz:planet:1:1"].object.CustomMesh.DiffuseURL, first.object.CustomMesh.DiffuseURL)
-        self.assertTrue(first.object.CustomMesh.DiffuseURL.startswith("https://dune.zone/m/"))
+        self.assertEqual(second.object.CustomMesh.DiffuseURL, static_url(self.art["/image/planet/08.png"].path))
         self.assertIsNone(solo["dz:reserve:1:1"])
 
     def test_same_world_can_hold_several_distinct_stacks(self):

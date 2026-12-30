@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
 
 import { ignoreRaycast } from '@app/widgets/tabletop/ignoreRaycast';
+import { tableImageFiles } from '@app/widgets/tabletop/tableImageFiles';
 import {
   FALLBACK_FONT_FAMILY,
   loadTableLabelFont,
@@ -64,7 +65,9 @@ function loadImage(href: string): Promise<HTMLImageElement | null> {
         }
         resolve(null);
       };
-      image.src = href;
+      void tableImageFiles.resolve(href).then((file) => {
+        image.src = file;
+      });
     });
     loading = request;
     emblemLoads.set(href, loading);

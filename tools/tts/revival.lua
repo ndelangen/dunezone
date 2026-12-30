@@ -294,7 +294,7 @@ local function restoreTile()
         local key = (piece.getGMNotes() or ""):match("^dz:revival:(.+)$")
         if key then
             local mesh = key == "coin" and piece.getData().CustomMesh
-            if not saved and mesh and mesh.MeshURL == Pieces.model("/obj/vats/revival.obj") then
+            if not saved and mesh and Files.matches(mesh.MeshURL, "/obj/vats/revival.obj") then
                 saved = piece
             else
                 piece.destruct()

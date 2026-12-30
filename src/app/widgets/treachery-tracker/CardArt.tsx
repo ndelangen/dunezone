@@ -1,8 +1,9 @@
 import { HoverCard, Portal } from '@mantine/core';
 import { publishedThumbnailSrc } from '@shared/asset-publishing/publishedThumbnail';
+import { useImageFile } from '@ui/content/imageFiles';
 import { useTouchSurface } from '@ui/surface/TouchSheet';
 import { useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import styles from './CardArt.module.css';
 import type { CardCopy } from './tracker';
@@ -40,6 +41,12 @@ export function faceCopies(face: string): string[] {
   return [...new Set([faceAt(face, SMALL_FACE_PX), faceAt(face, LARGE_FACE_PX)])];
 }
 
+/** One tracker image at the size the caller selected, including its hover target ref and handlers. */
+export function CardImage({ src, alt, ...props }: ComponentProps<'img'>) {
+  const href = useImageFile(src);
+  return <img {...props} src={href ?? undefined} alt={alt} />;
+}
+
 /**
  * A card at glyph size: its own illustration cut round from the middle of its face, ringed in its kind's colour.
  * Every card's silhouette is distinct (the Crysknife, the Maula Pistol, the Jubba Cloak), where the kind glyph in its corner is shared by a whole kind.
@@ -56,7 +63,7 @@ export function CardGlyph({
       style={{ width: size, height: size }}
       data-kind={card.def.kind}
     >
-      <img src={faceAt(card.def.face, size * (corner ? CORNER_SCALE : PICTO_SCALE))} alt="" draggable={false} />
+      <CardImage src={faceAt(card.def.face, size * (corner ? CORNER_SCALE : PICTO_SCALE))} alt="" draggable={false} />
     </span>
   );
 }
@@ -84,7 +91,7 @@ export function CardPreview({ card, children }: Readonly<{ card: CardCopy | null
     <HoverCard openDelay={250} closeDelay={0} position="right" withinPortal shadow="md" withArrow>
       <HoverCard.Target>{children}</HoverCard.Target>
       <HoverCard.Dropdown p={4} className={styles.preview}>
-        <img src={faceAt(card.def.face, 180)} alt={card.def.name} width={180} />
+        <CardImage src={faceAt(card.def.face, 180)} alt={card.def.name} width={180} />
       </HoverCard.Dropdown>
     </HoverCard>
   );
@@ -141,7 +148,7 @@ function HeldPreview({ card, children }: Readonly<{ card: CardCopy; children: Re
       {held ? (
         <Portal>
           <div className={styles.peek}>
-            <img src={faceAt(card.def.face, 240)} alt={card.def.name} width={240} />
+            <CardImage src={faceAt(card.def.face, 240)} alt={card.def.name} width={240} />
           </div>
         </Portal>
       ) : null}
@@ -154,5 +161,5 @@ export function SheetCard({ card }: Readonly<{ card: CardCopy | null }>) {
   if (!useTouchSurface() || !card) {
     return null;
   }
-  return <img className={styles.sheetCard} src={faceAt(card.def.face, 160)} alt={card.def.name} width={160} />;
+  return <CardImage className={styles.sheetCard} src={faceAt(card.def.face, 160)} alt={card.def.name} width={160} />;
 }

@@ -61,7 +61,7 @@ local function segment(profile, path, radius, back)
     })
     local mesh = token.CustomMesh
     mesh.ColliderURL = Pieces.model("/obj/vats/" .. profile .. "-collider.obj")
-    mesh.DiffuseURL = "https://dune.zone/obj/wells/tray.png" .. mediaVersion
+    mesh.DiffuseURL = Files.url("/obj/wells/tray.png")
     mesh.CustomShader.SpecularIntensity = 0
     local mark
     if path then
