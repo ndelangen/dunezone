@@ -511,13 +511,37 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - name: Install the TTS simulator dependencies
+        id: tts_setup
+        if: steps.prior.outputs.reuse != 'true'
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r tools/tts/requirements-ci.txt
       - name: Run TTS simulations
         if: steps.prior.outputs.reuse != 'true'
         working-directory: tools/tts
         run: |
-          python -m pip install --only-binary=:all: --require-hashes -r requirements-ci.txt
           python test.py
           python -m unittest -f test-*.py
+      # Collect scenario evidence even if an earlier simulation catches the same regression.
+      - name: Test the TTS scenario runner
+        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        env:
+          PYTHONPATH: tools/tts
+        run: python -m unittest discover -s tools/tts/runner -p 'test_*.py'
+      - name: Run TTS scenarios
+        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        run: python tools/tts/run_scenarios.py tools/tts/scenarios --output test-results/tts-scenarios
+      - name: Summarize TTS scenarios
+        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        run: cat test-results/tts-scenarios/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain TTS scenario evidence
+        if: ${{ !cancelled() && steps.tts_setup.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tts-scenarios-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/tts-scenarios/
+          if-no-files-found: error
+          retention-days: 7
       - name: Unit tests
         if: ${{ !inputs.draft && steps.prior.outputs.reuse != 'true' }}
         run: bun run test --coverage --reporter=default --reporter=junit --outputFile.junit=test-results/vitest-unit.junit.xml

@@ -596,6 +596,10 @@ do
 done
 ```
 
+The [scenario runner](SCENARIOS.md) loads the compiled save on Linux, checks
+multi-step games and writes a report with traces. Run the portable scenarios
+against the desktop client to compare what each engine observed.
+
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker

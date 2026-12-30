@@ -110,6 +110,8 @@ export const JOB_INPUTS = {
       'tools/svg-authoring/**',
       'tools/tts/*.py',
       'tools/tts/requirements-ci.txt',
+      'tools/tts/runner/**',
+      'tools/tts/scenarios/**',
       'workers/game/**/*.test.*',
     ],
   },

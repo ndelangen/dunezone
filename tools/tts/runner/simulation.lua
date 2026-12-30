@@ -1,0 +1,354 @@
+-- Only trusted fixtures belong here. The runner itself executes Python test files.
+local compile = load
+io, os, package, python, debug, require, loadfile, dofile, load = nil
+local world, scripts, api = {}, {}, {}
+local save, loading, reserved = nil, false, {}
+Global = {UI=UI}
+self = Global
+getAllObjects = getObjects
+destroyObject = function(object) object.destruct() end
+function getObjectsWithTag(tag)
+    local matches = {}
+    for _, object in ipairs(getObjects()) do
+        if object.hasTag(tag) then table.insert(matches, object) end
+    end
+    return matches
+end
+WebRequest.head = function(url) error("Missing HEAD fixture for " .. url) end
+local fetchData = WebRequest.get
+function WebRequest.get(url, callback)
+    if not fetch then error("Missing GET fixture for " .. url) end
+    return fetchData(url, callback)
+end
+
+function log(value, label, tags)
+    local text = tostring(value)
+    -- Dune logs the original Lua error inside a pcall handler.
+    if (" " .. (tags or ""):lower() .. " "):find("%serror%s")
+        or text:match("%.lua:%d+:") or text:lower():match("^error:") then
+        error(text, 2)
+    end
+    print(label or "", text)
+end
+
+local function uiValues(ui)
+    local values = {}
+    ui.setValue = function(id, value) values[id] = value end
+    ui.getValue = function(id) return values[id] end
+end
+uiValues(UI)
+
+local function emit(event, ...)
+    local count = #scripts
+    if _G[event] then _G[event](...) end
+    for i=1,count do
+        local env = scripts[i]
+        if not env.self.isDestroyed() and env[event] then env[event](...) end
+    end
+end
+
+-- Run pending callbacks in registration order. Never run a newly scheduled
+-- callback during the same frame, even when the requested delay is zero.
+local fps = 60
+local current, serial, pending, due = 0, 0, {}, {}
+Time = {time=0, delta_time=1/fps, fixed_delta_time=1/90}
+local function schedule(delay, callback, repetitions)
+    serial = serial + 1
+    local id = serial
+    local function enqueue()
+        local frame = current + math.max(1, math.ceil(delay))
+        due[frame] = due[frame] or {}
+        table.insert(due[frame], id)
+    end
+    pending[id] = function()
+        local done = callback()
+        if repetitions ~= -1 then repetitions = repetitions - 1 end
+        if done or repetitions == 0 then pending[id] = nil end
+        if pending[id] then enqueue() end
+    end
+    enqueue()
+    return id
+end
+
+function Wait.frames(callback, frames)
+    return schedule(frames or 1, callback, 1)
+end
+
+function Wait.time(callback, seconds, repetitions)
+    repetitions = repetitions or 1
+    assert(repetitions == -1 or (repetitions > 0 and repetitions % 1 == 0),
+        "Wait.time expects a positive repetition count or -1")
+    return schedule(seconds * fps, function() callback() end, repetitions)
+end
+
+function Wait.condition(callback, ready, seconds, timeout)
+    local deadline = seconds and seconds >= 0 and current + math.ceil(seconds * fps)
+    return schedule(1, function()
+        if ready() then
+            callback()
+            return true
+        elseif deadline and current >= deadline then
+            if timeout then timeout() end
+            return true
+        end
+    end, -1)
+end
+
+function Wait.stop(id) pending[id] = nil end
+function Wait.stopAll() pending, due = {}, {} end
+discardCallbacks = Wait.stopAll
+
+function world.advance(frames)
+    for i=1,frames do
+        current = current + 1
+        Time.time = current / fps
+        -- TTS sends 90 fixed updates per second. These ticks dispatch Lua
+        -- callbacks only. Object movement never predicts Unity collisions.
+        emit("onFixedUpdate")
+        if current % 2 == 0 then emit("onFixedUpdate") end
+        emit("onUpdate")
+        for _, id in ipairs(due[current] or {}) do
+            if pending[id] then pending[id]() end
+        end
+        due[current] = nil
+    end
+end
+
+function flush(frames)
+    if frames then return world.advance(frames) end
+    for _=1,10000 do
+        if not next(pending) then return end
+        world.advance(1)
+    end
+    assert(not next(pending), "Callbacks still pending after 10000 frames. Advance a fixed number of frames instead.")
+end
+
+local function script(owner, data, env, name)
+    owner.getVar = function(key) return env[key] end
+    owner.setVar = function(key, value) env[key] = value end
+    owner.getTable, owner.setTable = owner.getVar, owner.setVar
+    owner.call = function(key, params)
+        local fn = assert(env[key], name .. " has no function " .. key)
+        return fn(params)
+    end
+    owner.script_state = data.LuaScriptState or ""
+    if data.LuaScript and data.LuaScript ~= "" then
+        local chunk = assert(compile(data.LuaScript, "@" .. name .. ".lua", "t", env))
+        chunk()
+    end
+end
+
+local function objectScript(object, defer)
+    local env = setmetatable({self=object, UI=object.UI}, {__index=api})
+    env._G = env
+    script(object, object.data, env, object.getGUID())
+    if object.data.LuaScript and object.data.LuaScript ~= "" then
+        table.insert(scripts, env)
+        if not defer and env.onLoad then env.onLoad(object.script_state) end
+    end
+end
+
+local function xyz(v)
+    return {v.x or v[1], v.y or v[2], v.z or v[3]}
+end
+
+local function rest(velocity)
+    for _, component in ipairs(xyz(velocity)) do
+        assert(component == 0, "Physics requires the TTS engine")
+    end
+end
+
+-- Saved data crosses the script boundary by value, including nested cards.
+local function copy(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, child in pairs(value) do result[key] = copy(child) end
+    return result
+end
+
+local function vector(v)
+    local p = xyz(v or {})
+    return {x=p[1] or 0, y=p[2] or 0, z=p[3] or 0}
+end
+
+-- TTS saves rotated points with a Rotation field. Scripts get a separate
+-- rotation_snap flag, even when the requested angle is zero.
+local function bindSnaps(owner, data, key)
+    owner.getSnapPoints = function()
+        local points = {}
+        for i, p in ipairs(data[key] or {}) do
+            points[i] = {
+                position=vector(p.Position), rotation=vector(p.Rotation),
+                rotation_snap=p.Rotation ~= nil, tags=copy(p.Tags or {})
+            }
+        end
+        return points
+    end
+    owner.setSnapPoints = function(points)
+        local saved = {}
+        for i, p in ipairs(points) do
+            saved[i] = {
+                Position=vector(p.position), Tags=copy(p.tags),
+                Rotation=p.rotation_snap and vector(p.rotation) or nil
+            }
+        end
+        data[key] = saved
+    end
+end
+
+local function destroy(object)
+    emit("onObjectDestroy", object)
+    if object.getVar and object.getVar("onDestroy") then object.call("onDestroy") end
+end
+
+-- Lua 5.2 delegates math.random to the platform C library. Keep deck order
+-- reproducible across macOS and Linux with a separate Park-Miller sequence.
+local shuffleSeed = 42
+local function shuffle(deck)
+    local cards, ids = deck.ContainedObjects, deck.DeckIDs
+    for i=#cards,2,-1 do
+        shuffleSeed = shuffleSeed * 48271 % 2147483647
+        local j = 1 + shuffleSeed % i
+        cards[i], cards[j] = cards[j], cards[i]
+        if ids then ids[i], ids[j] = ids[j], ids[i] end
+    end
+end
+
+local spawn, guid = spawnObjectData, 0
+function spawnObjectData(params)
+    local data = copy(params.data)
+    local id = data.GUID
+    if not id or id == "" or getObjectFromGUID(id) then
+        repeat
+            guid = guid + 1
+            id = string.format("%06x", guid)
+        until not reserved[id] and not getObjectFromGUID(id)
+    end
+    data.GUID = id
+    data.Transform = data.Transform or {}
+    local t = data.Transform
+    t.posX, t.posY, t.posZ = t.posX or 0, t.posY or 0, t.posZ or 0
+    local o = spawn({data=data, guid=id, on_destroy=destroy, callback_function=params.callback_function})
+    uiValues(o.UI)
+    o.getData = function() return copy(data) end
+    bindSnaps(o, data, "AttachedSnapPoints")
+    if o.type == "Deck" or o.type == "DeckCustom" then
+        o.type = "Deck"
+        o.shuffle = function() shuffle(data) end
+    end
+    o.setVelocity, o.setAngularVelocity = rest, rest
+    o.getDescription = function() return data.Description or "" end
+    o.setPosition = function(v) t.posX, t.posY, t.posZ = table.unpack(xyz(v)) end
+    o.setRotation = function(v)
+        t.rotX, t.rotY, t.rotZ = table.unpack(xyz(v))
+        o.is_face_down = t.rotZ == 180
+    end
+    o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
+    o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = table.unpack(xyz(v)) end
+    o.flip = function() o.setRotation({t.rotX or 0, t.rotY or 0, ((t.rotZ or 0) + 180) % 360}) end
+    o.getRotation = function() return {x=t.rotX or 0,y=t.rotY or 0,z=t.rotZ or 0} end
+    if params.position then o.setPosition(params.position) end
+    if params.rotation then o.setRotation(params.rotation) end
+    if params.scale then o.setScale(params.scale) end
+    if not loading then
+        objectScript(o)
+        emit("onObjectSpawn", o)
+    end
+    return o
+end
+
+function spawnObject(params)
+    return spawnObjectData({
+        data={Name=params.type}, position=params.position, rotation=params.rotation,
+        scale=params.scale, callback_function=params.callback_function
+    })
+end
+
+function world.load(data)
+    save, loading = data, true
+    bindSnaps(Global, save, "SnapPoints")
+    local objects = {}
+    for _, row in ipairs(save.ObjectStates or {}) do
+        if row.GUID and row.GUID ~= "" then
+            assert(not reserved[row.GUID], "Duplicate saved GUID " .. row.GUID)
+            reserved[row.GUID] = true
+        end
+    end
+    for _, row in ipairs(save.ObjectStates or {}) do
+        table.insert(objects, spawnObjectData({data=row}))
+    end
+    loading = false
+    -- Share the engine API, while keeping each script's globals private.
+    for key, value in pairs(_G) do api[key] = value end
+    script(Global, save, _G, "Global")
+    for _, object in ipairs(objects) do objectScript(object, true) end
+    for _, object in ipairs(objects) do
+        if not object.isDestroyed() and object.getVar("onLoad") then
+            object.call("onLoad", object.script_state)
+        end
+    end
+    if onLoad then onLoad(Global.script_state) end
+end
+
+-- The original smoke tests offer dropOn as a simulated gesture. Deliver
+-- object-local callbacks as well as the universal events in scenario runs.
+function dropOn(piece, target, color, frames)
+    color = color or "White"
+    local player = assert(Player[color], "No player with color " .. color)
+    if onPlayerAction and onPlayerAction(player, Player.Action.PickUp, {piece}) == false then return end
+    piece.held_by_color = color
+    emit("onObjectPickUp", color, piece)
+    if piece.getVar("onPickUp") then piece.call("onPickUp", color) end
+    local p = target.getPosition()
+    piece.setPosition({p.x, p.y + 1, p.z})
+    piece.held_by_color = nil
+    emit("onObjectDrop", color, piece)
+    if piece.getVar("onDrop") then piece.call("onDrop", color) end
+    flush(frames)
+end
+
+function world.flip(id, color)
+    local object = assert(getObjectFromGUID(id), "No object with GUID " .. id)
+    local player = assert(Player[color], "No player with color " .. color)
+    if onPlayerAction and onPlayerAction(player, Player.Action.FlipOver, {object}) == false then return end
+    local r = object.getRotation()
+    local yaw, target = r.y % 360, (r.z + 180) % 360
+    local args = {yaw, target, color, yaw, r.z % 360}
+    if tryObjectRotate and tryObjectRotate(object, table.unpack(args)) == false then return end
+    local allow = object.getVar("tryRotate")
+    if allow and allow(table.unpack(args)) == false then return end
+    object.setRotation({r.x, yaw, target})
+    emit("onObjectRotate", object, table.unpack(args))
+    local rotate = object.getVar("onRotate")
+    if rotate then rotate(table.unpack(args)) end
+end
+
+local function orderedObjects()
+    local objects = getObjects()
+    table.sort(objects, function(a,b) return a.getGUID() < b.getGUID() end)
+    return objects
+end
+
+function world.snapshot()
+    local result = {}
+    for _, object in ipairs(orderedObjects()) do
+        local p = object.getPosition()
+        table.insert(result, {
+            guid=object.getGUID(), name=object.getName(), x=p.x, y=p.y, z=p.z
+        })
+    end
+    return result
+end
+
+function world.capture()
+    if onSave then save.LuaScriptState = onSave() or "" end
+    save.ObjectStates = {}
+    for _, object in ipairs(orderedObjects()) do
+        local data = object.getData()
+        if object.getVar("onSave") then data.LuaScriptState = object.call("onSave") or "" end
+        table.insert(save.ObjectStates, data)
+    end
+    return save
+end
+
+return world

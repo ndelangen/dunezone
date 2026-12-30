@@ -161,7 +161,7 @@ function group(piles)
 end
 function spawnObjectData(p)
     local d = p.data
-    local id = d.States and d.GUID or nextGUID()
+    local id = p.guid or (d.States and d.GUID) or nextGUID()
     local t = d.Transform or {}
     local o = {data=d, attachments={}, lines=d.AttachedVectorLines or {}, zones={}, is_face_down=t.rotZ==180}
     o.type = d.Name == "CardCustom" and "Card" or d.Name
@@ -386,9 +386,12 @@ function spawnObjectData(p)
         return o
     end
     o.isDestroyed = function() return world[id] ~= o end
+    local destroying = false
     o.destruct = function()
-        if o.isDestroyed() then return end
-        if onObjectDestroy then onObjectDestroy(o) end
+        if destroying or o.isDestroyed() then return end
+        destroying = true
+        local notify = p.on_destroy or onObjectDestroy
+        if notify then notify(o) end
         world[id] = nil
     end
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = v[1], v[2], v[3] end

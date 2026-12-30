@@ -1,0 +1,140 @@
+"""Exercise the CLI adapter on CI without a running client."""
+
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from runner.live import Live, _value
+
+
+def _reply(data):
+    return {"instanceId": "client", "state": "succeeded", "result": data}
+
+
+class LiveTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.live = Live()
+        self.live.saves = Path(directory.name)
+        self.table = "original"
+        self.loads = []
+        self.live._invoke = Mock(side_effect=self.host)
+
+    def host(self, args, stdin):
+        if args[:1] == ["--expect-table"]:
+            if args[1] != self.table:
+                return {"state": "failed", "error": {"code": "stale_table", "message": "table changed"}}
+            args = args[2:]
+        elif args[0] not in ("wait", "status"):
+            self.fail(f"Missing table precondition on {args[0]}")
+        if args == ["status"]:
+            return _reply(dict(instanceId="client", ready=True, tableId=self.table,
+                               creatorAvailable=True, authority="local_player_and_host_creator"))
+        if args[:2] == ["saves", "save"]:
+            self.assertEqual(self.table, "original")
+            (self.live.saves / args[2]).write_text('{"SaveName":"original"}')
+        elif args[:2] == ["saves", "load"]:
+            self.table = json.loads((self.live.saves / args[2]).read_text())["SaveName"]
+            self.loads.append(self.table)
+            return _reply(dict(tableId=self.table))
+        elif args[:2] == ["wait", "table-changed"]:
+            return _reply(dict(tableId=self.table))
+        elif args[0] == "events":
+            return _reply(dict(events=[], gap=False, latestCursor=42, nextCursor=42))
+        elif args[0] == "logs":
+            return _reply(dict(entries=[], latestSequence=7))
+        else:
+            self.fail(f"Unexpected command {args[0]}")
+        return _reply({})
+
+    def test_backup_covers_entire_batch(self):
+        self.live.load({"SaveName": "first"})
+        self.live.load({"SaveName": "second"})
+        self.live.close()
+        self.live.close()
+        self.assertEqual(self.loads, ["first", "second", "original"])
+        self.assertEqual(list(self.live.saves.iterdir()), [self.live.backup])
+
+    def test_stale_table_is_never_replaced_on_close(self):
+        self.live.load({"SaveName": "first"})
+        self.table = "someone-else"
+        with self.assertRaisesRegex(RuntimeError, "table changed"):
+            self.live.close()
+        self.assertEqual(self.loads, ["first"])
+        self.assertTrue(self.live.backup.is_file())
+
+    def test_failed_wait_still_restores_the_accepted_save(self):
+        def interrupted(args, stdin):
+            if args[:2] == ["wait", "table-changed"] and self.table == "first":
+                raise TimeoutError("wait expired")
+            return self.host(args, stdin)
+        self.live._invoke.side_effect = interrupted
+        with self.assertRaises(TimeoutError):
+            self.live.load({"SaveName": "first"})
+        self.live.close()
+        self.assertEqual(self.loads, ["first", "original"])
+
+    def test_unrelated_load_during_wait_is_never_claimed(self):
+        def competing(args, stdin):
+            if args[:2] == ["wait", "table-changed"]:
+                self.table = "someone-else"
+            return self.host(args, stdin)
+        self.live._invoke.side_effect = competing
+        with self.assertRaisesRegex(RuntimeError, "changed tables"):
+            self.live.load({"SaveName": "first"})
+        with self.assertRaisesRegex(RuntimeError, "Recovery save at"):
+            self.live.close()
+        self.assertEqual(self.loads, ["first"])
+
+    def test_nonhosts_cannot_overwrite_the_table(self):
+        self.live._invoke.side_effect = [_reply(dict(ready=True, tableId=self.table, creatorAvailable=False))]
+        with self.assertRaisesRegex(RuntimeError, "hosted"):
+            self.live.load({"SaveName": "first"})
+        self.live._invoke.assert_called_once_with(["status"], None)
+
+    def test_errors_on_load_and_in_callbacks(self):
+        with patch.object(self.live, "_check", side_effect=RuntimeError("onLoad")):
+            with self.assertRaisesRegex(RuntimeError, "onLoad"):
+                self.live.load({"SaveName": "first"})
+        self.live.close()
+        self.assertEqual(self.loads, ["first", "original"])
+        failure = {"type": "lua.error", "data": {"message": "delayed error"}}
+        self.live._invoke.side_effect = [_reply(dict(events=[failure], nextCursor=43))]
+        with self.assertRaisesRegex(RuntimeError, "delayed error"):
+            self.live.advance(0)
+
+    def test_cli_timeout_polls_original_operation(self):
+        self.live._invoke.side_effect = [
+            {"instanceId": "client", "operationId": "action", "error": {"code": "wait_timeout"}},
+            {"instanceId": "client", "operationId": "action", "state": "running"},
+            _reply({"value": True}),
+        ]
+        with patch("runner.live.time.sleep"):
+            result = self.live._command("player", "flip", "abc123", "--only")
+        self.assertTrue(result["value"])
+        self.live._invoke.assert_called_with(["poll", "action", "--instance", "client"])
+
+    def test_asset_loading_keeps_table_pin_during_actions_and_restoration(self):
+        self.live._table = self.table
+        self.live._invoke.side_effect = [
+            {"state": "failed", "error": {"code": "not_ready"}},
+            _reply({}),
+            _reply({"value": "draft"}),
+            _reply({"phase": "loading"}),
+            _reply({}),
+            self.host(["status"], None),
+        ]
+        result = self.live._command("lua", "run", "--stdin", stdin="return stage")
+        self.assertEqual(result["value"], "draft")
+        self.live._host()
+        commands = [call.args[0] for call in self.live._invoke.call_args_list]
+        self.assertTrue(all(c[:2] == ["--expect-table", self.table] for c in commands))
+        self.assertEqual([c[2] for c in commands], ["lua", "wait", "lua", "status", "wait", "status"])
+
+    def test_decode_live_lua_values(self):
+        row = {"luaType": "table", "entries": [{"key": 2, "value": False}, {"key": 1, "value": "a"}]}
+        result = [{"luaType": "table", "entries": [{"key": "row", "value": row}]}, None]
+        self.assertEqual(_value(result), [{"row": ["a", False]}, None])
