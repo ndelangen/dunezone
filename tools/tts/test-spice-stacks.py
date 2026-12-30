@@ -191,6 +191,25 @@ class SpiceStackTest(unittest.TestCase):
         g.charity(2)
         self.assertEqual(g.purse.getQuantity(), 5)
 
+    def check_turn_crest_clearance(self, count, fixed):
+        g = self.g
+        crests = [g.find(f"dz:order:{i}") for i in range(1, count + 1)]
+        title = g.find("dz:phase:title").getPosition()
+        self.assertEqual((title.x, title.y, title.z), (0, 0.56, 20.36))
+        for crest in crests:
+            p = crest.getPosition()
+            # The nearest edge should sit just beyond the heading, even when flipped.
+            gap = p.z - title.z - crest.getScale().x
+            self.assertAlmostEqual(gap, 0.28)
+        pieces = fixed + [(crest, crest.getScale().x) for crest in crests]
+        for piece, radius in pieces:
+            p = piece.getPosition()
+            self.assertGreater(math.hypot(p.x, p.z) - radius, 17.84, piece.getGMNotes())
+        for (a, r), (b, s) in combinations(pieces, 2):
+            p, q = a.getPosition(), b.getPosition()
+            self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), r + s, (a.getGMNotes(), b.getGMNotes()))
+        return title
+
     def test_long_phase_arc_bank_draw_and_turns_clear_the_board_crests(self):
         g = self.g
         g.initSpice(2, 1, 3)
@@ -201,24 +220,9 @@ class SpiceStackTest(unittest.TestCase):
                 tile, = self.stack(1)
                 fixed = [(g.bank, g.bank.getScale().x), (tile, 0.4), (g.find("dz:setup:coin"), 0.75)]
                 fixed += [(g.find(f"dz:phase:{i}"), 0.75) for i in range(1, 12)]
-                for done in (False, True):
-                    if done:
-                        g.completeTurns()
-                    crests = [g.find(f"dz:order:{i}") for i in range(1, count + 1)]
-                    title = g.find("dz:phase:title").getPosition()
-                    self.assertEqual((title.x, title.y, title.z), (0, 0.56, 20.36))
-                    for crest in crests:
-                        p = crest.getPosition()
-                        # The nearest edge should sit just beyond the heading, even when flipped.
-                        gap = p.z - title.z - crest.getScale().x
-                        self.assertAlmostEqual(gap, 0.28)
-                    pieces = fixed + [(crest, crest.getScale().x) for crest in crests]
-                    for piece, radius in pieces:
-                        p = piece.getPosition()
-                        self.assertGreater(math.hypot(p.x, p.z) - radius, 17.84, piece.getGMNotes())
-                    for (a, r), (b, s) in combinations(pieces, 2):
-                        p, q = a.getPosition(), b.getPosition()
-                        self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), r + s, (a.getGMNotes(), b.getGMNotes()))
+                self.check_turn_crest_clearance(count, fixed)
+                g.completeTurns()
+                title = self.check_turn_crest_clearance(count, fixed)
                 g.closeTurns()
                 heading = g.find("dz:phase:title").getPosition()
                 self.assertEqual((heading.x, heading.y, heading.z), (title.x, title.y, title.z))

@@ -49,32 +49,35 @@ class BidBoardTest(unittest.TestCase):
         self.game.bidChoice(self.game.Player[player], "-1", self.button(text))
         self.game.flush()
 
-    def test_artwork_hides_native_text_but_keeps_click_targets(self):
-        def check(*expected):
-            face = self.game.find("dz:auction:face")
-            root = ElementTree.fromstring(f"<root>{face.xml}</root>")
-            artwork = False
-            targets = {}
-            for node in root:
-                if node.tag == "Image" and node.get("image", "").startswith("dzBid"):
-                    self.assertEqual(node.get("raycastTarget"), "false")
-                    artwork = True
-                elif node.tag == "Text" and artwork:
-                    self.assertRegex(node.get("color"), r"^#[0-9a-fA-F]{6}00$", node.text)
-                    if node.get("onClick") == "Global/bidChoice":
-                        self.assertEqual(node.get("raycastTarget"), "true")
-                        self.assertTrue(node.get("id"))
-                        targets[node.text] = node.get("id")
-                    artwork = False
-            self.assertLessEqual(set(expected), targets.keys(), targets)
-            self.assertEqual(len(set(targets.values())), len(targets))
+    def check_bid_label(self, node, targets):
+        self.assertRegex(node.get("color"), r"^#[0-9a-fA-F]{6}00$", node.text)
+        if node.get("onClick") == "Global/bidChoice":
+            self.assertEqual(node.get("raycastTarget"), "true")
+            self.assertTrue(node.get("id"))
+            targets[node.text] = node.get("id")
 
-        check("Bid", "+", "Pass", "Options")
+    def check_bid_targets(self, *expected):
+        face = self.game.find("dz:auction:face")
+        root = ElementTree.fromstring(f"<root>{face.xml}</root>")
+        artwork = False
+        targets = {}
+        for node in root:
+            if node.tag == "Image" and node.get("image", "").startswith("dzBid"):
+                self.assertEqual(node.get("raycastTarget"), "false")
+                artwork = True
+            elif node.tag == "Text" and artwork:
+                self.check_bid_label(node, targets)
+                artwork = False
+        self.assertLessEqual(set(expected), targets.keys(), targets)
+        self.assertEqual(len(set(targets.values())), len(targets))
+
+    def test_artwork_hides_native_text_but_keeps_click_targets(self):
+        self.check_bid_targets("Bid", "+", "Pass", "Options")
         self.click("+")
-        check("1", "-", "+", "Confirm", "Options")
+        self.check_bid_targets("1", "-", "+", "Confirm", "Options")
         self.click("Confirm")
         self.click("Pass", "Red")
-        check("Pay", "Take", "Options")
+        self.check_bid_targets("Pay", "Take", "Options")
 
     def stage_draw(self):
         self.table.execute(piles)

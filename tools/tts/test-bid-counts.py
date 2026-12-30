@@ -117,42 +117,58 @@ class BidCountsTest(unittest.TestCase):
                 for (x, y, w, h), (a, b, c, d) in combinations(boxes, 2):
                     self.assertTrue(abs(x-a) >= (w+c)/2 or abs(y-b) >= (h+d)/2)
 
+    def check_counts_controls(self, controls, count):
+        background = controls.find("Image[@image='bidCounts']")
+        self.assertEqual(background.get("position"), "233 0 -105")
+        self.assertEqual((background.get("width"), background.get("height")), ("224", "310"))
+        self.assertEqual(background.get("raycastTarget"), "false")
+        crests = controls.findall("Image[@tooltip]")
+        self.assertEqual(len(crests), count)
+        self.assertEqual([item.get("id") for item in controls if item.get("onClick")],
+                         ["bidHistoryOpen"])
+        history = controls.find("Text[@id='bidHistoryOpen']")
+        self.assertEqual(history.get("onClick"), "Global/bidHistory")
+        self.assertEqual(history.get("width"), "184")
+        for seat in range(1, count+1):
+            label = controls.find(f"Text[@id='bidHeld{seat}']")
+            self.assertEqual(label.text, str(seat))
+            crest = controls.find(f"Image[@image='bidCrest{seat}']")
+            self.assertTrue(crest.get("tooltip"))
+            self.assertEqual(crest.get("tooltip"), label.get("tooltip"))
+            self.assertEqual(crest.get("position").split()[1], label.get("position").split()[1])
+        return crests, history
+
+    def check_hit_targets(self, items, history):
+        boxes = []
+        for item in items:
+            self.assertEqual(item.get("raycastTarget"), "true")
+            x, y, _ = map(float, item.get("position").split())
+            w, h = int(item.get("width")), int(item.get("height"))
+            self.assertLessEqual(abs(x-233) + w/2, 94)
+            self.assertGreaterEqual(y-h/2, -140 if item is history else -80)
+            self.assertLessEqual(y+h/2, -86 if item is history else 135)
+            boxes.append((x, y, w, h))
+        for (x,y,w,h), (a,b,c,d) in combinations(boxes, 2):
+            self.assertTrue(abs(x-a) >= (w+c)/2 - 0.1 or abs(y-b) >= (h+d)/2 - 0.1)
+
     def test_sizes_and_hit_targets(self):
         for count in range(2, self.game.maxSeats + 1):
             with self.subTest(count=count):
                 self.game.layout(count)
                 controls = self.controls()
-                background = controls.find("Image[@image='bidCounts']")
-                self.assertEqual(background.get("position"), "233 0 -105")
-                self.assertEqual((background.get("width"), background.get("height")), ("224", "310"))
-                self.assertEqual(background.get("raycastTarget"), "false")
-                crests = controls.findall("Image[@tooltip]")
-                self.assertEqual(len(crests), count)
-                self.assertEqual([item.get("id") for item in controls if item.get("onClick")],
-                                 ["bidHistoryOpen"])
-                history = controls.find("Text[@id='bidHistoryOpen']")
-                self.assertEqual(history.get("onClick"), "Global/bidHistory")
-                self.assertEqual(history.get("width"), "184")
-                for seat in range(1, count+1):
-                    label = controls.find(f"Text[@id='bidHeld{seat}']")
-                    self.assertEqual(label.text, str(seat))
-                    crest = controls.find(f"Image[@image='bidCrest{seat}']")
-                    self.assertTrue(crest.get("tooltip"))
-                    self.assertEqual(crest.get("tooltip"), label.get("tooltip"))
-                    self.assertEqual(crest.get("position").split()[1], label.get("position").split()[1])
-                boxes = []
-                for item in crests + controls.findall("Text"):
-                    self.assertEqual(item.get("raycastTarget"), "true")
-                    x, y, _ = map(float, item.get("position").split())
-                    w, h = int(item.get("width")), int(item.get("height"))
-                    self.assertLessEqual(abs(x-233) + w/2, 94)
-                    self.assertGreaterEqual(y-h/2, -140 if item is history else -80)
-                    self.assertLessEqual(y+h/2, -86 if item is history else 135)
-                    boxes.append((x, y, w, h))
-                for (x,y,w,h), (a,b,c,d) in combinations(boxes, 2):
-                    self.assertTrue(abs(x-a) >= (w+c)/2 - 0.1 or abs(y-b) >= (h+d)/2 - 0.1)
+                crests, history = self.check_counts_controls(controls, count)
+                self.check_hit_targets(crests + controls.findall("Text"), history)
                 if count == 6:
                     self.assertEqual(len({item.get("position").split()[1] for item in crests}), 3)
+
+    def check_glyph_bounds(self, item, glyphs):
+        x, y, _ = map(float, item.get("position").split())
+        self.assertTrue(item.get("color").endswith("00"))
+        self.assertEqual(len(glyphs), 1 if item.text == "History" else len(item.text))
+        for glyph in glyphs:
+            a, b, _ = map(float, glyph.get("position").split())
+            self.assertLessEqual(abs(a-x) + float(glyph.get("width"))/2, int(item.get("width"))/2+.02)
+            self.assertLessEqual(abs(b-y) + float(glyph.get("height"))/2, int(item.get("height"))/2+.02)
 
     def test_digits_and_history_fit_their_targets_even_at_the_largest_table(self):
         self.game.layout(self.game.maxSeats)
@@ -165,13 +181,7 @@ class BidCountsTest(unittest.TestCase):
                     self.assertEqual(item.get("raycastTarget"), "false")
                     glyphs.append(item)
             elif item.tag == "Text":
-                x, y, _ = map(float, item.get("position").split())
-                self.assertTrue(item.get("color").endswith("00"))
-                self.assertEqual(len(glyphs), 1 if item.text == "History" else len(item.text))
-                for glyph in glyphs:
-                    a, b, _ = map(float, glyph.get("position").split())
-                    self.assertLessEqual(abs(a-x) + float(glyph.get("width"))/2, int(item.get("width"))/2+.02)
-                    self.assertLessEqual(abs(b-y) + float(glyph.get("height"))/2, int(item.get("height"))/2+.02)
+                self.check_glyph_bounds(item, glyphs)
                 glyphs.clear()
         self.assertFalse(glyphs)
 

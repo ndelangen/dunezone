@@ -20,17 +20,9 @@ class SkinTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def load(self, rules, board, *, stage="draft", supplement=False, fixtures=None, pending=None):
+    def start_table(self, fixtures):
         lua = LuaRuntime()
         game = lua.globals()
-        if fixtures is None:
-            fixtures = responses()
-        source = fixtures["rulesets/r"]["board"]
-        self.board = fixtures["boards/plain"]
-        if rules:
-            source["skinFingerprint"] = rules
-        if board:
-            self.board["skinFingerprint"] = board
         self.reads, self.heads, self.messages = [], [], []
 
         def fetch(key):
@@ -53,6 +45,30 @@ class SkinTest(unittest.TestCase):
         for piece in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=piece), recursive=True))
         lua.execute(self.save["LuaScript"])
+        return game
+
+    def hold_requests(self, game, pending):
+        get = game.WebRequest.get
+
+        def hold(url, done):
+            name = url.rsplit("/", 1)[1]
+            if name in ("plain.json", "t.json"):
+                pending[name] = lambda: get(url, done)
+            else:
+                get(url, done)
+
+        game.WebRequest.get = hold
+
+    def load(self, revisions, *, stage="draft", supplement=False, fixtures=None, pending=None):
+        rules, board = revisions
+        if fixtures is None:
+            fixtures = responses()
+        source = fixtures["rulesets/r"]["board"]
+        self.board = fixtures["boards/plain"]
+        if rules:
+            source["skinFingerprint"] = rules
+        if board:
+            self.board["skinFingerprint"] = board
         saved = dict(stage=stage, count=2, rule="kiss", skin="custom")
         if supplement:
             rule = dict(id="s", slug="more", name="More", ready=False)
@@ -62,15 +78,9 @@ class SkinTest(unittest.TestCase):
             saved["extra"] = "more"
         if stage == "swap":
             saved["picks"] = [dict(id=prefix * 32, seat=i, ready=True) for i, prefix in enumerate(("a", "b"), 1)]
+        game = self.start_table(fixtures)
         if pending is not None:
-            get = game.WebRequest.get
-            def hold(url, done):
-                name = url.rsplit("/", 1)[1]
-                if name in ("plain.json", "t.json"):
-                    pending[name] = lambda: get(url, done)
-                else:
-                    get(url, done)
-            game.WebRequest.get = hold
+            self.hold_requests(game, pending)
         game.onLoad(json.dumps(saved))
         game.flush()
         return game
@@ -81,7 +91,7 @@ class SkinTest(unittest.TestCase):
         self.assertEqual(sum("Classic" in message for message in self.messages), 1)
 
     def test_preview_discards_the_incompatible_skin_even_if_its_head_succeeds_late(self):
-        game = self.load(OLD, NEW)
+        game = self.load((OLD, NEW))
         self.check_classic(game.find("dz:draft:skin").data.ChildObjects[1].CustomMesh)
         game.flip(game.find("dz:draft:skin"))
         self.assertNotIn("skin", json.loads(game.onSave()))
@@ -89,7 +99,7 @@ class SkinTest(unittest.TestCase):
         self.assertLessEqual(len(self.heads), 1)
 
     def test_board_can_change_after_a_successful_preview(self):
-        game = self.load(OLD, OLD)
+        game = self.load((OLD, OLD))
         mesh = game.find("dz:draft:skin").data.ChildObjects[1].CustomMesh
         self.assertTrue(mesh.MeshURL.endswith("boards/b/0-skin.obj"))
         pick_factions(game)
@@ -105,7 +115,7 @@ class SkinTest(unittest.TestCase):
     def test_one_missing_fingerprint_uses_classic_without_a_skin_request(self):
         for rules, board in ((OLD, None), (None, NEW)):
             with self.subTest(rules=rules, board=board):
-                game = self.load(rules, board, stage="swap")
+                game = self.load((rules, board), stage="swap")
                 game.flip(game.find("dz:swap:start"))
                 reach_placement(game)
                 self.check_classic(game.find("dz:terrain:1").data.CustomMesh)
@@ -115,7 +125,7 @@ class SkinTest(unittest.TestCase):
     def test_matching_supplement_and_legacy_pairs_keep_the_selected_skin(self):
         for fingerprint in (OLD, None):
             with self.subTest(fingerprint=fingerprint):
-                game = self.load(fingerprint, fingerprint, stage="swap", supplement=True)
+                game = self.load((fingerprint, fingerprint), stage="swap", supplement=True)
                 game.flip(game.find("dz:swap:start"))
                 reach_placement(game)
                 mesh = game.find("dz:terrain:1").data.CustomMesh
@@ -135,7 +145,7 @@ class SkinTest(unittest.TestCase):
         )
         fixtures["boards/ridge"] = {**fixtures["boards/plain"], **next_board, "skinFingerprint": NEW}
         pending = {}
-        game = self.load(OLD, NEW, supplement=True, fixtures=fixtures, pending=pending)
+        game = self.load((OLD, NEW), supplement=True, fixtures=fixtures, pending=pending)
         supply = game.find("dz:draft:supply")
         self.assertFalse(supply.getLock())
         self.assertGreater(supply.getPosition().y, 0)

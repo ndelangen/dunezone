@@ -1,6 +1,7 @@
 """Follow each treachery card through a deal, successive offers and a no-sale return."""
 
 import unittest
+from enum import Enum, auto
 from importlib import import_module
 
 
@@ -101,19 +102,25 @@ end
 """
 
 
+class Cut(Enum):
+    NORMAL = auto()
+    REVERSED = auto()
+    PENDING = auto()
+
+
 class AuctionOrderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         award.AwardTest.setUpClass()
 
-    def open(self, size, count, reverse=False, fresh=False, frames=None, defer_split=False):
+    def open(self, size, count, *, cut=Cut.NORMAL, fresh=False, frames=None):
         self.table = award.AwardTest()
         self.table.new_table()
         self.table.execute(PILES)
         game = self.game = self.table.game
-        game.reverseCut = reverse
+        game.reverseCut = cut is Cut.REVERSED
         game.fresh = fresh
-        game.deferSplit = defer_split
+        game.deferSplit = cut is Cut.PENDING
         game.pack("treachery", size, 100000)
         game.pack("reserve", 2, 200000)
         game.play.auction.count = count
@@ -171,9 +178,9 @@ class AuctionOrderTest(unittest.TestCase):
         self.assertEqual(self.order("reserve"), ["200001", "200002"])
 
     def test_every_lot_follows_the_original_draw_order(self):
-        for reverse in (False, True):
-            with self.subTest(reverse=reverse):
-                self.open(8, 4, reverse)
+        for cut in (Cut.NORMAL, Cut.REVERSED):
+            with self.subTest(cut=cut):
+                self.open(8, 4, cut=cut)
                 for index in range(1, 4):
                     self.game.takeLot()
                     self.assert_offer(index, 4)
@@ -352,7 +359,7 @@ class AuctionOrderTest(unittest.TestCase):
         self.assert_offer(1, 4)
 
     def test_new_cards_without_guids_keep_their_order_across_a_cut_and_return(self):
-        self.open(8, 4, reverse=True, fresh=True)
+        self.open(8, 4, cut=Cut.REVERSED, fresh=True)
         self.table.execute("passBid() passBid()")
         self.assert_returned()
 
@@ -417,7 +424,7 @@ class AuctionOrderTest(unittest.TestCase):
             for frames in (0, 1):
                 for fresh in (False, True):
                     with self.subTest(count=count, frames=frames, fresh=fresh):
-                        self.open(9, count, reverse=True, fresh=fresh, frames=frames)
+                        self.open(9, count, cut=Cut.REVERSED, fresh=fresh, frames=frames)
                         # TTS finishes spawning the halves even though the old Lua callbacks are gone.
                         self.table.script = self.table.script.replace("return Decks,", """
                             Wait.frames(function()
@@ -434,7 +441,7 @@ class AuctionOrderTest(unittest.TestCase):
         for count in (4, 8):
             for replace in (False, True):
                 with self.subTest(count=count, replace=replace):
-                    self.open(9, count, frames=0, fresh=True, defer_split=True)
+                    self.open(9, count, frames=0, fresh=True, cut=Cut.PENDING)
                     self.game.deferSplit = False
                     if replace:
                         self.game.at("treachery").destruct()
@@ -449,7 +456,7 @@ class AuctionOrderTest(unittest.TestCase):
                         self.assert_offer(0, count)
 
     def test_reload_waits_for_a_pending_native_cut_without_repeating_it(self):
-        self.open(9, 4, frames=0, defer_split=True)
+        self.open(9, 4, frames=0, cut=Cut.PENDING)
         self.game.deferSplit = False
         self.table.script = self.table.script.replace("return Decks,", """
             local draw = at("treachery")

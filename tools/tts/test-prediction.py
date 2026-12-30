@@ -300,6 +300,48 @@ class PredictionTest(unittest.TestCase):
             assert(#faces == 1 and faces[1].gm_notes == "/obj/emblem/bene-gesserit.obj")
         """)
 
+    def check_seal_clearance(self, game, owner, count, seals):
+        first, second = seals
+        zone = next(o for o in game.getObjects().values()
+                    if o.getGMNotes() == "dz:private" and o.data.FogColor == owner)
+        hand = next(o for o in game.Hands.getHands().values() if o.data.FogColor == owner)
+        angle = math.radians(zone.getRotation().y)
+
+        def local_offset(card, piece):
+            p, origin = card.getPosition(), piece.getPosition()
+            dx, dz = p.x - origin.x, p.z - origin.z
+            return (dx * math.cos(angle) - dz * math.sin(angle),
+                    dx * math.sin(angle) + dz * math.cos(angle))
+
+        def offset(card, piece):
+            return tuple(map(abs, local_offset(card, piece)))
+
+        # The native card measures 2.5 by 3.5 inches at full scale.
+        self.assertGreater(offset(first, second)[1], 3.5 * first.getScale().z)
+        for card in (first, second):
+            w, h = 1.25 * card.getScale().x, 1.75 * card.getScale().z
+            x, z = offset(card, zone)
+            self.assertLess(x + w, zone.getScale().x / 2)
+            self.assertLess(z + h, zone.getScale().z / 2)
+            self.assertGreater(offset(card, hand)[1], h + hand.getScale().z / 2)
+            scale = self.table.scale(count)
+            # A returned card and the traitor deck both use full-size cards.
+            for center, half_width in ((-3.48, 1.17), (-5.04, 1.25)):
+                self.assertGreater(x - w, (abs(center) + half_width) * scale)
+            # The items case and spice reserve share the leader rail.
+            local_x, local_z = local_offset(card, zone)
+            local_z -= zone.getScale().z / 2 - 5.7 * scale
+            self.assertLess(local_x, 0)
+            self.assertGreater(3.48 * scale - local_z - h, 0.90 * scale)
+            wheel = game.find(f"dz:wheel:{owner}:advanced")
+            wheel_x, wheel_z = offset(card, wheel)
+            self.assertGreater(math.hypot(max(0, wheel_x - w), max(0, wheel_z - h)),
+                               2.25 * wheel.getScale().x)
+            for piece in (game.find(f"dz:dial:{owner}:0"), game.find(f"dz:dial:{owner}:1")):
+                x, z = offset(card, piece)
+                clearance = math.hypot(max(0, x - w), max(0, z - h))
+                self.assertGreater(clearance, piece.getScale().x, piece.getGMNotes())
+
     def test_two_seals_clear_each_other_and_fit_behind_the_shield(self):
         for count, leaders in ((2, 5), (6, 6), (16, 8)):
             with self.subTest(count=count, leaders=leaders):
@@ -324,45 +366,7 @@ class PredictionTest(unittest.TestCase):
                 finish_setup(game, owner)
                 rows = json.loads(game.onSave())["predictions"]["rows"]
                 self.assertEqual([(r["turn"], r["choice"]) for r in rows if r["sealed"]], [(1, 1), (9, count)])
-                zone = next(o for o in game.getObjects().values()
-                            if o.getGMNotes() == "dz:private" and o.data.FogColor == owner)
-                hand = next(o for o in game.Hands.getHands().values() if o.data.FogColor == owner)
-                angle = math.radians(zone.getRotation().y)
-
-                def local_offset(card, piece):
-                    p, origin = card.getPosition(), piece.getPosition()
-                    dx, dz = p.x - origin.x, p.z - origin.z
-                    return (dx * math.cos(angle) - dz * math.sin(angle),
-                            dx * math.sin(angle) + dz * math.cos(angle))
-
-                def offset(card, piece):
-                    return tuple(map(abs, local_offset(card, piece)))
-
-                # The native card measures 2.5 by 3.5 inches at full scale.
-                self.assertGreater(offset(first, second)[1], 3.5 * first.getScale().z)
-                for card in (first, second):
-                    w, h = 1.25 * card.getScale().x, 1.75 * card.getScale().z
-                    x, z = offset(card, zone)
-                    self.assertLess(x + w, zone.getScale().x / 2)
-                    self.assertLess(z + h, zone.getScale().z / 2)
-                    self.assertGreater(offset(card, hand)[1], h + hand.getScale().z / 2)
-                    scale = self.table.scale(count)
-                    # A returned card and the traitor deck both use full-size cards.
-                    for center, half_width in ((-3.48, 1.17), (-5.04, 1.25)):
-                        self.assertGreater(x - w, (abs(center) + half_width) * scale)
-                    # The items case and spice reserve share the leader rail.
-                    local_x, local_z = local_offset(card, zone)
-                    local_z -= zone.getScale().z / 2 - 5.7 * scale
-                    self.assertLess(local_x, 0)
-                    self.assertGreater(3.48 * scale - local_z - h, 0.90 * scale)
-                    wheel = game.find(f"dz:wheel:{owner}:advanced")
-                    wheel_x, wheel_z = offset(card, wheel)
-                    self.assertGreater(math.hypot(max(0, wheel_x - w), max(0, wheel_z - h)),
-                                       2.25 * wheel.getScale().x)
-                    for piece in (game.find(f"dz:dial:{owner}:0"), game.find(f"dz:dial:{owner}:1")):
-                        x, z = offset(card, piece)
-                        clearance = math.hypot(max(0, x - w), max(0, z - h))
-                        self.assertGreater(clearance, piece.getScale().x, piece.getGMNotes())
+                self.check_seal_clearance(game, owner, count, (first, second))
 
 
 if __name__ == "__main__":

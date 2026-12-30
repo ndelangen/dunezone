@@ -353,6 +353,20 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(self.nominees(), [])
         self.assertIsNone(game.play.result)
 
+    def check_crest_clearance(self, count, wreath):
+        game = self.game
+        points = []
+        width = 1.24 if count <= 2 else 0.84
+        for seat in range(1, count + 1):
+            p = game.find(f"dz:result:{seat}").getPosition()
+            self.assertLess(p.x, wreath.x)
+            self.assertGreater(math.hypot(p.x - wreath.x, p.z - wreath.z), 0.87 + width / 2)
+            self.assertTrue(17.8 + width / 2 < math.hypot(p.x, p.z) < 21.3 - width / 2)
+            self.assertGreater(p.z, 6.5 + width / 2)
+            for x, z in points:
+                self.assertGreater(math.hypot(p.x - x, p.z - z), width)
+            points.append((p.x, p.z))
+
     def test_sixteen_crests_fit_between_the_treachery_bay_and_turn_track(self):
         game = self.game
         game.prepare(16)
@@ -360,17 +374,7 @@ class ResultTest(unittest.TestCase):
         self.assertGreater(math.hypot(wreath.x, wreath.z), 17.8 + 0.87)
         for count in range(1, 17):
             self.nominate(count)
-            points = []
-            width = 1.24 if count <= 2 else 0.84
-            for seat in range(1, count + 1):
-                p = game.find(f"dz:result:{seat}").getPosition()
-                self.assertLess(p.x, wreath.x)
-                self.assertGreater(math.hypot(p.x - wreath.x, p.z - wreath.z), 0.87 + width / 2)
-                self.assertTrue(17.8 + width / 2 < math.hypot(p.x, p.z) < 21.3 - width / 2)
-                self.assertGreater(p.z, 6.5 + width / 2)
-                for x, z in points:
-                    self.assertGreater(math.hypot(p.x - x, p.z - z), width)
-                points.append((p.x, p.z))
+            self.check_crest_clearance(count, wreath)
         self.reload()
         game.phase(3)
         self.assertEqual(self.nominees(), [])

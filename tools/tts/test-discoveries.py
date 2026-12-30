@@ -288,6 +288,26 @@ class DiscoveryTest(unittest.TestCase):
             self.check_slot_position(piece, index)
         return guids
 
+    def supply_stock_slots(self, slots):
+        if slots[1][0]:
+            self.supply("techToken", token("customs", kind="token-tech"))
+        members = []
+        # Supply the backs in reverse to catch layouts based on bundle order.
+        for present, title, symbol in (slots[2], slots[0]):
+            if present:
+                member = token(title, title)
+                member["asset"]["data"]["backKey"] = f"/vector/{symbol}.svg"
+                members.append(member)
+        if members:
+            self.bundle("discovery", *members)
+
+    def reload_stock_slots(self):
+        # TTS saves the lock but resets interaction when loading the table.
+        for piece in self.game.getObjects().values():
+            if piece.getGMNotes().startswith("dz:draw-slot:"):
+                piece.interactable = True
+        self.reload(json.loads(self.game.onSave()))
+
     def test_stock_slots_keep_their_positions_and_dim_missing_tokens_after_reload(self):
         brightness = {True: [], False: []}
         for hiereg, tech, smuggler in product((True, False), repeat=3):
@@ -295,28 +315,14 @@ class DiscoveryTest(unittest.TestCase):
                 self.table.setUp()
                 slots = [(hiereg, "Hiereg", "emblem/fremen"), (tech, "Tech", "decal/sun-gear"),
                          (smuggler, "Smuggler", "emblem/guild")]
-                if tech:
-                    self.supply("techToken", token("customs", kind="token-tech"))
-                members = []
-                # Supply the backs in reverse to catch layouts based on bundle order.
-                for present, title, symbol in (slots[2], slots[0]):
-                    if present:
-                        member = token(title, title)
-                        member["asset"]["data"]["backKey"] = f"/vector/{symbol}.svg"
-                        members.append(member)
-                if members:
-                    self.bundle("discovery", *members)
+                self.supply_stock_slots(slots)
                 cases = self.deal()
                 self.assertEqual(len(cases), sum((hiereg, tech, smuggler)))
                 guids = self.check_stock_row(slots, brightness)
                 self.open_storm()
                 self.finish_storm()
                 self.assertEqual(self.check_stock_row(slots, brightness), guids)
-                # TTS saves the lock but resets interaction when loading the table.
-                for piece in self.game.getObjects().values():
-                    if piece.getGMNotes().startswith("dz:draw-slot:"):
-                        piece.interactable = True
-                self.reload(json.loads(self.game.onSave()))
+                self.reload_stock_slots()
                 self.assertEqual(self.check_stock_row(slots, brightness), guids)
         self.assertLess(max(brightness[False]), min(brightness[True]))
 
