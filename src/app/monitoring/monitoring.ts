@@ -368,18 +368,36 @@ function browserFamily(userAgent: string): string {
 }
 
 /*
- * A chunk failure on a page the reload has only just replaced, in a client no known browser name matches (DUNEZONE-15).
- * Every such report so far came from one automated client walking the asset pages: it fails on a file the site serves, reloads, fails again 7 s later and moves on.
- * A file our release really lacks fails in every browser, so the named browsers still report it.
+ * A chunk failure on a page the reload has only just replaced (DUNEZONE-15, DUNEZONE-17).
+ * Reporting it only helps when our release really lacks the file; every such report so far came from automated clients
+ * that drop script and stylesheet requests for files the site serves, some under a common browser's name.
  */
-function isUnknownClientRefetchFailure(values: readonly unknown[], reload: StaleBundleReload): boolean {
-  if (!values.some(isMissingChunk)) {
+function isRefetchFailure(values: readonly unknown[], reload: StaleBundleReload): boolean {
+  return values.some(isMissingChunk) && reload.outcome?.() === 'guarded';
+}
+
+const CHUNK_ADDRESS = /https?:\/\/[^\s'"]+?\.(?:js|css)\b/u;
+
+/*
+ * Whether the server still lacks the file a chunk failure names: asked again, past every cache.
+ * A file that loads, or a server this browser cannot reach at all, is on the visitor's side.
+ * A failure that names no file cannot be checked, so it counts as missing and still reports.
+ */
+function chunkAddress(values: readonly unknown[]): string | undefined {
+  const failure = values.find(isMissingChunk);
+  return failure instanceof Error ? CHUNK_ADDRESS.exec(failure.message)?.[0] : undefined;
+}
+
+async function isChunkMissingOnServer(address: string | undefined): Promise<boolean> {
+  if (!address) {
+    return true;
+  }
+  try {
+    const response = await fetch(address, { method: 'HEAD', cache: 'no-store' });
+    return !response.ok;
+  } catch {
     return false;
   }
-  if (reload.outcome?.() !== 'guarded') {
-    return false;
-  }
-  return browserFamily(globalThis.navigator?.userAgent ?? '') === 'other';
 }
 
 /*
@@ -428,6 +446,7 @@ function loggedText(value: unknown): string | null {
  */
 export function consoleReporter(send: ProblemSender, reload: StaleBundleReload = NO_RELOAD) {
   const sent = new Set<string>();
+  const checked = new Set<string>();
   const report = (level: ConsoleLevel, values: readonly unknown[]) => {
     /* An error's text can carry a signed address mid-sentence, which the transport only cuts from whole addresses. */
     const text = values
@@ -446,9 +465,28 @@ export function consoleReporter(send: ProblemSender, reload: StaleBundleReload =
       setTimeout(() => report(level, values), reload.windowMs);
       return;
     }
-    if (isUnknownClientRefetchFailure(values, reload)) {
+    if (isRefetchFailure(values, reload)) {
+      /*
+       * One check per file, and none once the problem was sent or the page's reports are spent: a failure logged again asks nothing new.
+       * The report key folds file names together, so checks are kept by address: one file that loads never hides another that is missing.
+       */
+      const key = problemKey(level, text);
+      const address = chunkAddress(values);
+      const check = address ?? key;
+      if (checked.has(check) || sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
+        return;
+      }
+      checked.add(check);
+      void isChunkMissingOnServer(address).then((missing) => {
+        if (missing) {
+          deliver(level, values, text);
+        }
+      });
       return;
     }
+    deliver(level, values, text);
+  };
+  const deliver = (level: ConsoleLevel, values: readonly unknown[], text: string) => {
     const key = problemKey(level, text);
     if (sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
       return;

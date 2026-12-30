@@ -1,4 +1,5 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 import { v } from 'convex/values';
 
 import { factionMemberPublicationId } from '../src/shared/asset-publishing/componentPublication';
@@ -10,13 +11,20 @@ import {
   publishedHref,
 } from '../src/shared/asset-publishing/publicationTargets';
 import { holdsDeckMembership } from '../src/shared/assets/types';
+import { BOARD_MAX_TOKENS } from '../src/shared/boards/markup';
 import { CanonicalFactionStoredObject, toStoredHeroKey } from '../src/shared/factions/schema';
 import { assetSupplySchema, factionDefinitionWireSchema, rulesetSupplySchema } from '../src/shared/play/capture';
 import { isSpawnType, SPAWN_TYPES } from '../src/shared/play/captureTypes';
 import type { SpawnType } from '../src/shared/play/captureTypes';
-import { draftVariantName, playDraftableFactionsSchema } from '../src/shared/play/drafting';
+import {
+  DRAFT_CATALOGUE_PAGE_BYTES,
+  DRAFT_CATALOGUE_PAGE_SIZE,
+  draftVariantName,
+  playDraftableFactionsSchema,
+} from '../src/shared/play/drafting';
 import { SPAWN_PICKER_STEP, spawnableAssetsSchema } from '../src/shared/play/inventory';
 import type { SpawnableAsset } from '../src/shared/play/inventory';
+import { markerDetails, spiceMarkersSchema } from '../src/shared/play/spiceMarkers';
 import { DEFAULT_STORM_DECK_ID } from '../src/shared/rulesets/assetSlots';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
@@ -31,7 +39,7 @@ import {
   tokenBackFor,
 } from './assets';
 import { publicQuery } from './functions';
-import { resolveBackHref, TOKEN_ASSET_TYPES } from './lib/assetBacks';
+import { CARD_DRAWN_TOKEN_TYPES, resolveBackHref, TOKEN_ASSET_TYPES } from './lib/assetBacks';
 import { assetDisplayName } from './lib/assetInput';
 import { resolveBackgrounds } from './lib/backgroundPresets';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
@@ -39,6 +47,7 @@ import { catalogueSearchLimit, catalogueSearchReach, selectCatalogueSearch } fro
 import { offeredBoardSkins } from './lib/customBoardSkins';
 import { profileSummaryReader } from './lib/profileSummary';
 import { rulesetBoard } from './lib/rulesetBoard';
+import { RULESET_FACTION_LIMIT } from './lib/rulesetFactionLinks';
 import { listRulesetAssetSlots } from './lib/rulesetSlots';
 
 /*
@@ -207,48 +216,110 @@ async function draftCandidates(ctx: QueryCtx, linked: ReadonlySet<Id<'factions'>
     .sort((a, b) => a._creationTime - b._creationTime);
 }
 
-/**
- * Every live faction as a drafting game reads it: its token's render data, its theme colour, whether it is linked to the game's ruleset and whether its token is published.
- * A row that does not parse is left out;
- * readiness beyond the token is judged by the capture at assignment.
- */
+/* The front and its .back are adjacent in the publication index. Read both in one range. */
+async function draftToken(ctx: QueryCtx, id: Id<'factions'>) {
+  const back = publicationFaceId(id, 'back');
+  const faces = await ctx.db
+    .query('publication_assets')
+    .withIndex('by_asset_type_and_asset_id', (q) =>
+      q.eq('asset_type', 'faction-token').gte('asset_id', id).lte('asset_id', back)
+    )
+    .take(3);
+  if (faces.length > 2 || (faces.length === 2 && faces[0]!.asset_id === faces[1]!.asset_id)) {
+    throw new Error('Publication invariant violated: duplicate faction-token assets');
+  }
+  const front = faces.find((face) => face.asset_id === id);
+  return {
+    token: front ? publishedHref('faction-token', id, front.cache_token) : null,
+    published: Boolean(front) && faces.some((face) => face.asset_id === back),
+  };
+}
+
+async function draftLinks(ctx: QueryCtx, id: string) {
+  const rulesetId = ctx.db.normalizeId('rulesets', id);
+  const links = rulesetId
+    ? await ctx.db
+        .query('ruleset_factions')
+        .withIndex('by_ruleset_position', (q) => q.eq('ruleset_id', rulesetId))
+        .take(RULESET_FACTION_LIMIT)
+    : [];
+  return new Set(links.map((link) => link.faction_id));
+}
+
+async function draftRows(
+  ctx: QueryCtx,
+  rows: Doc<'factions'>[],
+  linked: ReadonlySet<Id<'factions'>>,
+  includeSheets: boolean
+) {
+  const factions = [];
+  for (const row of rows) {
+    const parsed = CanonicalFactionStoredObject.safeParse(row.data);
+    if (!parsed.success) {
+      continue;
+    }
+    const [token, sheet] = await Promise.all([
+      draftToken(ctx, row._id),
+      includeSheets ? publishedFace(ctx, 'faction_sheet', row._id) : undefined,
+    ]);
+    factions.push({
+      id: row._id,
+      slug: row.slug,
+      name: parsed.data.name,
+      emblem: parsed.data.emblem,
+      background: parsed.data.background,
+      color: parsed.data.themeColor,
+      preferredColors: parsed.data.colors,
+      linked: linked.has(row._id),
+      ...token,
+      ...(sheet !== undefined && { sheet }),
+      familyId: row.family_id,
+      /* Named as the variant switcher names it; a name past the draft's bound is cut, since the id is what a game keys on. */
+      variantName: draftVariantName(row.variant_name),
+    });
+  }
+  return factions;
+}
+
+/** Hosted games reserve space for linked editions in a bounded draft. */
 export const draftableFactions = publicQuery({
   args: { rulesetId: v.string() },
   returns: zodToConvex(playDraftableFactionsSchema),
-  handler: async (ctx, args) => {
-    const rulesetId = ctx.db.normalizeId('rulesets', args.rulesetId);
-    const links = rulesetId
-      ? await ctx.db
-          .query('ruleset_factions')
-          .withIndex('by_ruleset_position', (q) => q.eq('ruleset_id', rulesetId))
-          .take(500)
-      : [];
-    const linked = new Set(links.map((link) => link.faction_id));
+  handler: async (ctx, { rulesetId }) => {
+    const linked = await draftLinks(ctx, rulesetId);
     const rows = await draftCandidates(ctx, linked);
-    const factions = [];
-    for (const row of rows) {
-      const parsed = CanonicalFactionStoredObject.safeParse(row.data);
-      if (!parsed.success) {
-        continue;
-      }
-      factions.push({
-        id: row._id,
-        slug: row.slug,
-        name: parsed.data.name,
-        emblem: parsed.data.emblem,
-        background: parsed.data.background,
-        color: parsed.data.themeColor,
-        linked: linked.has(row._id),
-        /* A game needs both faces of the reversible token, so a faction is draftable only once both are published. */
-        published:
-          (await publishedFace(ctx, 'faction-token', row._id)) !== null &&
-          (await publishedFace(ctx, 'faction-token', publicationFaceId(row._id, 'back'))) !== null,
-        familyId: row.family_id,
-        /* Named as the variant switcher names it; a name past the draft's bound is cut, since the id is what a game keys on. */
-        variantName: draftVariantName(row.variant_name),
-      });
-    }
+    const factions = await draftRows(ctx, rows, linked, false);
     return await resolveBackgrounds(ctx, { factions });
+  },
+});
+
+/** Tabletop Simulator searches all editions. It uses published crests instead of rendering backgrounds. */
+export const draftableFactionPage = publicQuery({
+  args: { rulesetId: v.string(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
+    zodToConvex(playDraftableFactionsSchema.shape.factions.element.omit({ background: true }))
+  ),
+  handler: async (ctx, { rulesetId, paginationOpts }) => {
+    const { numItems, maximumBytesRead, endCursor } = paginationOpts;
+    if (!Number.isSafeInteger(numItems) || numItems < 1 || numItems > DRAFT_CATALOGUE_PAGE_SIZE) {
+      throw new Error(`Choose a page size between 1 and ${DRAFT_CATALOGUE_PAGE_SIZE} factions.`);
+    }
+    /* An end cursor would replace the item limit with a range. */
+    if (
+      endCursor != null ||
+      !maximumBytesRead ||
+      maximumBytesRead < 1 ||
+      maximumBytesRead > DRAFT_CATALOGUE_PAGE_BYTES
+    ) {
+      throw new Error('Faction pages need a byte limit and a forward cursor.');
+    }
+    const rows = await ctx.db
+      .query('factions')
+      .withIndex('by_deleted', (q) => q.eq('is_deleted', false))
+      .paginate(paginationOpts);
+    const linked = await draftLinks(ctx, rulesetId);
+    const factions = await draftRows(ctx, rows.page, linked, true);
+    return { ...rows, page: factions.map(({ background: _background, ...variant }) => variant) };
   },
 });
 
@@ -319,6 +390,40 @@ export const assetSupply = publicQuery({
     return worn
       ? { ...supplied, back: worn.back, backMode: worn.backMode, backDeck: worn.backDeck, cardDeck: worn.asset }
       : { ...supplied, cardDeck: null };
+  },
+});
+
+/** Spice cards store board markers by ID. Only return live tokens with both sides in print. */
+export const spiceMarkers = publicQuery({
+  args: { ids: v.array(v.string()) },
+  returns: zodToConvex(spiceMarkersSchema),
+  handler: async (ctx, { ids }) => {
+    const presets: CardbackPresetMemo = new Map();
+    const markers = await Promise.all(
+      [...new Set(ids.slice(0, BOARD_MAX_TOKENS))].map(async (key) => {
+        const id = ctx.db.normalizeId('assets', key);
+        const row = id ? await ctx.db.get('assets', id) : null;
+        if (!row || row.is_deleted || !CARD_DRAWN_TOKEN_TYPES.has(row.type) || !isPublicationAssetType(row.type)) {
+          return null;
+        }
+        const back = await resolveBackHref(ctx, row, presets);
+        if (!back?.href || back.mode === 'dangling') {
+          return null;
+        }
+        const front = back.mode === 'same' ? back.href : await publicationHrefFor(ctx, row.type, row._id);
+        return front
+          ? {
+              id: row._id,
+              type: row.type,
+              name: assetDisplayName(row),
+              front,
+              back: back.href,
+              ...markerDetails(row.data),
+            }
+          : null;
+      })
+    );
+    return spiceMarkersSchema.parse(markers.filter((marker) => marker !== null));
   },
 });
 

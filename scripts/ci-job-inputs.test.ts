@@ -29,6 +29,7 @@ const ENTRY_POINTS: Record<ReusableJob, () => string[]> = {
   game_release: () => [...tracked(/^workers\/game\/.*\.ts$/u), ...ROOT_CONFIGURATION],
   publisher_release: () => [
     ...tracked(/^workers\/publisher\/.*\.ts$/u),
+    'scripts/assemble-publisher-assets.ts',
     ...APPLICATION,
     'src/app/print/capture/publisher-entry.tsx',
     'src/app/print/rulebookHtmlRuntime.ts',
@@ -81,8 +82,19 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
     skips: ['src/app/ui/control/Button.tsx', '.github/workflows/deploy-main.yml', 'workers/game/README.md'],
   },
   publisher_release: {
-    reads: ['src/app/ui/control/Button.tsx', 'media/image/planet/earth.png', 'src/shared/play/engine/room.ts'],
-    skips: ['src/app/ui/control/Button.stories.tsx', 'workers/game/room.test.ts'],
+    reads: [
+      'src/app/ui/control/Button.tsx',
+      'media/image/planet/earth.png',
+      'src/shared/play/engine/room.ts',
+      'tools/tts/build.ts',
+      'tools/tts/global.lua',
+    ],
+    skips: [
+      'src/app/ui/control/Button.stories.tsx',
+      'workers/game/room.test.ts',
+      'tools/tts/test-draft.py',
+      'tools/tts/requirements-ci.txt',
+    ],
   },
   storybook: {
     reads: ['src/app/ui/control/Button.stories.tsx', 'convex/schema.ts', 'src/shared/play/engine/session.ts'],
@@ -111,6 +123,9 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
       'src/app/ui/control/Button.test.tsx',
       'e2e/shards.json',
       '.storybook/preview.tsx',
+      'tools/tts/global.lua',
+      'tools/tts/test-draft.py',
+      'tools/tts/requirements-ci.txt',
       'some-new-root-file.json',
     ],
     skips: ['docs/deployment.md', 'AGENTS.md', 'skills-lock.json', '.agents/skills/wayfinder/agents/openai.yaml'],

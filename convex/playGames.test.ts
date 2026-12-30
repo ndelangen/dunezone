@@ -18,9 +18,11 @@ import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { applicationTest } from './application.test.fixture';
+import { DECK_CARD_LIMIT } from './assets';
 import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 import { syncBoardReadiness } from './lib/boardReadiness';
+import { reconcileCatalogueEntry } from './lib/catalogueEntries';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
 import { playRateLimiter } from './lib/playRateLimits';
 
@@ -90,6 +92,22 @@ async function catalogue(ctx: MutationCtx, owner: Id<'users'>) {
     await ctx.db.insert('ruleset_asset_slots', { ruleset_id: rulesetId, asset_id: boardId, slot: 'board' });
   }
   return { ready, emptySpice, unlinked, deleted };
+}
+
+/* The three filled decks share one card. Keep its links, then put a live card behind the deleted ones. */
+async function replaceDeletedCards(ctx: MutationCtx, deleted: number) {
+  const links = await ctx.db.query('asset_relations').take(3);
+  const first = links[0]!.to_asset_id;
+  const { _id, _creationTime, ...card } = (await ctx.db.get('assets', first))!;
+  await ctx.db.patch(first, { is_deleted: true });
+  let last = first;
+  for (let index = 1; index <= deleted; index++) {
+    last = await ctx.db.insert('assets', { ...card, slug: `replacement-${index}`, is_deleted: index < deleted });
+    for (const { from_asset_id, kind, count } of links) {
+      await ctx.db.insert('asset_relations', { from_asset_id, kind, count, to_asset_id: last });
+    }
+  }
+  return last;
 }
 
 async function world() {
@@ -209,6 +227,142 @@ describe('real games are created and entered by any signed-in player, Administra
       [rulesets.ready, null],
       [rulesets.emptySpice, 'The spice deck is empty.'],
     ]);
+  });
+
+  test('the public setup catalogue uses the same board, skin and deck checks as Create game', async () => {
+    const { t, member, rulesets } = await world();
+    const board = await t.run(async (raw) => {
+      const ctx = applicationTriggers.wrapDB(raw);
+      for (const id of Object.values(rulesets)) {
+        await reconcileCatalogueEntry(ctx, 'ruleset', id);
+      }
+      return (await ctx.db.query('board_readiness').first())!._id;
+    });
+    const ordinary = await t.query(api.rulesets.catalogue, {});
+    expect(ordinary.entries.every((entry) => !('ready' in entry))).toBe(true);
+    async function check(ready: boolean) {
+      const listing = await member.query(api.playGames.creatable, {});
+      if (listing.access !== 'allowed') {
+        throw new Error('Expected the signed-in listing');
+      }
+      const page = await t.query(api.rulesets.playCatalogue, {});
+      expect(page.entries.map(({ id, ready }) => [id, ready])).toEqual(
+        listing.rulesets.map(({ id, selectable, objection }) => [id, selectable && objection === null])
+      );
+      expect(page.entries.filter((entry) => entry.ready).map(({ id }) => id)).toEqual(ready ? [rulesets.ready] : []);
+    }
+    await check(true);
+    await t.run((ctx) => ctx.db.patch(board, { skins_pending: true }));
+    await check(false);
+    await t.run((ctx) => ctx.db.patch(board, { skins_pending: undefined, usable: false }));
+    await check(false);
+  });
+
+  test('both listings and game creation skip deleted cards even when their deck links survive', async () => {
+    const { t, member, rulesets } = await world();
+    const rulesetId = rulesets.ready;
+    const last = await t.run(async (ctx) => {
+      await reconcileCatalogueEntry(applicationTriggers.wrapDB(ctx), 'ruleset', rulesetId);
+      return await replaceDeletedCards(ctx, 1);
+    });
+    const check = async (ready: boolean) => {
+      const page = await t.query(api.rulesets.playCatalogue, {});
+      expect(page.entries).toMatchObject([{ id: rulesetId, ready }]);
+      const listing = await member.query(api.playGames.creatable, {});
+      expect(listing).toMatchObject({
+        rulesets: expect.arrayContaining([
+          expect.objectContaining({ id: rulesetId, objection: ready ? null : 'The treachery deck is empty.' }),
+        ]),
+      });
+    };
+    await check(true);
+    await t.run((ctx) => ctx.db.patch(last, { is_deleted: true }));
+    await check(false);
+    expect(await member.mutation(api.playGames.createGame, { rulesetId, minimumPlayers: 4 })).toMatchObject({
+      ok: false,
+      reason: 'unavailable',
+    });
+    await t.run((ctx) => ctx.db.patch(last, { is_deleted: false }));
+    await check(true);
+  });
+
+  test('earlier decks with hundreds of deleted cards cannot hide a later playable ruleset', async () => {
+    const t = applicationTest({ transactionLimits: true });
+    const { subject, ready, later, live } = await t.run(async (ctx) => {
+      const owner = await person(ctx, 'Owner', false);
+      const { ready, emptySpice } = await catalogue(ctx, owner.userId);
+      const live = await replaceDeletedCards(ctx, DECK_CARD_LIMIT - 1);
+      const gone = (await ctx.db.query('asset_relations').first())!.to_asset_id;
+      const { _id, _creationTime, ...copy } = (await ctx.db.get(ready))!;
+      const later = await ctx.db.insert('rulesets', { ...copy, slug: 'variant', name: 'Variant' });
+      const last = await ctx.db.insert('rulesets', { ...copy, slug: 'zzz', name: 'Zzz' });
+      const board = (await ctx.db.query('board_readiness').first())!.asset_id;
+      await ctx.db.insert('ruleset_asset_slots', { ruleset_id: later, slot: 'board', asset_id: board });
+      for (const slot of ['spice', 'treachery'] as const) {
+        const deck = await ctx.db.insert('assets', {
+          owner_id: owner.userId,
+          group_id: null,
+          is_deleted: false,
+          created_at: copy.created_at,
+          updated_at: copy.updated_at,
+          type: 'deck',
+          slug: `variant-${slot}`,
+          data: { name: slot, about: '', cardback: publishingCustomDeckCardback },
+        });
+        await ctx.db.insert('ruleset_asset_slots', { ruleset_id: later, slot, asset_id: deck });
+        for (const card of [gone, live]) {
+          await ctx.db.insert('asset_relations', {
+            from_asset_id: deck,
+            to_asset_id: card,
+            kind: 'deck-card',
+            count: 1,
+          });
+        }
+      }
+      const indexed = applicationTriggers.wrapDB(ctx);
+      for (const id of [ready, emptySpice, later, last]) {
+        await reconcileCatalogueEntry(indexed, 'ruleset', id);
+      }
+      return { subject: owner.subject, ready, later, live };
+    });
+    const page = await t.query(api.rulesets.playCatalogue, {});
+    expect(page.pageCount).toBe(2);
+    expect(page.entries.filter((entry) => entry.ready).map(({ id }) => id)).toEqual([ready, later]);
+    expect((await t.query(api.rulesets.playCatalogue, { page: 2 })).entries.map(({ slug }) => slug)).toEqual(['zzz']);
+    const member = t.withIdentity({ subject });
+    const listing = await member.query(api.playGames.creatable, {});
+    expect(
+      listing.access === 'allowed' && listing.rulesets.filter(({ objection }) => !objection).map(({ id }) => id)
+    ).toEqual([ready, later]);
+    expect(await member.mutation(api.playGames.createGame, { rulesetId: later, minimumPlayers: 4 })).toMatchObject({
+      ok: true,
+    });
+    await t.run((ctx) => ctx.db.patch(live, { is_deleted: true }));
+    expect((await t.query(api.rulesets.playCatalogue, {})).entries.some((entry) => entry.ready)).toBe(false);
+  });
+
+  test('a full web listing leaves uncertain decks selectable for capture within query limits', async () => {
+    const t = applicationTest({ transactionLimits: true });
+    const subject = await t.run(async (ctx) => {
+      const owner = await person(ctx, 'Owner', false);
+      const { ready } = await catalogue(ctx, owner.userId);
+      const { _id, _creationTime, ...ruleset } = (await ctx.db.get(ready))!;
+      const slots = await ctx.db
+        .query('ruleset_asset_slots')
+        .withIndex('by_ruleset', (q) => q.eq('ruleset_id', ready))
+        .collect();
+      await replaceDeletedCards(ctx, 8);
+      /* The fixture already lists three live rulesets. */
+      for (let index = 3; index < 200; index++) {
+        const id = await ctx.db.insert('rulesets', { ...ruleset, slug: `classic-${index}`, name: `Classic ${index}` });
+        for (const { slot, asset_id } of slots) {
+          await ctx.db.insert('ruleset_asset_slots', { ruleset_id: id, asset_id, slot });
+        }
+      }
+      return owner.subject;
+    });
+    const result = await t.withIdentity({ subject }).query(api.playGames.creatable, {});
+    expect(result.access === 'allowed' && result.rulesets.filter(({ objection }) => !objection)).toHaveLength(198);
   });
 
   test('a chosen ruleset reads back its manifest: decks with their counts, then its own factions before shared ones', async () => {

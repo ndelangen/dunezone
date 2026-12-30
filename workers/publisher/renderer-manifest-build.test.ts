@@ -159,6 +159,7 @@ describe('current Renderer manifest digest', () => {
     'web/head-large.jpg',
     'vector/icon/karama.svg',
     'obj/troop/atreides.obj',
+    'downloads/dune-zone.json',
     // The band video is app chrome.
     'video/band.mp4',
     // The standalone tools' tile pictures and prerendered pages.

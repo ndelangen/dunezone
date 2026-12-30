@@ -86,6 +86,7 @@ export class CatalogueCapture {
     const treachery = await this.captureSlots('treachery', supply, problems);
     const spice = await this.captureSlots('spice', supply, problems);
     const storm = await this.captureSlots('storm', supply, problems);
+    const fate = await this.captureSlots('fate', supply, problems);
     /*
      * Only the extra spice decks the game's creator ticked are retained; the ruleset editor's readiness judges every one a creator could tick.
      * The spice deck itself is never an extra, so slotting it twice cannot double its cards.
@@ -105,7 +106,7 @@ export class CatalogueCapture {
     );
     const techToken = await this.captureSlots('techToken', supply, problems);
     const discovery = await this.captureSlots('discovery', supply, problems);
-    const customDecks = await this.captureSlots('custom', supply, problems);
+    const customDecks = await this.captureSlots('custom', supply, problems, (asset) => asset.id !== fate[0]?.asset.id);
     const customTokens = await this.captureSlots('customTokens', supply, problems);
     /*
      * Every table gets a storm deck, though no ruleset must slot one (#3048): the slotted deck,
@@ -133,7 +134,8 @@ export class CatalogueCapture {
         spice: spice[0] ?? null,
         storm: stormDeck,
         spiceExtras: extras,
-        custom: customDecks.filter((deck) => deck.asset.id !== stormDeck?.asset.id),
+        /* Tabletop Simulator deals Fate separately. Play keeps it in the game box with the other custom decks. */
+        custom: [...fate, ...customDecks].filter((deck) => deck.asset.id !== stormDeck?.asset.id),
       },
       bundles: { techToken: techToken[0] ?? null, discovery: discovery[0] ?? null, custom: customTokens },
       readiness: readiness(problems),

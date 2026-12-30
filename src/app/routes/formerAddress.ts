@@ -14,9 +14,22 @@ export async function redirectFromFormerAddress(
   location: Pick<ParsedLocation, 'searchStr' | 'hash'>,
   suffix = ''
 ): Promise<void> {
+  await redirectFromFormerAddressTo(address, location, (pathname) => pathname + suffix);
+}
+
+/**
+ * The same move for a page kept under another path than the record's own, such as a faction's sheet preview (DUNEZONE-19).
+ * `place` turns the record's current address into that page's, or null when it has no such page there.
+ */
+export async function redirectFromFormerAddressTo(
+  address: FormerAddress,
+  location: Pick<ParsedLocation, 'searchStr' | 'hash'>,
+  place: (pathname: string) => string | null
+): Promise<void> {
   const pathname = await loadCurrentAddress(address);
-  if (pathname) {
-    throw redirect({ href: withLocation(pathname + suffix, location), statusCode: 301 });
+  const target = pathname ? place(pathname) : null;
+  if (target) {
+    throw redirect({ href: withLocation(target, location), statusCode: 301 });
   }
 }
 

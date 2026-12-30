@@ -49,7 +49,7 @@ import {
   loadRulesetPublicDetailPageBySlug,
   loadRulesetPlayReferenceBySlug,
 } from './lib/rulesetDetailPage';
-import { SLOT_CONTENTS_LIMIT } from './lib/rulesetSlots';
+import { rulesetPlayStatusReader, SLOT_CONTENTS_LIMIT } from './lib/rulesetSlots';
 import { allocateCounterSlug } from './lib/slugCounters';
 import { nowIso, slugify } from './lib/utils';
 import type { MutationCtx, QueryCtx } from './types';
@@ -167,14 +167,14 @@ const catalogueSearchValidator = v.object({
 
 type CatalogueArgs = { q?: string; sort?: RulesetCatalogueSort; page?: number; limit?: number };
 
-async function loadCataloguePage(ctx: QueryCtx, args: CatalogueArgs) {
+async function loadCataloguePage(ctx: QueryCtx, args: CatalogueArgs, pageSize = RULESET_CATALOGUE_PAGE_SIZE) {
   const page = Number.isSafeInteger(args.page) && args.page! > 1 ? args.page! : 1;
   const selection = await selectCataloguePage(ctx, {
     kind: 'ruleset',
     partition: ALL_PARTITION,
     ...rulesetCatalogueOrderOf(args.sort),
     page,
-    pageSize: RULESET_CATALOGUE_PAGE_SIZE,
+    pageSize,
   });
   return {
     entries: await catalogueEntries(ctx, selection.entries),
@@ -182,8 +182,8 @@ async function loadCataloguePage(ctx: QueryCtx, args: CatalogueArgs) {
     rulesetTotal: selection.total,
     complete: selection.exact,
     page,
-    pageCount: Math.max(1, Math.ceil(selection.total / RULESET_CATALOGUE_PAGE_SIZE)),
-    pageSize: RULESET_CATALOGUE_PAGE_SIZE,
+    pageCount: Math.max(1, Math.ceil(selection.total / pageSize)),
+    pageSize,
   };
 }
 
@@ -219,6 +219,28 @@ export const catalogue = publicQuery({
   handler: async (ctx, args) => {
     const text = args.q?.slice(0, RULESET_CATALOGUE_QUERY_LIMIT).trim() ?? '';
     return text ? await loadCatalogueSearch(ctx, args, text) : await loadCataloguePage(ctx, args);
+  },
+});
+
+/* Three rulesets with two full decks each need at most 3,000 card lookups, leaving room for boards and skins. */
+const PLAY_CATALOGUE_PAGE_SIZE = 3;
+
+/** A public page for game setup. Each ruleset gets the full deck checks used at game creation. */
+export const playCatalogue = publicQuery({
+  args: { page: v.optional(v.number()) },
+  returns: v.object({
+    entries: v.array(v.object({ ...rulesetCatalogueEntryValidator.fields, ready: v.boolean() })),
+    pageCount: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const page = await loadCataloguePage(ctx, args, PLAY_CATALOGUE_PAGE_SIZE);
+    const status = rulesetPlayStatusReader(ctx, 'full');
+    const entries = [];
+    for (const entry of page.entries) {
+      const { selectable, objection } = await status(entry.id);
+      entries.push({ ...entry, ready: selectable && objection === null });
+    }
+    return { entries, pageCount: page.pageCount };
   },
 });
 
@@ -570,6 +592,7 @@ const assetSlotValidator = v.union(
   v.literal('treachery'),
   v.literal('spice'),
   v.literal('storm'),
+  v.literal('fate'),
   v.literal('spiceExtras'),
   v.literal('custom'),
   v.literal('techToken'),
@@ -583,6 +606,8 @@ const assetSlotValidator = v.union(
  * Likewise setup lays out every token bundle slot, the Discovery token bundle face down, so one bundle in two of them would put its tokens on the table twice and show every Discovery token's face.
  */
 const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, readonly RulesetAssetSlot[]>> = {
+  fate: ['custom'],
+  custom: ['fate'],
   spice: ['spiceExtras'],
   spiceExtras: ['spice'],
   techToken: ['discovery', 'customTokens'],

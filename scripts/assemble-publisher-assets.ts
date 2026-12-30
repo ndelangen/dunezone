@@ -20,7 +20,12 @@ if (process.argv.includes('--omit-static-rasters')) {
 }
 const report = checkOnly
   ? inspectPublisherAssets(publisherDirectory)
-  : assemblePublisherAssets(appDirectory, publisherDirectory, headersFile);
+  : assemblePublisherAssets(
+      appDirectory,
+      publisherDirectory,
+      headersFile,
+      (await import('../tools/tts/build')).ttsStarter
+    );
 if (!statSync(path.join(repositoryRoot, 'dist/server/server.js')).isFile()) {
   throw new Error('Application server build is missing');
 }

@@ -204,9 +204,9 @@ export type VectorCategoryRule = {
 
 export const VECTOR_CATEGORY_RULES = {
   background: { paint: 'baked-when-multicolor', fragmentApi: true, obj: false },
-  decal: { paint: 'baked-when-multicolor', fragmentApi: false, obj: false },
-  generic: { paint: 'inherit', fragmentApi: false, obj: false },
-  icon: { paint: 'baked-when-multicolor', fragmentApi: false, obj: false },
+  decal: { paint: 'baked-when-multicolor', fragmentApi: false, obj: true },
+  generic: { paint: 'inherit', fragmentApi: false, obj: true },
+  icon: { paint: 'baked-when-multicolor', fragmentApi: false, obj: true },
   emblem: { paint: 'inherit', fragmentApi: false, obj: true },
   troop: { paint: 'inherit', fragmentApi: false, obj: true },
   // Fragment API: consumers paint #outline and #star separately (the old two-tone look).

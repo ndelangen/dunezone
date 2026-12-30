@@ -55,6 +55,33 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-30',
+    title: 'Play Dune Zone in Tabletop Simulator',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'The Tabletop Simulator mod loads published rulesets and factions from Dune Zone and lets you save and resume a game.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-29',
+    title: 'Old sheet links and older browsers fixed',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: "A link to a faction's printable sheet from before the faction was renamed now opens the sheet instead of an error.",
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Pages that load their styles later no longer lose them in Chrome and Edge versions from before late 2022.',
+      },
+    ],
+  },
+  {
     date: '2026-12-27',
     title: 'Board skins post, and tabs that survive updates',
     changes: [

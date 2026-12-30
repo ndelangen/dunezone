@@ -1,8 +1,10 @@
 import { RULESET_ASSET_SLOTS } from '../../src/shared/rulesets/assetSlots';
 import type { Id } from '../_generated/dataModel';
+import { DECK_CARD, DECK_CARD_LIMIT } from '../assets';
 import type { QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
 import { readBoardListing } from './boardListing';
+import { rulesetBoard, rulesetBoardState } from './rulesetBoard';
 
 /** Bounds one many-asset slot's contents. The many-asset slots are curated by hand, so this is a ceiling on nonsense rather than a paging limit. */
 export const SLOT_CONTENTS_LIMIT = 100;
@@ -73,4 +75,76 @@ export async function rulesetDeck(ctx: QueryCtx, rulesetId: Id<'rulesets'>, slot
     .first();
   const asset = row ? await ctx.db.get('assets', row.asset_id) : null;
   return asset && !asset.is_deleted ? asset : null;
+}
+
+/* Create game lists up to 200 rulesets. Its existing capture checks the chosen decks in full. */
+const DIRECTORY_CARD_CHECKS = 2;
+
+/* Deleting a card leaves its links in place. Each deck gets the same checks regardless of catalogue order. */
+function liveMemberReader(ctx: QueryCtx, mode: 'directory' | 'full' = 'full') {
+  const known = new Map<Id<'assets'>, boolean | undefined>();
+  return async (assetId: Id<'assets'>) => {
+    if (known.has(assetId)) {
+      return known.get(assetId);
+    }
+    const relations = ctx.db
+      .query('asset_relations')
+      .withIndex('by_from_kind', (q) => q.eq('from_asset_id', assetId).eq('kind', DECK_CARD));
+    let found: boolean | undefined = false;
+    let examined = 0;
+    for await (const relation of relations) {
+      if (mode === 'directory' && examined === DIRECTORY_CARD_CHECKS) {
+        found = undefined;
+        break;
+      }
+      const card = await ctx.db.get('assets', relation.to_asset_id);
+      if (card && !card.is_deleted) {
+        found = true;
+        break;
+      }
+      if (++examined === DECK_CARD_LIMIT) {
+        break;
+      }
+    }
+    known.set(assetId, found);
+    return found;
+  };
+}
+
+/** Listings check the board summary and both required decks. Game creation checks the board itself. */
+export async function rulesetObjection(
+  ctx: QueryCtx,
+  rulesetId: Id<'rulesets'>,
+  board?: Awaited<ReturnType<typeof rulesetBoardState>>,
+  hasLiveMember = liveMemberReader(ctx)
+) {
+  const state = board ?? (await rulesetBoardState(ctx, rulesetId));
+  if (!(board ? board.usable : await rulesetBoard(ctx, rulesetId))) {
+    return 'No usable board is linked.';
+  }
+  if (state.skinsPending) {
+    return 'The board skins are still being made. Try again in a few minutes.';
+  }
+  for (const [slot, label] of [
+    ['treachery', 'treachery deck'],
+    ['spice', 'spice deck'],
+  ] as const) {
+    const deck = await rulesetDeck(ctx, rulesetId, slot);
+    if (!deck) {
+      return `No ${label} is linked.`;
+    }
+    /* Only the web directory can defer an unchecked card to the capture on selection. */
+    if ((await hasLiveMember(deck._id)) === false) {
+      return `The ${label} is empty.`;
+    }
+  }
+  return null;
+}
+
+export function rulesetPlayStatusReader(ctx: QueryCtx, mode: 'directory' | 'full') {
+  const hasLiveMember = liveMemberReader(ctx, mode);
+  return async (rulesetId: Id<'rulesets'>) => {
+    const board = await rulesetBoardState(ctx, rulesetId);
+    return { selectable: board.usable, objection: await rulesetObjection(ctx, rulesetId, board, hasLiveMember) };
+  };
 }

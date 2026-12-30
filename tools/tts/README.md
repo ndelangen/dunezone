@@ -1,0 +1,622 @@
+# Dune Zone table
+
+[Download Dune Zone.json](https://dune.zone/downloads/dune-zone.json) and put it
+in Tabletop Simulator's Saves folder. Load it to choose a ruleset. Save games
+under a different name so you can reuse the starter. The host needs web access
+to dune.zone during setup.
+
+Point at a piece. Press **F** to flip it, **Q** to turn left or **E** to turn right.
+When a piece accepts a number, type it while pointing at the piece.
+
+Any seated player or the host can help another faction, even in Hotseat.
+The piece you use identifies the faction. Click a crest to deal to that
+faction, type on its troop stack to move its troops or use its crest to pay
+from its spice case. On the bidding dial, everyone acts for the faction
+whose turn it is. Hands and private choices stay with their owners.
+
+Right-click empty space and choose **Toggle TTS turns** to switch turns on or
+off without changing the order or settings. Hotseat keeps turns on. Use
+**End Turn** to pass control to the next player. The gold phase icon controls
+the Dune phase.
+
+## Choose a ruleset and deal factions
+
+1. The welcome table shows rulesets ready to play. **Show all rulesets** includes
+   those that need a map or decks. Turn a square token to lay out all its
+   rulebooks. Point at any book and type a page number. Turn the token again to close them.
+   To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
+   such as <https://dune.zone/rulesets/kiss> in chat.
+2. The table starts with six seats. Turn **Seats** at the top left or
+   type a number from 2 to 16. Reducing the count removes empty seats first.
+   Players keep their colors and hands.
+3. Turn the miniature map to try each skin. Hold **Alt** over it for a closer look.
+   If a map, Spice deck or Treachery deck is missing, turn the symbol at the
+   top right to borrow it from another ruleset. If that ruleset fails to load,
+   press **F** on the symbol to retry or **Q** or **E** to try another.
+4. The draft starts empty. Click or flip a crest to add it to the top row or remove it.
+   You can also drag a crest up to add it or down to remove it.
+   Your picks stay on top while you browse or search.
+
+   The lower area starts with factions linked to the ruleset. Choose **Show all factions**
+   to clear the search and browse the full catalogue. **Show linked only** switches back.
+   **Search all factions** finds factions and variants in either view. Clear the
+   field to return to the page you were browsing. In chat, use `!find Atreides` to search
+   and `!find` to clear.
+
+   Press **Q** or **E** over a crest to change variants. If a different variant
+   matches your search, the first turn selects it. Use **Set State** to choose
+   by number. Each faction gets one chance in the draw.
+5. Drop a crest on the eye to the left of the draft to read its sheet. Drop another
+   crest on the sheet to replace it, or the same variant to close it.
+6. Click **Add random** to add one faction. In the linked view, it picks from
+   the ruleset first. On either arrow, press **Q** to go back,
+   **E** to go forward or **F** to follow the arrow. You can also paste a faction link
+   such as <https://dune.zone/factions/iduali-dreamrules> in chat. Once the pool has enough
+   factions, click **Start** to deal one at random to each seat.
+7. Turn a large faction crest to read its sheet. Drop it on another crest to offer
+   a swap. Drop the small offer on the receiving faction's crest to see both
+   sheets. The receiving faction is on the left. Turn its crest to close them.
+8. To accept, press **F** on the small offer or drop the receiving faction's large crest
+   on the offer or the sender's crest. Turn the offer to cancel it.
+9. Anyone can flip a large crest to mark that faction ready or flip it again to reopen
+   trading. Setup starts automatically once all factions are ready. If only one
+   faction still needs to confirm, its name and seat color appear below the controls.
+   Click **Redraft** twice to undo the deal.
+
+For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
+Start on opposite crests. Each player holds **Tab** and points at the other crest.
+The swap happens once both lines stay in place for 0.6 seconds. Release early to
+cancel. If either crest is already marked ready, flip it to reopen trading first.
+
+After the deal and each trade, TTS tries to give you one of your faction's preferred
+colors. You keep your place at the table. If factions want the same color, the table
+checks their other choices and looks for a close match. Keep your hands empty until
+trading ends. If all 16 colors are occupied, everyone keeps their current color.
+
+If TTS is still switching colors when someone clicks **Start**, wait for the switch
+or follow the prompt to keep the current seats. If TTS completes the switch later,
+return to the color shown in the prompt to recover your hand.
+
+Anyone can trade and confirm for another player or an empty seat. If a seat
+changes hands, its offers and ready status clear, even while the board loads.
+Guests confirm again and renew any offers after a reload.
+
+## Find your crest
+
+Your faction crest starts in a round recess on the raised brass ring. Lift it to see
+the Dreamrules compass that marks your starting spot. Dashed lines divide the map
+into 18 sectors. Your crest's current sector sets your place in storm order for
+bidding, movement and battle.
+Right-click a crest and choose **Storm order** to see the list. A faction in the
+storm's own sector goes last.
+
+Any seated player can arrange the crests. Each one stays with its faction.
+To trade places, drop one crest on the other. Keep both landing spots clear
+and both crests unlocked. If you typed an amount first, the drop pays it instead.
+
+Right-click a ring crest for these actions.
+
+| Action | What happens |
+| --- | --- |
+| **Read faction sheet** | Opens that faction's sheet behind your shield. Type a page number on it. |
+| **Ping player** | Alerts the player and confirms the ping to you. |
+| **Whisper** | Selects the recipient for one private message. |
+| **How to pay and collect** | Shows you how to send spice and collect payments. Only you see the instructions. |
+| **Bidding and turns** | Shows a reminder of the controls. |
+
+**Plain chat stays public.** After choosing **Whisper**, check the recipient.
+Start your message with `!whisper` and a space, as in `!whisper Can we trade?`.
+Send it within two minutes or use `!cancel` to clear the recipient. After a reload,
+seat change or timeout, the command stays private. Choose a recipient again.
+
+## Look up a move
+
+The ruleset's books open on the right during drafting. They close when you
+deal factions. After setup, **More decks and tokens** holds a copy of each book.
+
+Once play starts, right-click any faction's Worthless symbol, to the left of
+its leaders. The books open at your seat and keep your bookmarks.
+**Toggle table guide** opens the current step. Type a page number over the guide
+to read another chapter. **Toggle rulebooks** opens all published rulebooks
+below your hand. Choose the same option to close it.
+If the ruleset has no published PDF, the table guide opens instead.
+
+## At your shield
+
+Your hidden zone covers your hand, leaders, spice and battle plan. Other players
+can't count your card backs. The Worthless symbol holds your faction items.
+Right-click any Worthless symbol and choose **Toggle territory names for me**
+or **Toggle shields for me** to change your view. **Lower this shield** and
+**Raise this shield** move that faction's shield for everyone. Its hidden zone
+stays in place.
+
+Type a number over a faction's spice symbol on the right to draw a stack
+behind that faction's shield. Only the owner sees the stack and any messages
+about the draw. Drop the stack back on the symbol to put it away.
+
+Hold a leader over their slot to preview the landing. Drop them behind your shield to return them there. Dropping
+them on the wheel puts them in your battle plan instead. Leaders face you in
+their slots. Troops face you on their own planet or reserve well. Everywhere
+else, both face north.
+
+The strip in front of the shield is public. Looking from the board toward the shield,
+you'll see the payment area on the left, reserves in the middle and the alliance
+stand on the right. If you leave a stand on bare felt outside the board,
+it returns to its assigned spot after ten seconds. Pick it up again to
+cancel the return.
+
+Drop a faction's ring crest on its shield to read its sheet behind your own
+shield. If a sheet is already open, the drop closes it. If you've typed a
+payment, flip the crest to cancel it first.
+
+To take a stack, point at the bank beside the phase track or at your spice case.
+Type an amount or press **0** for ten. Right-click for stacks of 1, 2, 5 or 10.
+Drag for a single coin. Drop a stack back to return it.
+
+### Pay and collect spice
+
+Drop loose spice on another faction's ring crest or spice plate to pay from
+your seat. To pay from a faction's case, type the amount on the payer's ring
+crest and drop it on the recipient's crest. Only the person who typed the
+amount sees it and can complete that payment. Flip the crest to cancel.
+During CHOAM Charity, typing a number on a crest claims spice for that faction.
+
+You can pay one spice at a time. Coins from the same player land together
+in front of your shield until the active player, turn, phase or auction lot
+changes. Hover over a pile to see who paid and when. During bidding you'll
+also see the card number in Auto or the lot number in Manual.
+
+You can leave your own spice on the spice plate too. Anyone can right-click a
+coin or pile and choose **Collect spice** to put it in the recipient's case.
+You can also drop it on the recipient's crest or spice case. The other piles
+slide in to fill the gap. One empty plate stays after you collect the last coin.
+If the row fills up, move a pile aside to make room.
+
+To pay the bank, drop loose spice there or type an amount on the paying
+faction's crest and drop the crest on the bank. The bank takes the spice immediately.
+
+### Offer an alliance
+
+Drop a faction's alliance stand on another faction's ring crest. This ends
+the sender's current alliance and withdraws any previous offer it made.
+If a faction has no card, use the piece marked **Alliance**.
+
+Several stands can hover over one crest. They spin slowly and close the
+gap when one leaves. Each stand returns home after one minute. Pick it up
+and put it back to renew the offer for another minute.
+
+To accept, drop the receiving faction's stand on the sender's ring crest.
+You can also touch the two stands together or drop either stand on the
+other faction's alliance plate. An empty plate works too.
+
+Accepting an offer ends the receiving faction's previous alliance. Each
+stand moves to the plate in front of the other faction's shield.
+
+To cancel an offer or leave an alliance, drop the stand on the map, on its
+own faction's ring crest or on its original plate. Both stands return home
+when the alliance ends.
+
+The table keeps track of pairs. Players decide when the rules allow negotiation,
+including what happens during a Nexus.
+
+## Set up the board
+
+The spice bank sits just left of the first phase on each track. During the
+two card deals, click the grey Deal control to deal to everyone
+still waiting. Click a crest for one faction's hand. When the deal finishes,
+the lettering changes to a pale caption such as **Traitors dealt**.
+
+To advance after either deal, point at the gold phase icon above the ring.
+Press **F** to flip it or **E** to turn it right. Once the map appears,
+look beside the phase track for the next instructions.
+
+**Traitors** starts with four cards per faction. Click **Deal 4 traitors each**
+or type a different count over the gold phase icon before dealing. If the
+table asks you to deal by hand, use the deck in the center. If your ruleset
+has a Leader Skill deck, it sits beside the traitors. Click **Deal 2 skills each**
+to deal them.
+
+Keep the traitors you want in your hand or behind your shield. To return one,
+hover over it in your hand and press **F**, or drag it to the centre.
+Either way, it lands face down just inside your ring crest. Only you can
+see the returned and kept counts below your setup crest. If you see **0 kept**
+and meant to keep a card, put it back in your hand or behind your shield
+before advancing.
+
+Click **Redo traitors** to remove all traitors from the table, hands and
+shields. A fresh shuffled deck appears in the center. Click **Deal** when
+you want to deal again. Leader Skills stay where they are.
+
+When you advance, the table gathers the public cards into **More decks
+and tokens**, one deck each for the remaining traitors and Leader Skills.
+
+**Treachery** puts the draw deck in the center. If your ruleset includes
+Fate, click **Deal 1 Fate each** before the Ixians inspect the Treachery
+deck. Fate cards do not count toward your starting hand.
+
+Click a crest to deal that faction's starting Treachery cards, or click
+**Deal starting hands** for every faction still waiting.
+**Redo treachery** removes the Treachery cards from hands, shields and
+the table, then shuffles a fresh deck. With Fate in play, **Redo both decks**
+restores Treachery and Fate together. Click the deal controls when you're
+ready to deal again. Players keep their traitors.
+
+When you advance, spare Fate cards go back into the case. The card
+slots slide into place. The remaining Treachery cards land on the draw slot
+and shuffle. The Tleilaxu Tanks rise next, then the case moves to their right.
+
+The map and reserves appear at **Place troops**. Territory names appear last.
+
+During **Place troops**, hover over any crest to read that faction's starting
+instructions. Turn the crest to highlight its reserves and territories named in the
+text. You decide which locations and conditions apply.
+
+Your reserves sit in front of your shield. Each type of troop starts on its assigned
+planet. Troops without an assignment start on the first planet. If your faction has
+no planets, the symbols on the brass wells show which troops belong there.
+
+Take troops by hand or type a number on a stack to set that many aside on the left.
+Drop troops on their faction's crest to return them to their starting spot.
+
+Each troop type snaps to its own reserve and faces its player. Flip each
+faction's crest when ready. Once everyone is ready, press **F** over the
+gold phase icon to advance.
+
+At **Place the storm**, the two seated players whose crests are closest to the
+storm each get a private prompt. Use **−** and **+** to pick a number from **0 to 20**,
+then press **Confirm**. **Choose random number** submits a roll immediately.
+Anyone can right-click the gold phase icon and choose **Show storm prompts**
+to reopen the prompts for those two players.
+The storm spins and lands the combined number of sectors counterclockwise from
+where it started. If the table reloads before both players answer, both choose again.
+Once the storm settles, your battle wheel and dials appear behind your shield.
+Alliance stands and payment areas appear in front.
+
+Turn 1 skips the regular Storm phase. Homebrew steps scheduled before Storm still run.
+
+During a prediction step, the named player picks a faction and adjusts the
+turn with **−** and **+** in private. Anyone can choose **Show prediction**
+on the gold phase icon to reopen that player's prompt. **Lock prediction**
+puts the card face down behind the player's shield. Flip the gold phase icon
+to continue. Turn it to skip the step.
+
+To check your prediction privately, hover over the card and press **Q** or **E**.
+Once the card is out in the open, anyone can flip it to reveal the prediction.
+
+### Extra decks, discoveries and tech
+
+Right-click **More decks and tokens** and choose **Search**. During setup,
+the case sits just inside the south rim, below the deal controls. After
+Treachery, look to the right of the Tanks.
+The tile on the left unlocks during Revival.
+Search shows the back of each deck. The table removes the extra cover card
+when the deck lands and replaces it when you drop the deck back on the case. Extra spice cards
+start here too, so you can choose when to mix them into the spice deck.
+
+Once **More decks and tokens** reaches the Tanks, look below it for Hiereg,
+Tech and Smuggler tokens. A dim symbol marks a set your ruleset leaves out.
+Drag from a case to draw at random.
+Tech tokens come out face up. Discoveries come out face down. Match the symbol
+on the back to the case when returning a discovery.
+
+## Play a turn
+
+Hover over the gold phase icon. Press **E** for the next phase or **Q** for the
+previous one. You can also right-click it and choose a direction. The other
+medallions stay locked. Hover over any of them to read its instructions.
+
+**E** on the last phase starts the next turn. After turn 10, **E** starts sudden
+death. The track repeats **Fremen revival**, **Shipment and Movement** and
+**Battle** without a turn counter. Only the Fremen can revive during sudden death.
+
+**Q** on the first phase takes you back to the end of the previous turn.
+Moving back changes the phase. Pieces and cards stay where players put them.
+
+Anyone can flip a ready crest for another player or flip it again to undo the
+choice. If any crests are still waiting, the player who tried to advance can
+repeat the same move straight away to continue.
+
+| Phase                 | At the table |
+| --------------------- | ------------ |
+| Storm                 | Flip the weather coin to draw, again to move the storm, then once more to return the card. The red wedge marks the affected sector. |
+| Spice Blow            | Turn the weather coin to choose a discard pile. Flip to draw. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand. |
+| CHOAM Charity         | Flip a faction's ring crest to claim one spice for that faction or type its claim. Return excess spice to the bank. |
+| Bidding               | Bid or pass on the center dial. See [Bidding](#bidding). |
+| Revival               | Revive or pass for each faction above the phase track. See [Revival](#revival). |
+| Shipment and Movement | Ship troops and pay for shipping. Move, then flip the active faction's crest on the rim to finish. See [Movement](#movement). |
+| Battle                | Drag the floating marker above the Battle coin to the contested territory. See [Battle](#battle) for planning and results. |
+| Spice Collection      | Drop a faction's ring crest on a spice pile to collect it all for that faction. For a smaller claim, move just those coins onto your own crest. |
+| Mentat Pause          | Check for victory. To keep playing, flip each faction's small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
+
+### Storm
+
+The small gold wind marker on the rim moves with the red wedge. Hover over it
+to see the sector and who goes first. To move the storm yourself, flip the marker
+for one sector, type a distance or drag it to a sector. Leave any faction crest
+in that sector where it is.
+
+### Prescience
+
+The two eyes above the spice piles hold one face-down card each. Put a card
+there by hand and use TTS peek if your faction can look. Turn the weather coin
+to choose the left pile (A) or right pile (B). Flip it to reveal the card in
+that eye. An empty eye draws from the spice deck.
+
+Hover over the coin to check what the card will place. Flip again to place
+spice, a mine, a face-down discovery or a custom token. Turn the coin to
+skip placement and handle the card by hand. The storm deck and its reveal
+slot sit below both piles.
+
+### Declare a result
+
+During Mentat Pause, drop a winner's small turn crest on the wreath. In sudden death,
+use the large crest on the rim in any phase. Finish any battle in progress first.
+The crest returns to its spot and a small copy stays by the wreath. Add each winning
+ally the same way. Move a copy away to remove it, or turn the wreath to clear all nominations.
+
+Anyone can edit the nominations or flip the wreath to announce the result.
+Flipping it empty declares no winner. The phase track pauses until someone
+flips the wreath again. A save keeps the declared result. Unfinished
+nominations survive seat changes and clear on a phase change or reload.
+
+### Bidding
+
+The dial opens automatically when Bidding starts. **Auto** offers one card
+per face-up crest with room in hand. Adjust the count with **+** and **−**,
+or choose **Options → One fewer** for Richese. Click **Lay out cards**,
+check who opens, then click **Start bidding**.
+
+For **Options → Manual**, click a crest under **Start bid at**. Move any cards
+by hand. After a win, pick the next opener on the winner screen. If everyone
+passes, the crest picker reopens. Advance the phase when you're done.
+
+To auction something in another phase, right-click any Worthless symbol and
+choose **Open bidder**. Every faction can join, even with a full hand or a
+face-down crest. Anyone can click **Close** to return to the same turn.
+Advancing the phase also closes the bidder.
+
+The long hand points to the active faction. The short hand points to the
+high bidder. Anyone can bid or pass for the active faction. Click **Pass**
+to skip. To raise, click **Bid** or the current price and enter an amount.
+You can also use **+** and **−**. Click **Confirm** to raise and clear all
+passes.
+
+Each faction has 30 seconds. The rim flashes for the last five. When time
+runs out, the table confirms the raise or passes if nobody raised. The clock
+keeps running while someone holds the card. In **Options**, anyone can choose
+**Unlimited**, pause bidding or correct a turn. Return the card to its slot
+before correcting the bid, changing the opener or settling the auction.
+
+During Bidding, look below the current card, to the right of the reserve slot,
+for hand counts and **History**. The counts follow storm order. A brass
+underline means a full hand. Treachery cards on the battle wheel count until
+you reveal them. A full hand flips that faction's crest automatically. Flip a
+crest to sit out or flip it back to rejoin. Either way, the bid stands.
+Click **History** to see who opened, peeked, bid, passed or won each lot.
+
+In **Auto**, **Start bid at** shows who opens the next card. Click a different
+crest before **Take** to change the opener. You can still change it on the new
+card until the first bid or pass. The dial skips full hands and face-down crests.
+
+Anyone can click **Pay** for the winner. The person who clicked chooses
+the recipient in a private prompt. The winning faction pays from its case.
+Choose a crest to leave the spice in front of that faction's shield. Even
+a faction that sat out can [collect the spice](#pay-and-collect-spice).
+Choose **Bank** to pay the bank directly or **Cancel** to go back.
+
+In **Auto**, click **Take** to send the card to the winner's hand or
+**Take + bonus** for the Harkonnen extra draw when it applies. If nobody
+bids in Auto, bidding ends. The unsold card and waiting cards return to the
+top in their original order.
+
+### Revival
+
+Drop fallen troops and leaders anywhere in the Tanks. The table sorts them by
+faction and stacks troops by type and face. Leaders sit below the troops, strongest
+first, three to a row. Ties follow roster order. Symbols such as X come last.
+Older saves without leader strengths keep the original roster order.
+Pick up a leader to see the portrait at full size. To arrange casualties yourself,
+right-click a faction token on the ring and choose **Arrange the tanks by hand**.
+
+The row above the phase track shows factions that still need to revive or
+pass. Hover over a crest to read that faction's allowance. Hover over the
+gold figure at the left end of the Tanks to see how many factions have
+finished. The gold figure acts for your seat. To help another faction, type
+a count on that faction's troop stack in the Tanks.
+
+- If you have one troop type and a fixed allowance, click or flip the tile
+  **Take my free revival**. Available troops return to your reserves.
+- For a custom count, type the number on a troop stack. For your own faction,
+  you can also turn the tile to highlight a troop type and type the count on
+  the tile. Each faction gets one free claim per turn.
+- To take one troop at a time, right-click the tile and choose **Revive one troop**.
+  The first troop counts as your claim. Move leaders and pay any costs by hand.
+
+Taking a troop or leader out of the Tanks removes that faction's crest
+from the row. Moving pieces within the Tanks keeps the crest in place.
+A faction with an empty bay joins the row if a casualty arrives during Revival.
+
+The small crests stay locked during Revival. Right-click a waiting crest
+and choose **Pass** or **Mark as revived** for that faction. To undo either
+choice, right-click the gold figure and choose the undo option for that seat
+color. If a save interrupted a move, check the reserves, finish the move by
+hand and choose **Mark as revived**.
+
+Trying to advance reminds the players who still have a decision. The same
+player can repeat the move to continue anyway.
+
+### Movement
+
+The name above the phase track tells you whose turn it is. Gold arrows point to
+that faction's crest. Each third of the ring lasts one minute. Flip the crest
+when you finish. After three minutes it flips automatically.
+
+Need more time? Flip the crest face up for another three minutes. The first
+face-up faction in storm order always goes first. The arrows travel around the
+rim without crossing the storm. If you interrupt another
+faction, its timer resumes where it left off. Once the last crest flips, all
+crests turn face up and the next phase begins automatically.
+
+Anyone can flip a crest to finish that faction's turn. Swap two crests to
+change the order and restart the active faction's timer. Right-click the
+phase token to pause, resume or reset the timer.
+
+### Battle
+
+Gold arrows mark the first face-up crest in storm order, just as in Shipment
+and Movement. Battle turns have no time limit. Flip the active faction's ring
+crest to pass the turn to the next faction. When everyone has finished
+and the last battle closes, the crests turn face up and the next phase begins.
+
+Drag the marker floating above the Battle coin onto the contested territory.
+While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move
+the panel above the target or **E** to move it below. Anyone can click
+**Cancel** during planning. The controls stay in place if you try to drag them.
+
+Click **Claim left** for the aggressor or **Claim right** for the defender.
+Your camera turns to the wheel behind your shield. Press **F** over an empty
+spot to claim it without moving the camera. To claim a side for another
+faction, drop its ring crest there. Turn a crest on the panel to release
+that side before it's ready.
+
+#### Build your plan
+
+Your wheel stays in the lower right behind your shield. Click **Battle plan** to see it again after a reload.
+Drop up to four cards on the wheel. Weapons go on the left, then defenses, then other cards.
+Cards of the same kind stay in the order you played them. Drop leaders into the well.
+Each leader's strength stays visible on the right.
+
+Lift the top leader to move it alone. Lifting a lower leader carries everyone
+above it. Cards move individually. Press **1** over a card to draw it straight
+into your hand. Drop a treachery card elsewhere behind a shield to put it in
+that player's hand.
+
+Click a troop disc or press **E** to add one. Press **Q** to subtract one.
+You can also type a count. Both sides of a troop draw on the
+same supply. If you have nine Cyborgs and dial five on the front, you can count at most
+four on the back. Check how many are actually in the territory before you commit.
+
+- **Basic** counts troop strength.
+- **Advanced** uses the spice disc to allocate support. Flip a troop disc to choose its
+  supported count by hand. Flip the spice disc to return to automatic allocation.
+- **GF9 2.0** lets you turn the spice disc through the bonuses your strength can reach.
+  If every troop fights for free, you get the bonus automatically and need no spice disc.
+- **KISS** waives the two most expensive troop costs and caps the dial at 20.
+
+Right-click the wheel or type a strength to handle exceptions. Once you have counted troops,
+the wheel keeps your adjustment as you change troop counts or spice.
+The wheel shows half points as **½**. **3/5 supported** means three of the five
+troops have support.
+
+The wheel sets aside spice from your case as you dial. You can spend only what
+your case holds. Lowering the cost returns the difference. Leaving your side or
+cancelling the battle before reveal returns all the spice you set aside.
+To pay by hand, drop loose spice on your private wheel. This returns the
+reserved spice and limits support to the spice you placed on the wheel.
+Pay those coins by hand.
+
+#### Reveal and call the result
+
+Once you claim a side, **Ready battleplan** appears below your wheel.
+Click it to lock your plan and return to the battle. Anyone can flip a
+claimed crest on the panel to mark that faction ready. Its dashed yellow
+ring turns solid green. Clicking your own unready crest takes you to your
+private wheel. Clicking someone else's marks it ready.
+
+Once both sides are ready, a five-second countdown starts. Click or flip
+either ready crest to stop the countdown and reopen that plan for its owner.
+At zero, both crests flip in place to show the plans with the original cards
+and leaders. The private wheels stay behind the shields. Reloading during
+the countdown clears both ready marks.
+
+Each revealed treachery card has an outline in its faction's color. Pick up a card
+to return it to full size. The outline disappears four seconds after the card lands,
+or immediately when it enters a hand or deck. When the battle ends, the remaining cards
+spread out on the table. If a spot is occupied, pick up that card from the fan.
+
+The revealed wheel shows strength, your adjustment and any spice cost. Up to four troop
+faces appear beside their counts. For more than four, hover over the wheel for the breakdown.
+The leader stays separate from the dialed strength.
+
+Resolve traitor calls and card effects together. Each combatant clicks
+**Left won**, **Right won** or **No winner**. Matching calls settle the
+battle immediately. Either combatant can change their vote.
+
+Anyone else can choose a result for the table. The panel marks this call
+**Table**. Click **Resolve battle** to confirm it. If a combatant votes
+again, that vote clears the table's call. With no table call, **Resolve battle**
+accepts a single vote and records no winner if the votes conflict or neither
+side has voted.
+
+#### Clear the board
+
+When both plans appear, the reserved spice goes to the bank. Check **Paid**
+before moving any more spice. If a revealed wheel offers payment after
+traitor calls, anyone can drop that faction's ring crest on it to pay the
+bank from its case. Pay split or adjusted costs by hand.
+
+Move losses to the Tanks. Resolving the battle clears both public wheels
+and resets the private dials.
+
+Players decide legality, special abilities and scoring. A save contains private choices.
+Share it only with people you trust.
+
+## Build and test
+
+To start a new table, install the dependencies and run this command from the
+repository root. The starter needs the matching Worker and media at dune.zone.
+
+```sh
+bun run tts:build > "Dune Zone.json"
+```
+
+Copy the JSON file into Tabletop Simulator's Saves folder. Save any game in
+progress under a different name. Loading the starter opens ruleset selection.
+Loading a saved game restores that game's pieces and its copy of the Lua script.
+Rebuilding the starter leaves existing saves unchanged.
+
+The site build generates the models. To test them locally, generate the images
+and vectors first. The battle wheel uses a texture from the image generator.
+
+```sh
+bun run generate:images
+bun run generate:vectors
+bun run generate:objs
+bun x vp test run workers/publisher/tts*.test.ts scripts/tts/*.test.ts
+```
+
+With `lupa` installed in a Python virtual environment, run the compiled save with
+simulated objects. The tests include interrupted deals, missing attachments and
+the starting troop guide.
+
+```sh
+for test_file in tools/tts/test.py tools/tts/test-*.py
+do
+  python "$test_file" || break
+done
+```
+
+Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
+
+The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker
+caches the catalogue, rulesets, rulebook lists and board manifests for 15 minutes,
+faction kits and assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
+shields in R2 by revision. Published artwork can change at its original URL.
+
+For a renamed extra, the Worker checks the public record of former addresses.
+A single card that belongs to no deck gets the published back for its card type.
+An unavailable deck back still leaves the card out of play.
+
+The first reader at a table fetches the published editions for the ruleset. Once the
+table finds books, a saved game keeps those editions and each seat's bookmarks.
+The draft catalogue includes the address and revision of each published faction sheet.
+Dropping a crest opens the PDF directly. Trade and private readers check the
+PDF's ETag so TTS can refresh older copies.
+
+Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
+Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click
+the storm marker to toggle names. Run `bun run generate:objs` after generating media to
+rebuild the models and the table guide for the site.
+
+Reopening a draft refreshes the catalogue. Once play starts, a save keeps the dealt
+objects, queued pieces and tracker positions. TTS still downloads any missing media.

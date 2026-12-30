@@ -37,9 +37,13 @@
 /play/*
   X-Robots-Tag: noindex
 
-# The custom skin kit the skin editor offers is a download, not a page.
+# Keep downloads out of search results.
 /downloads/*
   X-Robots-Tag: noindex
+
+/downloads/dune-zone.json
+  Content-Disposition: attachment; filename="Dune Zone.json"
+  Cache-Control: no-cache
 
 # Assembly inserts the configured Convex origin and hashes of the final SPA shell's inline scripts.
 # Public SSR uses the same resource policy with a fresh nonce on every delivery, including cache hits.

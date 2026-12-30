@@ -184,6 +184,7 @@ describe('scheduled production deployment shape', () => {
       '/play/*',
       '/sitemap*',
       '/data/arrakis-board/*',
+      '/api/tts/*',
       '/factions',
       '/factions/*',
       '/rulesets',

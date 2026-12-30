@@ -4,6 +4,7 @@ import {
   cpSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -18,6 +19,7 @@ import { COMMITTED_WEB_FILES } from '../../src/shared/assetRules';
 import { applicationContentSecurityPolicy } from '../../workers/publisher/application-security';
 
 const WORKERS_FREE_STATIC_ASSET_LIMIT = 20_000;
+const TTS_DOWNLOAD = 'downloads/dune-zone.json';
 export const WORKERS_STATIC_ASSET_FILE_LIMIT_BYTES = 25 * 1024 * 1024;
 
 /** Hash the final shell bytes, after timestamp normalization, so the build permits only its inline scripts. */
@@ -129,7 +131,7 @@ export function inspectPublisherAssets(directory: string): PublisherAssetReport 
 
   const paths = new Set(files.map((file) => file.path));
   /* `_headers` is the immutable cache rule for the hashed bundle; a build without it ships the platform default, max-age=0. */
-  for (const required of ['_shell.html', 'index.html', 'publisher-capture.html', '_headers']) {
+  for (const required of ['_shell.html', 'index.html', 'publisher-capture.html', '_headers', TTS_DOWNLOAD]) {
     if (!paths.has(required)) {
       throw new Error(`Publisher Static Assets are missing ${required}`);
     }
@@ -158,18 +160,19 @@ export function inspectPublisherAssets(directory: string): PublisherAssetReport 
   };
 }
 
-export function assemblePublisherAssets(
-  appDirectory: string,
-  publisherDirectory: string,
-  headersFile: string,
-  convexUrl = process.env.VITE_CONVEX_URL
-): PublisherAssetReport {
-  assertDirectory(appDirectory, 'Application build');
-  assertDirectory(publisherDirectory, 'Publisher capture build');
-  if (!existsSync(headersFile)) {
-    throw new Error(`Publisher Static Assets headers file is missing: ${headersFile}`);
+function checkOutputLinks(appDirectory: string) {
+  /**
+   * These files get overwritten before the final link check.
+   * Never follow a link to a local save.
+   */
+  for (const relative of ['_shell.html', 'index.html', '_headers', path.dirname(TTS_DOWNLOAD), TTS_DOWNLOAD]) {
+    if (lstatSync(path.join(appDirectory, relative), { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(`Static Assets cannot include a symbolic link: ${relative}`);
+    }
   }
+}
 
+function copyAppAssets(appDirectory: string, publisherDirectory: string) {
   const captureEntries = new Set(['publisher-capture', 'publisher-capture.html']);
   for (const entry of readdirSync(publisherDirectory, { withFileTypes: true })) {
     if (!captureEntries.has(entry.name)) {
@@ -183,6 +186,23 @@ export function assemblePublisherAssets(
       force: true,
     });
   }
+}
+
+export function assemblePublisherAssets(
+  appDirectory: string,
+  publisherDirectory: string,
+  headersFile: string,
+  ttsStarter: string,
+  convexUrl = process.env.VITE_CONVEX_URL
+): PublisherAssetReport {
+  assertDirectory(appDirectory, 'Application build');
+  assertDirectory(publisherDirectory, 'Publisher capture build');
+  if (!existsSync(headersFile)) {
+    throw new Error(`Publisher Static Assets headers file is missing: ${headersFile}`);
+  }
+  checkOutputLinks(appDirectory);
+  copyAppAssets(appDirectory, publisherDirectory);
+
   const shell = path.join(publisherDirectory, '_shell.html');
   if (!existsSync(shell)) {
     throw new Error('Application build is missing the TanStack SPA shell');
@@ -191,6 +211,13 @@ export function assemblePublisherAssets(
   assertAnonymousShell(normalizedShell);
   writeFileSync(shell, normalizedShell);
   copyFileSync(shell, path.join(publisherDirectory, 'index.html'));
+  /**
+   * Always build the empty table from source.
+   * A game saved in TTS includes players' private hands.
+   */
+  const download = path.join(publisherDirectory, TTS_DOWNLOAD);
+  mkdirSync(path.dirname(download), { recursive: true });
+  writeFileSync(download, ttsStarter);
   /* The Static Assets headers ship only with the publisher; Storybook's copy of the app's public files never carries them. */
   writeFileSync(
     path.join(publisherDirectory, '_headers'),

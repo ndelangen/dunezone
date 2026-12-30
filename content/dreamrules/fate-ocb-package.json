@@ -1,0 +1,76 @@
+{
+  "format": "dunezone-package",
+  "version": 1,
+  "packageKey": "fate-orange-catholic-bible",
+  "items": [
+    {
+      "key": "fate-orange-catholic-bible",
+      "kind": "asset",
+      "type": "card-custom",
+      "data": {
+        "name": "Orange Catholic Bible",
+        "subName": "Fate",
+        "head": {
+          "image": "/image/texture/082.jpg",
+          "colors": ["#7C1652", "#D04994"],
+          "invert": false,
+          "definition": 1,
+          "influence": 0.8
+        },
+        "icon": [
+          {
+            "image": "/image/texture/082.jpg",
+            "colors": [
+              {
+                "type": "radial",
+                "r": 53,
+                "stops": [
+                  ["#FF99F9", 0],
+                  ["#FF6BDD", 0.72],
+                  ["#e6449d", 1]
+                ]
+              },
+              "#F12598"
+            ],
+            "invert": false,
+            "definition": 1,
+            "influence": 0.06
+          },
+          "/vector/icon/fate.svg"
+        ],
+        "iconOffset": [0, 0],
+        "iconScale": 1.18,
+        "format": "decal-window",
+        "layers": [
+          {
+            "id": "/vector/decal/bible.svg",
+            "muted": false,
+            "outline": true,
+            "scale": 0.86,
+            "offset": [0, -161.5],
+            "kind": "decal",
+            "layerId": "00000000-0000-4000-8000-000000000001",
+            "behindFrame": true,
+            "opacity": 1,
+            "rotation": 0
+          },
+          {
+            "kind": "text",
+            "layerId": "00000000-0000-4000-8000-000000000002",
+            "content": "Play Orange Catholic Bible to use your Fate once per game. Follow your faction sheet and leave this indicator face up by your shield.\n\nYou may swap unused indicators once per Mentat phase.",
+            "offset": [-355, 77.5],
+            "width": 710,
+            "height": 473,
+            "size": 40,
+            "font": "C_Candara",
+            "color": "#0b0503",
+            "align": "left",
+            "opacity": 0.937,
+            "rotation": 0
+          }
+        ],
+        "about": "Optional Fate Indicator for rulesets that allow Orange Catholic Bible to activate Fate. Dreamrules excludes it."
+      }
+    }
+  ]
+}

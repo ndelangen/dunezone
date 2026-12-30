@@ -57,7 +57,9 @@ The preview's Action column says what each faction item does: create faction, ad
 
 An asset's `type` comes from the [asset registry](../src/shared/assets/types.ts). `data` follows that type's [write schema](../src/shared/assets/validation.ts). Decks and bundles may specify `members`; each member names an earlier package item and a count from 1 to 99. Supplying `members` replaces that container's membership with the listed counts. Omitting it preserves existing membership. A member appears once, with its quantity in `count`.
 
-`slot` also installs the asset in a Ruleset slot. The slots are `board`, `treachery`, `spice`, `custom`, `techToken` and `customTokens`. Their accepted types and single/multiple behavior come from the [slot registry](../src/shared/rulesets/assetSlots.ts). Group membership and Ruleset installation are separate associations.
+`slot` installs the asset in the target Ruleset. The [slot registry](../src/shared/rulesets/assetSlots.ts) lists the available slots, the asset types they accept and how many assets each can hold. Without `slot`, a new asset belongs to the Group and stays out of the Ruleset.
+
+To supply Fate cards, set `"slot": "fate"` on one deck item. List its cards earlier in the package and reference them in the deck's `members`. Tabletop Simulator lets the host deal one Fate card per faction during Treachery. Play keeps the deck in the game box.
 
 ```json
 {
