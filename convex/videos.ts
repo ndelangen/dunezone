@@ -158,24 +158,21 @@ export const watch = publicQuery({
   },
 });
 
-/** What the page shows only to the person looking: whether they flagged this video, and whether they review videos. */
-export const viewer = viewerQuery({
-  args: { sourceId: v.union(v.string(), v.null()) },
-  returns: v.object({ flagged: v.boolean(), admin: v.boolean() }),
+/** Whether the person looking has an open flag on this video, so the page can say so instead of offering to flag again. */
+export const viewerFlagged = viewerQuery({
+  args: { sourceId: v.string() },
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const userId = await optionalActiveUserId(ctx);
-    if (!userId) {
-      return { flagged: false, admin: false };
+    const video = userId ? await videoBySourceId(ctx, args.sourceId) : null;
+    if (!userId || !video) {
+      return false;
     }
-    const user = await ctx.db.get('users', userId);
-    const video = args.sourceId === null ? null : await videoBySourceId(ctx, args.sourceId);
-    const flag = video
-      ? await ctx.db
-          .query('video_flags')
-          .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id).eq('flagged_by', userId))
-          .first()
-      : null;
-    return { flagged: flag !== null, admin: user?.isAdmin === true };
+    const flag = await ctx.db
+      .query('video_flags')
+      .withIndex('by_video_flagged_by', (q) => q.eq('video_id', video._id).eq('flagged_by', userId))
+      .first();
+    return flag !== null;
   },
 });
 

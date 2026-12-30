@@ -89,7 +89,7 @@ test('a flag marks the video, counts once per person, alerts once, and an admin 
     await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
     await viewer.mutation(api.videos.flag, { videoId, reason: 'Offensive' });
     await poster.mutation(api.videos.flag, { videoId, reason: 'Not about Dune' });
-    expect(await viewer.query(api.videos.viewer, { sourceId: 'teFtMnO17_s' })).toEqual({ flagged: true, admin: false });
+    expect(await viewer.query(api.videos.viewerFlagged, { sourceId: 'teFtMnO17_s' })).toBe(true);
     expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('flagged');
     const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
     expect(scheduled).toHaveLength(1);
@@ -102,10 +102,7 @@ test('a flag marks the video, counts once per person, alerts once, and an admin 
     await expect(viewer.mutation(api.videos.keep, { videoId })).rejects.toThrow();
     await admin.mutation(api.videos.keep, { videoId });
     expect((await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.review).toBe('reviewed');
-    expect(await viewer.query(api.videos.viewer, { sourceId: 'teFtMnO17_s' })).toEqual({
-      flagged: false,
-      admin: false,
-    });
+    expect(await viewer.query(api.videos.viewerFlagged, { sourceId: 'teFtMnO17_s' })).toBe(false);
   } finally {
     vi.useRealTimers();
   }
