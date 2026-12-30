@@ -21,7 +21,7 @@ export async function publicCacheKey(
 }
 
 /** Only explicit public successes can be stored, before any delivery headers are stripped. */
-function canStore(response: Response): boolean {
+export function canStore(response: Response): boolean {
   return (
     response.status === 200 &&
     !response.headers.has('Set-Cookie') &&

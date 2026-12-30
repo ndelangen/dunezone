@@ -36,28 +36,39 @@ function normalized([x, y]: Point): Point {
   return [x / BOARD_FRAME_SIZE, y / BOARD_FRAME_SIZE];
 }
 
+type BoardPage = NonNullable<z.infer<typeof page>>;
+
+/* Saving new linework queues a replacement while the old JPEG remains public.
+ * Assigning a Group changes updated_at but leaves the published drawing intact. */
+function publishedImage(publication: BoardPage['assetPublishing']) {
+  if (publication?.status !== 'current' || publication.captureStatus !== null) {
+    return null;
+  }
+  const { publicationHref, lastPublishedAt } = publication;
+  if (!publicationHref || lastPublishedAt === null) {
+    return null;
+  }
+  return { front: publicationHref, revision: String(lastPublishedAt) };
+}
+
+function checkBoard(asset: BoardPage['asset'], slug: string, front: string) {
+  const matchesAsset = asset.type === 'board' && asset.slug === slug;
+  if (!matchesAsset || front.split('?')[0] !== publishedPath('board', asset.id)) {
+    throw new Error('The board does not match the request.');
+  }
+}
+
 export async function ttsBoard(query: TtsQuery, slug: string) {
   const result = page.parse(await query('assets:page', { type: 'board', slug }));
-  /*
-   * Saving new linework queues a replacement while the old JPEG remains public.
-   * Assigning a Group also changes updated_at, but leaves the published drawing intact.
-   */
-  const publication = result?.assetPublishing;
-  if (
-    !result ||
-    publication?.status !== 'current' ||
-    !publication.publicationHref ||
-    publication.captureStatus !== null ||
-    publication.lastPublishedAt === null
-  ) {
+  if (!result) {
+    return null;
+  }
+  const image = publishedImage(result.assetPublishing);
+  if (!image) {
     return null;
   }
   const { asset } = result;
-  const front = publication.publicationHref;
-  if (asset.type !== 'board' || asset.slug !== slug || front.split('?')[0] !== publishedPath('board', asset.id)) {
-    throw new Error('The board does not match the request.');
-  }
-
+  checkBoard(asset, slug, image.front);
   const { board } = drawing.parse(asset.data);
   const faces = boardTerritories(board);
   const polar = faces.filter((face) => board.properties[face.key].type === 'polar').flatMap((face) => face.rings);
@@ -82,13 +93,13 @@ export async function ttsBoard(query: TtsQuery, slug: string) {
     id: asset.id,
     name: asset.name,
     slug,
-    front,
+    front: image.front,
     skinFingerprint: skinFingerprint(skinOutline(board)),
     sectors,
     labels,
     details: faces.map((face) => terrainDetail(board, face)),
     territories,
-    revision: String(publication.lastPublishedAt),
+    revision: image.revision,
     geometry: { hash, bytes },
   };
 }

@@ -3,12 +3,14 @@ import { PNG } from 'pdf-lib/es/utils/png';
 import { publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
 import { SKINS, SKIN_IMAGE_SIZE } from '../../src/shared/boards/skins/skinBasics';
 import { jpegProfile, pngDimensions } from './image-inspection';
-import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
+import type { ImageDimensions } from './image-inspection';
+import { PUBLIC_CACHE_SECONDS, canStore, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { encodePngRows } from './tts-png';
 
 const headers = { 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' };
 const size = SKIN_IMAGE_SIZE;
+const skinNames: readonly string[] = SKINS;
 const path = /^\/api\/tts\/v1\/skins\/([a-f0-9]{64})\.([a-z0-9]+)\.png$/;
 
 function failure(status: number) {
@@ -47,15 +49,50 @@ function shadeRows(rgb: Uint8Array) {
   return rows;
 }
 
-export async function handleTtsSkin(
-  request: Request,
-  env: { IMAGES: Pick<ImagesBinding, 'input'> },
-  cache: PublicCache,
-  original: (request: Request) => Promise<Response | null>
-) {
+type SkinEnv = { IMAGES: Pick<ImagesBinding, 'input'> };
+type Original = (request: Request) => Promise<Response | null>;
+
+function isSkinSize({ widthPx, heightPx }: ImageDimensions) {
+  return widthPx === size && heightPx === size;
+}
+
+async function convertSkin(jpeg: Uint8Array, env: SkinEnv) {
+  if (!isSkinSize(jpegProfile(jpeg))) {
+    return failure(503);
+  }
+  // The local Images binding can emit PNG but cannot return raw RGB.
+  const decoded = await env.IMAGES.input(new Response(jpeg).body!).output({ format: 'image/png' });
+  const bytes = await new Response(decoded.image()).bytes();
+  if (!isSkinSize(pngDimensions(bytes))) {
+    return failure(503);
+  }
+  const png = encodePngRows(shadeRows(PNG.load(bytes).rgbChannel), size, size, 0);
+  return new Response(png, {
+    headers: { ...headers, 'Content-Type': 'image/png', 'Content-Length': String(png.byteLength) },
+  });
+}
+
+async function readSkin(published: URL, original: Original, env: SkinEnv) {
+  try {
+    const source = await original(new Request(published));
+    if (!source) {
+      return failure(404);
+    }
+    if (!canStore(source) || source.headers.get('Content-Type') !== 'image/jpeg') {
+      await source.body?.cancel();
+      return failure(source.status === 404 ? 404 : 503);
+    }
+    return await convertSkin(await source.bytes(), env);
+  } catch {
+    console.error(JSON.stringify({ event: 'tts_skin_failed' }));
+    return failure(503);
+  }
+}
+
+export async function handleTtsSkin(request: Request, env: SkinEnv, cache: PublicCache, original: Original) {
   const url = new URL(request.url);
   const match = path.exec(url.pathname);
-  if (!match || !SKINS.some((skin) => skin === match[2])) {
+  if (!match || !skinNames.includes(match[2])) {
     return failure(404);
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -67,40 +104,7 @@ export async function handleTtsSkin(
     cache,
     url,
     'tts',
-    async () => {
-      try {
-        const source = await original(new Request(published));
-        if (
-          source?.status !== 200 ||
-          source.headers.get('Content-Type') !== 'image/jpeg' ||
-          source.headers.has('Set-Cookie') ||
-          source.headers.has('Vary') ||
-          /\b(private|no-store|no-cache)\b/i.test(source.headers.get('Cache-Control') ?? '')
-        ) {
-          await source?.body?.cancel();
-          return failure(!source || source.status === 404 ? 404 : 503);
-        }
-        const jpeg = await source.bytes();
-        const { widthPx, heightPx } = jpegProfile(jpeg);
-        if (widthPx !== size || heightPx !== size) {
-          return failure(503);
-        }
-        // The local Images binding can emit PNG but cannot return raw RGB.
-        const decoded = await env.IMAGES.input(new Response(jpeg).body!).output({ format: 'image/png' });
-        const bytes = await new Response(decoded.image()).bytes();
-        const dimensions = pngDimensions(bytes);
-        if (dimensions.widthPx !== size || dimensions.heightPx !== size) {
-          return failure(503);
-        }
-        const png = encodePngRows(shadeRows(PNG.load(bytes).rgbChannel), size, size, 0);
-        return new Response(png, {
-          headers: { ...headers, 'Content-Type': 'image/png', 'Content-Length': String(png.byteLength) },
-        });
-      } catch {
-        console.error(JSON.stringify({ event: 'tts_skin_failed' }));
-        return failure(503);
-      }
-    },
+    () => readSkin(published, original, env),
     () => PUBLIC_CACHE_SECONDS.png
   );
   if (request.method === 'HEAD') {

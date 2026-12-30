@@ -27,7 +27,7 @@ export function terrainPlacement(rings: Rings) {
 }
 
 /* A board face has a closed outer ring followed by zero or more closed holes. */
-export function terrainObj(rings: Rings, skin = false): string {
+function triangulate(rings: Rings) {
   const points: Point[] = [];
   const holes: number[] = [];
   for (const ring of rings) {
@@ -41,6 +41,11 @@ export function terrainObj(rings: Rings, skin = false): string {
     throw new Error('The territory has no area.');
   }
 
+  return { points, triangles };
+}
+
+export function terrainObj(rings: Rings, skin = false): string {
+  const { points, triangles } = triangulate(rings);
   const center = terrainPlacement(rings);
   const count = points.length;
   /* The OBJ importer mirrors X. Changing the texture leaves every vertex in place. */
@@ -72,9 +77,9 @@ export function terrainObj(rings: Rings, skin = false): string {
     }
   };
   const faces: string[] = [];
-  const face = (a: number, b: number, c: number, normal: number) => {
+  const face = (first: number, second: number, third: number, normal: number) => {
     const corner = (i: number) => `${i + 1}/${i + 1}/${normal}`;
-    faces.push(`f ${corner(a)} ${corner(b)} ${corner(c)}`);
+    faces.push(`f ${corner(first)} ${corner(second)} ${corner(third)}`);
   };
   for (let i = 0; i < triangles.length; i += 3) {
     const a = triangles[i],
