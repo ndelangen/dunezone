@@ -59,12 +59,17 @@ export interface RouteNotFoundProps extends Omit<RouteStateFrame, 'size'>, NotFo
  * Seventeen pages spelled this by hand in four wordings;
  * the noun is all that differs.
  */
-export function RouteNotFound({ title, back, noun, renamed }: RouteNotFoundProps) {
+export function RouteNotFound({ title, back, noun, renamed, recent }: RouteNotFoundProps) {
   const name = `${capitalised(noun)} not found`;
   useLivePageTitle(name);
   /* One message, dealt as a treachery card the way the site's own 404 deals it. */
   return (
-    <PageMessage title={title} lede={notFoundSentence(noun, renamed)} back={back} card={{ name, code: 'Error 404' }} />
+    <PageMessage
+      title={title}
+      lede={notFoundSentence(noun, renamed, recent)}
+      back={back}
+      card={{ name, code: 'Error 404' }}
+    />
   );
 }
 
@@ -76,14 +81,16 @@ export interface DetailErrorOptions {
   /** The way back out, as a `PageMessage.Back`. */
   back: ReactNode;
   renamed?: boolean;
+  /** The page is server-rendered: see `NotFoundStateProps.recent`. */
+  recent?: boolean;
 }
 
 /** A detail page's `errorComponent`: not found when the subject is missing, the load error otherwise. */
-export function detailError({ noun, isMissing, back, renamed }: DetailErrorOptions) {
+export function detailError({ noun, isMissing, back, renamed, recent }: DetailErrorOptions) {
   const title = capitalised(noun);
   return function DetailError({ error }: ErrorComponentProps) {
     return isMissing(error) ? (
-      <RouteNotFound title={title} back={back} noun={noun} renamed={renamed} />
+      <RouteNotFound title={title} back={back} noun={noun} renamed={renamed} recent={recent} />
     ) : (
       <RouteLoadError size="compact" title={title} back={back} what={`${title} could not be loaded`} error={error} />
     );

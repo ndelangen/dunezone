@@ -4,6 +4,7 @@ import {
   RECORDLESS_PUBLIC_PAGES,
   prerenderedPageFile,
 } from '../../src/shared/recordlessPublicPages';
+import { isEncodedTextLocator } from '../../src/shared/rulebooks/textLocator';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
 import { handlePlayDocumentRequest } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
@@ -15,7 +16,7 @@ export function applicationReleaseIdentity(env: Pick<Env, 'CF_VERSION_METADATA' 
 }
 
 /*
- * Only these browser routes receive index.html.
+ * Only these browser routes receive index.html, besides public pages whose query their server render does not read (`serverRenderedQuery`).
  * A catch-all fallback would also return 200 and the app shell for missing files and unknown pages.
  * Play fetches the same shell in handlePlayDocumentRequest to add its preview tags.
  */
@@ -85,7 +86,7 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
 /**
  * A page with no stored data as the build prerendered it (`prerenderedPageFile`), marked with its placeholder nonce for delivery to replace.
  * Only the canonical address with no query is served from the build;
- * any other spelling goes to the server render, which renders or canonicalizes it.
+ * any other spelling the server render reads goes to it, which renders or canonicalizes it.
  * A missing file or one without the placeholder nonce falls back to a server render.
  * The Worker looks for the file rather than consulting `STATIC_PAGES`, which would pull the blog's post list into the hosted play flows' import graph;
  * a page with stored data pays one Static Assets lookup that misses.
@@ -109,18 +110,28 @@ async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<R
   });
 }
 
-/** A tracking parameter that sites and newsletters append to a shared link; no page reads one. */
+/**
+ * A tracking parameter that sites, search engines and newsletters append to a shared link.
+ * No page reads one;
+ * `ref` and `si` are generic names, so a page that ever reads either must leave this list.
+ */
 function isTrackingParameter(key: string): boolean {
-  return /^(?:utm_.+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|igshid|mc_cid|mc_eid|ref|ref_src|si)$/i.test(key);
+  return /^(?:utm_.+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|igshid|mibextid|srsltid|yclid|ttclid|li_fat_id|_gl|_hsenc|_hsmi|mkt_tok|mc_cid|mc_eid|ref|ref_src|si)$/i.test(
+    key
+  );
 }
 
-/** A page number as a page's own links spell it: no sign, no leading zero, no fraction. */
-const PAGE_NUMBER = /^[1-9][0-9]{0,5}$/;
+/**
+ * A page or Edition number as the site's own links spell it: no sign, no leading zero, no fraction.
+ * Four digits cover nearly ten thousand pages of 24, far past any catalogue, and bound how many spellings can reach a render.
+ */
+const PAGE_NUMBER = /^[1-9][0-9]{0,3}$/;
 
 /**
  * Which query parameters a public page's server render reads, and the values it accepts.
- * Every other parameter (a search, a filter, an order, a notice) only changes what the browser draws, and its variants are never search results, since those pages say noindex and name the plain page as canonical.
- * Each new spelling would otherwise miss the HTML cache and cost a server render, so the Worker hands those addresses the browser shell instead.
+ * Every other parameter (a search, a filter, an order, a notice, a tool setting) only changes what the browser draws, and none of those variants is a search result.
+ * Each new spelling would otherwise miss the HTML cache and cost a server render, so the Worker hands those addresses the browser shell, which says noindex.
+ * The parsers these mirror are the routes' own: `parseCataloguePage`, `parseProfileFaqPages` and `parseReaderSearch`.
  */
 function serverRenderedQuery(path: string): Record<string, (value: string) => boolean> {
   const [root = '', , section] = path.split('/').slice(1);
@@ -139,8 +150,11 @@ function serverRenderedQuery(path: string): Record<string, (value: string) => bo
     return { askedPage: page, answeredPage: page };
   }
   if (root === 'rulesets' && length === 4 && section === 'rulebooks') {
-    /* A shared quotation keeps its locator, so the link still previews; the locator does not change the HTML. */
-    return { edition: (value) => /^[1-9][0-9]{0,15}$/.test(value), loc: (value) => value.length <= 512 };
+    /*
+     * A shared quotation keeps its locator, so the link still previews.
+     * The server renders the reader's notice about the locator, so it is read on the server, spelled as the reader writes it.
+     */
+    return { edition: page, loc: isEncodedTextLocator };
   }
   return {};
 }
@@ -155,6 +169,7 @@ function rendersOnServer(path: string, query: URLSearchParams): boolean {
   );
 }
 
+/** The path as `applicationPage` reads it: decoded, without a trailing slash, in lower case. */
 function normalizedPath(pathname: string): string {
   try {
     return decodeURIComponent(pathname).replace(/\/$/, '').toLowerCase();
@@ -203,7 +218,7 @@ export async function handleApplicationRequest(
   const page = applicationPage(url.pathname);
   /*
    * The publisher's workers.dev address keeps the capture pages and health check, but its pages belong to the site.
-   * Cloudflare's zone rules, such as the rate limit on pages, never see that address, so it sends visitors to the site instead of rendering.
+   * Cloudflare's zone rules, such as rate limiting, never see that address, so it sends visitors to the site instead of rendering.
    */
   if (page && url.hostname.endsWith('.workers.dev')) {
     return Response.redirect(new URL(url.pathname + url.search, PUBLIC_SITE_ORIGIN).href, 301);

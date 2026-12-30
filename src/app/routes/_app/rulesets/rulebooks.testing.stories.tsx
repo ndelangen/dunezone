@@ -274,11 +274,7 @@ export const EditionHistoryDeleted = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     const band = within(await page.findByRole('banner', {}, { timeout: 30_000 }));
-    await expect(
-      band.findByText(
-        'This Rulebook does not exist or was deleted. If it was created in the last minute, wait a moment and refresh.'
-      )
-    ).resolves.toBeInTheDocument();
+    await expect(band.findByText('This Rulebook does not exist or was deleted.')).resolves.toBeInTheDocument();
     await expect(page.queryByRole('list', { name: 'Editions' })).not.toBeInTheDocument();
   },
 });

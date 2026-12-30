@@ -432,7 +432,7 @@ try {
     await missing.arrayBuffer();
   }
   for (const pathname of [
-    `${rulebookPage}?edition=${Number.MAX_SAFE_INTEGER}`,
+    `${rulebookPage}?edition=9999`,
     '/assets/token-disc/__ssr_missing_asset__',
     '/rulesets/__ssr_missing_ruleset__',
     '/rulesets/__ssr_missing_ruleset__/rulebooks/__ssr_missing_rulebook__',

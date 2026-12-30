@@ -25,8 +25,8 @@ Keys include the deployed Worker version, response kind, origin and a SHA-256 di
 public inputs. A release changes the social renderer and HTML together, so the Worker version also
 identifies the renderer. PNG keys use the parsed social contract's fixed-order serialization;
 HTML query parameters are sorted without dropping values or changing duplicate order.
-Only parameters a page's server render reads reach this cache; see [query strings](#query-strings). Artwork keys include its supported publication path and revision
-hint. No cookies, authorization headers or forwarded headers reach anonymous HTML generation.
+Only parameters a page's server render reads reach this cache; see [query strings](#query-strings).
+Artwork keys include its supported publication path and revision hint. No cookies, authorization headers or forwarded headers reach anonymous HTML generation.
 Only public routes dispatch into this cache. Response Set-Cookie, private/no-store/no-cache directives,
 Vary and statuses other than 200 prevent storage before delivery strips cookies; public HTML alone
 also keeps a 404, for one minute.
@@ -104,6 +104,26 @@ It is an operating throttle, not a worst-case CPU proof. The existing 30-second 
 the final ceiling. Hosted cold starts, actual artwork and per-location rates still need measurement
 in [Verify hosted previews, live data and operating costs](https://github.com/ndelangen/dunezone/issues/1721).
 
+## Query strings
+
+Each new spelling of an address misses this cache and costs a server render, so the Worker decides
+what a query may do before rendering (`serverRenderedQuery` in `workers/publisher/application.ts`):
+
+- A page renders on the server only when every parameter is one its render reads, once, with a value
+  it accepts: `page` on the catalogues and a ruleset's FAQ, `askedPage` and `answeredPage` on a
+  profile, and `edition` and `loc` on a Rulebook. Page and Edition numbers are spelled as the pages
+  link them, with no leading zero and at most four digits; `loc` is spelled as the reader writes it.
+  Each Rulebook locator is still its own cache entry and render.
+- Tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) redirect with 301 to the same address
+  without them, so a shared link previews from the cached page.
+- Any other query (a search, filter, order, notice or tool setting) gets the browser shell with 200.
+  None of those variants is a search result, and the shell says `noindex`. Link previews of such an
+  address show no page details, and redirects the routes make for them (a former address, the old
+  glossary link) happen in the browser instead of as HTTP redirects.
+- The publisher's `workers.dev` address answers every application page with a 301 to `dune.zone`,
+  since Cloudflare's zone rules, such as rate limiting, never see that address. Capture pages, the
+  health check and the Worker's file routes still answer there.
+
 ## Billing
 
 Every request reaching this Cache API path still invokes the Worker and incurs its request charge
@@ -124,21 +144,3 @@ Sources checked on 3 October 2026:
 - [Workers Cache billing](https://developers.cloudflare.com/workers/cache/)
 - [Per-entrypoint Workers Cache configuration](https://developers.cloudflare.com/workers/cache/configuration/)
 - [Rate-limit locality and approximation](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
-
-## Query strings
-
-Each new spelling of an address misses this cache and costs a server render, so the Worker decides
-what a query may do before rendering (`serverRenderedQuery` in `workers/publisher/application.ts`):
-
-- A page renders on the server only when every parameter is one its render reads, once, with a value
-  it accepts: `page` on the catalogues and a ruleset's FAQ, `askedPage` and `answeredPage` on a
-  profile, and `edition` and `loc` on a Rulebook. Page numbers are spelled as the pages link them,
-  with no leading zero.
-- Tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) redirect with 301 to the same address
-  without them, so a shared link previews from the cached page.
-- Any other query (a search, filter, order, notice or tool setting) gets the browser shell with 200.
-  Those variants are never search results: they already say `noindex` and name the plain page as
-  canonical, and the shell says `noindex` too. Link previews of such an address show no page details.
-- The publisher's `workers.dev` address answers every application page with a 301 to `dune.zone`,
-  since Cloudflare's zone rules, such as rate limiting, never see that address. Capture pages and
-  the health check stay on it.

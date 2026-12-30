@@ -359,6 +359,7 @@ function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeo
             Back to ruleset
           </PageMessage.Back>
         }
+        recent
         noun="Rulebook"
       />
     );

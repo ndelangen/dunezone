@@ -202,17 +202,14 @@ describe('prerendered tool pages', () => {
     expect(await response?.text()).toBe('app shell');
   });
 
-  test.each([`${page}/`])(
-    'another spelling of the page (%s) goes to the server render, which canonicalizes it',
-    async (address) => {
-      const render = vi.fn(async () => new Response('rendered'));
-      const response = await withBuiltTool(() =>
-        handleApplicationRequest(new Request(`https://dune.zone${address}`), { ...env, ASSETS: assets }, render)
-      );
-      expect(render).toHaveBeenCalledOnce();
-      expect(await response?.text()).toBe('rendered');
-    }
-  );
+  test('another spelling of the page (a trailing slash) goes to the server render, which canonicalizes it', async () => {
+    const render = vi.fn(async () => new Response('rendered'));
+    const response = await withBuiltTool(() =>
+      handleApplicationRequest(new Request(`https://dune.zone${page}/`), { ...env, ASSETS: assets }, render)
+    );
+    expect(render).toHaveBeenCalledOnce();
+    expect(await response?.text()).toBe('rendered');
+  });
 
   test('a missing prerendered file is rendered on the server, not answered with the app shell', async () => {
     const render = vi.fn(async () => new Response('rendered'));
@@ -304,7 +301,8 @@ describe('query strings', () => {
     '/rulesets/dreamrules/faq?page=2',
     '/profiles/central?askedPage=2&answeredPage=3',
     '/rulesets/dreamrules/rulebooks/dream-rulebook?edition=2',
-    '/rulesets/dreamrules/rulebooks/dream-rulebook?loc=p3-quote&edition=1',
+    '/rulesets/dreamrules/rulebooks/dream-rulebook?loc=cDMtcXVvdGU&edition=1',
+    '/Factions?page=2',
   ])('%s is rendered on the server, since the render reads its parameters', async (address) => {
     const { assets } = shellAssets();
     const render = vi.fn(async () => new Response('rendered'));
@@ -333,7 +331,10 @@ describe('query strings', () => {
     '/profiles/central?page=2',
     '/tutorial/welcome?step=3',
     '/glossary?x=1',
-    `/rulesets/dreamrules/rulebooks/dream-rulebook?loc=${'a'.repeat(513)}`,
+    '/factions?page=10000',
+    '/rulesets/dreamrules/rulebooks/dream-rulebook?edition=9007199254740991',
+    '/rulesets/dreamrules/rulebooks/dream-rulebook?loc=not+a+locator',
+    `/rulesets/dreamrules/rulebooks/dream-rulebook?loc=${'a'.repeat(4097)}`,
   ])('%s gets the browser shell, with no server render', async (address) => {
     const { assets, fetch } = shellAssets();
     const render = vi.fn();
@@ -347,7 +348,20 @@ describe('query strings', () => {
     expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe('/index.html');
   });
 
+  test('HEAD on a search gets the shell from Static Assets, with no server render', async () => {
+    const { assets, fetch } = shellAssets();
+    const render = vi.fn();
+    await handleApplicationRequest(
+      new Request('https://dune.zone/factions?q=storm', { method: 'HEAD' }),
+      { ...env, ASSETS: assets },
+      render
+    );
+    expect(render).not.toHaveBeenCalled();
+    expect(fetch.mock.calls[0]![0].method).toBe('HEAD');
+  });
+
   test.each([
+    ['/factions/atreides?srsltid=abc', 'https://dune.zone/factions/atreides'],
     ['/factions/atreides?utm_source=discord&fbclid=abc', 'https://dune.zone/factions/atreides'],
     ['/factions?page=2&utm_medium=mail', 'https://dune.zone/factions?page=2'],
     ['/factions?q=storm&gclid=1', 'https://dune.zone/factions?q=storm'],

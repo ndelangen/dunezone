@@ -17,7 +17,7 @@ export function AppNotFound() {
       {/* One message, dealt as a treachery card under a collapsed band (Norbert, 2026-11-08). */}
       <PageMessage
         title="Page not found"
-        lede={`The address may be mistyped, or whatever lived here has since been removed. ${RECENTLY_CREATED_HINT}`}
+        lede={`The address may be mistyped, or whatever lived here has since been removed. ${RECENTLY_CREATED_HINT.replace('If it', 'If this page')}`}
         back={<PageMessage.Home />}
         card={{ name: 'Page not found', code: 'Error 404' }}
       />
