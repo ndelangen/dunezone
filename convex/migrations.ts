@@ -6,7 +6,6 @@ import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
-import { FACTION_TREACHERY_MIGRATION_IDS } from './factionTreacheryMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
@@ -84,7 +83,6 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   standings_groups_v1: internal.migrations.standings_groups_v1,
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
   leader_skill_stock_sets_delete_v1: internal.migrations.leader_skill_stock_sets_delete_v1,
-  ...FACTION_TREACHERY_MIGRATION_IDS,
   ingest_tokens_expected_echo_unset_v1: internal.migrations.ingest_tokens_expected_echo_unset_v1,
   renderer_revisions_enhance_unset_v1: internal.migrations.renderer_revisions_enhance_unset_v1,
 };
