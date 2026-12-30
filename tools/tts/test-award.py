@@ -163,23 +163,7 @@ lot = card(-19.03)
 """
 
 
-class AwardTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + """
-            seats = {"White", "Red"}
-            state.play = saved and JSON.decode(saved) or {
-                count=2, storm=5, phaseStep=0, phases={{id="bidding"}},
-                tanks={{seat=1,name="Amber"},{seat=2,name="Blue"}},
-                auction={limits={White=2,Red=3}}
-            }
-            return Decks, state.play, Ring
-        """
-
-    def setUp(self):
-        self.new_table()
-
+class AuctionTable:
     def new_table(self):
         lua = LuaRuntime()
         self.game = lua.globals()
@@ -245,6 +229,24 @@ class AwardTest(unittest.TestCase):
         stacks = [o for o in self.game.getObjects().values() if o.getGMNotes() == "dz:spice"]
         self.assertCountEqual([(o.getName(), max(1, o.getQuantity())) for o in stacks], (pending or {}).items())
         self.assertFalse(any(o.getLock() for o in stacks))
+
+
+class AwardTest(AuctionTable, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        save = fresh_save()
+        cls.script = save["LuaScript"] + """
+            seats = {"White", "Red"}
+            state.play = saved and JSON.decode(saved) or {
+                count=2, storm=5, phaseStep=0, phases={{id="bidding"}},
+                tanks={{seat=1,name="Amber"},{seat=2,name="Blue"}},
+                auction={limits={White=2,Red=3}}
+            }
+            return Decks, state.play, Ring
+        """
+
+    def setUp(self):
+        self.new_table()
 
 
 class AwardDeliveryTest(AwardTest):

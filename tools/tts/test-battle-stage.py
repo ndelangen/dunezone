@@ -9,21 +9,7 @@ from importlib import import_module
 payment = import_module("test-battle-payment")
 
 
-class BattleStage(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        payment.BattlePaymentTest.setUpClass()
-
-    def setUp(self):
-        table = self.table = payment.BattlePaymentTest()
-        game = self.game = table.battle()
-        game.Player.White.steam_id = "private-white-identity"
-        self.state = table.state
-        self.step = self.state()["phaseStep"]
-        self.phase = game.find(f"dz:phase:{self.step + 1}")
-        self.white, self.red = table.wheel, game.find("dz:wheel:Red:advanced")
-        table.at_stations()
-
+class BattleActions:
     def add_card(self):
         card = self.card = self.game.find("dz:supply:treachery")
         self.card_guid = card.getGUID()
@@ -106,6 +92,22 @@ class BattleStage(unittest.TestCase):
         self.assertEqual((result["name"], result["left"], result["right"]), ("Hill", 1, 2))
         self.assertEqual(result["outcome"], outcome)
         self.assertEqual(len(self.pieces("dz:beacon")), 1)
+
+
+class BattleStage(BattleActions, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        payment.BattlePaymentTest.setUpClass()
+
+    def setUp(self):
+        table = self.table = payment.BattlePaymentTest()
+        game = self.game = table.battle()
+        game.Player.White.steam_id = "private-white-identity"
+        self.state = table.state
+        self.step = self.state()["phaseStep"]
+        self.phase = game.find(f"dz:phase:{self.step + 1}")
+        self.white, self.red = table.wheel, game.find("dz:wheel:Red:advanced")
+        table.at_stations()
 
 
 class BattleStageTest(BattleStage):
