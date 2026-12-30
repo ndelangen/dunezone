@@ -41,17 +41,18 @@ Vortex and PR Quorum post review comments. Their GitHub Apps can read code and p
 without permission to push commits. Keep Vortex findings neutral and leave Auto patch and
 Auto land off for this repository.
 
-[cubic](../../cubic.yaml) and [MergeHarbor](../../.mergeharbor.yml) review pull requests
-automatically. They leave descriptions intact and cannot approve or block merges under
-these settings. Authors and reviewers decide when to resolve threads.
+[MergeHarbor](../../.mergeharbor.yml) reviews pull requests when they open or reopen.
+It skips drafts until the author marks them ready. It posts up to three findings inline
+and lists the rest in the summary. Test gap estimates can miss tests that exercise a
+function through its callers, so we keep those estimates on the dashboard. If a summary
+is missing, check the dashboard for errors. To request a fresh review after a failure
+or a later push, comment `@mergeharbor review` on the PR.
+
+[cubic](../../cubic.yaml) also reviews pull requests automatically. Both tools leave
+descriptions intact and cannot approve or block merges under these settings. Authors
+and reviewers decide when to resolve threads.
 [CodeAnt](../../.codeant/quality_gates_conditions.json) has its quality gate disabled.
 These settings take effect on `main` for apps connected to this repository.
-
-MergeHarbor reviews a pull request when it opens or reopens outside draft, or when the
-author marks it ready. It posts up to three findings inline and lists the rest in the
-summary. Test gap estimates can miss tests that exercise a function through its callers,
-so we keep those estimates on the dashboard. To review a later push, comment
-`@mergeharbor review` on the PR.
 
 DeepSource reviews JavaScript and TypeScript with its failure conditions off. Qlty posts
 inline comments on new issues. Leave its formatting and coverage checks off.
