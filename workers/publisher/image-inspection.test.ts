@@ -50,6 +50,7 @@ describe('completeJpeg', () => {
       segment(0xe1, [...scan, 0x42]),
       [0xff, 0xda],
       [...scan],
+      [...scan, 0xff, 0xff],
       [...scan, 0xff, 0xd0],
       [...scan, 0xff, 0xd9, 0x42],
       [...segment(0xda, [2, 1, 0, 0, 63, 0]), 0x42],
@@ -63,6 +64,11 @@ describe('completeJpeg', () => {
     const bytes = jpeg([...segment(0xc4, [0xff, 0xda]), ...scan, 0xff, 0, 0xff, 0xd0, 0x42]);
     expect(completeJpeg(bytes, size)).toBe(true);
     expect(completeJpeg(bytes, { ...size, widthPx: 63 })).toBe(false);
+  });
+
+  test('allows fill bytes before the end of the image and restart markers', () => {
+    expect(completeJpeg(jpeg([...scan, 0x42, 0xff]), size)).toBe(true);
+    expect(completeJpeg(jpeg([...scan, 0x42, 0xff, 0xff, 0xff, 0xd0, 0x12, 0xff, 0xff]), size)).toBe(true);
   });
 });
 

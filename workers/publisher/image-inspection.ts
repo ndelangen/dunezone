@@ -129,23 +129,34 @@ function validScanHeader(bytes: Uint8Array, offset: number, length: number, comp
   return true;
 }
 
+/* A marker can have extra FF bytes before its prefix, including the final EOI. */
+function skipMarkerFill(bytes: Uint8Array, start: number) {
+  let offset = start;
+  while (bytes[offset] === 0xff && bytes[offset + 1] === 0xff) {
+    offset++;
+  }
+  return offset;
+}
+
 /* FF00 encodes a literal FF. Restart markers also belong to the scan. */
 function nextScanMarker(bytes: Uint8Array, start: number) {
   let marker = bytes.indexOf(0xff, start);
   if (marker === start && bytes[marker + 1] !== 0) {
     return -1;
   }
-  while (marker >= 0 && (bytes[marker + 1] === 0 || isStandaloneMarker(bytes[marker + 1]))) {
+  while (marker >= 0) {
+    marker = skipMarkerFill(bytes, marker);
+    const code = bytes[marker + 1];
+    if (code !== 0 && !isStandaloneMarker(code)) {
+      return marker;
+    }
     marker = bytes.indexOf(0xff, marker + 2);
   }
-  return marker;
+  return -1;
 }
 
 function readSegment(bytes: Uint8Array, view: DataView, start: number) {
-  let offset = start;
-  while (bytes[offset] === 0xff && bytes[offset + 1] === 0xff) {
-    offset++;
-  }
+  const offset = skipMarkerFill(bytes, start);
   if (bytes[offset] !== 0xff || offset + 4 > bytes.length - 2) {
     return null;
   }
