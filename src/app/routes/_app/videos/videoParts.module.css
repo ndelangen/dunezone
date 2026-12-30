@@ -1,0 +1,184 @@
+/* Styles for the shared video parts. */
+
+.frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  background: var(--color-ink);
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.noPicture {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  height: 100%;
+  color: var(--color-muted);
+}
+
+.frameMarks {
+  position: absolute;
+  inset-block-end: var(--space-xs);
+  inset-inline: var(--space-xs);
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+
+.frameMarks > * {
+  flex: none;
+}
+
+/* The picture runs to the pane's edges, so the pane clips it to its own corners. */
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+}
+
+.tileWords {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+
+.tileWords[data-numbered] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.tileText {
+  display: grid;
+  gap: var(--space-xs);
+  align-content: start;
+  min-width: 0;
+}
+
+.number {
+  min-width: 1.4ch;
+  color: var(--color-brand);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 1.6rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A video's title is its link, stretched over the whole tile or row. */
+.open {
+  color: inherit;
+  text-decoration: none;
+}
+
+.open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.tile:hover,
+.row:hover {
+  outline: 2px solid var(--color-brand);
+}
+
+.tile:has(.open:focus-visible),
+.row:has(.open:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 11rem) minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+  container-type: inline-size;
+}
+
+.rowFrame {
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.rowWords {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.plainRow {
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+}
+
+.plainRow[data-current] {
+  background: rgb(from var(--color-brand) r g b / 12%);
+}
+
+.tokens {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.token {
+  display: block;
+  width: 1.5rem;
+  overflow: hidden;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+
+.tokens[data-size="md"] {
+  gap: var(--space-xs);
+}
+
+.tokens[data-size="md"] .token {
+  width: 2.5rem;
+}
+
+.player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  background: var(--color-ink);
+}
+
+.embed {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* The play action sits in the middle of the picture; the action itself is the kit's. */
+.playButton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.playButton > * {
+  pointer-events: auto;
+}

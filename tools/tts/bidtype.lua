@@ -1,12 +1,11 @@
 local BidType = {}
-local root = "https://dune.zone/obj/bidtype/"
 
 function BidType.assets(crests, sets)
     local assets = {}
     for _, asset in ipairs(crests) do assets[#assets+1] = asset end
     for _, set in pairs(sets or bidLetters) do
         for _, mark in pairs(set) do
-            assets[#assets+1] = {name="dzBid" .. mark.image, url=root .. mark.image .. ".png" .. mediaVersion}
+            assets[#assets+1] = {name="dzBid" .. mark.image, url=Files.url("/obj/bidtype/" .. mark.image .. ".png")}
         end
     end
     return assets

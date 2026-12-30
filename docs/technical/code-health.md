@@ -1,8 +1,46 @@
 # Automatic code-health reports
 
 The extra checks run through GitHub and CI. They need no manual review request or agent instruction.
-All five tools use free offerings, and the workflows use standard GitHub-hosted runners for this
+The tools use free offerings, and the workflows use standard GitHub-hosted runners for this
 public repository. Axe-core is excluded.
+
+## Repository settings for advisory reviews
+
+Keep review tools outside the required checks. They can report findings on a pull request.
+Leave automatic fixes and approvals off. When a free allowance runs out, reviews can wait for
+the next reset. A skipped review tells us nothing about the change.
+
+The [React Doctor workflow](../../.github/workflows/react-doctor.yml) runs on pull requests
+ready for review. The action reads the full list of changed files with Git and skips analysis
+when none qualify. GitHub's path filters only check the first 300 files, so we leave them off.
+The job summary shows new findings. A red job means the scan failed. Findings leave the job
+green. Neither result blocks a merge.
+
+The [import and workflow reviews](../../.github/workflows/advisory-review.yml) compare the
+proposed merge with its first parent. dependency-cruiser flags new runtime cycles and direct or indirect paths
+from the kit to the database or from shared and server code to the browser app. zizmor
+checks GitHub workflows and local actions offline. Each tool lists up to 25 new findings
+in the job summary. Both have read-only access. Findings leave the job green. A red job
+means the review failed to run or finish. Check the log before relying on its summary.
+
+To update zizmor, copy the version and SHA-256 digest of the x86-64 Linux wheel from
+[PyPI](https://pypi.org/project/zizmor/#files) into [zizmor.txt](../../.github/requirements/zizmor.txt).
+Check that a new workflow finding still shows its filename and line number. The report
+reads the scanner's JSON fields directly. Bun locks dependency-cruiser with the rest of
+the development tools.
+
+Vortex and PR Quorum post review comments. Their GitHub Apps can read code and post checks
+without permission to push commits. Keep Vortex findings neutral and leave Auto patch and
+Auto land off for this repository.
+
+[cubic](../../cubic.yaml) and [MergeHarbor](../../.mergeharbor.yml) review pull requests
+automatically. They leave descriptions intact and cannot approve or block merges under
+these settings. Authors and reviewers decide when to resolve threads.
+[CodeAnt](../../.codeant/quality_gates_conditions.json) has its quality gate disabled.
+These settings take effect on `main` for apps connected to this repository.
+
+DeepSource reviews JavaScript and TypeScript with its failure conditions off. Qlty posts
+inline comments on new issues. Leave its formatting and coverage checks off.
 
 ## Source and test reports
 

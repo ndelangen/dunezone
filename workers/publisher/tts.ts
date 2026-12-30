@@ -8,6 +8,8 @@ import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 import type { TtsQuery } from './tts-data';
+import { territoryFiles, withTtsFiles } from './tts-files';
+import type { TtsFileSources } from './tts-files';
 import { cancelBody, readTarget, refusal, serveRead, TTS_HEADERS } from './tts-media';
 
 const LIST_SECONDS = 15 * 60;
@@ -117,7 +119,7 @@ async function geometryResponse({ url, cache, bucket }: GeometryStore, hash: str
   );
 }
 
-async function boardManifest(store: GeometryStore, slug: string, query: TtsQuery) {
+async function boardManifest(store: GeometryStore, slug: string, query: TtsQuery, sources?: TtsFileSources) {
   const result = await (await import('./tts-board')).ttsBoard(query, slug);
   if (!result) {
     return null;
@@ -125,7 +127,16 @@ async function boardManifest(store: GeometryStore, slug: string, query: TtsQuery
   const { geometry, ...board } = result;
   const response = await geometryResponse(store, geometry.hash, geometry.bytes);
   await response.body?.cancel();
-  return board;
+  if (!sources) {
+    return board;
+  }
+  const files = await sources.resolve([board.front]);
+  try {
+    Object.assign(files, await territoryFiles(store.bucket, geometry));
+  } catch {
+    console.warn(JSON.stringify({ event: 'tts_territory_files_failed' }));
+  }
+  return { ...board, files };
 }
 
 async function modelResponse(store: GeometryStore, model: RegExpExecArray) {
@@ -150,7 +161,13 @@ async function catalogueResponse(value: Promise<unknown>) {
   return data === null ? refusal(404) : Response.json(data, { headers: TTS_HEADERS });
 }
 
-function endpoint(url: URL, env: TtsEnv, cache: PublicCache, fetcher: typeof fetch): Endpoint | null {
+function endpoint(
+  url: URL,
+  env: TtsEnv,
+  cache: PublicCache,
+  fetcher: typeof fetch,
+  sources?: TtsFileSources
+): Endpoint | null {
   const board = /^\/api\/tts\/v1\/boards\/([a-z0-9-]{1,160})\.json$/.exec(url.pathname);
   const model = /^\/api\/tts\/v1\/boards\/([0-9a-f]{64})\/(0|[1-9]\d{0,2})(-skin)?\.obj$/.exec(url.pathname);
   const store = { url, cache, bucket: env.ASSET_BUCKET };
@@ -161,11 +178,19 @@ function endpoint(url: URL, env: TtsEnv, cache: PublicCache, fetcher: typeof fet
   if (board) {
     return {
       seconds: LIST_SECONDS,
-      load: (signal) => catalogueResponse(boardManifest(store, board[1]!, query(signal))),
+      load: (signal) => catalogueResponse(boardManifest(store, board[1]!, query(signal), sources)),
     };
   }
   const read = route(url.pathname);
-  return read && { seconds: read.seconds, load: (signal) => catalogueResponse(read.load(query(signal))) };
+  return (
+    read && {
+      seconds: read.seconds,
+      load: (signal) => {
+        const data = read.load(query(signal));
+        return catalogueResponse(sources ? data.then((value) => withTtsFiles(value, store.bucket, sources)) : data);
+      },
+    }
+  );
 }
 
 async function loadEndpoint(endpoint: Endpoint) {
@@ -181,15 +206,20 @@ export async function handleTtsRequest(
   request: Request,
   env: TtsEnv,
   cache: PublicCache,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  fileSources?: TtsFileSources
 ): Promise<Response> {
   const url = new URL(request.url);
-  const target = readTarget(request, endpoint(url, env, cache, fetcher));
+  const page = Number(url.searchParams.get('files'));
+  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : 32;
+  const include = fileSources && url.pathname.endsWith('.json') && Number.isInteger(page) && page >= 1 && page <= last;
+  const sources = include ? { ...fileSources, page } : undefined;
+  const target = readTarget(request, endpoint(url, env, cache, fetcher, sources));
   if (target instanceof Response) {
     return target;
   }
   /* Players at the same edge share the response across refreshes and HEAD requests. */
-  url.search = '';
+  url.search = sources ? '?files=' + page : '';
   const response = await publicCachedResponse(
     cache,
     url,

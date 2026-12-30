@@ -4,6 +4,8 @@ import math
 import unittest
 from importlib import import_module
 
+from compiled_table import static_url
+
 
 reserves = import_module("test-reserves")
 
@@ -14,7 +16,7 @@ class ReservePlateTest(reserves.ReserveTable):
         g.plates(6, 1, 2, 17)
         first, second = g.find("dz:reserve:1:1"), g.find("dz:reserve:1:2")
         emblem = first.data.ChildObjects[2]
-        self.assertIn("/obj/troop/atreides.obj", emblem.CustomMesh.MeshURL)
+        self.assertEqual(emblem.CustomMesh.MeshURL, static_url("/obj/troop/atreides.obj"))
         self.assertAlmostEqual(emblem.ColorDiffuse.r, 141 / 255)
         self.assertEqual(len(second.data.ChildObjects), 1)
         for i, plate in enumerate((first, second), 1):
@@ -23,14 +25,14 @@ class ReservePlateTest(reserves.ReserveTable):
             self.assertIsNone(pile.data.ContainedObjects)
             self.assertEqual(plate.data.Name, "Custom_Model")
             self.assertTrue(plate.getLock() and not pile.getLock())
-            self.assertIn("/obj/medal/reserve.obj", plate.data.CustomMesh.MeshURL)
+            self.assertEqual(plate.data.CustomMesh.MeshURL, static_url("/obj/medal/reserve.obj"))
             self.assertAlmostEqual(plate.data.ColorDiffuse.r, 24 / 255)
             trim = plate.data.ChildObjects[1]
-            self.assertIn("/obj/medal/reserve-inlay.obj", trim.CustomMesh.MeshURL)
+            self.assertEqual(trim.CustomMesh.MeshURL, static_url("/obj/medal/reserve-inlay.obj"))
             self.assertAlmostEqual(trim.ColorDiffuse.r, 128 / 255)
             for layer in plate.data.ChildObjects.values():
                 self.assertIsNone(layer.CustomMesh.DiffuseURL)
-                self.assertIn("/obj/copperplate/collider.obj", layer.CustomMesh.ColliderURL)
+                self.assertEqual(layer.CustomMesh.ColliderURL, static_url("/obj/copperplate/collider.obj"))
                 self.assertEqual(layer.CustomMesh.CustomShader.SpecularIntensity, 0)
                 self.assertFalse(layer.CustomMesh.CastShadows)
             self.assertLess(plate.getPosition().y, pile.getPosition().y)
@@ -50,8 +52,8 @@ class ReservePlateTest(reserves.ReserveTable):
                 self.assertEqual(well.getRotation().y, troop.getRotation().y)
                 self.assertEqual(len(well.data.ChildObjects), 2)
                 trim, symbol = well.data.ChildObjects[1], well.data.ChildObjects[2]
-                self.assertIn("/obj/medal/reserve-inlay.obj", trim.CustomMesh.MeshURL)
-                self.assertIn("/obj/icon/spice.obj", symbol.CustomMesh.MeshURL)
+                self.assertEqual(trim.CustomMesh.MeshURL, static_url("/obj/medal/reserve-inlay.obj"))
+                self.assertEqual(symbol.CustomMesh.MeshURL, static_url("/obj/icon/spice.obj"))
                 self.assertFalse(well.data.Tooltip or well.data.DragSelectable)
                 p = well.getPosition()
                 self.assertAlmostEqual(g.spiceSpot(1).x, p.x)
@@ -67,8 +69,8 @@ class ReservePlateTest(reserves.ReserveTable):
             g.plates(16, 16, 2, 3, path, hue)
             plate = g.find("dz:reserve:16:1").data
             emblem, outline, star = (plate.ChildObjects[i] for i in range(2, 5))
-            self.assertIn(path, star.CustomMesh.MeshURL)
-            self.assertIn(f"/obj/outline/troop_modifier-star-{side}.obj", outline.CustomMesh.MeshURL)
+            self.assertEqual(star.CustomMesh.MeshURL, static_url(path))
+            self.assertEqual(outline.CustomMesh.MeshURL, static_url(f"/obj/outline/troop_modifier-star-{side}.obj"))
             self.assertAlmostEqual(star.Transform.posX, -0.79)
             self.assertAlmostEqual(star.Transform.posZ, -0.79)
             self.assertAlmostEqual(emblem.Transform.scaleX / star.Transform.scaleX, 0.73)

@@ -7,7 +7,7 @@ from itertools import combinations
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, to_python
 
 
@@ -195,7 +195,7 @@ class AllianceTest(AllianceTable):
         plate = g.find("dz:alliancePlate:1")
         self.assertTrue(plate.getLock())
         self.assertFalse(plate.data.DragSelectable)
-        self.assertIn("/obj/icon/alliance.obj", plate.data.ChildObjects[2].CustomMesh.MeshURL)
+        self.assertEqual(plate.data.ChildObjects[2].CustomMesh.MeshURL, static_url("/obj/icon/alliance.obj"))
         self.assertEqual(plate.getScale().x, well.getScale().x)
         self.assertEqual(plate.getPosition().x, stand.getPosition().x)
         self.assertEqual(plate.getPosition().z, stand.getPosition().z)

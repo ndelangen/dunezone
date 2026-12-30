@@ -679,7 +679,7 @@ local function tray(well, current)
                 scaleY = image and scale or 0.006, scaleZ = scale}
         }
     end
-    local texture = "https://dune.zone/obj/wells/" .. (current and "lot" or "tray") .. ".png" .. mediaVersion
+    local texture = Files.url(current and "/obj/wells/lot.png" or "/obj/wells/tray.png")
     return {
         Name = "BlockSquare", Locked = true, Tooltip = false, DragSelectable = false,
         Transform = {posX = well.x, posY = -0.5, posZ = well.z, rotX = 0, rotY = 0, rotZ = 0,

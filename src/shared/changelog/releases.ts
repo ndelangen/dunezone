@@ -60,6 +60,11 @@ export const RELEASES: Release[] = [
     changes: [
       {
         kind: 'new',
+        area: 'Site',
+        text: 'Videos: post YouTube and Twitch videos of Dune being taught, analysed and played, and browse them by kind.',
+      },
+      {
+        kind: 'new',
         area: 'Tools',
         text: 'The Tabletop Simulator mod loads published rulesets and factions from Dune Zone and lets you save and resume a game.',
       },
@@ -67,6 +72,11 @@ export const RELEASES: Release[] = [
         kind: 'improved',
         area: 'Tools',
         text: 'Tabletop Simulator downloads a smaller sky, cards and tokens, and loads each crest when it first appears in the draft.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Play and Tabletop Simulator can now reuse unchanged artwork across updates, even when two cards share the same picture.',
       },
     ],
   },

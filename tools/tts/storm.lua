@@ -123,7 +123,7 @@ end
 
 local function drawStorm(play)
     wedge = play.wedgeGuid and getObjectFromGUID(play.wedgeGuid)
-    if wedge and wedge.memo ~= mediaVersion then
+    if wedge and wedge.memo ~= sceneryVersion then
         wedge.destruct()
         wedge = nil
     end
@@ -135,13 +135,13 @@ local function drawStorm(play)
             Tooltip = false, Sticky = false, Snap = false, Grid = false,
             ChildObjects = {
                 layer("sector", Pieces.board.wedge, tint),
-                layer("marker", 0.744, nil, "https://dune.zone/obj/storm/marker.png" .. mediaVersion)
+                layer("marker", 0.744, nil, Files.url("/obj/storm/marker.png"))
             },
             Transform = {posX = 0, posY = -0.5, posZ = 0, rotX = 0, rotY = 0, rotZ = 0,
                 scaleX = 1, scaleY = 1, scaleZ = 1}
         }})
         if not wedge then return printToAll("Reopen the save to restore the storm wedge.") end
-        wedge.memo = mediaVersion
+        wedge.memo = sceneryVersion
         play.wedgeGuid = wedge.getGUID()
     end
     wedge.interactable = false

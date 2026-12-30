@@ -1,5 +1,6 @@
 import { arrakisBoard } from '@shared/boards/geometry';
 import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
+import { TABLE_FILE_RESOLVE_PATH } from '@shared/tableFiles';
 import { SRGBColorSpace } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
@@ -60,7 +61,7 @@ test('a skin image is named by the board outline, so renaming a territory keeps 
 });
 
 test('meshes asking for one skin share it until the last lets go, and an unpublished skin is drawn here', async () => {
-  const fetches = vi.fn(async () => new Response(null, { status: 404 }));
+  const fetches = vi.fn(async (_path: string) => new Response(null, { status: 404 }));
   vi.stubGlobal('fetch', fetches);
   const board = arrakisBoard();
   const first = leaseSkin(board, 'fancy');
@@ -69,7 +70,12 @@ test('meshes asking for one skin share it until the last lets go, and an unpubli
   expect(second.baked).toBe(first.baked);
   expect(other.baked).not.toBe(first.baked);
   await vi.waitFor(() => expect(drawn.calls).toBe(2));
-  expect(fetches).toHaveBeenCalledTimes(2);
+  expect(fetches.mock.calls.map(([path]) => path)).toEqual([
+    TABLE_FILE_RESOLVE_PATH,
+    skinImagePath(board, 'fancy'),
+    skinImagePath(board, 'gf9'),
+  ]);
+  expect(fetches).toHaveBeenCalledWith(TABLE_FILE_RESOLVE_PATH, expect.objectContaining({ method: 'POST' }));
 
   first.release();
   first.release();
@@ -106,7 +112,7 @@ test('an unpublished custom skin is painted here from its images, as colours the
   const lease = leaseSkin(board, CUSTOM);
   expect(leaseSkin(structuredClone(board), { ...CUSTOM }).baked).toBe(lease.baked);
   const baked = await lease.baked;
-  expect(fetches).toHaveBeenCalledExactlyOnceWith(skinImagePath(board, CUSTOM), expect.anything());
+  expect(fetches.mock.calls.map(([path]) => path)).toEqual([TABLE_FILE_RESOLVE_PATH, skinImagePath(board, CUSTOM)]);
   expect(drawn.custom).toEqual([CUSTOM]);
   expect(baked.colour).toBe(true);
   expect(baked.texture.colorSpace).toBe(SRGBColorSpace);
@@ -114,8 +120,15 @@ test('an unpublished custom skin is painted here from its images, as colours the
   expect(leaseSkin(board, 'gf9').baked).not.toBe(lease.baked);
 });
 
-test('the skins a game offers are fetched ahead with the built-in ones, once each', () => {
-  const fetches = vi.fn(async (_path: string) => new Response(null, { status: 404 }));
+test('one batch resolves the built-in and custom skins before the table preloads each file once', async () => {
+  const file = (index: number) => `/published/files/${String(index).repeat(64)}.jpg`;
+  const fetches = vi.fn(async (path: string, init: { body: string }) => {
+    if (path === TABLE_FILE_RESOLVE_PATH) {
+      const { paths } = JSON.parse(init.body) as { paths: string[] };
+      return Response.json({ files: Object.fromEntries(paths.map((entry, index) => [entry, file(index)])) });
+    }
+    return new Response();
+  });
   vi.stubGlobal('fetch', fetches);
   /* A board of its own, so no earlier test has fetched its skins ahead. */
   const board = arrakisBoard();
@@ -123,10 +136,11 @@ test('the skins a game offers are fetched ahead with the built-in ones, once eac
   board.properties[key] = { ...board.properties[key], type: 'polar' };
   preloadSkins(board, [CUSTOM]);
   preloadSkins(structuredClone(board), [CUSTOM]);
-  expect(fetches.mock.calls.map(([path]) => path)).toEqual([
-    skinImagePath(board, 'gf9'),
-    skinImagePath(board, 'fancy'),
-    skinImagePath(board, 'treachery'),
-    skinImagePath(board, CUSTOM),
+  await vi.waitFor(() => expect(fetches).toHaveBeenCalledTimes(5));
+  const paths = ['gf9', 'fancy', 'treachery', CUSTOM] as const;
+  expect(fetches.mock.calls[0]).toEqual([
+    TABLE_FILE_RESOLVE_PATH,
+    expect.objectContaining({ body: JSON.stringify({ paths: paths.map((skin) => skinImagePath(board, skin)) }) }),
   ]);
+  expect(fetches.mock.calls.slice(1).map(([path]) => path)).toEqual([0, 1, 2, 3].map(file));
 });

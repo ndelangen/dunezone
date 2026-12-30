@@ -1,6 +1,4 @@
 local Welcome = {}
-local welcomeRoot = "https://dune.zone"
-local models = welcomeRoot .. "/obj/books/"
 local brass, parchment = "#BD9D62", "#DACDAF"
 local entries, status, active, sign, heading = {}, nil, nil, nil, nil
 local bannerZ, capacity, pages = 6.9, 8, 1
@@ -43,7 +41,7 @@ local function cloth()
     logo.rotY = 180
     sign = put({
         Name="Custom_Model", Transform=logo, ColorDiffuse=Pieces.tint(parchment),
-        CustomMesh={MeshURL=models .. "logo.obj" .. mediaVersion, MaterialIndex=3,
+        CustomMesh={MeshURL=Pieces.model("/obj/books/logo.obj"), MaterialIndex=3,
             TypeIndex=4, Convex=false, CastShadows=false,
             CustomShader={SpecularIntensity=0,SpecularSharpness=2,FresnelStrength=0}}
     })
@@ -67,9 +65,8 @@ end
 
 local function cover(rule, index)
     local digest = (rule.cover or ""):match("^/user%-images/([0-9a-f]+)%.jpg$")
-    if digest and #digest == 64 then return api .. "covers/" .. digest .. ".jpg" end
-    local image = index % 2 == 0 and "sandworm-riding" or "desert-citadel"
-    return welcomeRoot .. "/image/rulebook-cover/" .. image .. ".png"
+    if digest and #digest == 64 then return Files.resolve(api .. "covers/" .. digest .. ".jpg") end
+    return Files.url(defaultCovers[index % 2 == 0 and 2 or 1])
 end
 
 local function label(name)
@@ -102,7 +99,7 @@ end
 
 local function ruleset(rule, index, x, z, delay)
     local pose = transform(x,0.635,z,1,1,1)
-    local data = square("base", welcomeRoot .. "/obj/table/rail.png" .. mediaVersion, pose)
+    local data = square("base", Files.url("/obj/table/rail.png"), pose)
     data.ChildObjects = {square("cover", cover(rule, index), transform(0,0,0,1,1,1))}
     data.Nickname = rule.name
     data.Description = "Turn to show all rulebooks. Turn again to close them. Flip to play.\nhttps://dune.zone/rulesets/" .. rule.slug

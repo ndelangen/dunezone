@@ -105,7 +105,7 @@ class ShieldTest(unittest.TestCase):
     def test_either_player_can_lower_an_occupied_seats_shield(self):
         mesh = self.shield.data.CustomMesh
         self.assertFalse(mesh.CastShadows)
-        self.assertIn("/shield.obj?v=", mesh.MeshURL)
+        self.assertEqual(mesh.MeshURL, "https://dune.zone/api/tts/v1/shield.obj")
         self.assertEqual(mesh.ColliderURL, mesh.MeshURL.replace("/shield.obj", "/shield-foot.obj"))
         self.case.menu["Lower this shield"]("Red")
         self.assertLess(self.shield.getPosition().y, 0)

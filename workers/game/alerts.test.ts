@@ -9,7 +9,10 @@ import {
   ALERT_MARKER,
   ALERT_WEBHOOK_PATH,
   ALERT_WEBHOOK_SECRET_SHA256,
+  VIDEO_ALERT_EMAIL_TEXT,
+  VIDEO_ALERT_PATH,
   handleAlertWebhook,
+  handleVideoAlert,
 } from './alerts';
 
 const TO = 'alerts-inbox@example.com';
@@ -171,5 +174,47 @@ describe('alert webhook relay', () => {
     await handle(webhook(), ALERT_WEBHOOK_PATH, env, { markers: broken, now });
     await handle(webhook(), ALERT_WEBHOOK_PATH, env, { markers: broken, now: now + 1 });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('flagged video alert', () => {
+  const knock = (secret: string | null = SECRET) =>
+    new Request(`https://dune.zone${VIDEO_ALERT_PATH}`, {
+      method: 'POST',
+      headers: secret === null ? {} : { 'cf-webhook-auth': secret },
+    });
+
+  test('answers try-later when the video email did not go out, so the backend knocks again', async () => {
+    const { env, markers } = relay({
+      VIDEO_ALERT_SECRET_SHA256: SECRET_SHA256,
+      ALERT_EMAIL: { send: vi.fn(async () => Promise.reject(new TypeError('unverified'))) } as unknown as SendEmail,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const response = await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now: laterWindow() });
+    expect(response?.status).toBe(429);
+    warn.mockRestore();
+  });
+
+  test('does not exist until both the inbox and the secret hash are configured', async () => {
+    for (const overrides of [{}, { ALERT_EMAIL_TO: undefined, VIDEO_ALERT_SECRET_SHA256: SECRET_SHA256 }]) {
+      const { env, send, markers } = relay(overrides);
+      expect(await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now: laterWindow() })).toBeNull();
+      expect(send).not.toHaveBeenCalled();
+    }
+  });
+
+  test('emails once per interval for the backend secret only, apart from the Worker issue interval', async () => {
+    const { env, send, markers } = relay({ VIDEO_ALERT_SECRET_SHA256: SECRET_SHA256 });
+    const now = laterWindow();
+    expect((await handleVideoAlert(knock('wrong'), VIDEO_ALERT_PATH, env, { markers, now }))?.status).toBe(401);
+    expect((await handleVideoAlert(knock(null), VIDEO_ALERT_PATH, env, { markers, now }))?.status).toBe(401);
+    expect(send).not.toHaveBeenCalled();
+    expect((await handle(webhook(), ALERT_WEBHOOK_PATH, env, { markers, now }))?.status).toBe(202);
+    expect((await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now }))?.status).toBe(202);
+    expect((await handleVideoAlert(knock(), VIDEO_ALERT_PATH, env, { markers, now: now + 1000 }))?.status).toBe(429);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ to: TO, subject: '[dune.zone] A video was flagged', text: VIDEO_ALERT_EMAIL_TEXT })
+    );
   });
 });

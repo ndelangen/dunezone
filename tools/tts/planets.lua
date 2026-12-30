@@ -1,5 +1,4 @@
 local Planets = {}
-local planetRoot = "https://dune.zone"
 local depth = Tabletop.reserveDepth
 
 local function world(entry, seat, index, width, length)
@@ -12,7 +11,7 @@ local function world(entry, seat, index, width, length)
         Transform = {rotX = 0, rotY = 180, rotZ = 0, scaleX = width / 100, scaleY = 0.0012, scaleZ = length / 100},
         CustomMesh = {
             MeshURL = Pieces.model("/obj/planet/world.obj"),
-            DiffuseURL = planetRoot .. entry.art.path,
+            DiffuseURL = Files.url(entry.art.path),
             ColliderURL = Pieces.model("/obj/planet/support.obj"),
             MaterialIndex = 3, TypeIndex = 4, CastShadows = false, Convex = false,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}

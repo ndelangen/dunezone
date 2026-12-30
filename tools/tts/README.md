@@ -601,7 +601,13 @@ Check the artwork, physics, multiplayer visibility and save recovery in TTS itse
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker
 caches the catalogue, rulesets, rulebook lists and board manifests for 15 minutes,
 faction kits and assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
-shields in R2 by revision. Published artwork can change at its original URL.
+shields in R2 by revision. Existing saves can still request the original URLs.
+
+New starters request a file list with each catalogue entry. Play and TTS
+download matching artwork from the same address. Each file's name is the
+SHA-256 of its final bytes, so updating one model leaves other downloads
+in the player's cache. Saves keep the file list and the original piece
+identities. Two leaders with identical portraits still occupy separate slots.
 
 The draft loads crests as they appear and reuses them when a search brings them
 back. New cards, tokens and ruleset thumbnails use the same progressive JPEG
@@ -620,9 +626,10 @@ An unavailable deck back still leaves the card out of play.
 
 The first reader at a table fetches the published editions for the ruleset. Once the
 table finds books, a saved game keeps those editions and each seat's bookmarks.
-The draft catalogue includes the address and revision of each published faction sheet.
-Dropping a crest opens the PDF directly. Trade and private readers check the
-PDF's ETag so TTS can refresh older copies.
+The first time a player opens a faction sheet, the table requests that PDF's
+file address. Reopening a save checks for newer sheets and keeps the reader's
+page. If the lookup fails, the table can still use the original sheet URL.
+Rulebook downloads check that the edition remains available each time.
 
 Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
 Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click

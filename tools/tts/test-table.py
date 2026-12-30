@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE
 
 
@@ -98,6 +98,10 @@ class TableSupport(unittest.TestCase):
     def supported(self, count):
         self.game.flush(2)
         model, = self.pieces("Custom_Model")
+        mesh = model.data.CustomMesh
+        self.assertEqual(mesh.MeshURL, static_url(f"/obj/table/{count}.obj"))
+        self.assertEqual(mesh.ColliderURL, static_url(f"/obj/table/{count}-collider.obj"))
+        self.assertEqual(mesh.DiffuseURL, static_url("/obj/table/rail.png"))
         floor, = self.pieces("BlockSquare")
         self.assertEqual(floor.getGMNotes(), "dz:table:support")
         self.assertTrue(floor.getLock())

@@ -3,6 +3,7 @@
 import unittest
 from importlib import import_module
 
+from compiled_table import static_url
 from test import to_python
 
 award = import_module("test-award")
@@ -44,12 +45,13 @@ class AwardTrayTest(award.AwardTest):
             self.assertTrue(well.getLock())
             self.assertFalse(well.interactable)
             tray, emblem = to_python(well.data.ChildObjects)
-            self.assertIn(f"/icon/{icon}.obj?", emblem["CustomMesh"]["MeshURL"])
+            self.assertEqual(emblem["CustomMesh"]["MeshURL"], static_url(f"/obj/icon/{icon}.obj"))
             for piece in (tray, emblem):
-                self.assertIn("/copperplate/collider.obj?", piece["CustomMesh"]["ColliderURL"])
+                self.assertEqual(piece["CustomMesh"]["ColliderURL"], static_url("/obj/copperplate/collider.obj"))
             mesh = tray["CustomMesh"]
-            self.assertIn("/wells/tray.obj?", mesh["MeshURL"])
-            self.assertIn("/wells/lot.png?" if key == "current" else "/wells/tray.png?", mesh["DiffuseURL"])
+            self.assertEqual(mesh["MeshURL"], static_url("/obj/wells/tray.obj"))
+            texture = "lot" if key == "current" else "tray"
+            self.assertEqual(mesh["DiffuseURL"], static_url(f"/obj/wells/{texture}.png"))
             origin, offset = well.getPosition(), tray["Transform"]
             self.assertAlmostEqual(origin.x + offset["posX"], x)
             self.assertAlmostEqual(origin.y + offset["posY"], 0.5)

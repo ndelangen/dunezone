@@ -2,11 +2,13 @@ import { PLAY_SEAT_LIMIT_MESSAGE } from '@shared/play/seatLimit';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
 import { PageState } from '@ui/block/PageState';
+import { ImageFilesContext } from '@ui/content/imageFiles';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { Dispatch } from 'react';
 
 import { useCreatableRulesets, useCreateGame, usePlayReadiness } from '@db/play';
+import { useTableImageFiles } from '@app/play/table/useTableImageFiles';
 import { pageHead } from '@app/routes/pageTitle';
 import { useMotionAllowed } from '@app/styles/motion';
 import {
@@ -190,6 +192,7 @@ function CreateGameForm({
     'pending' | 'departing' | 'notice' | 'failure' | 'onCreate' | 'rulesetLink' | 'rulesetCheck' | 'onRecheck'
   >
 >) {
+  const files = useTableImageFiles();
   const createGame = useCreateGame();
   const { departing, stalled, depart } = useDeparture(createGame, dispatch);
   /* The table this page departs for loads while the form is filled in, so its evaluation does not freeze the planet's rise. */
@@ -223,20 +226,22 @@ function CreateGameForm({
         <BackToolbar label="Back to the lobby" renderRoot={(rootProps) => <Link {...rootProps} to="/play" />} />
       </PageLayout.Toolbar>
       <PageLayout.Content>
-        <CreateGamePass
-          {...pass}
-          rulesets={rulesets}
-          rulesetCheck={rulesetCheck}
-          onRecheck={recheck}
-          dispatch={dispatch}
-          pending={createGame.isPending}
-          /* A stalled request lifts the fade, so the page can say why. */
-          departing={departing && !stalled}
-          notice={stalled ? SERVER_UNREACHABLE : departing ? 'Opening the table...' : null}
-          failure={createGame.error ? 'The game could not be created. Try again.' : null}
-          onCreate={depart}
-          rulesetLink={rulesetLink}
-        />
+        <ImageFilesContext value={files}>
+          <CreateGamePass
+            {...pass}
+            rulesets={rulesets}
+            rulesetCheck={rulesetCheck}
+            onRecheck={recheck}
+            dispatch={dispatch}
+            pending={createGame.isPending}
+            /* A stalled request lifts the fade, so the page can say why. */
+            departing={departing && !stalled}
+            notice={stalled ? SERVER_UNREACHABLE : departing ? 'Opening the table...' : null}
+            failure={createGame.error ? 'The game could not be created. Try again.' : null}
+            onCreate={depart}
+            rulesetLink={rulesetLink}
+          />
+        </ImageFilesContext>
       </PageLayout.Content>
     </PageLayout>
   );

@@ -15,11 +15,11 @@ function Weather.annotate(piece, supply, slot)
     for _, member in ipairs(cards or {}) do
         local data = member.asset.data or {}
         local effect = role == storm and data.sectors or data.spiceBlow
-        if effect then hints[Pieces.image(member.front)] = "|" .. JSON.encode({effect = effect}) end
+        if effect then hints[Pieces.printUrl(member.front)] = "|" .. JSON.encode({effect = effect}) end
     end
     for _, card in ipairs(piece.ContainedObjects or {piece}) do
         local _, sheet = next(card.CustomDeck)
-        card.GMNotes = role .. (hints[sheet.FaceURL] or "")
+        card.GMNotes = role .. (hints[Pieces.cardFaces(card, sheet)] or "")
     end
 end
 

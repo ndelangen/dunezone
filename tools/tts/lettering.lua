@@ -32,7 +32,7 @@ function Lettering.short(text, limit, ellipsis)
     return text
 end
 
-local fontRoot = "https://dune.zone/obj/copperplate/"
+local fontRoot = "/obj/copperplate/"
 local tracking = 5
 local function measure(text)
     local width = 0
@@ -125,7 +125,7 @@ local function compose(label, children, height, em, face, origin)
     local text = label.name:upper():gsub("%s+", " "):gsub("’", "'")
     local limit = em and label.width or math.min(3.12, label.width or 2.64)
     local target = em or 0.00385
-    local palette = em and "https://dune.zone/obj/books/foil.png" or fontRoot .. "ink.png"
+    local palette = Files.url(em and "/obj/books/foil.png" or fontRoot .. "ink.png")
     local rows, width = wrap(text, limit / target)
     if em and rows and #rows > 2 then
         rows, width = wrap(text, limit / 0.0044)
@@ -147,8 +147,8 @@ local function compose(label, children, height, em, face, origin)
                 children[#children+1] = {
                     Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
                     Hands = false, Sticky = false, Grid = false, Snap = false,
-                    CustomMesh = {MeshURL = fontRoot .. ch:byte() .. ".obj" .. mediaVersion, DiffuseURL = palette .. mediaVersion,
-                        ColliderURL = fontRoot .. "collider.obj" .. mediaVersion, MaterialIndex = 3, TypeIndex = 4,
+                    CustomMesh = {MeshURL = Pieces.model(fontRoot .. ch:byte() .. ".obj"), DiffuseURL = palette,
+                        ColliderURL = Pieces.model(fontRoot .. "collider.obj"), MaterialIndex = 3, TypeIndex = 4,
                         Convex = false, CastShadows = false,
                         CustomShader = {SpecularIntensity = 0, FresnelStrength = 0, SpecularSharpness = 1}},
                     Transform = {posX = x, posY = height, posZ = z, rotX = 0, rotY = 0, rotZ = 0,

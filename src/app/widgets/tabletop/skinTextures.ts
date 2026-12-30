@@ -10,6 +10,7 @@ import { DataTexture, LinearFilter, RGBAFormat, SRGBColorSpace, Texture, Unsigne
 
 import { drawCustomSkinPixels } from './drawCustomSkinPixels';
 import { drawSkinPixels } from './drawSkinPixels';
+import { tableImageFiles } from './tableImageFiles';
 
 /*
  * A board's skin is an image made once when the board is saved (see src/shared/boards/skins), so the table only downloads it.
@@ -91,7 +92,13 @@ function readAs<T extends Texture>(texture: T, colour: boolean): T {
  * Null when it has not been published.
  */
 async function publishedSkin({ path, colour }: SkinSource, signal: AbortSignal): Promise<SkinTexture | null> {
-  const response = await fetch(path, { signal });
+  const file = await tableImageFiles.resolve(path);
+  signal.throwIfAborted();
+  let response = await fetch(file, { signal });
+  if (!response.ok && file !== path) {
+    tableImageFiles.failed({ source: path, file });
+    response = await fetch(path, { signal });
+  }
   if (!response.ok) {
     return null;
   }
@@ -192,8 +199,11 @@ export function preloadSkins(board: Board, custom: readonly CustomSkinLook[] = [
       continue;
     }
     preloaded.add(id);
-    void fetch(path, { priority: 'low' }).catch(() => {
-      /* Only a head start: the choice loads it again. */
-    });
+    void tableImageFiles
+      .resolve(path)
+      .then((file) => fetch(file, { priority: 'low' }))
+      .catch(() => {
+        /* Only a head start: the choice loads it again. */
+      });
   }
 }

@@ -35,7 +35,7 @@ end
 
 -- A buried collider lets troops slide across the edge of the pad.
 local function rim(piece, stage)
-    if piece and piece.memo ~= mediaVersion then
+    if piece and piece.memo ~= sceneryVersion then
         piece.destruct()
         piece = nil
     end
@@ -49,7 +49,7 @@ local function rim(piece, stage)
                 Hands=false, Sticky=false, Grid=false, Snap=false,
                 CustomMesh={
                     MeshURL=Pieces.model("/obj/vats/pad.obj"),
-                    DiffuseURL="https://dune.zone/obj/wells/tray.png" .. mediaVersion,
+                    DiffuseURL=Files.url("/obj/wells/tray.png"),
                     ColliderURL=Pieces.model("/obj/copperplate/collider.obj"),
                     MaterialIndex=3, TypeIndex=4, Convex=false, CastShadows=false,
                     CustomShader={SpecularIntensity=0, SpecularSharpness=2, FresnelStrength=0}
@@ -57,7 +57,7 @@ local function rim(piece, stage)
                 Transform={posX=0,posY=1,posZ=0,rotX=0,rotY=0,rotZ=0,scaleX=.01,scaleY=.01,scaleZ=.01}
             }}
         }})
-        piece.memo = mediaVersion
+        piece.memo = sceneryVersion
     end
     if not piece then return end
     piece.setColorTint({r=1, g=1, b=1, a=0})

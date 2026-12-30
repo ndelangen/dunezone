@@ -7,7 +7,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, to_python
 
 
@@ -283,13 +283,13 @@ class RevivalTest(RevivalTable):
         self.assertTrue(right.interactable)
         self.assertEqual(right.data.Name, "Custom_Model_Bag")
         self.assertEqual(right.data.CustomMesh.TypeIndex, 6)
-        self.assertIn("/obj/vats/decks.obj", right.data.CustomMesh.MeshURL)
-        self.assertIn("/obj/vats/decks-collider.obj", right.data.CustomMesh.ColliderURL)
+        self.assertEqual(right.data.CustomMesh.MeshURL, static_url("/obj/vats/decks.obj"))
+        self.assertEqual(right.data.CustomMesh.ColliderURL, static_url("/obj/vats/decks-collider.obj"))
         for key in ("DiffuseURL", "MaterialIndex", "CustomShader"):
             self.assertEqual(to_python(left.data.CustomMesh[key]), to_python(right.data.CustomMesh[key]), key)
         left_mark, right_mark = left.data.ChildObjects[1], right.data.ChildObjects[1]
-        self.assertIn("/obj/icon/revival_standalone.obj", left_mark.CustomMesh.MeshURL)
-        self.assertIn("/obj/decal/tarot-deck.obj", right_mark.CustomMesh.MeshURL)
+        self.assertEqual(left_mark.CustomMesh.MeshURL, static_url("/obj/icon/revival_standalone.obj"))
+        self.assertEqual(right_mark.CustomMesh.MeshURL, static_url("/obj/decal/tarot-deck.obj"))
         self.assertEqual(to_python(left_mark.ColorDiffuse), to_python(right_mark.ColorDiffuse))
         for key in ("ColliderURL", "TypeIndex", "MaterialIndex", "CustomShader", "CastShadows"):
             self.assertEqual(to_python(left_mark.CustomMesh[key]), to_python(right_mark.CustomMesh[key]), key)

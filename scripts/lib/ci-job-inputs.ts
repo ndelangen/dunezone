@@ -59,7 +59,7 @@ export const NO_JOB_READS: readonly string[] = [
   '.cursor/**',
   '.vscode/**',
   'skills-lock.json',
-  /* Read by GitHub's sponsor button, Renovate and the code-health workflow, which runs on its own paths. */
+  /* GitHub's sponsor button, Renovate and the independent scanner workflows read these. */
   '.github/FUNDING.yml',
   '.github/requirements/**',
   '.semgrepignore',

@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, pick_factions, responses, start_draft, start_trade, to_python
 
 
@@ -163,7 +163,7 @@ class SceneryTable(unittest.TestCase):
     def check_station_layout(self):
         g = self.game
         crest, well = g.find("dz:faction:1"), g.find("dz:bribes:1")
-        self.assertIn("/obj/icon/spice.obj", well.data.ChildObjects[2].CustomMesh.MeshURL)
+        self.assertEqual(well.data.ChildObjects[2].CustomMesh.MeshURL, static_url("/obj/icon/spice.obj"))
         self.assertAlmostEqual(well.getRotation().y, 0)
         self.assertAlmostEqual(g.find("dz:bribes:2").getRotation().y, 180)
         fallback = g.find("dz:alliance:1")

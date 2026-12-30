@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, responses, to_python
 
 
@@ -106,8 +106,8 @@ class TerrainTest(unittest.TestCase):
         self.assertEqual(len(tile.getAttachments()), 2)
         ink = self.game.mounted["dz:decal:1:1:fit"]
         edge = self.game.mounted["dz:decal:1:1:stroke"]
-        self.assertIn("/obj/outline/icon-city.obj", edge.CustomMesh.MeshURL)
-        self.assertIn("/obj/icon/city.obj", ink.CustomMesh.MeshURL)
+        self.assertEqual(edge.CustomMesh.MeshURL, static_url("/obj/outline/icon-city.obj"))
+        self.assertEqual(ink.CustomMesh.MeshURL, static_url("/obj/icon/city.obj"))
         for prop in ("scaleX", "scaleZ", "posX", "posZ", "rotY"):
             self.assertEqual(ink.Transform[prop], edge.Transform[prop])
         self.assertGreater(ink.Transform.scaleX, 0.011)

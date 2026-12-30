@@ -20,6 +20,7 @@ import { caseSymbol, generateCases } from './tts/cases';
 import { generateDeckCase } from './tts/deckCase';
 import { copperplate } from './tts/letters';
 import { generateMedals } from './tts/medals';
+import { objDigest, objStamp } from './tts/media';
 import { outlineShapes } from './tts/outlines';
 import { generatePlanets } from './tts/planets';
 import { predictionDigits, predictionEmblem } from './tts/prediction';
@@ -84,6 +85,7 @@ function decalFace(shapes: Shape[], segments = 2) {
 }
 
 if (import.meta.main) {
+  rmSync(objStamp, { force: true });
   rmSync(objRoot, { recursive: true, force: true });
   const letters = path.join(objRoot, 'copperplate');
   await copperplate(letters);
@@ -161,5 +163,7 @@ if (import.meta.main) {
     console.error(`\n${failures.length} obj generation failure(s)`);
     process.exit(1);
   }
+  mkdirSync(path.dirname(objStamp), { recursive: true });
+  writeFileSync(objStamp, objDigest());
   console.log(JSON.stringify({ ok: true, generated }));
 }

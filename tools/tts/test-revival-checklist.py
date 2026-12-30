@@ -5,6 +5,7 @@ import math
 import unittest
 from importlib import import_module
 
+from compiled_table import static_url
 from test import to_python
 
 
@@ -266,16 +267,16 @@ class RevivalChecklistTest(revival.RevivalTable):
         g = self.start(count=16)
         coin = g.find("dz:revival:coin")
         mesh = coin.data.CustomMesh
-        self.assertTrue(mesh.MeshURL.split("?")[0].endswith("/obj/vats/revival.obj"))
-        self.assertTrue(mesh.ColliderURL.split("?")[0].endswith("/obj/vats/revival-collider.obj"))
+        self.assertEqual(mesh.MeshURL, static_url("/obj/vats/revival.obj"))
+        self.assertEqual(mesh.ColliderURL, static_url("/obj/vats/revival-collider.obj"))
         emblem = coin.data.ChildObjects[1].CustomMesh.MeshURL
-        self.assertTrue(emblem.split("?")[0].endswith("/obj/icon/revival_standalone.obj"))
+        self.assertEqual(emblem, static_url("/obj/icon/revival_standalone.obj"))
         inner, outer, half_angle = g.tanksArc()
         p = coin.getPosition()
         radius = math.hypot(p.x, p.z)
         self.assertAlmostEqual(radius, (inner + outer) / 2)
         self.assertAlmostEqual(p.y, 0.516)
-        self.assertTrue(mesh.DiffuseURL.split("?")[0].endswith("/obj/wells/tray.png"))
+        self.assertEqual(mesh.DiffuseURL, static_url("/obj/wells/tray.png"))
         # The tile follows the same arc as the Tanks. The width at the
         # centre plus the clearance fixes its angle relative to the tray.
         center_gap = -p.x * math.cos(half_angle) + p.z * math.sin(half_angle)
