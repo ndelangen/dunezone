@@ -202,15 +202,32 @@ export function VideoTile({
   );
 }
 
+/* The marks above a row's title: its category, and its review state unless the place already says it. */
+function RowMarks({ video, category, review }: Readonly<{ video: Video; category: boolean; review: boolean }>) {
+  const unsettled = review && video.review !== 'reviewed';
+  if (!category && !unsettled) {
+    return null;
+  }
+  return (
+    <Group gap="xs">
+      {category ? <CategoryMark video={video} /> : null}
+      {unsettled ? <ReviewMark video={video} /> : null}
+    </Group>
+  );
+}
+
 /**
  * A video as a row: a small picture beside its title, summary and byline, and the whole row opens it.
  * `plain` draws it without a pane of its own, for a row inside a pane.
+ * `review` shows whether an admin has looked;
+ * the admin's own queue turns it off because it says so itself.
  */
 export function VideoRow({
   video,
   plain = false,
   summary = true,
   mark = true,
+  review = true,
   tokens = false,
   current = false,
 }: Readonly<{
@@ -218,6 +235,7 @@ export function VideoRow({
   plain?: boolean;
   summary?: boolean;
   mark?: boolean;
+  review?: boolean;
   tokens?: boolean;
   current?: boolean;
 }>) {
@@ -228,12 +246,7 @@ export function VideoRow({
         <VideoFrame video={video} />
       </div>
       <div className={styles.rowWords}>
-        {mark || video.review !== 'reviewed' ? (
-          <Group gap="xs">
-            {mark ? <CategoryMark video={video} /> : null}
-            <ReviewMark video={video} />
-          </Group>
-        ) : null}
+        <RowMarks video={video} category={mark} review={review} />
         <Text fw={700} lh={1.3} lineClamp={2}>
           <WatchLink video={video} className={styles.open} id={titleId}>
             {video.title}

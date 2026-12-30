@@ -205,7 +205,7 @@ function Queue({
           {entries.map((entry) => (
             <Surface key={entry.id} padding="sm" className={styles.entry}>
               <div>
-                <VideoRow video={entry.video} plain summary={false} mark={false} />
+                <VideoRow video={entry.video} plain summary={false} mark={false} review={false} />
               </div>
               <Stack gap="xs" className={styles.entryNote}>
                 <Group gap="xs">{entry.note}</Group>

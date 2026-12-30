@@ -391,7 +391,7 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
     <div className={styles.related}>
       <ControlBlock
         title="Language"
-        description={'Detected from the video.\nCorrect it if it is wrong.'}
+        description={'Guessed from the title, or picked by the poster.\nCorrect it if it is wrong.'}
         input={
           <Group gap="sm">
             <Tags tags={[edits.language]} empty="Not known yet." />
