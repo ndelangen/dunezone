@@ -159,9 +159,13 @@ function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
   return { ...version, original, cover, shape };
 }
 
+function publicJpeg(source: Response) {
+  return source.headers.get('Content-Type') === 'image/jpeg' && canStore(source);
+}
+
 async function publicJpegTag(source: Response) {
   const etag = source.headers.get('ETag');
-  if (!etag || source.headers.get('Content-Type') !== 'image/jpeg' || !canStore(source)) {
+  if (!etag || !publicJpeg(source)) {
     await cancelBody(source);
     throw new Error('Expected a public JPEG with an ETag.');
   }
@@ -241,14 +245,21 @@ function sourceRequest(spec: ImageSpec, kept: Response | undefined) {
 }
 
 function usableSource(source: Response | null, spec: ImageSpec): source is Response & { status: 200 } {
-  return source?.status === 200 && (!spec.pinned || source.headers.get('ETag') === `"${spec.revision}"`);
+  if (source?.status !== 200) {
+    return false;
+  }
+  return !spec.pinned || source.headers.get('ETag') === `"${spec.revision}"`;
 }
 
 type ImageCache = { cache: PublicCache; key: Request };
 
-async function revalidated(source: Response, kept: Response, spec: ImageSpec, { cache, key }: ImageCache) {
+function sameSource(kept: Response, source: Response) {
   const etag = kept.headers.get(SOURCE_ETAG);
-  if (spec.crest && etag && source.headers.get('ETag') === etag) {
+  return Boolean(etag) && etag === source.headers.get('ETag');
+}
+
+async function revalidated(source: Response, kept: Response, spec: ImageSpec, { cache, key }: ImageCache) {
+  if (spec.crest && sameSource(kept, source)) {
     await rememberCrestHint(cache, key, kept, spec);
   }
   return { png: kept, state: 'hit' as const };
@@ -290,12 +301,7 @@ function unchanged(source: Response | null, spec: ImageSpec): source is Response
   return !spec.pinned && source?.status === 304;
 }
 
-async function refreshImage(env: TtsImages, spec: ImageSpec, entry: ImageCache) {
-  const { cache, key } = entry;
-  const kept = await cache.storage.match(key).catch(() => undefined);
-  if (kept && currentRevision(kept, spec)) {
-    return { png: kept, state: 'hit' as const };
-  }
+async function checkOriginal(env: TtsImages, spec: ImageSpec, entry: ImageCache, kept: Response | undefined) {
   try {
     const source = await env.original(sourceRequest(spec, kept));
     if (kept && unchanged(source, spec)) {
@@ -307,6 +313,15 @@ async function refreshImage(env: TtsImages, spec: ImageSpec, entry: ImageCache) 
     await cancelBody(kept).catch(() => undefined);
     throw error;
   }
+}
+
+async function refreshImage(env: TtsImages, spec: ImageSpec, entry: ImageCache) {
+  const { cache, key } = entry;
+  const kept = await cache.storage.match(key).catch(() => undefined);
+  if (kept && currentRevision(kept, spec)) {
+    return { png: kept, state: 'hit' as const };
+  }
+  return await checkOriginal(env, spec, entry, kept);
 }
 
 /*

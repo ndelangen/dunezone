@@ -35,11 +35,28 @@ function route(path: string): Read | null {
       ? { seconds: LIST_SECONDS, load: (query) => ttsRuleset(query, id) }
       : { seconds: PIECE_SECONDS, load: (query) => ttsFaction(query, id) };
   }
+  return assetRoute(path);
+}
+
+function assetRoute(path: string): Read | null {
   const asset = /^\/api\/tts\/v1\/assets\/([a-z-]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/.exec(path);
   if (asset && captures.includes(asset[1]!)) {
     return { seconds: PIECE_SECONDS, load: (query) => ttsAsset(query, asset[1]!, asset[2]!) };
   }
   return null;
+}
+
+function queryValue(result: unknown) {
+  if (!result || typeof result !== 'object') {
+    throw new Error('Missing public query result');
+  }
+  if (!('status' in result) || result.status !== 'success') {
+    throw new Error('Public query failed');
+  }
+  if (!('value' in result)) {
+    throw new Error('Missing public query result');
+  }
+  return result.value;
 }
 
 function readPublic(origin: string, signal: AbortSignal, fetcher: typeof fetch): TtsQuery {
@@ -54,17 +71,7 @@ function readPublic(origin: string, signal: AbortSignal, fetcher: typeof fetch):
       await cancelBody(response);
       throw new Error('Public query failed');
     }
-    const result = await readBoundedJson(response, 4_000_000, signal);
-    if (!result || typeof result !== 'object') {
-      throw new Error('Missing public query result');
-    }
-    if (!('status' in result) || result.status !== 'success') {
-      throw new Error('Public query failed');
-    }
-    if (!('value' in result)) {
-      throw new Error('Missing public query result');
-    }
-    return result.value;
+    return queryValue(await readBoundedJson(response, 4_000_000, signal));
   };
 }
 

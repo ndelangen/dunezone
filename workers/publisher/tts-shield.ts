@@ -121,9 +121,12 @@ function shieldPng(png: Uint8Array) {
   return new Response(png, { headers: { ...TTS_HEADERS, 'Content-Type': 'image/png' } });
 }
 
-const artworkTypes = ['image/png', 'image/jpeg', 'image/webp'];
+const artworkTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 function publicImage(response: Response | null): response is Response & { body: ReadableStream<Uint8Array> } {
-  return !!response?.body && canStore(response) && artworkTypes.includes(response.headers.get('Content-Type') ?? '');
+  if (!response?.body) {
+    return false;
+  }
+  return canStore(response) && artworkTypes.has(response.headers.get('Content-Type') ?? '');
 }
 
 function currentCrest(
@@ -165,7 +168,10 @@ async function shieldArtwork(services: ShieldServices, art: ShieldArt, signal: A
     return refusal(faction.status);
   }
   const { shieldRevision, token, data } = shieldData.parse(await readBoundedJson(faction, 4_000_000, signal));
-  if (shieldRevision !== revision || !token || !data.hero) {
+  if (shieldRevision !== revision) {
+    return refusal(404);
+  }
+  if (!token || !data.hero) {
     return refusal(404);
   }
   const etag = await crestTag(env.ASSET_BUCKET, id, token);
@@ -173,6 +179,13 @@ async function shieldArtwork(services: ShieldServices, art: ShieldArt, signal: A
     return refusal(503);
   }
   return await fetchArtwork(services, request, { name: data.name, portrait: data.hero.image, token, etag });
+}
+
+function portraitLayers(base: Response, portrait: Response, crest: Artwork['crest'], name: string) {
+  if (!publicImage(base) || !publicImage(portrait)) {
+    return null;
+  }
+  return { base: base.body, portrait: portrait.body, crest, name };
 }
 
 async function fetchArtwork(
@@ -187,8 +200,11 @@ async function fetchArtwork(
     media.fetch(request(art.portrait)),
     readToken(request(art.token)),
   ]);
-  if (publicImage(base) && publicImage(portrait) && currentCrest(crest, art.etag)) {
-    return { base: base.body, portrait: portrait.body, crest: crest.body, name: art.name };
+  if (currentCrest(crest, art.etag)) {
+    const artwork = portraitLayers(base, portrait, crest.body, art.name);
+    if (artwork) {
+      return artwork;
+    }
   }
   await Promise.all([base, portrait, crest].map(cancelBody));
   return refusal(503);
