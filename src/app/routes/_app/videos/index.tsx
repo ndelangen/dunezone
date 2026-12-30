@@ -331,8 +331,16 @@ function CategoryVideos({
     return <Pending>{`Loading ${label.toLowerCase()}`}</Pending>;
   }
   const shown = refined(list.videos, refine);
+  const older = list.more ? (
+    <Notice>{`These are the newest ${list.videos.length} ${label.toLowerCase()}. Older ones are not listed or searched here yet.`}</Notice>
+  ) : null;
   if (shown.length === 0) {
-    return <NoVideos label={label} posted={list.videos.length} />;
+    return (
+      <>
+        <NoVideos label={label} posted={list.videos.length} />
+        {older}
+      </>
+    );
   }
   return (
     <>
@@ -341,9 +349,7 @@ function CategoryVideos({
           <VideoTile key={video.id} video={video} tokens />
         ))}
       </TileGrid>
-      {list.more ? (
-        <Notice>{`These are the newest ${list.videos.length} ${label.toLowerCase()}. Older ones are not listed or searched here yet.`}</Notice>
-      ) : null}
+      {older}
     </>
   );
 }

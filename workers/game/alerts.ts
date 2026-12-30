@@ -69,8 +69,8 @@ async function alreadySent(markers: AlertMarkers, now: number, marker = ALERT_MA
 
 /**
  * Sends the fixed email.
- * A failure is logged as a warning and still answered 202: an error or a 5xx would itself become a
- * Workers issue and post here again, and the interval already bounds that to one attempt per ten minutes.
+ * A failure is logged as a warning and reported to the caller, never thrown.
+ * The Issues route still answers 202 whatever the outcome: an error or a 5xx would itself become a Workers issue and post here again, and the interval already bounds that to one attempt per ten minutes.
  */
 async function sendAlert(
   binding: SendEmail,
@@ -168,6 +168,6 @@ export async function handleVideoAlert(
     subject: '[dune.zone] A video was flagged',
     text: VIDEO_ALERT_EMAIL_TEXT,
   });
-  /* An email that did not go out is said so, and the backend knocks again later. */
-  return answer(sent ? 202 : 502);
+  /* An email that did not go out is answered as "try later", so the backend knocks again; never a 5xx, which would itself become a Workers issue. */
+  return sent ? answer(202) : answer(429, { 'Retry-After': String(ALERT_INTERVAL_SECONDS) });
 }
