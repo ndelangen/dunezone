@@ -57,10 +57,8 @@ class SkinTest(unittest.TestCase):
 
         game.WebRequest.get = hold
 
-    def load(self, revisions, *, stage="draft", supplement=False, fixtures=None, pending=None):
+    def saved_board(self, fixtures, revisions, stage, supplement):
         rules, board = revisions
-        if fixtures is None:
-            fixtures = responses()
         source = fixtures["rulesets/r"]["board"]
         self.board = fixtures["boards/plain"]
         if rules:
@@ -76,12 +74,20 @@ class SkinTest(unittest.TestCase):
             saved["extra"] = "more"
         if stage == "swap":
             saved["picks"] = [dict(id=prefix * 32, seat=i, ready=True) for i, prefix in enumerate(("a", "b"), 1)]
+        return saved
+
+    def restore(self, fixtures, saved, pending=None):
         game = self.start_table(fixtures)
         if pending is not None:
             self.hold_requests(game, pending)
         game.onLoad(json.dumps(saved))
         game.flush()
         return game
+
+    def load(self, revisions, stage="draft", supplement=False):
+        fixtures = responses()
+        saved = self.saved_board(fixtures, revisions, stage, supplement)
+        return self.restore(fixtures, saved)
 
     def check_classic(self, mesh):
         self.assertTrue(mesh.MeshURL.endswith("boards/b/0.obj"))
@@ -143,7 +149,8 @@ class SkinTest(unittest.TestCase):
         )
         fixtures["boards/ridge"] = {**fixtures["boards/plain"], **next_board, "skinFingerprint": NEW}
         pending = {}
-        game = self.load((OLD, NEW), supplement=True, fixtures=fixtures, pending=pending)
+        saved = self.saved_board(fixtures, (OLD, NEW), stage="draft", supplement=True)
+        game = self.restore(fixtures, saved, pending)
         supply = game.find("dz:draft:supply")
         self.assertFalse(supply.getLock())
         self.assertGreater(supply.getPosition().y, 0)

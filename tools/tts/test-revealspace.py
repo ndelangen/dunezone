@@ -10,12 +10,18 @@ wheel = import_module("test-wheel")
 pair = import_module("test-wheel-pair")
 
 
-def obstacle(table, tag, position, size=(1, 1), *, kind="Custom_Tile"):
+TILE = ("Custom_Tile", 1, 1)
+CARD = ("CardCustom", 2.1, 3.2)
+STACK = ("Stack", 1, 1)
+
+
+def obstacle(table, tag, position, shape=TILE):
+    kind, width, depth = shape
     x, y, z = position
     data = dict(Name=kind, GMNotes=tag, Locked=True, Transform=dict(posX=x, posY=y, posZ=z))
     piece = table.game.spawnObjectData(table.lua.table_from(dict(data=data), recursive=True))
     center = piece.getPosition()
-    size = table.lua.table(x=size[0], z=size[1])
+    size = table.lua.table(x=width, z=depth)
     piece.getBounds = lambda: table.lua.table(center=center, size=size)
     return piece
 
@@ -106,8 +112,8 @@ class RevealSpaceTest(unittest.TestCase):
         # A manually placed wheel may already sit on loose pieces.
         obstacle(self.table, "dz:troop:1:1", (0, 0.8, 0))
         for tag in ("dz:terrain:1", "dz:map", "dz:letters:1", "dz:table:6", "dz:storm"):
-            obstacle(self.table, tag, (0, 0.8, 0), (60, 60))
-        obstacle(self.table, "dz:parked:order:1", (0, -2, 4), (5, 5))
+            obstacle(self.table, tag, (0, 0.8, 0), ("Custom_Tile", 60, 60))
+        obstacle(self.table, "dz:parked:order:1", (0, -2, 4), ("Custom_Tile", 5, 5))
         self.game.w.type = "Custom_Model"
         self.game.w.getBounds = lambda: self.fail("A wheel must not block its own cards")
         self.prepare("White", (0, 0), 3, 1)
@@ -119,10 +125,10 @@ class RevealSpaceTest(unittest.TestCase):
 
     def test_existing_card_and_locked_stack_block_extra_rows(self):
         self.prepare("White", (0, 0), 3, 1)
-        card = obstacle(self.table, "", (1.8, 0.8, 7.42), (2.1, 3.2), kind="CardCustom")
+        card = obstacle(self.table, "", (1.8, 0.8, 7.42), CARD)
         # Use the collider center and extents, even when the origin is elsewhere.
         card.setPosition(self.table.lua.table(8, 1, 7.42))
-        stack = obstacle(self.table, "dz:troop:2:1", (0, 0.8, -3.97), kind="Stack")
+        stack = obstacle(self.table, "dz:troop:2:1", (0, 0.8, -3.97), STACK)
         self.reveal()
         first, second, last = self.check_layout()
         self.assertAlmostEqual(first[1], 3.97)
@@ -134,7 +140,7 @@ class RevealSpaceTest(unittest.TestCase):
 
     def test_reserves_destination_of_a_card_still_moving(self):
         self.prepare("White", (0, 0), 1, 1)
-        card = obstacle(self.table, "dz:treachery", (11, 0.8, 0), (2.1, 3.2), kind="CardCustom")
+        card = obstacle(self.table, "dz:treachery", (11, 0.8, 0), CARD)
         card.getPositionSmooth = lambda: self.table.lua.table(x=0, y=0.8, z=3.97)
         self.reveal(reload=True)
         point, = self.check_layout()

@@ -113,7 +113,7 @@ class AuctionOrderTest(unittest.TestCase):
     def setUpClass(cls):
         award.AwardTest.setUpClass()
 
-    def open(self, size, count, *, cut=Cut.NORMAL, fresh=False, frames=None):
+    def prepare(self, size, count, fresh=False, cut=Cut.NORMAL):
         self.table = award.AwardTest()
         self.table.new_table()
         self.table.execute(PILES)
@@ -125,10 +125,12 @@ class AuctionOrderTest(unittest.TestCase):
         game.pack("reserve", 2, 200000)
         game.play.auction.count = count
         game.Decks.phase(game.play)
-        game.dealLots(frames)
         self.cards = [str(100001 + i) for i in range(size)]
-        if frames is None:
-            self.assert_offer(0, count or 2)
+
+    def open(self, size, count, fresh=False, cut=Cut.NORMAL):
+        self.prepare(size, count, fresh=fresh, cut=cut)
+        self.game.dealLots(None)
+        self.assert_offer(0, count or 2)
 
     def reload_flight(self):
         self.assertTrue(self.game.Decks.dealing())
@@ -186,7 +188,8 @@ class AuctionOrderTest(unittest.TestCase):
                     self.assert_offer(index, 4)
 
     def test_prepared_cards_wait_for_a_player_to_start_even_after_reload(self):
-        self.open(8, 4, frames=240)
+        self.prepare(8, 4)
+        self.game.dealLots(240)
         self.assertEqual(self.game.play.auction.prepared, self.game.play.phaseStep)
         self.table.reload()
         self.table.execute("""
@@ -209,7 +212,8 @@ class AuctionOrderTest(unittest.TestCase):
         self.assert_offer(0, 4)
 
     def test_start_rejects_a_replacement_first_card(self):
-        self.open(8, 4, frames=240)
+        self.prepare(8, 4)
+        self.game.dealLots(240)
         self.table.execute("""
             local initial = at("current")
             initial.setPosition({30,2,20})
@@ -224,7 +228,8 @@ class AuctionOrderTest(unittest.TestCase):
         self.assert_offer(0, 4)
 
     def test_prepared_card_stays_bound_through_drops_and_reload(self):
-        self.open(8, 4, frames=240)
+        self.prepare(8, 4)
+        self.game.dealLots(240)
         self.table.execute("""
             first = at("current")
             first.setPosition({30,2,20})
@@ -255,7 +260,8 @@ class AuctionOrderTest(unittest.TestCase):
         self.assert_returned()
 
     def test_prepared_opener_follows_eligibility_without_recording_passes(self):
-        self.open(8, 4, frames=240)
+        self.prepare(8, 4)
+        self.game.dealLots(240)
         self.table.execute("""
             spiceCases(9)
             assert(play.bidder.turn == 2)
@@ -395,7 +401,8 @@ class AuctionOrderTest(unittest.TestCase):
         for count, frames in ((4, 8), (4, 36), (2, 36), (1, 8)):
             for fresh in (False, True):
                 with self.subTest(count=count, frames=frames, fresh=fresh):
-                    self.open(9, count, fresh=fresh, frames=frames)
+                    self.prepare(9, count, fresh=fresh)
+                    self.game.dealLots(frames)
                     self.reload_flight()
                     self.start_prepared()
                     self.assert_offer(0, count)
@@ -424,7 +431,8 @@ class AuctionOrderTest(unittest.TestCase):
             for frames in (0, 1):
                 for fresh in (False, True):
                     with self.subTest(count=count, frames=frames, fresh=fresh):
-                        self.open(9, count, cut=Cut.REVERSED, fresh=fresh, frames=frames)
+                        self.prepare(9, count, cut=Cut.REVERSED, fresh=fresh)
+                        self.game.dealLots(frames)
                         # TTS finishes spawning the halves even though the old Lua callbacks are gone.
                         self.table.script = self.table.script.replace("return Decks,", """
                             Wait.frames(function()
@@ -441,7 +449,8 @@ class AuctionOrderTest(unittest.TestCase):
         for count in (4, 8):
             for replace in (False, True):
                 with self.subTest(count=count, replace=replace):
-                    self.open(9, count, frames=0, fresh=True, cut=Cut.PENDING)
+                    self.prepare(9, count, fresh=True, cut=Cut.PENDING)
+                    self.game.dealLots(0)
                     self.game.deferSplit = False
                     if replace:
                         self.game.at("treachery").destruct()
@@ -456,7 +465,8 @@ class AuctionOrderTest(unittest.TestCase):
                         self.assert_offer(0, count)
 
     def test_reload_waits_for_a_pending_native_cut_without_repeating_it(self):
-        self.open(9, 4, frames=0, cut=Cut.PENDING)
+        self.prepare(9, 4, cut=Cut.PENDING)
+        self.game.dealLots(0)
         self.game.deferSplit = False
         self.table.script = self.table.script.replace("return Decks,", """
             local draw = at("treachery")
@@ -469,7 +479,8 @@ class AuctionOrderTest(unittest.TestCase):
         self.assert_offer(0, 4)
 
     def test_reload_leaves_changed_halves_in_the_draw_slot(self):
-        self.open(9, 4, frames=1)
+        self.prepare(9, 4)
+        self.game.dealLots(1)
         top, = [piece for piece in self.game.getObjects().values()
                 if piece.type == "Deck" and piece.getQuantity() == 4]
         cards = top.data.ContainedObjects
@@ -497,7 +508,8 @@ class AuctionOrderTest(unittest.TestCase):
     def test_reload_during_the_deal_leaves_a_replacement_draw_alone(self):
         for frames in (20, 36):
             with self.subTest(frames=frames):
-                self.open(9, 4, frames=frames)
+                self.prepare(9, 4)
+                self.game.dealLots(frames)
                 self.game.at("treachery").destruct()
                 self.game.pack("treachery", 5, 300000)
                 self.reload_flight()
@@ -508,7 +520,8 @@ class AuctionOrderTest(unittest.TestCase):
                 self.assertEqual(self.order("treachery"), [str(i) for i in range(300001, 300006)])
 
     def test_reload_cannot_offer_a_queue_reordered_in_flight(self):
-        self.open(9, 4, frames=8)
+        self.prepare(9, 4)
+        self.game.dealLots(8)
         queue, = [piece for piece in self.game.getObjects().values()
                   if piece.type == "Deck" and piece.getQuantity() == 4]
         self.assertTrue(queue.getLock())

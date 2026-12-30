@@ -10,14 +10,19 @@ from itertools import combinations, product
 supplies = import_module("test-supplies")
 
 
-def token(name, back=None, *, kind="token-disc", copies=1, size=1, version=1):
+def token(name, back=None, kind="token-disc", version=1):
     family = "gear-tokens" if kind == "token-tech" else "round-tokens"
     front = f"/published/{family}/{name}/token.jpg"
     return dict(
-        asset=dict(type=kind, id=name, slug=name, name=name, data=dict(physicalSize=size)),
+        asset=dict(type=kind, id=name, slug=name, name=name, data=dict(physicalSize=1)),
         front=front, back=f"/published/{family}/{back}.back/token.jpg?v={version}" if back else front,
-        backMode="reference" if back else "same", count=copies,
+        backMode="reference" if back else "same", count=1,
     )
+
+
+def token_stack(item, copies, size=1):
+    asset = dict(item["asset"], data=dict(physicalSize=size))
+    return dict(item, asset=asset, count=copies)
 
 
 class DiscoveryTest(unittest.TestCase):
@@ -94,7 +99,7 @@ class DiscoveryTest(unittest.TestCase):
 
     def test_all_draw_cases_are_available_before_the_opening_storm(self):
         self.bundle("discovery", token("shrine", "hiereg"), token("stash", "smuggler"))
-        self.bundle("techToken", token("customs", kind="token-tech", copies=2))
+        self.bundle("techToken", token_stack(token("customs", kind="token-tech"), 2))
         cases = self.deal()
         self.assertEqual(len(cases), 3)
         for case in cases:
@@ -227,7 +232,7 @@ class DiscoveryTest(unittest.TestCase):
         self.assertAlmostEqual(loose.getPosition().y, 0.7)
 
     def test_discovery_piles_follow_the_back_and_keep_the_contents_secret(self):
-        self.bundle("discovery", token("cistern", "hiereg", size=2, copies=2),
+        self.bundle("discovery", token_stack(token("cistern", "hiereg"), 2, size=2),
                     token("stash", "smuggler"), token("shrine", "hiereg", version=2))
         cases = self.deal()
         self.assertEqual(len(cases), 2)
@@ -382,7 +387,7 @@ class DiscoveryTest(unittest.TestCase):
 
     def test_mixed_bundle_does_not_hide_unrelated_tokens_or_leak_a_front(self):
         self.bundle("discovery", token("shrine", "hiereg"), token("water", kind="token-tech"),
-                    token("plate", kind="token-plate", copies=2))
+                    token_stack(token("plate", kind="token-plate"), 2))
         self.bundle("custom", token("ordinary", "hiereg"))
         self.table.slots.append(dict(slot="custom", asset=self.table.deck("surprise", "treachery")))
         self.assertEqual(len(self.deal()), 2)
@@ -431,6 +436,25 @@ class DiscoveryTest(unittest.TestCase):
         for case in cases:
             self.assertEqual(self.game.find(case.getGMNotes()).getQuantity(), 0)
 
+    def check_ring_clearance(self, cases):
+        deck = self.game.find("More decks and tokens")
+        middle = -math.radians(deck.getRotation().y)
+        for case in cases:
+            p, scale = case.getPosition(), case.getScale().x
+            r = .795 * scale
+            self.assertAlmostEqual(case.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
+            self.assertGreater(math.hypot(p.x, p.z) - r, 19.709)
+            self.assertLess(math.hypot(p.x, p.z) + r, 21.301)
+            self.assertLess(abs(math.atan2(p.x, -p.z) - middle) + .113 / 3 * scale, .1131)
+            self.assertGreater(-p.z - r, 3.34 + 1.55)
+
+    def check_case_spacing(self, cases):
+        for a, b in combinations(cases, 2):
+            p, q = a.getPosition(), b.getPosition()
+            scale = a.getScale().x + b.getScale().x
+            if abs(math.hypot(p.x, p.z) - math.hypot(q.x, q.z)) < .795 * scale:
+                self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), .74 * scale)
+
     def test_homebrew_piles_clear_the_market_tanks_and_ring(self):
         for count in (1, 2, 3, 4, 6, 7, 12, 24, 50):
             with self.subTest(count=count):
@@ -441,21 +465,8 @@ class DiscoveryTest(unittest.TestCase):
                 self.assertEqual(len(cases), count + 1)
                 self.open_storm()
                 self.finish_storm()
-                deck = self.game.find("More decks and tokens")
-                middle = -math.radians(deck.getRotation().y)
-                for case in cases:
-                    p, scale = case.getPosition(), case.getScale().x
-                    r = .795 * scale
-                    self.assertAlmostEqual(case.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
-                    self.assertGreater(math.hypot(p.x, p.z) - r, 19.709)
-                    self.assertLess(math.hypot(p.x, p.z) + r, 21.301)
-                    self.assertLess(abs(math.atan2(p.x, -p.z) - middle) + .113 / 3 * scale, .1131)
-                    self.assertGreater(-p.z - r, 3.34 + 1.55)
-                for a, b in combinations(cases, 2):
-                    p, q = a.getPosition(), b.getPosition()
-                    scale = a.getScale().x + b.getScale().x
-                    if abs(math.hypot(p.x, p.z) - math.hypot(q.x, q.z)) < .795 * scale:
-                        self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), .74 * scale)
+                self.check_ring_clearance(cases)
+                self.check_case_spacing(cases)
 
     def test_no_draw_cases_without_matching_tokens(self):
         self.bundle("custom", token("ordinary", "smuggler"))

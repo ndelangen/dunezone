@@ -11,6 +11,33 @@ from compiled_table import fresh_save
 from test import TABLE, choose_prediction, finish_setup, prediction_buttons, responses, to_python
 
 
+def prediction_seats(fixtures, count, faction_name):
+    rows = fixtures["rulesets/r"]["factions"]
+    rows[2:] = []
+    for letter in "efghijklmnopqr"[:count-2]:
+        row = dict(rows[1], id=letter * 32, name=letter, slug=letter, familyId=letter)
+        rows.append(row)
+        fixtures["factions/" + row["id"]] = fixtures["factions/" + rows[1]["id"]]
+    # Rotate the predicting chair as well as changing the size of the table.
+    rows[0], rows[-1] = rows[-1], rows[0]
+    if faction_name:
+        rows[0]["name"] = faction_name
+    return rows
+
+
+def prediction_cards(faction, leaders):
+    faction["prediction"] = "/published/cards/test/prediction.jpg"
+    back = "/published/cards/test/back.jpg"
+    faction["cardbacks"] = dict(prediction=back, traitor=back)
+    names = [str(i) for i in range(leaders)]
+    faction["data"]["leaders"] = [dict(memberId=name, name=name) for name in names]
+    for kind in ("leaders", "traitors"):
+        faction[kind] = [dict(memberId=name, front=f"/published/{kind}/test/{name}.jpg") for name in names]
+    forecast = faction["data"]["extraPhases"][0]
+    faction["data"]["extraPhases"] = [dict(forecast, id="first", before="traitors"), forecast]
+    return forecast
+
+
 class PredictionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -18,26 +45,9 @@ class PredictionTest(unittest.TestCase):
 
     def deal(self, count, leaders, paired=False, faction_name=None):
         fixtures = responses()
-        rows = fixtures["rulesets/r"]["factions"]
-        rows[2:] = []
-        for letter in "efghijklmnopqr"[:count-2]:
-            row = dict(rows[1], id=letter * 32, name=letter, slug=letter, familyId=letter)
-            rows.append(row)
-            fixtures["factions/" + row["id"]] = fixtures["factions/" + rows[1]["id"]]
-        # Rotate the predicting chair as well as changing the size of the table.
-        rows[0], rows[-1] = rows[-1], rows[0]
-        if faction_name:
-            rows[0]["name"] = faction_name
+        rows = prediction_seats(fixtures, count, faction_name)
         faction = fixtures["factions/" + rows[-1]["id"]]
-        faction["prediction"] = "/published/cards/test/prediction.jpg"
-        back = "/published/cards/test/back.jpg"
-        faction["cardbacks"] = dict(prediction=back, traitor=back)
-        names = [str(i) for i in range(leaders)]
-        faction["data"]["leaders"] = [dict(memberId=name, name=name) for name in names]
-        for kind in ("leaders", "traitors"):
-            faction[kind] = [dict(memberId=name, front=f"/published/{kind}/test/{name}.jpg") for name in names]
-        forecast = faction["data"]["extraPhases"][0]
-        faction["data"]["extraPhases"] = [dict(forecast, id="first", before="traitors"), forecast]
+        forecast = prediction_cards(faction, leaders)
         if paired:
             faction["emblemObj"] = "/obj/emblem/bene-gesserit.obj"
             other = fixtures["factions/" + rows[0]["id"]]
