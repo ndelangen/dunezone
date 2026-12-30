@@ -5,8 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { LuaLibImportKind, LuaTarget, Transpiler, type CompilerOptions } from 'typescript-to-lua';
 
-/** Type-check Play's declarations, then emit only the arithmetic. TTS loads a single Lua chunk. */
-export function battleDialingLua(): string {
+function compileDialing() {
   const file = fileURLToPath(new URL('../../src/shared/play/battleDialing.ts', import.meta.url));
   const options: CompilerOptions = {
     target: ts.ScriptTarget.ES2023,
@@ -36,8 +35,18 @@ export function battleDialingLua(): string {
   if (diagnostics.length) {
     throw new Error(ts.formatDiagnostics(diagnostics, ts.createCompilerHost(options)));
   }
+  return modules;
+}
+
+/** TTS loads the shared arithmetic as a single chunk without a module loader. */
+export function battleDialingLua(): string {
+  const modules = compileDialing();
+  if (modules.length !== 1) {
+    throw new Error(`Expected one battle rules module, received ${modules.length}.`);
+  }
   const [lua] = modules;
-  if (!lua || modules.length !== 1 || /\brequire\b/.test(lua)) {
+  const standalone = lua && !/\brequire\b/.test(lua);
+  if (!standalone) {
     throw new Error('Battle rules must compile to a single self-contained Lua module.');
   }
 

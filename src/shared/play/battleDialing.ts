@@ -33,28 +33,41 @@ type SupportChoices = {
   bySpice: Partial<Record<number, Allocation>>;
 };
 
+type SupportBatch = { index: number; quantity: number; cost: number; gain: number };
+
+function offerSupport(choices: SupportChoices, from: Allocation, batch: SupportBatch) {
+  const spice = from.spice + batch.cost;
+  if (spice > choices.limit) {
+    return true;
+  }
+  const gain = from.gain + batch.gain;
+  const current = choices.bySpice[spice];
+  const improves = !current || gain > current.gain;
+  if (!improves) {
+    return true;
+  }
+  if (!current) {
+    if (choices.amounts.length >= 100_000) {
+      return false;
+    }
+    choices.amounts.push(spice);
+    choices.highest = Math.max(choices.highest, spice);
+  }
+  choices.bySpice[spice] = { spice, gain, previous: from, index: batch.index, quantity: batch.quantity };
+  return true;
+}
+
 function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: number, quantity: number) {
-  const { amounts, bySpice, limit } = choices;
-  const cost = quantity * face.supportCost;
-  const gain = quantity * (face.supportedStrength - face.strength);
+  const { amounts, bySpice } = choices;
+  const batch = {
+    index,
+    quantity,
+    cost: quantity * face.supportCost,
+    gain: quantity * (face.supportedStrength - face.strength),
+  };
   /* Snapshot the previous choices so even free troops count only once per batch. */
   const previous = amounts.map((spent) => bySpice[spent]!);
-  for (const from of previous) {
-    const spice = from.spice + cost;
-    const current = bySpice[spice];
-    const improves = !current || from.gain + gain > current.gain;
-    if (spice <= limit && improves) {
-      if (!current) {
-        if (amounts.length >= 100_000) {
-          return false;
-        }
-        amounts.push(spice);
-        choices.highest = Math.max(choices.highest, spice);
-      }
-      bySpice[spice] = { spice, gain: from.gain + gain, previous: from, index, quantity };
-    }
-  }
-  return true;
+  return previous.every((from) => offerSupport(choices, from, batch));
 }
 
 /** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */

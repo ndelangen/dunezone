@@ -160,18 +160,7 @@ export function inspectPublisherAssets(directory: string): PublisherAssetReport 
   };
 }
 
-export function assemblePublisherAssets(
-  appDirectory: string,
-  publisherDirectory: string,
-  headersFile: string,
-  ttsStarter: string,
-  convexUrl = process.env.VITE_CONVEX_URL
-): PublisherAssetReport {
-  assertDirectory(appDirectory, 'Application build');
-  assertDirectory(publisherDirectory, 'Publisher capture build');
-  if (!existsSync(headersFile)) {
-    throw new Error(`Publisher Static Assets headers file is missing: ${headersFile}`);
-  }
+function checkOutputLinks(appDirectory: string) {
   /**
    * These files get overwritten before the final link check.
    * Never follow a link to a local save.
@@ -181,7 +170,9 @@ export function assemblePublisherAssets(
       throw new Error(`Static Assets cannot include a symbolic link: ${relative}`);
     }
   }
+}
 
+function copyAppAssets(appDirectory: string, publisherDirectory: string) {
   const captureEntries = new Set(['publisher-capture', 'publisher-capture.html']);
   for (const entry of readdirSync(publisherDirectory, { withFileTypes: true })) {
     if (!captureEntries.has(entry.name)) {
@@ -195,6 +186,23 @@ export function assemblePublisherAssets(
       force: true,
     });
   }
+}
+
+export function assemblePublisherAssets(
+  appDirectory: string,
+  publisherDirectory: string,
+  headersFile: string,
+  ttsStarter: string,
+  convexUrl = process.env.VITE_CONVEX_URL
+): PublisherAssetReport {
+  assertDirectory(appDirectory, 'Application build');
+  assertDirectory(publisherDirectory, 'Publisher capture build');
+  if (!existsSync(headersFile)) {
+    throw new Error(`Publisher Static Assets headers file is missing: ${headersFile}`);
+  }
+  checkOutputLinks(appDirectory);
+  copyAppAssets(appDirectory, publisherDirectory);
+
   const shell = path.join(publisherDirectory, '_shell.html');
   if (!existsSync(shell)) {
     throw new Error('Application build is missing the TanStack SPA shell');
