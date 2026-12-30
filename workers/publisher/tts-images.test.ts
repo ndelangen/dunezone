@@ -9,6 +9,7 @@ import { SKIN_IMAGE_SIZE } from '../../src/shared/boards/skins/skinBasics';
 import { USER_IMAGE_THUMB_EDGE_PX } from '../../src/shared/user-images/contract';
 import { putComponentEnvelope } from './component-r2';
 import { handlePublicAssetRequest } from './delivery';
+import { pendingImageKey } from './table-publication';
 import { jpegBytes, memoryCache, memoryR2Bucket, pngBytes } from './test-helpers';
 import { ttsRuleset } from './tts-data';
 import { handleTtsImage } from './tts-images';
@@ -98,7 +99,7 @@ test('battle card previews have smooth corners and their own cache entry beside 
   expect(Buffer.from(await (await read(path + '.png?v=one')).bytes())).toEqual(image);
   expect(storage.stored.size).toBe(2);
   expect(original).toHaveBeenCalledTimes(2);
-  expect(original.mock.calls[1]![0].url).toBe(`https://dune.zone/published/${path}.jpg`);
+  expect(original.mock.calls[1]![0].url).toBe(`https://dune.zone/published/${path}.jpg?v=one`);
 });
 
 test('crests, leaders and troops use circular previews while preserving exact leader revisions', async () => {
@@ -316,7 +317,7 @@ test('a HEAD request warms the PNG from the public JPEG without forwarding crede
   expect(head.headers.get('Content-Type')).toBe('image/png');
   expect(head.headers.get('Content-Length')).toBe(String(png.byteLength));
   const request = original.mock.calls[0]![0];
-  expect(request.url).toBe(`https://dune.zone/published/spice-cards/${id}/card.jpg`);
+  expect(request.url).toBe(`https://dune.zone/published/spice-cards/${id}/card.jpg?v=one`);
   expect(request.method).toBe('GET');
   expect([...request.headers]).toEqual([]);
   expect(output).toHaveBeenCalledExactlyOnceWith({ format: 'image/png' });
@@ -326,6 +327,33 @@ test('a HEAD request warms the PNG from the public JPEG without forwarding crede
   expect(original).toHaveBeenCalledTimes(1);
   expect(storage.stored.size).toBe(1);
   expect([...storage.stored.values()][0]!.headers.get('Cache-Control')).toBe('public, max-age=3600');
+});
+
+test('direct TTS images wait for promotion before caching the requested revision', async () => {
+  const { read, bucket, storage, input, usePublications } = setup();
+  const key = `spice-cards/${id}/card.jpg`;
+  const card = (background: string) =>
+    sharp({ create: { width: 900, height: 1263, channels: 3, background } })
+      .jpeg({ progressive: true })
+      .toBuffer();
+  const next = await card('#345678');
+  await bucket.put(key, await card('#123456'));
+  await bucket.put(pendingImageKey(key), next, { customMetadata: { cacheToken: revisionB } });
+  usePublications();
+
+  for (const path of [key, spice]) {
+    const response = await read(path + '?v=' + revisionB);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  }
+  expect(input).not.toHaveBeenCalled();
+  expect(storage.stored.size).toBe(0);
+
+  await bucket.put(key, next);
+  bucket.objects.delete(pendingImageKey(key));
+  const promoted = await read(key + '?v=' + revisionB);
+  expect(Buffer.from(await promoted.bytes())).toEqual(next);
+  expect((await read(key + '?v=' + revisionB)).headers.get('X-Public-Cache')).toBe('hit');
 });
 
 test('only a new source ETag replaces the token PNG, regardless of the number of revision hints', async () => {
@@ -369,6 +397,7 @@ test.each([revisionA, 'local-fixture', 'revision_2.0~A', 'art%20version%3A1'])(
     const previewPath = draft!.factions[0]!.token!.replace('/published/', '').replace('.jpg', '.png');
     expect(previewPath).toBe(crest + '?v=' + revision);
     expect((await read(previewPath)).headers.get('X-Public-Cache')).toBe('miss');
+    expect(new URL(original.mock.calls[0]![0].url).searchParams.get('v')).toBe(decodeURIComponent(revision));
     const head = vi.spyOn(bucket, 'head');
     const get = vi.spyOn(bucket, 'get');
     expect((await read(crest + '?v=' + revision)).headers.get('X-Public-Cache')).toBe('hit');
@@ -385,7 +414,8 @@ test.each([
   [revisionA, preview],
 ])('the two crest URLs share one PNG after validating %s then %s', async (first, second) => {
   const { read, bucket, original, storage, output, usePublications } = setup();
-  await bucket.put(`faction-tokens/${id}/token.jpg`, jpeg);
+  const key = `faction-tokens/${id}/token.jpg`;
+  await bucket.put(key, jpeg);
   const head = vi.spyOn(bucket, 'head');
   const get = vi.spyOn(bucket, 'get');
   usePublications();
@@ -404,7 +434,8 @@ test.each([
       expect(hit.headers.has('X-TTS-Revision')).toBe(false);
       expect(await hit.bytes()).toEqual(png);
     }
-    expect(head).toHaveBeenCalledTimes(2);
+    expect(head).toHaveBeenCalledTimes(3);
+    expect(head).toHaveBeenCalledWith(pendingImageKey(key));
     expect(get).toHaveBeenCalledTimes(1);
     expect(original).toHaveBeenCalledTimes(2);
     expect(output).toHaveBeenCalledTimes(1);

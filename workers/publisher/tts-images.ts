@@ -156,10 +156,14 @@ function imageRevision(params: URLSearchParams, target: ImageTarget): ImageRevis
 
 function sourceUrl(url: URL, path: string, version: ImageRevision, render: Rendering) {
   const { pinned } = version;
+  const hint = url.searchParams.get('v');
   const original = new URL(path, url.origin);
   /* A pin selects the exact image even during the leader lookup's 60-second cache lifetime. */
   if (pinned) {
     original.searchParams.set('componentRevision', version.revision);
+  } else if (version.revision && hint) {
+    /* Delivery checks pending promotions against the original token. Crest cache headers encode it. */
+    original.searchParams.set('v', hint);
   }
   url.search = pinned ? '?pinned' : '';
   if (render.format === 'plan') {
