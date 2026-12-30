@@ -61,6 +61,30 @@ function matchesRevision(request: Request, etag: string) {
   return conditional?.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === etag);
 }
 
+async function leaderFileResponse(
+  request: Request,
+  { preferTableFile, bucket }: ComponentDeliveryDependencies,
+  { assetType, assetId, revision }: { assetType: ComponentAssetType; assetId: string; revision: string }
+) {
+  if (!preferTableFile || assetType !== 'faction-leader') {
+    return null;
+  }
+  const file = await bucket.head(leaderFileKey(assetId, revision));
+  if (!file?.customMetadata?.tableFile) {
+    return null;
+  }
+  const etag = `"${revision}"`;
+  return new Response(null, {
+    status: matchesRevision(request, etag) ? 304 : 200,
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'public, max-age=3600',
+      ETag: etag,
+      'X-Table-File': file.customMetadata.tableFile,
+    },
+  });
+}
+
 /** Resolve source availability before conditional delivery. Retained or cached bytes cannot revive a source Convex reports missing; a published Leader stays found after its source is gone. */
 export async function handleComponentRequest(
   request: Request,
@@ -98,20 +122,9 @@ export async function handleComponentRequest(
     const revision = parsedRevision.data ?? resolution.revision;
     operation = 'read_component_envelope';
     startedAt = Date.now();
-    if (dependencies.preferTableFile && assetType === 'faction-leader') {
-      const file = await dependencies.bucket.head(leaderFileKey(assetId, revision));
-      if (file?.customMetadata?.tableFile) {
-        const etag = '"' + revision + '"';
-        return new Response(null, {
-          status: matchesRevision(request, etag) ? 304 : 200,
-          headers: {
-            'Content-Type': 'image/jpeg',
-            'Cache-Control': 'public, max-age=3600',
-            ETag: etag,
-            'X-Table-File': file.customMetadata.tableFile,
-          },
-        });
-      }
+    const file = await leaderFileResponse(request, dependencies, { assetType, assetId, revision });
+    if (file) {
+      return file;
     }
     const envelope = await readComponentEnvelope(dependencies.bucket, assetId, revision, assetType);
     if (!envelope) {

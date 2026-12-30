@@ -104,7 +104,8 @@ test('the edge serves the same GET, HEAD and conditional reads as R2 without spl
 
 test.each([
   ['gzip, deflate, br', 'gzip'],
-  ['GZip ; q=0.500', 'gzip'],
+  ['GZip ; q=0.500, identity;q=0.400', 'gzip'],
+  ['gzip;q=0.3', null],
   ['br, *;q=0.6', 'gzip'],
   ['*;q=0, gzip', 'gzip'],
   ['gzip;q=0', null],

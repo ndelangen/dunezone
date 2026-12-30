@@ -47,7 +47,18 @@ describe('stable Publication object writes', () => {
     }
   );
 
-  test('does not read, version, or conditionally fence the stable object', async () => {
+  test('a replaced table image cannot be overwritten by a stale publication', async () => {
+    const file = `/published/files/${payloadHash}.jpg`;
+    const onlyIf = { etagMatches: 'prior-revision' };
+    const put = vi.fn<AssetBucket['put']>().mockResolvedValue(null);
+    const card = { assetType: 'card-spice' as const, assetId: 'spice' };
+    await expect(
+      putPublishedAsset({ put }, card, payloadHash, cacheToken, new Uint8Array([1]), { file, onlyIf })
+    ).rejects.toThrow(/not written/);
+    expect(put.mock.calls[0]?.[2]).toMatchObject({ onlyIf, customMetadata: { tableFile: file } });
+  });
+
+  test('a PDF write leaves the stable URL unconditional', async () => {
     const put = vi.fn(async (_key: string, _value: Uint8Array, _options: R2PutOptions) => null);
     await expect(putPublishedAsset({ put }, job, payloadHash, cacheToken, new Uint8Array([1]))).rejects.toThrow(
       /not written/

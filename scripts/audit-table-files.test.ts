@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vite-plus/test';
+import { parse } from 'yaml';
 
 import { isTableFilePath, tableFilePath } from '../src/shared/tableFiles';
 import { auditTableFiles, tableAuditInputs } from './audit-table-files';
@@ -54,7 +55,7 @@ test('the first live audit lists R2 directly and preserves dynamic files for sub
     { success: true, result: [object(live, 120)], result_info: { cursor: 'next+/=' } },
     { success: true, result: [object(dynamic, 90)], result_info: { is_truncated: false } }
   );
-  expect(await auditTableFiles(['--live', '--snapshot', snapshot], credentials)).toMatchObject({
+  expect(await auditTableFiles({ includeLive: true, snapshot }, credentials)).toMatchObject({
     expected: 1,
     archived: 2,
     totalBytes: 210,
@@ -79,7 +80,7 @@ test('the first live audit lists R2 directly and preserves dynamic files for sub
   expect(new URL(new Request(requests[1][0]).url).searchParams.get('cursor')).toBe('next+/=');
 
   responses(current, { success: true, result: [object(live, 120)] });
-  const result = await auditTableFiles(['--live', snapshot], credentials);
+  const result = await auditTableFiles({ includeLive: true, referenceFiles: [snapshot] }, credentials);
   expect(result.problems).toEqual([`Missing ${dynamic}`]);
 });
 
@@ -90,7 +91,7 @@ test('a legacy starter skips the live index but still checks older inventories',
     { LuaScript: 'local mediaVersion = "?v=1"' },
     { success: true, result: [object(old, 80)] }
   );
-  const result = await auditTableFiles(['--live', earlier], credentials);
+  const result = await auditTableFiles({ includeLive: true, referenceFiles: [earlier] }, credentials);
   expect(result.warnings).toEqual([expect.stringContaining('predates the table file index')]);
   expect(result.sources).toEqual([{ source: earlier, paths: 1 }]);
   expect(result.problems).toContain(`Expected 81 bytes at ${old}, found 80`);
@@ -98,13 +99,15 @@ test('a legacy starter skips the live index but still checks older inventories',
 
 test('a legacy starter alone cannot establish an inventory', async () => {
   const fetcher = responses(new Response(null, { status: 404 }), { LuaScript: 'local mediaVersion = "?v=1"' });
-  await expect(auditTableFiles(['--live'], credentials)).rejects.toThrow('predates the table file index');
+  await expect(auditTableFiles({ includeLive: true }, credentials)).rejects.toThrow('predates the table file index');
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
 test('a modern starter with a missing index stops the audit even with an earlier inventory', async () => {
   responses(new Response(null, { status: 404 }), { LuaScript: 'local root = "/published/files/"' });
-  await expect(auditTableFiles(['--live', temporary([old])], credentials)).rejects.toThrow('index is unavailable');
+  await expect(auditTableFiles({ includeLive: true, referenceFiles: [temporary([old])] }, credentials)).rejects.toThrow(
+    'index is unavailable'
+  );
 });
 
 test('a later release preserves known lengths across deployments, game saves and starter files', async () => {
@@ -118,7 +121,12 @@ test('a later release preserves known lengths across deployments, game saves and
   const output = temporary();
   responses(current, { success: true, result: [object(old, 80), bad] });
   const result = await auditTableFiles(
-    [earlier, manifest, deployCache, '--issued', starter, '--issued', save, '--live', '--snapshot', output],
+    {
+      referenceFiles: [earlier, manifest, deployCache],
+      issuedFiles: [starter, save],
+      includeLive: true,
+      snapshot: output,
+    },
     credentials
   );
   expect(result.sources.map((entry) => entry.paths)).toEqual([2, 1, 2, 1, 1, 1]);
@@ -135,27 +143,27 @@ test('the audit checks unreferenced R2 objects and never overwrites an earlier i
   const file = temporary([live]);
   const malformed = { key: object(dynamic, 0).key, size: 0 };
   responses({ success: true, result: [object(live, 1), malformed] }, { success: true, result: [object(live, 1)] });
-  const result = await auditTableFiles([file], credentials);
+  const result = await auditTableFiles({ referenceFiles: [file] }, credentials);
   expect(result.problems).toEqual([
     `Missing or incorrect SHA-256 metadata for ${dynamic}`,
     `Empty object at ${dynamic}`,
   ]);
-  await expect(auditTableFiles([file, '--snapshot', file], credentials)).rejects.toThrow('EEXIST');
+  await expect(auditTableFiles({ referenceFiles: [file], snapshot: file }, credentials)).rejects.toThrow('EEXIST');
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([live]);
 });
 
 test('missing, malformed and contradictory inputs fail before the first authenticated read', async () => {
   const fetcher = responses();
-  for (const args of [
-    [],
-    [temporary({})],
-    [temporary([live, '/bad'])],
-    [temporary({ [live]: 0 })],
-    [temporary({ [live]: 1 }), temporary({ [live]: 2 })],
-    [temporary({ schemaVersion: 1, origin: 'https://elsewhere.test', entries: [live] })],
-    ['--issued', temporary({ urls: ['/not-a-table-file'] })],
+  for (const options of [
+    {},
+    { referenceFiles: [temporary({})] },
+    { referenceFiles: [temporary([live, '/bad'])] },
+    { referenceFiles: [temporary({ [live]: 0 })] },
+    { referenceFiles: [temporary({ [live]: 1 }), temporary({ [live]: 2 })] },
+    { referenceFiles: [temporary({ schemaVersion: 1, origin: 'https://elsewhere.test', entries: [live] })] },
+    { issuedFiles: [temporary({ urls: ['/not-a-table-file'] })] },
   ]) {
-    await expect(auditTableFiles(args, credentials)).rejects.toThrow();
+    await expect(auditTableFiles(options, credentials)).rejects.toThrow();
   }
   expect(fetcher).not.toHaveBeenCalled();
 });
@@ -171,7 +179,9 @@ test.each([
 ])('a $name listing cannot become the next inventory', async ({ pages }) => {
   const output = temporary();
   responses(...pages);
-  await expect(auditTableFiles([temporary([live]), '--snapshot', output], credentials)).rejects.toThrow();
+  await expect(
+    auditTableFiles({ referenceFiles: [temporary([live])], snapshot: output }, credentials)
+  ).rejects.toThrow();
   expect(existsSync(output)).toBe(false);
 });
 
@@ -182,18 +192,33 @@ test('only Actions reads and writes inventories, using fixed names in the runner
   vi.stubEnv('RUNNER_TEMP', directory);
   vi.stubEnv('GITHUB_ACTIONS', 'false');
   const local = tableAuditInputs();
-  expect(local).toContain('--live');
-  expect(local).toContain(path.resolve('scripts/fixtures/table-files-kiss-gf9.json'));
-  expect(local).not.toContain('--snapshot');
+  expect(local.includeLive).toBe(true);
+  expect(local.referenceFiles).toContain(path.resolve('scripts/fixtures/table-files-kiss-gf9.json'));
+  expect(local.snapshot).toBeUndefined();
   vi.stubEnv('GITHUB_ACTIONS', 'true');
-  expect(tableAuditInputs()).toEqual([...local, '--snapshot', next]);
+  expect(tableAuditInputs()).toMatchObject({ referenceFiles: local.referenceFiles, snapshot: next });
   writeFileSync(previous, '{}');
-  expect(tableAuditInputs()).toEqual([...local, previous, '--snapshot', next]);
+  expect(tableAuditInputs().referenceFiles).toContain(previous);
   vi.stubEnv('GITHUB_ACTIONS', 'false');
   expect(tableAuditInputs()).toEqual(local);
   vi.stubEnv('GITHUB_ACTIONS', 'true');
   vi.stubEnv('RUNNER_TEMP', '../elsewhere');
   expect(() => tableAuditInputs()).toThrow('RUNNER_TEMP');
+});
+
+test('the read-only audit uploads the inventory file produced by the runner', () => {
+  const workflow = parse(readFileSync('.github/workflows/media-gc-report.yml', 'utf8'));
+  const job = workflow.jobs['table-files'];
+  expect(job.permissions).toEqual({ contents: 'read', actions: 'read' });
+  const steps: { env?: Record<string, string>; uses?: string; with?: Record<string, string> }[] = job.steps;
+  const tokens = steps.flatMap((step) => step.env?.CLOUDFLARE_API_TOKEN ?? []);
+  expect(tokens).toEqual(['${{ secrets.CLOUDFLARE_READ_API_TOKEN }}']);
+  const upload = steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+  const directory = path.dirname(temporary());
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  vi.stubEnv('RUNNER_TEMP', directory);
+  expect(upload?.with?.name).toBe('table-file-inventory');
+  expect(upload?.with?.path.replace('${{ runner.temp }}', directory)).toBe(tableAuditInputs().snapshot);
 });
 
 test('the monthly audit checks both sample saves and stops if a file from the previous inventory disappears', async () => {

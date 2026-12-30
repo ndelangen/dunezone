@@ -4,13 +4,14 @@ import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import sharp from 'sharp';
 import { expect, test, vi } from 'vite-plus/test';
 
+import type { ComponentGeometry } from '../../src/shared/asset-publishing/componentGeometry';
 import { publishedHref, publishedR2Key } from '../../src/shared/asset-publishing/publicationTargets';
 import type { AssignedPublicationJob } from './convex';
 import { handlePublicAssetRequest } from './delivery';
 import { executeItemList } from './executor';
 import { handlePublishedThumbnailRequest } from './published-thumbnail';
 import { resolveTableArt } from './table-art';
-import { recoverTableImages, stageTableImage } from './table-publication';
+import { pendingImageKey, recoverTableImages, stageTableImage } from './table-publication';
 import { memoryCache, memoryR2Bucket, pngBytes } from './test-helpers';
 
 const origin = 'https://dune.zone';
@@ -57,7 +58,7 @@ function storage(uploaded = new Date(0)) {
   return bucket as typeof bucket & R2Bucket;
 }
 
-function setup() {
+function setup(componentGeometry?: ComponentGeometry) {
   const bucket = storage();
   const cache = memoryCache();
   const images = { input: vi.fn() };
@@ -82,15 +83,14 @@ function setup() {
       { storage: { ...cache, delete: vi.fn() }, release: 'test' },
       origin
     );
-  return { bucket, stageImage, resolve, resolveComponentDelivery, original, fail };
+  return { bucket, stageImage, resolve, resolveComponentDelivery, original, fail, componentGeometry };
 }
 
 function publish(
   bytes: Uint8Array | Uint8Array[],
   fixture: ReturnType<typeof setup>,
   complete: () => Promise<'completed' | 'missing'>,
-  item: AssignedPublicationJob | AssignedPublicationJob[] = job,
-  withGeometry = false
+  item: AssignedPublicationJob | AssignedPublicationJob[] = job
 ) {
   let index = 0;
   return executeItemList(config, Array.isArray(item) ? item : [item], {
@@ -104,7 +104,7 @@ function publish(
       capture: async () => ({
         output: 'png',
         bytes: pngBytes(900, 1263),
-        componentGeometry: withGeometry ? { width: 900, height: 1263, parts: [] } : undefined,
+        componentGeometry: fixture.componentGeometry,
         payloadHash: asset.payloadHash,
       }),
     }),
@@ -163,13 +163,13 @@ test('missing component geometry fails before claiming the image', async () => {
 });
 
 test('an envelope write failure immediately releases the face', async () => {
-  const fixture = setup();
+  const fixture = setup({ width: 900, height: 1263, parts: [] });
   const { bucket } = fixture;
   const put = bucket.put.bind(bucket);
   vi.spyOn(bucket, 'put').mockImplementationOnce(put).mockRejectedValueOnce(new Error('envelope unavailable'));
   const complete = vi.fn();
   const item = { ...job, assetType: 'card-treachery' as const };
-  await expect(publish(await image(), fixture, complete, item, true)).rejects.toThrow('envelope unavailable');
+  await expect(publish(await image(), fixture, complete, item)).rejects.toThrow('envelope unavailable');
   expect(complete).not.toHaveBeenCalled();
   expect(bucket.objects.size).toBe(0);
 });
@@ -185,6 +185,20 @@ test('a late completion cannot release or overwrite a replacement after recovery
   expect(bucket.objects.has(stable)).toBe(false);
   await next!.finish(true);
   expect(bucket.objects.has(stable)).toBe(true);
+});
+
+test('recovery stops before archival when its claim expires during the prior image read', async () => {
+  const { bucket, stageImage } = setup();
+  await stageImage(asset, await image());
+  const head = bucket.head.bind(bucket);
+  vi.spyOn(bucket, 'head').mockImplementation(async (key) => {
+    if (key === stable) {
+      await bucket.delete(pendingImageKey(stable));
+    }
+    return head(key);
+  });
+  await recoverTableImages(bucket, { isCurrentPublication: async () => true });
+  expect(bucket.objects.size).toBe(0);
 });
 
 test('a takeover during archival prevents a stale write even if the previous JPEG has the same ETag', async () => {

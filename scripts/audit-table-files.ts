@@ -7,7 +7,6 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 
 import { z } from 'zod';
 
@@ -40,6 +39,12 @@ const page = z.object({
 });
 
 type Credentials = { accountId: string; token: string };
+type TableAuditOptions = {
+  includeLive?: boolean;
+  referenceFiles?: readonly string[];
+  issuedFiles?: readonly string[];
+  snapshot?: string;
+};
 type Known = Map<string, number | undefined>;
 type Stored = { bytes: number; matchesHash: boolean };
 
@@ -202,23 +207,14 @@ function checkArchive(known: Known, stored: Map<string, Stored>) {
   return { expected: known.size, archived: stored.size, totalBytes, lengthsChecked, problems };
 }
 
-async function references(args: string[]) {
-  const { values, positionals } = parseArgs({
-    args,
-    allowPositionals: true,
-    options: {
-      live: { type: 'boolean' },
-      issued: { type: 'string', multiple: true, default: [] },
-      snapshot: { type: 'string' },
-    },
-  });
+async function references({ includeLive, referenceFiles = [], issuedFiles = [] }: TableAuditOptions) {
   const known: Known = new Map();
   const warnings: string[] = [];
-  const sources = positionals.map((file) => include(known, readReference(file), file));
-  for (const file of values.issued) {
+  const sources = referenceFiles.map((file) => include(known, readReference(file), file));
+  for (const file of issuedFiles) {
     sources.push(include(known, issuedPaths(file), file));
   }
-  if (values.live) {
+  if (includeLive) {
     const live = await liveTableFiles(origin);
     if (live === null) {
       warnings.push('Skipped the live release because its starter predates the table file index.');
@@ -229,7 +225,7 @@ async function references(args: string[]) {
   if (!known.size) {
     throw new Error([...warnings, 'Supply a table file manifest, inventory or saved game to audit.'].join(' '));
   }
-  return { known, sources, warnings, snapshot: values.snapshot };
+  return { known, sources, warnings };
 }
 
 /* Include dynamic artwork absent from the static release index. Never replace an earlier baseline. */
@@ -238,36 +234,36 @@ function writeInventory(snapshot: string, stored: Map<string, Stored>) {
   writeFileSync(snapshot, `${JSON.stringify(files, null, 2)}\n`, { flag: 'wx' });
 }
 
-export async function auditTableFiles(args: string[], credentials: Credentials) {
-  const { known, sources, warnings, snapshot } = await references(args);
+export async function auditTableFiles(options: TableAuditOptions, credentials: Credentials) {
+  const { known, sources, warnings } = await references(options);
   const stored = await listArchive(credentials);
   const report = checkArchive(known, stored);
-  if (snapshot && !report.problems.length) {
-    writeInventory(snapshot, stored);
+  if (options.snapshot && !report.problems.length) {
+    writeInventory(options.snapshot, stored);
   }
   return { bucket, sources, warnings, ...report };
 }
 
 /** Only the checked-in fixture and deployment cache are local inputs. Actions owns the two inventory paths. */
-export function tableAuditInputs() {
+export function tableAuditInputs(): TableAuditOptions {
   const sample = path.join(import.meta.dirname, 'fixtures/table-files-kiss-gf9.json');
   const deployed = path.resolve(import.meta.dirname, '../.cache/media-verified/table-files.json');
-  const inputs = ['--live', sample];
+  const referenceFiles = [sample];
   if (existsSync(deployed)) {
-    inputs.push(deployed);
+    referenceFiles.push(deployed);
   }
-  if (process.env.GITHUB_ACTIONS === 'true') {
-    const directory = z
-      .string()
-      .refine(path.isAbsolute, 'RUNNER_TEMP must be an absolute path')
-      .parse(process.env.RUNNER_TEMP);
-    const previous = path.join(directory, 'previous.json');
-    if (existsSync(previous)) {
-      inputs.push(previous);
-    }
-    inputs.push('--snapshot', path.join(directory, 'table-files.json'));
+  if (process.env.GITHUB_ACTIONS !== 'true') {
+    return { includeLive: true, referenceFiles };
   }
-  return inputs;
+  const directory = z
+    .string()
+    .refine(path.isAbsolute, 'RUNNER_TEMP must be an absolute path')
+    .parse(process.env.RUNNER_TEMP);
+  const previous = path.join(directory, 'previous.json');
+  if (existsSync(previous)) {
+    referenceFiles.push(previous);
+  }
+  return { includeLive: true, referenceFiles, snapshot: path.join(directory, 'table-files.json') };
 }
 
 if (import.meta.main) {

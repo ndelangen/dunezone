@@ -538,6 +538,16 @@ describe('production TTS starter check', () => {
     }
   });
 
+  test('an unavailable file page reports an inconclusive check for the deployment retry', async () => {
+    const { fetcher, verify, draft } = responses();
+    draft.factions = [own];
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(await jpeg()))
+      .mockResolvedValueOnce(new Response(null, { status: 504 }));
+    await expect(verify()).rejects.toThrow('inconclusive');
+  });
+
   test('fails after three published tokens without a file mapping', async () => {
     const { draft, fetcher, verify } = responses();
     const third = edition('c'.repeat(32), false);

@@ -84,17 +84,17 @@ async function prepare(images: TtsImages['IMAGES'], type: PublicationAssetType, 
   return cooked;
 }
 
-async function promote(
-  bucket: Bucket,
-  image: Image,
-  bytes: Uint8Array,
-  previous: R2Object | null,
-  claim: R2Object,
-  started: number
-) {
+type Reservation = { claim: R2Object; started: number };
+type ReservedImage = Reservation & { image: Image; bytes: Uint8Array };
+
+async function promote(bucket: Bucket, reservation: ReservedImage, previous: R2Object | null) {
+  if (!(await ownsClaim(bucket, reservation))) {
+    return;
+  }
+  const { bytes, image } = reservation;
   const file = await storeTableFile(bucket, bytes, 'jpg');
   /* Archival can outlast the claim even when the previous image has exactly the same bytes. */
-  if (!(await ownsClaim(bucket, claim, started))) {
+  if (!(await ownsClaim(bucket, reservation))) {
     return;
   }
   const { assetType, assetId, cacheToken, payloadHash } = image;
@@ -123,7 +123,7 @@ function previousImage(bucket: Bucket, image: Image) {
  * Recovery can take over a stalled write.
  * The original owner must stop before that window and must never delete a later owner's capture.
  */
-async function ownsClaim(bucket: Bucket, claim: R2Object, started: number) {
+async function ownsClaim(bucket: Bucket, { claim, started }: Reservation) {
   const live = await bucket.head(claim.key);
   return (
     live?.etag === claim.etag &&
@@ -132,9 +132,9 @@ async function ownsClaim(bucket: Bucket, claim: R2Object, started: number) {
   );
 }
 
-async function release(bucket: Bucket, claim: R2Object, started: number) {
-  if (await ownsClaim(bucket, claim, started)) {
-    await bucket.delete(claim.key);
+async function release(bucket: Bucket, reservation: Reservation) {
+  if (await ownsClaim(bucket, reservation)) {
+    await bucket.delete(reservation.claim.key);
     return true;
   }
   return false;
@@ -153,20 +153,21 @@ export function stageTableImage(bucket: Bucket, images: TtsImages['IMAGES']): St
     if (!saved) {
       throw new PendingImageError('Could not stage table image while a previous publication is pending');
     }
+    const reservation = { image: meta, bytes, claim: saved, started };
     let previous: R2Object | null;
     try {
       previous = await previousImage(bucket, meta);
     } catch (error) {
-      await release(bucket, saved, started);
+      await release(bucket, reservation);
       throw error;
     }
     return {
       bytes,
       async finish(accepted) {
-        if (accepted && (await ownsClaim(bucket, saved, started))) {
-          await promote(bucket, meta, bytes, previous, saved, started);
+        if (accepted) {
+          await promote(bucket, reservation, previous);
         }
-        await release(bucket, saved, started);
+        await release(bucket, reservation);
       },
     };
   };
@@ -199,10 +200,11 @@ async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, 
   if (!claim) {
     return;
   }
+  const reservation = { image, bytes, claim, started };
   if (current) {
-    await promote(bucket, image, bytes, await previousImage(bucket, image), claim, started);
+    await promote(bucket, reservation, await previousImage(bucket, image));
   }
-  return release(bucket, claim, started);
+  return release(bucket, reservation);
 }
 
 /* The executor accepts 16 KiB per request. R2 keys here are generated from
@@ -241,7 +243,10 @@ export async function recoverTableImages(bucket: Bucket & Pick<R2Bucket, 'list'>
   const listed = await pendingInventory(bucket, deadline);
   const pending = new Set(listed.map(({ key }) => key));
   const ready = listed.filter((object) => object.uploaded.getTime() <= start - RECOVERY_AGE_MS);
-  /* Rotate the starting point so an unreadable object cannot monopolize recovery. */
+  /*
+   * Each five-minute run starts one slot later in the ordered listing.
+   * If the first request consumes the whole budget, a different image goes first next time.
+   */
   const offset = Math.floor(start / 300_000) % Math.max(ready.length, 1);
   for (const object of [...ready.slice(offset), ...ready.slice(0, offset)].slice(0, 20)) {
     if (Date.now() >= deadline) {

@@ -82,8 +82,8 @@ function modelEncoding(request: Request): ModelEncoding | null {
   }
   const wildcard = weights.get('*');
   const gzip = weights.get('gzip') ?? wildcard ?? 0;
-  const identity = weights.get('identity') ?? (wildcard === 0 ? 0 : undefined);
-  if (gzip > 0 && gzip >= (identity ?? 0)) {
+  const identity = weights.get('identity') ?? wildcard ?? 1;
+  if (gzip > 0 && gzip >= identity) {
     return 'gzip';
   }
   return identity === 0 ? null : 'identity';
@@ -139,7 +139,10 @@ async function serveFile(
   }
   const body = head ? null : object.body;
   if (encoding === 'gzip') {
-    /* Cache opaque bytes so the Cache API never decodes or recompresses a model. */
+    /*
+     * Cache opaque bytes so the Cache API never decodes or recompresses a model.
+     * The original size is invalid for the gzip stream, whose length is unknown until it ends.
+     */
     const stream = new Response(body).body?.pipeThrough(new CompressionStream('gzip'));
     const compressed = new Response(stream, {
       headers: { 'Cache-Control': IMMUTABLE, 'Content-Type': 'application/gzip' },

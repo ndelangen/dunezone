@@ -239,16 +239,16 @@ async function tokenFileKit(request: TtsRequest, id: string) {
 async function checkTokenFile(request: TtsRequest, id: string, draftToken: string) {
   const kit = await tokenFileKit(request, id);
   if (!kit) {
-    return false;
+    return 'unavailable' as const;
   }
   /* The kit can have a newer revision than the draft and can omit unfinished files. */
   const token = verifyTokenFaces(kit, id, draftToken);
   if (kit.files === undefined) {
-    return false;
+    return 'missing' as const;
   }
   const file = object(kit.files, 'TTS token files')[token];
   if (file === undefined) {
-    return false;
+    return 'missing' as const;
   }
   const message = 'The TTS kit must include a hashed JPEG for its token';
   invariant(typeof file === 'string', message);
@@ -256,7 +256,7 @@ async function checkTokenFile(request: TtsRequest, id: string, draftToken: strin
   invariant(parsed?.extension === 'jpg', message);
   const bytes = await verifyTokenJpeg(await request(file), file);
   invariant(createHash('sha256').update(bytes).digest('hex') === parsed.hash, `${file} differs from its SHA-256`);
-  return true;
+  return 'verified' as const;
 }
 
 async function missingTokenImage(request: TtsRequest, front: string, url: string) {
@@ -314,18 +314,23 @@ export async function verifyTtsStarter(
   invariant(/^v -?\d/m.test(mesh) && /^f \d/m.test(mesh), 'The ruleset collider needs OBJ vertices and faces');
 
   /* Check up to three token fronts because some factions still need artwork. */
-  let published = false;
+  const outcomes = new Set<string>();
   for (const candidate of await draftTokens(json)) {
     const images = await checkTokenImages(request, candidate);
     if (!images) {
       continue;
     }
-    published = true;
-    if (await checkTokenFile(request, images.id, images.token)) {
+    const outcome = await checkTokenFile(request, images.id, images.token);
+    if (outcome === 'verified') {
       return images.jpg;
     }
+    outcomes.add(outcome);
   }
-  invariant(!published, 'None of the sampled TTS kits supplied a hashed JPEG for its published token');
+  invariant(
+    !outcomes.has('unavailable'),
+    'TTS file verification was inconclusive because a faction kit was unavailable'
+  );
+  invariant(!outcomes.has('missing'), 'None of the sampled TTS kits supplied a hashed JPEG for its published token');
   return null;
 }
 
