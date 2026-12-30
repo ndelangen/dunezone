@@ -4,6 +4,7 @@ import json
 import unittest
 from importlib import import_module
 
+from compiled_table import static_url
 from test import to_python
 
 
@@ -27,7 +28,7 @@ class SceneryReloadTest(scenery.SceneryTable):
         self.assertEqual(board.data.Name, "Custom_Model")
         mesh = board.data.CustomMesh
         self.assertEqual(mesh.ColliderURL, mesh.MeshURL)
-        self.assertTrue(mesh.MeshURL.split("?")[0].endswith("/obj/medal/collider.obj"))
+        self.assertEqual(mesh.MeshURL, static_url("/obj/medal/collider.obj"))
         self.assertIsNone(mesh.DiffuseURL)
         self.assertIs(mesh.Convex, False)
         scale = board.getScale()
@@ -136,7 +137,7 @@ class SceneryReloadTest(scenery.SceneryTable):
         symbol = pieces[0]
         self.assertTrue(symbol.getLock())
         self.assertFalse(symbol.interactable)
-        self.assertIn("/obj/emblem/atreides.obj", symbol.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(symbol.data.ChildObjects[1].CustomMesh.MeshURL, static_url("/obj/emblem/atreides.obj"))
 
     def test_reload_during_deal_protects_existing_terrain_and_queued_station_pieces(self):
         self.game.flush()

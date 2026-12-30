@@ -7,7 +7,7 @@ from itertools import permutations, product
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, to_python
 
 
@@ -89,14 +89,15 @@ class StrikeTest(unittest.TestCase):
     def pieces(self):
         parts = [o for o in self.game.getObjects().values() if o.getGMNotes() == "dz:battle:pointer"]
         self.assertEqual(len(parts), 2)
-        parts.sort(key=lambda piece: piece.data.CustomMesh.MeshURL)
-        for obj, side in zip(parts, ("left", "right")):
-            self.assertRegex(obj.data.CustomMesh.MeshURL, rf"/obj/battle/pointer-{side}\.obj\?v=\w+$")
+        by_mesh = {obj.data.CustomMesh.MeshURL: obj for obj in parts}
+        meshes = [static_url(f"/obj/battle/pointer-{side}.obj") for side in ("left", "right")]
+        self.assertCountEqual(by_mesh, meshes)
+        for obj in parts:
             self.assertTrue(obj.getLock())
             self.assertIs(obj.interactable, False)
             self.assertIs(obj.data.DragSelectable, False)
             self.assertIs(obj.data.Hands, False)
-        return parts
+        return [by_mesh[mesh] for mesh in meshes]
 
     def ids(self):
         return [o.getGUID() for o in self.pieces()]

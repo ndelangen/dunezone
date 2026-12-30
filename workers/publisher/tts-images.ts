@@ -17,7 +17,7 @@ import type { PublicCache } from './public-cache';
 import { cancelBody, readTarget, refusal, serveRead, TTS_HEADERS } from './tts-media';
 import { planImageSize, roundedPlanCard } from './tts-png';
 
-type TtsImages = {
+export type TtsImages = {
   IMAGES: Pick<ImagesBinding, 'input'>;
   original: (request: Request) => Promise<Response | null>;
 };
@@ -57,7 +57,7 @@ function coverTarget(hash: string) {
   return matchUserImagePath(path) ? { path, assetType: 'cover' as const } : null;
 }
 
-function imageTarget(pathname: string) {
+export function ttsImageTarget(pathname: string) {
   const cover = COVER_PATH.exec(pathname);
   if (cover) {
     return coverTarget(cover[1]!);
@@ -83,31 +83,36 @@ function deliver(request: Request, image: Response, state: 'hit' | 'miss' | 'err
 }
 
 /* Bound the stream even if a source omits Content-Length. */
-async function boundedBytes(source: Response, limit: number) {
-  if (!source.body || Number(source.headers.get('Content-Length')) > limit) {
+export async function boundedBytes(source: Response, limit: number) {
+  const declared = Number(source.headers.get('Content-Length'));
+  if (!source.body || !Number.isSafeInteger(declared) || declared < 0 || declared > limit) {
     await cancelBody(source);
     throw new Error('Invalid TTS image size.');
   }
-  const bytes = new Uint8Array(limit);
+  const bytes = new Uint8Array(declared || limit);
   let length = 0;
   for await (const chunk of source.body) {
-    if (chunk.length > limit - length) {
+    if (chunk.length > bytes.length - length) {
       throw new Error('TTS image exceeds the size limit.');
     }
     bytes.set(chunk, length);
     length += chunk.length;
   }
+  if (declared && length !== declared) {
+    throw new Error('Incomplete table file.');
+  }
   return bytes.subarray(0, length);
 }
 
-type ImageTarget = NonNullable<ReturnType<typeof imageTarget>>;
+type ImageTarget = NonNullable<ReturnType<typeof ttsImageTarget>>;
 type ImageRevision = { slot: string; revision: string; pinned: boolean; crest: boolean };
 type PieceCapture = NonNullable<ReturnType<typeof pieceCapture>>;
 type Rendering =
-  | { format: 'png' }
+  | { format: 'png'; capture?: PieceCapture }
   | { format: 'plan'; shape: PieceShape }
   | { format: 'jpeg'; capture: PieceCapture | null };
-type ImageSpec = ImageRevision & { original: URL; cover: boolean } & Rendering;
+export type TableImage = Rendering & { cover: boolean };
+type ImageSpec = ImageRevision & { original: URL } & TableImage;
 
 function isCrest(target: ImageTarget) {
   return target.assetType === 'faction-token' && !target.assetId.endsWith('.back');
@@ -156,7 +161,7 @@ function sourceUrl(url: URL, path: string, version: ImageRevision, render: Rende
   return original;
 }
 
-function rendering(url: URL, target: ImageTarget): Rendering | null {
+export function tableImageRendering(url: URL, target: ImageTarget): Rendering | null {
   const wantsPlan = url.searchParams.get('shape') === 'plan';
   const jpeg = url.pathname.endsWith('.jpg');
   if (!jpeg && !wantsPlan) {
@@ -177,7 +182,7 @@ function rendering(url: URL, target: ImageTarget): Rendering | null {
 }
 
 function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
-  const render = rendering(url, target);
+  const render = tableImageRendering(url, target);
   if (!render) {
     return refusal(404);
   }
@@ -211,10 +216,10 @@ function pieceLimit(spec: Rendering) {
   if (spec.format === 'plan') {
     return planImageSize(spec.shape === 'disc');
   }
-  return spec.format === 'jpeg' ? spec.capture : null;
+  return spec.capture;
 }
 
-async function readJpeg(source: Response, spec: ImageSpec) {
+async function readJpeg(source: Response, spec: TableImage) {
   const limit = pieceLimit(spec);
   const maxBytes = limit?.maxBytes ?? (spec.cover ? USER_IMAGE_THUMB_EDGE_PX ** 2 * 5 : undefined);
   const jpeg = maxBytes ? await boundedBytes(source, maxBytes) : await source.bytes();
@@ -249,8 +254,7 @@ async function repairJpeg(images: TtsImages['IMAGES'], jpeg: Uint8Array, size: P
   return await encodePieceJpeg(png, size);
 }
 
-async function transcode(images: TtsImages['IMAGES'], source: Response, spec: ImageSpec) {
-  const etag = await publicJpegTag(source);
+export async function tableImageBytes(images: TtsImages['IMAGES'], source: Response, spec: TableImage) {
   const input = await readJpeg(source, spec);
   if (!input) {
     return null;
@@ -260,21 +264,25 @@ async function transcode(images: TtsImages['IMAGES'], source: Response, spec: Im
     if (input.jpeg.at(-2) !== 0xff || input.jpeg.at(-1) !== 0xd9) {
       throw new Error('Missing JPEG end marker.');
     }
-    const bytes =
-      input.original.progressive && hasMatchingChroma(input.jpeg)
-        ? input.jpeg
-        : await repairJpeg(
-            images,
-            input.jpeg,
-            spec.capture ?? { ...input.original, jpegQuality: USER_IMAGE_JPEG_QUALITY }
-          );
-    return imageResponse(bytes, spec, etag);
+    return input.original.progressive && hasMatchingChroma(input.jpeg)
+      ? input.jpeg
+      : await repairJpeg(
+          images,
+          input.jpeg,
+          spec.capture ?? { ...input.original, jpegQuality: USER_IMAGE_JPEG_QUALITY }
+        );
   }
   const bytes = await renderPng(images, input.jpeg, spec.format === 'plan' ? spec.shape : undefined);
   if (!sameDimensions(pngDimensions(bytes), input.original)) {
     throw new Error('The PNG dimensions differ from the source.');
   }
-  return imageResponse(bytes, spec, etag);
+  return bytes;
+}
+
+async function transcode(images: TtsImages['IMAGES'], source: Response, spec: ImageSpec) {
+  const etag = await publicJpegTag(source);
+  const bytes = await tableImageBytes(images, source, spec);
+  return bytes && imageResponse(bytes, spec, etag);
 }
 
 function imageResponse(bytes: Uint8Array, spec: ImageSpec, etag: string) {
@@ -388,7 +396,7 @@ async function refreshImage(env: TtsImages, spec: ImageSpec, entry: ImageCache) 
  */
 export async function handleTtsImage(request: Request, env: TtsImages, cache: PublicCache): Promise<Response> {
   const url = new URL(request.url);
-  const target = readTarget(request, imageTarget(url.pathname));
+  const target = readTarget(request, ttsImageTarget(url.pathname));
   if (target instanceof Response) {
     return target;
   }

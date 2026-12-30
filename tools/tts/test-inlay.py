@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE
 
 
@@ -50,8 +50,8 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
         self.assertFalse(base.interactable)
         self.assertAlmostEqual(base.getPosition().z, -self.vats.center)
         crest = base.data.ChildObjects[1]
-        self.assertIn(CHOAM["emblemObj"], crest.CustomMesh.MeshURL)
-        self.assertIn("copperplate/collider.obj", crest.CustomMesh.ColliderURL)
+        self.assertEqual(crest.CustomMesh.MeshURL, static_url(CHOAM["emblemObj"]))
+        self.assertEqual(crest.CustomMesh.ColliderURL, static_url("/obj/copperplate/collider.obj"))
         self.assertGreater(base.getPosition().y + crest.Transform.posY + 10 * crest.Transform.scaleY, 0.504)
         self.assertEqual(symbol(game, row, 0, 6, base).getGUID(), base.getGUID())
         empty = symbol(self.lua.table(), row, 0, 6, base)
@@ -117,8 +117,8 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
                 self.inlay.set(seat, self.lua.table_from(ATREIDES))
                 mark, = self.objects()
                 mesh = mark.data.CustomMesh
-                self.assertTrue(mesh.MeshURL.startswith("https://dune.zone/obj/emblem/atreides.obj?v="))
-                self.assertIn("/obj/copperplate/collider.obj?v=", mesh.ColliderURL)
+                self.assertEqual(mesh.MeshURL, static_url(ATREIDES["emblemObj"]))
+                self.assertEqual(mesh.ColliderURL, static_url("/obj/copperplate/collider.obj"))
                 self.assertFalse(mark.interactable)
                 self.assertTrue(mark.getLock())
                 # TTS mirrors OBJ X on import. Check the center, top and right in player space.
@@ -131,6 +131,13 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
                 self.assertLess(mark.positionToWorld(self.lua.table(0, -254, 0))[2], 0.5)
                 self.inlay.clear()
 
+    def test_retired_choam_emblem_keeps_its_saved_path_and_draws_the_generic_mark(self):
+        path = "/obj/emblem/choam.obj"
+        self.inlay.set(2, self.lua.table_from({**CHOAM, "emblemObj": path}))
+        mark, = self.objects()
+        self.assertIn(path, mark.getGMNotes())
+        self.assertEqual(mark.data.CustomMesh.MeshURL, static_url(CHOAM["emblemObj"]))
+
     def test_swap_and_missing_artwork(self):
         self.inlay.set(2, self.lua.table_from(ATREIDES))
         first, = self.objects()
@@ -138,7 +145,7 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
         self.inlay.set(2, self.lua.table_from(CHOAM))
         second, = self.objects()
         self.assertTrue(first.isDestroyed())
-        self.assertIn(CHOAM["emblemObj"], second.data.CustomMesh.MeshURL)
+        self.assertEqual(second.data.CustomMesh.MeshURL, static_url(CHOAM["emblemObj"]))
         self.assertGreater(second.data.ColorDiffuse.r, second.data.ColorDiffuse.g)
         for path in (None, "/obj/table/2.obj", "https://example.com/obj/emblem/atreides.obj"):
             self.inlay.set(2, self.lua.table(emblemObj=path))
@@ -163,7 +170,7 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
         self.assertGreater(mark.data.ColorDiffuse.r, 0.062)
         self.assertLess(mark.data.ColorDiffuse.g, 0.15)
         other, = [o for o in self.objects() if o.getGUID() != mark.getGUID()]
-        self.assertIn(CHOAM["emblemObj"], other.data.CustomMesh.MeshURL)
+        self.assertEqual(other.data.CustomMesh.MeshURL, static_url(CHOAM["emblemObj"]))
         self.assertTrue(other.getGMNotes().startswith("dz:inlay:2:"))
 
     def test_resize_replaces_only_the_mark(self):

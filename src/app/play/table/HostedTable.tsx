@@ -18,6 +18,7 @@ import { Link, useLocation } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
 import { LoadError } from '@ui/block/LoadError';
 import { Section } from '@ui/block/Section';
+import { ImageFilesContext } from '@ui/content/imageFiles';
 import { Pending } from '@ui/content/Pending';
 import { TopicIcon } from '@ui/content/TopicIcon';
 import { LabeledAction } from '@ui/control/LabeledAction';
@@ -111,6 +112,7 @@ import type { GameIdentity } from './StageHeader';
 import { useStormSpinCooldown } from './stormSpinCooldown';
 import { isGuest, isSpectator, offersActions, stageInPlay, viewerFaction } from './tableFactions';
 import { ServerClockContext } from './useServerNow';
+import { useTableImageFiles } from './useTableImageFiles';
 import './dune-play.css';
 
 /* Only a faction whose rules keep the Treachery tracker loads it, so the table's own bundle stays within its budget. */
@@ -1445,6 +1447,7 @@ export default function HostedTable({
   );
   const view = useSyncExternalStore(client.subscribe, client.getSnapshot);
   useEffect(() => client.connect(), [client]);
+  const files = useTableImageFiles();
   usePreloadedCardFaces(view.table?.snapshot.cardFaces);
   /*
    * The table's first render is the page's largest: it is deferred, so React renders it in slices that yield to the browser,
@@ -1457,22 +1460,24 @@ export default function HostedTable({
     return <HostedTableWait client={client} view={view} exitControl={exitControl} />;
   }
   return (
-    <ServerClockContext.Provider value={view.table.serverNow}>
-      <ConnectedTable
-        voice={voice}
-        discordNudgesAvailable={discordNudgesAvailable}
-        gameId={gameId}
-        diagnostics={diagnostics}
-        reportsEnabled={runtime.admission === undefined}
-        identity={identity}
-        onReady={onReady}
-        client={client}
-        table={view.table}
-        error={view.error}
-        connection={view.status}
-        exitControl={exitControl}
-      />
-    </ServerClockContext.Provider>
+    <ImageFilesContext value={files}>
+      <ServerClockContext.Provider value={view.table.serverNow}>
+        <ConnectedTable
+          voice={voice}
+          discordNudgesAvailable={discordNudgesAvailable}
+          gameId={gameId}
+          diagnostics={diagnostics}
+          reportsEnabled={runtime.admission === undefined}
+          identity={identity}
+          onReady={onReady}
+          client={client}
+          table={view.table}
+          error={view.error}
+          connection={view.status}
+          exitControl={exitControl}
+        />
+      </ServerClockContext.Provider>
+    </ImageFilesContext>
   );
 }
 

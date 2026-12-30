@@ -5,6 +5,8 @@ import unittest
 from importlib import import_module
 from xml.etree import ElementTree
 
+from compiled_table import static_url
+
 
 award = import_module("test-award")
 
@@ -54,7 +56,7 @@ class BidNeedleTest(unittest.TestCase):
             self.assertTrue(mesh.CastShadows)
             self.assertEqual(len(part.lines), 0)
             model = key if key != "tip" else "timer8"
-            self.assertIn(f"/obj/bidder/{model}.obj", mesh.MeshURL)
+            self.assertEqual(mesh.MeshURL, static_url(f"/obj/bidder/{model}.obj"))
             half = math.radians(180 / (2 ** int(model[-1])))
             scale = part.getScale()
             x, z = scale.x * math.sin(half), scale.z * math.cos(half)
@@ -70,7 +72,7 @@ class BidNeedleTest(unittest.TestCase):
         original = face.xml
         self.assertNotIn("bidClock", original)
         self.assertNotRegex(original, r">(?:\d+:)?\d+s?<")
-        self.assertIn("/obj/bidder/warning.obj", warning.getData().ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(warning.getData().ChildObjects[1].CustomMesh.MeshURL, static_url("/obj/bidder/warning.obj"))
         self.assertEqual(len(clock.lines), 0)
         flashes = []
         flashing = False
@@ -264,7 +266,9 @@ class BidNeedleTest(unittest.TestCase):
 
         def heading(pointer, model):
             child = pointer.getData().ChildObjects[1]
-            self.assertIn(f"/obj/bidder/{model}.obj", child.CustomMesh.MeshURL)
+            self.assertEqual(child.CustomMesh.MeshURL, static_url(f"/obj/bidder/{model}.obj"))
+            self.assertEqual(child.CustomMesh.DiffuseURL, static_url("/obj/bidder/metal.png"))
+            self.assertEqual(child.CustomMesh.ColliderURL, static_url("/obj/bidder/collider.obj"))
             self.assertFalse(child.CustomMesh.CastShadows)
             self.assertLess(pointer.getPosition().y, 0)
             return pointer.getRotation().y % 360

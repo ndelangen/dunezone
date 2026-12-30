@@ -35,7 +35,7 @@ local function skillCard(card, parent)
         local first, only = next(sheets)
         if first and not next(sheets, first) then sheet = only end
     end
-    local address = Pieces.jpgPath(sheet and sheet.FaceURL)
+    local address = Pieces.jpgPath(Pieces.cardFaces(card, sheet))
     return address:match("/leader%-skill%-cards/[%w_%.%-]+/card%.jpg$") ~= nil
 end
 

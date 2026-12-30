@@ -73,6 +73,11 @@ export const RELEASES: Release[] = [
         area: 'Tools',
         text: 'Tabletop Simulator downloads a smaller sky, cards and tokens, and loads each crest when it first appears in the draft.',
       },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Play and Tabletop Simulator can now reuse unchanged artwork across updates, even when two cards share the same picture.',
+      },
     ],
   },
   {

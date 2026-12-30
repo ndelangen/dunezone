@@ -4,6 +4,8 @@ import json
 import unittest
 from importlib import import_module
 
+from compiled_table import static_url
+
 
 scenery = import_module("test-scenery")
 
@@ -59,7 +61,7 @@ class StationArrivalTest(scenery.SceneryTable):
         spots = [d for d in queued if d.get("GMNotes", "").startswith(("dz:bribes:", "dz:receive:"))]
         self.assertCountEqual([d["GMNotes"] for d in spots], ["dz:bribes:1", "dz:bribes:2"])
         for data in spots:
-            self.assertIn("/obj/icon/spice.obj", data["ChildObjects"][1]["CustomMesh"]["MeshURL"])
+            self.assertEqual(data["ChildObjects"][1]["CustomMesh"]["MeshURL"], static_url("/obj/icon/spice.obj"))
 
         self.show_map()
         g.turn(g.find("dz:setup:coin"), 15)

@@ -23,8 +23,8 @@ local function png(url)
     return file:gsub("%.jpg$", ".png") .. query
 end
 
--- Keep the publication's cache token. TTS caches images by their full URL.
-local function image(href)
+-- The original address identifies the print, even when two prints share a file.
+function Pieces.printUrl(href)
     assert(type(href) == "string", "An image has not been published yet.")
     local path = (href:gsub("^https://dune%.zone/", "/"))
     local file = path:match("^([^?]+)%?v=[%w._~%%%-]+$") or path
@@ -37,10 +37,14 @@ local function image(href)
     return api .. "images/" .. path:sub(12)
 end
 
+local function image(href)
+    return Files.resolve(Pieces.printUrl(href))
+end
+
 Pieces.image = image
 
 function Pieces.rounded(url)
-    return png(url) .. (url:find("?",1,true) and "&" or "?") .. "shape=plan"
+    return Files.resolve(png(url) .. (url:find("?",1,true) and "&" or "?") .. "shape=plan")
 end
 
 -- A save can catch a decal or relief at its staging point. Its attachment
@@ -52,7 +56,7 @@ function Pieces.clearUnattached()
         if (tag:match("^dz:decal:") or tag:match("^dz:readout:") or tag:match("^/obj/[%a_]+/[%w_%-]+%.obj$"))
             and object.getLock() and math.abs(object.getPosition().y + 2) < 0.001 then
             local mesh = object.getData().CustomMesh
-            if tag:match("^dz:readout:") or mesh and (tag:match("^dz:decal:") or mesh.MeshURL:find(tag, 1, true)) then
+            if tag:match("^dz:readout:") or mesh and (tag:match("^dz:decal:") or Files.matches(mesh.MeshURL, tag)) then
                 object.destruct()
             end
         end
@@ -61,7 +65,7 @@ end
 
 function Pieces.model(path)
     assert(path:match("^/obj/[%a_]+/[%w_%-]+%.obj$"), "Invalid Dune Zone mesh.")
-    return "https://dune.zone" .. path .. mediaVersion
+    return Files.url(path)
 end
 
 local pendingRelief = {}
@@ -107,13 +111,13 @@ function Pieces.skin(skin)
     if not skin.shading then return image(skin.front) end
     local hash, key = skin.shading:match("^skins/([a-f0-9]+)%.([a-z0-9]+)%.png$")
     assert(hash and #hash == 64 and (key == "gf9" or key == "fancy" or key == "treachery"), "Invalid board skin.")
-    return api .. skin.shading
+    return Files.resolve(api .. skin.shading)
 end
 
 function Pieces.landscape(board, skin)
     local function address(path)
         assert(path:match("^boards/[%da-f]+/[%d%-a-z]+%.obj$"), "Invalid board model.")
-        return api .. path
+        return Files.resolve(api .. path)
     end
     local function model(name, path, texture, x, y, z, tag)
         local mesh = address(path)
@@ -149,15 +153,23 @@ end
 function Pieces.tile(name, front, back, diameter, stackable, edge)
     local size = transform(diameter / 2)
     size.scaleY = 1
+    local print = Pieces.printUrl(front)
+    local url = Files.resolve(print)
     return {
         Name = "Custom_Tile", Nickname = name, Transform = size,
+        Memo = not stackable and url ~= print and "dz:front:" .. print or nil,
         ColorDiffuse = edge and Pieces.tint(edge),
         Hands = true, HideWhenFaceDown = true,
         CustomImage = {
-            ImageURL = image(front), ImageSecondaryURL = image(back or front), ImageScalar = 1,
+            ImageURL = url, ImageSecondaryURL = back and image(back) or url, ImageScalar = 1,
             CustomTile = {Type = 2, Thickness = 0.1, Stackable = stackable == true, Stretch = true}
         }
     }
+end
+
+-- Leader slots and rounded dial art need the original print after a reload.
+function Pieces.tileFront(data)
+    return (data.Memo or ""):match("^dz:front:(.+)$") or (data.CustomImage and data.CustomImage.ImageURL)
 end
 
 -- Fresh tiles can all have blank GUIDs. Take verified singles from the
@@ -294,8 +306,15 @@ end
 -- The memo follows the individual card through a shuffle. Keep its title,
 -- tooltip and GM notes free of any clue about a hidden face.
 function Pieces.battlePriority(object)
-    local group = (object.memo or ""):match("^dz:battle:([12])$")
+    local memo = object.memo or ""
+    local group = memo:match("^dz:battle:([12])$") or memo:match("^dz:print:([12])\n")
     return tonumber(group) or 3
+end
+
+function Pieces.cardFaces(card, sheet)
+    local front, back = (card.Memo or ""):match("^dz:print:[123]\n([^\n]+)\n([^\n]+)$")
+    if front then return front, back end
+    if sheet then return sheet.FaceURL, sheet.BackURL end
 end
 
 -- Each distinct pair of faces has a one-card sheet. Copies share its ID.
@@ -304,20 +323,25 @@ function Pieces.deck(name, cards)
     assert(#cards > 0, "The deck is empty.")
     local sheets, indices, contents = {}, {}, {}
     for i, card in ipairs(cards) do
-        local front, back = image(card.front), image(card.back)
+        local front, back = Pieces.printUrl(card.front), Pieces.printUrl(card.back)
         local key = front .. "\n" .. back
         local index = indices[key] or nextDeckId()
         local sheet = string.format("%d", index)
         if not indices[key] then
             indices[key] = index
             sheets[sheet] = {
-                FaceURL = front, BackURL = back, NumWidth = 1, NumHeight = 1,
+                FaceURL = Files.resolve(front), BackURL = Files.resolve(back), NumWidth = 1, NumHeight = 1,
                 BackIsHidden = true, UniqueBack = false, Type = 0
             }
         end
         local priority = card.asset and card.asset.data and card.asset.data.battlePriority
+        local rank = (priority == 1 or priority == 2) and priority
+        local memo = rank and "dz:battle:" .. rank or nil
+        if sheets[sheet].FaceURL ~= front or sheets[sheet].BackURL ~= back then
+            memo = "dz:print:" .. (rank or 3) .. "\n" .. key
+        end
         contents[i] = {
-            Memo = (priority == 1 or priority == 2) and "dz:battle:" .. priority or nil,
+            Memo = memo,
             Name = "CardCustom", Transform = transform(0.9), CardID = index * 100,
             GMNotes = card.treachery and "dz:treachery" or nil,
             Hands = true, HideWhenFaceDown = true, CustomDeck = {[sheet] = sheets[sheet]}

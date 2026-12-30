@@ -1,12 +1,13 @@
 import { publishedCopyWidth, publishedThumbnailSrc } from '@shared/asset-publishing/publishedThumbnail';
 import clsx from 'clsx';
 import { ImageOff } from 'lucide-react';
-import { useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 
 import { useMotionAllowed } from '@app/styles/motion';
 
 import { decodedFrom, joinArrival, markDecoded, requestArrivalAnimation, requestOrder } from './imageArrival';
+import { ImageFilesContext, useImageFile } from './imageFiles';
 import styles from './PublishedImage.module.css';
 
 /** How long an image in fetch range draws nothing, so one the browser already holds appears at once instead of replacing a slot. */
@@ -78,6 +79,8 @@ type State = {
   order: number | null;
   /** The smaller copy a sharpened tile drew before, drawn again should the sharper one fail in the tile. */
   fallback: string | null;
+  /** Copy being decoded for a retry or a sharper image. */
+  probe?: string;
 };
 
 type Action =
@@ -89,6 +92,7 @@ type Action =
   | { type: 'started'; animate: boolean }
   | { type: 'finished' }
   | { type: 'failed' }
+  | { type: 'probe'; src?: string }
   | { type: 'recovered' }
   | { type: 'sharpened'; drawn: string };
 
@@ -112,6 +116,8 @@ function reducer(state: State, action: Action): State {
       return state.phase === 'ready' ? { ...state, phase: action.animate ? 'arriving' : 'shown' } : state;
     case 'finished':
       return state.phase === 'arriving' ? { ...state, phase: 'shown', slot: false } : state;
+    case 'probe':
+      return { ...state, probe: action.src };
     case 'sharpened':
       return { ...state, drawn: action.drawn, fallback: state.drawn };
     case 'failed':
@@ -180,7 +186,10 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   const retriesRef = useRef(0);
   /* The probe that recovered the publication, held until the tile's own image settles, so the browser keeps its bytes for it. */
   const probeRef = useRef<HTMLImageElement | null>(null);
-  const { phase, fetching, order, drawn } = state;
+  const { phase, fetching, order, drawn, probe } = state;
+  const files = useContext(ImageFilesContext);
+  const href = useImageFile(fetching ? (drawn ?? src) : null);
+  const probeFile = useImageFile(probe);
   const waiting = phase === 'loading' || phase === 'decoded' || phase === 'ready';
 
   useLayoutEffect(() => {
@@ -237,21 +246,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     if (publishedCopyWidth(needed) <= publishedCopyWidth(drawn)) {
       return;
     }
-    let cancelled = false;
-    const image = new Image();
-    image.src = needed;
-    void image
-      .decode()
-      .catch(() => undefined)
-      .then(() => {
-        if (!cancelled && image.naturalWidth > 0) {
-          markDecoded(src, needed);
-          dispatch({ type: 'sharpened', drawn: needed });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+    dispatch({ type: 'probe', src: needed });
   }, [drawn, full, phase, src]);
 
   /*
@@ -264,10 +259,13 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     if (settled?.type === 'decoded') {
       markDecoded(src!, drawn ?? src!);
     }
+    if (settled?.type === 'failed' && src && href) {
+      files?.onFailed(drawn ?? src, href);
+    }
     if (settled) {
       dispatch(settled);
     }
-  }, [drawn, fetching, phase, src]);
+  }, [drawn, fetching, files, href, phase, src]);
 
   useEffect(() => {
     if (!fetching || phase !== 'loading' || state.slot) {
@@ -329,45 +327,48 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     };
   }, [phase]);
 
-  /* A failure may be a passing outage, so the publication is fetched again out of sight, and the missing state stays until its bytes are here. */
+  /* A retry counts when its timer fires, so one cancelled while it waits costs nothing. */
   useEffect(() => {
-    if (phase !== 'missing' || src === null) {
+    if (phase !== 'missing' || !src || probe || retriesRef.current >= PUBLISHED_IMAGE_RETRIES) {
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let cancelled = false;
-    const schedule = () => {
-      if (retriesRef.current < PUBLISHED_IMAGE_RETRIES) {
-        timer = setTimeout(probe, publishedImageRetryDelayMs(retriesRef.current));
-      }
-    };
-    /* A retry is charged when it fetches, so one cancelled while it waits costs nothing. */
-    const probe = () => {
+    const timer = setTimeout(() => {
       retriesRef.current += 1;
-      const image = new Image();
-      image.src = drawn ?? src;
-      /* Judged as onLoad judges the tile's own image: pixels present count, whatever decode() says. */
-      void image
-        .decode()
-        .catch(() => undefined)
-        .then(() => {
-          if (cancelled) {
-            return;
-          }
-          if (image.naturalWidth > 0) {
-            probeRef.current = image;
-            dispatch({ type: 'recovered' });
-          } else {
-            schedule();
-          }
-        });
-    };
-    schedule();
+      dispatch({ type: 'probe', src: drawn ?? src });
+    }, publishedImageRetryDelayMs(retriesRef.current));
+    return () => clearTimeout(timer);
+  }, [drawn, phase, probe, src]);
+
+  /* Both retries and sharper copies decode out of sight before the tile swaps in the new file. */
+  useEffect(() => {
+    if (!probe || !probeFile || !src) {
+      return;
+    }
+    let cancelled = false;
+    const image = new Image();
+    image.src = probeFile;
+    void image
+      .decode()
+      .catch(() => undefined)
+      .then(() => {
+        if (cancelled) {
+          return;
+        }
+        dispatch({ type: 'probe' });
+        if (!image.naturalWidth) {
+          files?.onFailed(probe, probeFile);
+        } else if (phase === 'missing') {
+          probeRef.current = image;
+          dispatch({ type: 'recovered' });
+        } else if (phase === 'shown') {
+          markDecoded(src, probe);
+          dispatch({ type: 'sharpened', drawn: probe });
+        }
+      });
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [drawn, phase, src]);
+  }, [files, phase, probe, probeFile, src]);
 
   const onLoad = () => {
     const img = imgRef.current;
@@ -420,11 +421,11 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
         <>
           {phase !== 'shown' ? <div className={styles.slot} style={outline} aria-hidden /> : null}
           <div ref={artRef} className={styles.art} style={outline}>
-            {fetching && src ? (
+            {href ? (
               <img
                 ref={imgRef}
                 className={styles.img}
-                src={drawn ?? src}
+                src={href}
                 alt={name}
                 decoding="async"
                 fetchPriority={priority ? 'high' : undefined}
@@ -432,6 +433,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
                 onLoad={onLoad}
                 onError={() => {
                   probeRef.current = null;
+                  files?.onFailed(drawn ?? src!, href);
                   dispatch({ type: 'failed' });
                 }}
               />

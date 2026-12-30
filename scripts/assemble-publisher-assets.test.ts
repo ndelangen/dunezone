@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { ttsStarter } from '../tools/tts/build';
+import { buildTtsStarter, sceneryVersion } from '../tools/tts/build';
 import {
   assemblePublisherAssets,
   inspectPublisherAssets,
@@ -14,7 +14,16 @@ import {
   WORKERS_STATIC_ASSET_FILE_LIMIT_BYTES,
 } from './lib/publisher-assets';
 
+const { ttsStarter } = buildTtsStarter();
 const temporaryDirectories: string[] = [];
+
+test('the scenery tag follows mounted models and ignores the guide and book covers', () => {
+  const scenery = { '/obj/table/4.obj': 'table', '/obj/storm/marker.png': 'storm' };
+  const original = sceneryVersion(scenery);
+  expect(sceneryVersion({ ...scenery, '/obj/books/table-guide.pdf': 'guide', '/m/art.jpg': 'cover' })).toBe(original);
+  expect(sceneryVersion({ ...scenery, '/obj/table/4.obj': 'changed' })).not.toBe(original);
+  expect(sceneryVersion({ ...scenery, '/obj/storm/marker.png': 'changed' })).not.toBe(original);
+});
 
 function temporaryDirectory(name: string) {
   const directory = mkdtempSync(path.join(tmpdir(), `${name}-`));

@@ -1,6 +1,8 @@
 import { CanvasTexture, ImageLoader, TextureLoader } from 'three';
 import type { Texture } from 'three';
 
+import { tableImageFiles } from './tableImageFiles';
+
 /**
  * The width a card face is drawn at on the table.
  * A blind comparison on the real table (2026-10-17) read 512 px faces as sharper than the published 900 px ones: at the closest zoom a card covers about 500 screen pixels, and the GPU's own minification of a 900 px face blurs its small print more than one careful downscale does.
@@ -71,23 +73,28 @@ const scalesInPlace = () => typeof OffscreenCanvas === 'function' && typeof crea
 
 /** Loads a published face: a table card's scaled to `TABLE_CARD_FACE_WIDTH`, anything else as published. */
 export function loadFaceTexture(key: string, onLoad: (texture: Texture) => void, onError: () => void) {
-  if (!key.endsWith(TABLE_CARD)) {
-    new TextureLoader().load(key, onLoad, undefined, onError);
-    return;
-  }
-  const href = key.slice(0, -TABLE_CARD.length);
-  if (!scalesInPlace()) {
-    new TextureLoader().load(href, onLoad, undefined, onError);
-    return;
-  }
-  /* A browser that cannot scale here after all (no 2D context, or out of canvas memory) draws the published image instead. */
-  tableCardFace(href).then(
-    (canvas) => {
-      const texture = new CanvasTexture(canvas);
-      /* A scaled face keeps the published image it came from, which the hosted verification looks for. */
+  const card = key.endsWith(TABLE_CARD);
+  const href = card ? key.slice(0, -TABLE_CARD.length) : key;
+  void tableImageFiles.resolve(href).then((file) => {
+    const loaded = (texture: Texture) => {
+      /* Hosted verification identifies the card by its logical address even when scaling fails. */
       texture.userData.publishedHref = href;
       onLoad(texture);
-    },
-    () => new TextureLoader().load(href, onLoad, undefined, onError)
-  );
+    };
+    const failed = () => {
+      tableImageFiles.failed({ source: href, file });
+      if (file === href) {
+        onError();
+      } else {
+        new TextureLoader().load(href, loaded, undefined, onError);
+      }
+    };
+    const original = () => new TextureLoader().load(file, loaded, undefined, failed);
+    if (!card || !scalesInPlace()) {
+      original();
+      return;
+    }
+    /* A browser short of canvas memory draws the published image at its original size. */
+    void tableCardFace(file).then((canvas) => loaded(new CanvasTexture(canvas)), original);
+  });
 }

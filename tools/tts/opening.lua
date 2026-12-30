@@ -3,7 +3,7 @@ local x, z = setupAxis, setupAxis
 local traitor, treachery = "dz:traitors", "dz:supply:treachery"
 local gold = Pieces.tint("#EABA71")
 local medal, busy = nil, false
-local edition = "dz:setup:medallion" .. mediaVersion
+local edition = "dz:setup:medallion" .. sceneryVersion
 local traitorHelp = "Click Deal to give cards to everyone or a crest for one faction. Type a number over the gold phase icon to change the count. Keep chosen cards in hand or behind your shield."
 local treacheryHelp = "Click Deal starting hands for everyone or a crest for one faction."
 local stormLabel = "Place the storm"
@@ -42,8 +42,9 @@ function Opening.prepare(kits, plan, issues)
                 card.GMNotes = role
                 if role == traitor then
                     local _, sheet = next(card.CustomDeck)
-                    if firstBack and firstBack ~= sheet.BackURL then s.manualTraitors = true end
-                    firstBack = sheet.BackURL
+                    local _, back = Pieces.cardFaces(card, sheet)
+                    if firstBack and firstBack ~= back then s.manualTraitors = true end
+                    firstBack = back
                     s.traitors = s.traitors + 1
                 else
                     s.treachery = s.treachery + 1

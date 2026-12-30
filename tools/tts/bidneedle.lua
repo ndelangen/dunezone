@@ -57,7 +57,7 @@ local function model(name)
         Sticky = false, DragSelectable = false, Snap = false, Grid = false,
         CustomMesh = {
             MeshURL = Pieces.model("/obj/bidder/" .. name .. ".obj"),
-            DiffuseURL = "https://dune.zone/obj/bidder/metal.png" .. mediaVersion,
+            DiffuseURL = Files.url("/obj/bidder/metal.png"),
             ColliderURL = Pieces.model("/obj/bidder/collider.obj"),
             MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = name:match("^timer") ~= nil,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}

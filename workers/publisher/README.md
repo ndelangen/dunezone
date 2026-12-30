@@ -177,7 +177,7 @@ do not replace the removed invocation records' full metadata.
 the twenty-job limit, Cron schedule, Renderer identity, Worker version metadata,
 and deployed Git SHA used by release smoke checks.
 
-Public assets use a stable path such as
+Publications use a stable path such as
 `/published/factions/<faction-id>/sheet.pdf`. The path always selects the current
 object. Query parameters do not select a version: bare URLs, arbitrary queries,
 empty or repeated `v` values, and legacy signed `v` values all resolve the same
@@ -187,6 +187,20 @@ The bucket stays private and contains one current object per published asset. Th
 Worker checks the current R2 ETag before reusing its query-independent internal
 cache. Browser responses use `Cache-Control: no-cache` with that ETag, so unchanged
 conditional requests receive `304` and replacements are observed at the same path.
+
+Play batches artwork lookups at `POST /published/files/resolve`. A TTS
+starter asks for the same file addresses with `?files=1` on catalogue reads.
+Larger sets return a page number for the next group. Logical paths identify the
+pieces in saved games. The Worker hashes the final bytes after any conversion
+and serves them at `/published/files/<sha256>.<extension>` with a one-year
+immutable cache lifetime. A change to one file leaves every other address intact.
+
+The deployment archives generated table files from the live release before
+replacing it and archives the new files after activation. During that handover,
+the Worker can also serve a matching file from its own release. Keep the
+`table-files/` objects in R2 across releases. A saved game may still need a file
+that the current catalogue no longer lists. Rulebooks keep their edition
+addresses so the Worker can check access on each download.
 
 Rulebook HTML uses two public paths with different cache contracts. The permanent
 `/published/rulebooks/<rulebook-id>/editions/<edition-number>/rulebook.html` path
