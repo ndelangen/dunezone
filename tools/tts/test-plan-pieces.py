@@ -41,37 +41,44 @@ class PlanPiecesTest(unittest.TestCase):
         self.assertNotIn(piece.getGUID(), self.ids(color))
         self.assertFalse(piece.getLock())
 
+    def assert_draggable_original(self, piece, original):
+        guid, scale, tag = original
+        self.assertFalse(piece.isDestroyed())
+        self.assertIsNotNone(self.game.getObjectFromGUID(guid))
+        self.assertFalse(piece.getLock())
+        self.assertIsNot(piece.interactable, False)
+        if piece.type == "Card":
+            self.assertLess(piece.getScale().x, scale["x"])
+        self.assertFalse(piece.use_gravity)
+        self.pick(piece)
+        self.assertTrue(piece.use_gravity)
+        self.assertEqual(piece.getGUID(), guid)
+        self.assertEqual(dict(piece.getScale()), scale)
+        self.assertEqual(piece.getGMNotes(), tag)
+
+    def check_dial_artwork(self):
+        self.assertFalse(any(o.getGMNotes().startswith("dz:plan:") for o in self.game.getObjects().values()))
+        card = self.deck.takeObject()
+        pieces = (self.leader, card)
+        originals = [(o.getGUID(), dict(o.getScale()), o.getGMNotes()) for o in pieces]
+        before = dict(self.wheel.getPosition())
+        for piece in pieces:
+            self.place(piece)
+        self.assertEqual(self.ids(), [o.getGUID() for o in pieces])
+        self.assertEqual([entry["kind"] for entry in self.entries()], ["leader", "card"])
+        self.game.onObjectNumberTyped(self.wheel, "White", 6)
+        self.assertIn(">6<", self.wheel.xml)
+        for piece, original in zip(pieces, originals):
+            self.assert_draggable_original(piece, original)
+        self.assertFalse(self.entries())
+        self.assertFalse(self.public)
+        self.assertEqual(dict(self.wheel.getPosition()), before)
+
     def test_artwork_is_the_original_draggable_piece_in_each_dialing_mode(self):
         for mode in ("advanced", "basic", "gf92", "kiss"):
             with self.subTest(mode=mode):
                 self.start(mode)
-                self.assertFalse(any(o.getGMNotes().startswith("dz:plan:") for o in self.game.getObjects().values()))
-                card = self.deck.takeObject()
-                pieces = (self.leader, card)
-                originals = [(o.getGUID(), dict(o.getScale()), o.getGMNotes()) for o in pieces]
-                before = dict(self.wheel.getPosition())
-                for piece in pieces:
-                    self.place(piece)
-                self.assertEqual(self.ids(), [o.getGUID() for o in pieces])
-                self.assertEqual([entry["kind"] for entry in self.entries()], ["leader", "card"])
-                self.game.onObjectNumberTyped(self.wheel, "White", 6)
-                self.assertIn(">6<", self.wheel.xml)
-                for piece, (guid, scale, tag) in zip(pieces, originals):
-                    self.assertFalse(piece.isDestroyed())
-                    self.assertIsNotNone(self.game.getObjectFromGUID(guid))
-                    self.assertFalse(piece.getLock())
-                    self.assertIsNot(piece.interactable, False)
-                    if piece.type == "Card":
-                        self.assertLess(piece.getScale().x, scale["x"])
-                    self.assertFalse(piece.use_gravity)
-                    self.pick(piece)
-                    self.assertTrue(piece.use_gravity)
-                    self.assertEqual(piece.getGUID(), guid)
-                    self.assertEqual(dict(piece.getScale()), scale)
-                    self.assertEqual(piece.getGMNotes(), tag)
-                self.assertFalse(self.entries())
-                self.assertFalse(self.public)
-                self.assertEqual(dict(self.wheel.getPosition()), before)
+                self.check_dial_artwork()
 
     def test_identical_cards_can_be_removed_individually_and_the_fan_recentres(self):
         self.start()
@@ -178,14 +185,7 @@ class PlanPiecesTest(unittest.TestCase):
         self.assertTrue(card.getLock())
         stage.assert_private_card()
 
-    def test_four_cards_and_three_leaders_are_individually_reachable(self):
-        self.start()
-        cards = [self.deck.takeObject() for _ in range(4)]
-        leaders = [self.game.find(name) for name in ("First", "Second", "Reserve")]
-        before = {o.getGUID(): dict(o.getScale()) for o in cards + leaders}
-        for piece in cards + leaders:
-            self.place(piece)
-        self.assertCountEqual(self.ids(), before)
+    def assert_reachable(self, cards, leaders):
         self.assertEqual(len({o.getPosition().x for o in cards}), 4)
         self.assertEqual(len({o.getPosition().x for o in leaders}), 3)
         self.assertEqual(len({o.getRotation().y for o in cards}), 4)
@@ -196,6 +196,16 @@ class PlanPiecesTest(unittest.TestCase):
             self.assertLess(abs(pos.z - zone.getPosition().z) + half, zone.getScale().z / 2)
             self.assertFalse(piece.getLock())
             self.assertIsNot(piece.interactable, False)
+
+    def test_four_cards_and_three_leaders_are_individually_reachable(self):
+        self.start()
+        cards = [self.deck.takeObject() for _ in range(4)]
+        leaders = self.leader_stack()
+        before = {o.getGUID(): dict(o.getScale()) for o in cards + leaders}
+        for piece in cards + leaders:
+            self.place(piece)
+        self.assertCountEqual(self.ids(), before)
+        self.assert_reachable(cards, leaders)
         self.table.load(self.table.state())
         self.assertCountEqual(self.ids(), before)
         for piece in (cards[1], leaders[0], cards[0], leaders[1], cards[3], cards[2], leaders[2]):
@@ -204,9 +214,12 @@ class PlanPiecesTest(unittest.TestCase):
             self.assertCountEqual(self.ids(), before)
         self.assertFalse(self.public)
 
+    def leader_stack(self):
+        return [self.game.find(name) for name in ("First", "Second", "Reserve")]
+
     def test_middle_leader_carries_only_the_leader_above_it_back_to_their_slots(self):
         self.start()
-        top, middle, bottom = [self.game.find(name) for name in ("First", "Second", "Reserve")]
+        top, middle, bottom = self.leader_stack()
         card = self.deck.takeObject()
         homes = self.fan([top, middle])
         for piece in (top, card, middle, bottom):
@@ -235,18 +248,22 @@ class PlanPiecesTest(unittest.TestCase):
             self.assertTrue(piece.interactable)
             self.assertIsNone(piece.hiders["dz:battle-plan"])
 
-    def test_bottom_leader_returns_the_stack_in_order_or_drops_it_on_the_board(self):
-        self.start()
-        leaders = [self.game.find(name) for name in ("First", "Second", "Reserve")]
-        original = [dict(o.getScale()) for o in leaders]
-        for piece in leaders:
-            self.place(piece)
+    def return_stack_to_wheel(self, leaders):
         bottom = leaders[-1]
         bottom.held_by_color = "White"
         self.game.onObjectPickUp("White", bottom)
         bottom.held_by_color = ""
         self.place(bottom)
         self.assertEqual(self.ids(), [o.getGUID() for o in leaders])
+
+    def test_bottom_leader_returns_the_stack_in_order_or_drops_it_on_the_board(self):
+        self.start()
+        leaders = self.leader_stack()
+        original = [dict(o.getScale()) for o in leaders]
+        for piece in leaders:
+            self.place(piece)
+        bottom = leaders[-1]
+        self.return_stack_to_wheel(leaders)
         bottom.held_by_color = "White"
         self.game.onObjectPickUp("White", bottom)
         bottom.setPosition(self.lua.table(4, 2, 5))

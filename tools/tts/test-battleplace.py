@@ -20,12 +20,12 @@ class BattlePlaceTest(unittest.TestCase):
         self.play = self.lua.table(battle=self.lua.table(point=point, above=above))
         return self.place.choose(self.play, point, above)
 
-    def piece(self, tag, x, z, width=1, depth=1, y=0.71, locked=False, kind="Custom_Tile"):
-        piece = self.lua.globals().spawnObjectData(self.lua.table_from({"data": {
-            "Name": kind, "GMNotes": tag, "Locked": locked,
-            "Transform": {"posX": x, "posY": y, "posZ": z},
-        }}, recursive=True))
-        size = self.lua.table(x=width, z=depth)
+    def piece(self, tag, position, size=(1, 1), **attributes):
+        x, y, z = position
+        data = dict(Name="Custom_Tile", GMNotes=tag, Locked=False, Transform=dict(posX=x, posY=y, posZ=z))
+        data.update(attributes)
+        piece = self.lua.globals().spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
+        size = self.lua.table(x=size[0], z=size[1])
         piece.getBounds = lambda: self.lua.table(center=piece.getPosition(), size=size)
         return piece
 
@@ -69,12 +69,12 @@ class BattlePlaceTest(unittest.TestCase):
             self.assertFalse(self.place.clear(self.play, center))
 
     def test_chosen_side_prioritizes_alignment_and_rechecks_late_arrivals(self):
-        self.piece("dz:troop:1:1", 4.3, 1.5, y=3.1, locked=True)
+        self.piece("dz:troop:1:1", (4.3, 3.1, 1.5), Locked=True)
         center = self.choose(0, -7, True)
         self.assertEqual(center.x, 0)
         self.assertAlmostEqual(center.z, 1.5 + 0.58 + 2.688)
         self.assertTrue(self.place.clear(self.play, center))
-        self.piece("dz:spice", center.x, center.z + 4)
+        self.piece("dz:spice", (center.x, 0.71, center.z + 4))
         self.assertFalse(self.place.clear(self.play, center))
 
     def test_diagonal_pointers_leave_room_for_the_pin_beyond_the_panel(self):
@@ -93,14 +93,14 @@ class BattlePlaceTest(unittest.TestCase):
         for above in (False, True):
             for x, z in ((5.99, -2.68), (-5.99, 2.68), (2.25, -3.57), (-5.44, 5.44)):
                 center = self.choose(0, 0, above)
-                piece = self.piece("dz:spice", x, center.z + z, width=0.2, depth=0.2)
+                piece = self.piece("dz:spice", (x, 0.71, center.z + z), (0.2, 0.2))
                 self.assertFalse(self.place.clear(self.play, center))
                 alternative = self.choose(0, 0, above)
                 self.assertTrue(self.place.clear(self.play, alternative))
                 self.assertNotEqual(to_python(center), to_python(alternative))
                 piece.destruct()
             for x, z in ((2.5, -3.26), (-5.8, 4.0)):
-                piece = self.piece("dz:spice", x, center.z + z, width=0.2, depth=0.2)
+                piece = self.piece("dz:spice", (x, 0.71, center.z + z), (0.2, 0.2))
                 self.assertTrue(self.place.clear(self.play, center))
                 piece.destruct()
 
@@ -108,7 +108,7 @@ class BattlePlaceTest(unittest.TestCase):
         for z, above in ((12, True), (-12, False)):
             self.assertIsNone(self.choose(0, z, above))
             self.assertIsNotNone(self.choose(0, z, not above))
-        self.piece("scenario", 0, 7.5, 29, 15)
+        self.piece("scenario", (0, 0.71, 7.5), (29, 15))
         self.assertIsNone(self.choose(0, 0, True))
         self.assertIsNotNone(self.choose(0, 0, False))
 
@@ -139,8 +139,8 @@ class BattlePlaceTest(unittest.TestCase):
     def test_projection_is_reserved_once_even_before_the_beacon_lands(self):
         for tag in ("dz:beacon", "dz:beacon:scan", "dz:battle:side:1", "dz:map", "dz:terrain:4",
                     "dz:table:3:6", "dz:letters:1", "dz:storm", "dz:phase:rail", "dz:tanks:rim"):
-            self.piece(tag, 0, 0, 30, 30, locked=True)
-        self.piece("dz:parked:order:1", 0, 0, 30, 30, y=-5)
+            self.piece(tag, (0, 0.71, 0), (30, 30), Locked=True)
+        self.piece("dz:parked:order:1", (0, -5, 0), (30, 30))
         self.assertEqual(self.choose(0, 9).z, -0.024)
         center = self.choose(0, 0.1)
         self.assertLessEqual(center.z + 5.45, -0.9)
@@ -151,7 +151,7 @@ class BattlePlaceTest(unittest.TestCase):
         for tag, x, z, height in (("dz:troop:1:1", -3.312, 0, 3.2), ("dz:spice", 6.4, -2.688, 0.72),
                                   ("", -5.78, 5.45, 0.69)):
             center = self.choose(0, -9)
-            piece = self.piece(tag, x, center.z + z, y=height, locked=True, kind="CardCustom" if not tag else "Stack")
+            piece = self.piece(tag, (x, height, center.z + z), Locked=True, Name="CardCustom" if not tag else "Stack")
             before = to_python(piece.getPosition())
             self.assertFalse(self.place.clear(self.play, center))
             alternative = self.choose(0, -9)
@@ -163,7 +163,7 @@ class BattlePlaceTest(unittest.TestCase):
 
     def test_fits_between_two_stacks_without_rounding_to_a_grid_column(self):
         for side in (1, -1):
-            self.piece("dz:troop:2:1", 0.33 + side * 6.51, 0, width=0.8, depth=30)
+            self.piece("dz:troop:2:1", (0.33 + side * 6.51, 0.71, 0), (0.8, 30))
         center = self.choose(1.3, -9)
         self.assertEqual(center.z, 0.024)
         self.assertAlmostEqual(center.x, 0.36)
@@ -171,8 +171,8 @@ class BattlePlaceTest(unittest.TestCase):
         self.assertAlmostEqual(self.choose(-1.3, -9).x, 0.30)
 
     def test_exact_row_between_foot_and_cards(self):
-        self.piece("scenario", 0, -4.8, 30, 10.4)
-        self.piece("scenario", 0, 11.1, 30, 3)
+        self.piece("scenario", (0, 0.71, -4.8), (30, 10.4))
+        self.piece("scenario", (0, 0.71, 11.1), (30, 3))
         center = self.choose(0, -9)
         self.assertAlmostEqual(center.z, 4.056)
         self.assertTrue(self.place.clear(self.play, center))
@@ -180,7 +180,7 @@ class BattlePlaceTest(unittest.TestCase):
     def test_no_safe_battle_when_board_is_full(self):
         self.choose(0, -2)
         self.assertFalse(self.place.clear(self.play, self.lua.table(x=0, z=10)))
-        self.piece("scenario", 0, 0, 26, 26)
+        self.piece("scenario", (0, 0.71, 0), (26, 26))
         self.assertIsNone(self.choose(0, -2))
         self.assertFalse(self.place.clear(self.play, None))
 

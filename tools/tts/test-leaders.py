@@ -82,37 +82,41 @@ class LeaderTest(unittest.TestCase):
         self.assertNotIn(owner, hidden)
         self.assertLessEqual((set(self.colors) | {"Grey", "Black"}) - {owner}, hidden)
 
+    def wells(self):
+        return [p for p in self.game.getObjects().values() if p.getGMNotes().startswith("dz:leaderSlot:")]
+
+    def check_blank_row(self, seat, owner):
+        zone = self.zones[owner]
+        scale = self.table.scale(len(self.colors))
+        yaw = zone.getRotation().y
+        portraits = self.faces[owner]
+        size = SIZES[(seat - 1) % len(SIZES)]
+        self.assertEqual(len(portraits), size)
+        pitch = min(2, 10 / size)
+        for i, face in enumerate(portraits, 1):
+            tile, well = self.tiles[face], self.well(seat, i)
+            self.check_private(well, owner)
+            self.assertEqual(tile.getGMNotes(), f"dz:leader:{seat}")
+            self.assertFalse(well.data.CustomMesh.DiffuseURL)
+            self.assertFalse(well.data.Tooltip)
+            self.assertIn("/copperplate/collider.obj", well.data.CustomMesh.ColliderURL)
+            self.assertAlmostEqual(tile.getScale().x, 0.45 * pitch * scale)
+            self.assertLess(tile.getScale().x, well.getScale().x)
+            self.assertLess(well.getScale().x * 2, pitch * scale)
+            x = (i - (size + 1) / 2) * pitch
+            target = zone.positionToWorld(self.lua.table(
+                x * scale / zone.getScale().x, 0, 0.5 - (5.7 - 3.48) * scale / zone.getScale().z))
+            for part in (tile, well):
+                self.assertAlmostEqual(math.dist(point(part), (target[1], target[3])), 0)
+                self.assertAlmostEqual(part.getRotation().y % 360, (180 + yaw) % 360)
+
     def test_blank_wells_at_every_chair_with_short_and_long_rosters(self):
         for count in range(2, 17):
             with self.subTest(count=count):
-                game = self.deal(count)
-                wells = [p for p in game.getObjects().values() if p.getGMNotes().startswith("dz:leaderSlot:")]
-                self.assertEqual(len(wells), len(self.tiles))
+                self.deal(count)
+                self.assertEqual(len(self.wells()), len(self.tiles))
                 for seat, owner in enumerate(self.colors, 1):
-                    zone = self.zones[owner]
-                    scale = self.table.scale(count)
-                    yaw = zone.getRotation().y
-                    portraits = self.faces[owner]
-                    size = SIZES[(seat - 1) % len(SIZES)]
-                    self.assertEqual(len(portraits), size)
-                    pitch = min(2, 10 / size)
-                    for i, face in enumerate(portraits, 1):
-                        tile, well = self.tiles[face], self.well(seat, i)
-                        self.check_private(well, owner)
-                        self.assertEqual(tile.getGMNotes(), f"dz:leader:{seat}")
-                        self.assertFalse(well.data.CustomMesh.DiffuseURL)
-                        self.assertFalse(well.data.Tooltip)
-                        self.assertIn("/copperplate/collider.obj", well.data.CustomMesh.ColliderURL)
-                        self.assertAlmostEqual(tile.getScale().x, 0.45 * pitch * scale)
-                        self.assertLess(tile.getScale().x, well.getScale().x)
-                        self.assertLess(well.getScale().x * 2, pitch * scale)
-                        x = (i - (size + 1) / 2) * pitch
-                        target = zone.positionToWorld(self.lua.table(
-                            x * scale / zone.getScale().x, 0, 0.5 - (5.7 - 3.48) * scale / zone.getScale().z))
-                        for part in (tile, well):
-                            self.assertAlmostEqual(math.dist(point(part), (target[1], target[3])), 0)
-                        self.assertAlmostEqual(tile.getRotation().y % 360, (180 + yaw) % 360)
-                        self.assertAlmostEqual(well.getRotation().y % 360, (180 + yaw) % 360)
+                    self.check_blank_row(seat, owner)
 
     def test_casualties_read_strongest_first_across_rows_and_after_reload(self):
         game = self.deal(7)
@@ -225,8 +229,7 @@ class LeaderTest(unittest.TestCase):
         tile.data.CustomImage.ImageURL = self.faces["White"][0]
         stays_put(zone)
 
-    def test_upgrade_moves_only_leaders_still_in_the_old_layout(self):
-        game = self.deal()
+    def place_old_roster(self):
         owner = self.colors[2]
         zone = self.zones[owner]
         row = [self.tiles[face] for face in self.faces[owner]]
@@ -244,12 +247,33 @@ class LeaderTest(unittest.TestCase):
         row[1].zones = self.lua.table()
         row[2].setPosition(zone.positionToWorld(self.lua.table(-0.2, -0.45, 0)))
         targets[1:3] = [point(row[1]), point(row[2])]
+        return row, targets
+
+    def test_upgrade_moves_only_leaders_still_in_the_old_layout(self):
+        game = self.deal()
+        row, targets = self.place_old_roster()
         self.load(json.loads(game.onSave()))
         for i, tile in enumerate(row):
             self.assertAlmostEqual(math.dist(point(tile), targets[i]), 0)
             if i not in (1, 2):
                 self.assertAlmostEqual(tile.getScale().x, 0.75)
                 self.assertAlmostEqual(tile.getRotation().y, 0)
+
+    def reload_with_damaged_wells(self):
+        self.well(1, 2).destruct()
+        for well in self.wells():
+            well.hidden, well.interactable = None, True
+        self.load(json.loads(self.game.onSave()))
+        self.assertEqual(len(self.wells()), len(self.tiles))
+        for seat, owner in enumerate(self.colors, 1):
+            for i in range(1, len(self.faces[owner]) + 1):
+                well = self.well(seat, i)
+                self.check_private(well, owner)
+                self.assertFalse(well.data.CustomMesh.DiffuseURL)
+
+    def planned_guids(self):
+        plan = json.loads(self.game.onSave()).get("plans", {}).get("White", [])
+        return [entry["guid"] for entry in plan]
 
     def test_wheel_holds_the_original_leader_across_reload_until_the_owner_picks_it_up(self):
         game = self.deal()
@@ -260,36 +284,22 @@ class LeaderTest(unittest.TestCase):
         guid, full_size = tile.getGUID(), tile.getScale().x
         game.dropOn(tile, wheel, "White")
 
-        def plan():
-            return json.loads(game.onSave()).get("plans", {}).get("White", [])
-
-        self.assertEqual([entry["guid"] for entry in plan()], [guid])
+        self.assertEqual(self.planned_guids(), [guid])
         self.assertLess(tile.getScale().x, full_size)
         self.assertGreater(tile.getPosition().y, wheel.getPosition().y)
         self.assertGreater(math.dist(point(tile), point(self.well(1, 2))), 0.1)
         position = point(tile)
 
-        self.well(1, 2).destruct()
-        for well in game.getObjects().values():
-            if well.getGMNotes().startswith("dz:leaderSlot:"):
-                well.hidden, well.interactable = None, True
-        self.load(json.loads(game.onSave()))
-        slots = [p for p in game.getObjects().values() if p.getGMNotes().startswith("dz:leaderSlot:")]
-        self.assertEqual(len(slots), len(self.tiles))
-        for seat, owner in enumerate(self.colors, 1):
-            for i, face in enumerate(self.faces[owner], 1):
-                well = self.well(seat, i)
-                self.check_private(well, owner)
-                self.assertFalse(well.data.CustomMesh.DiffuseURL)
-        self.assertEqual([entry["guid"] for entry in plan()], [guid])
+        self.reload_with_damaged_wells()
+        self.assertEqual(self.planned_guids(), [guid])
         self.assertAlmostEqual(math.dist(point(tile), position), 0)
         game.onObjectPickUp("Red", tile)
         game.flush()
-        self.assertEqual([entry["guid"] for entry in plan()], [guid])
+        self.assertEqual(self.planned_guids(), [guid])
         self.assertAlmostEqual(math.dist(point(tile), position), 0)
         tile.held_by_color = "White"
         game.onObjectPickUp("White", tile)
-        self.assertFalse(plan())
+        self.assertFalse(self.planned_guids())
         self.assertFalse(tile.getLock())
         self.assertAlmostEqual(tile.getScale().x, full_size)
         tile.held_by_color = None

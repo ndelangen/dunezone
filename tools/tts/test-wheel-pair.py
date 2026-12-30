@@ -16,6 +16,10 @@ class WheelPairTest(unittest.TestCase):
         self.table = wheels.WheelTest()
         self.table.setUp(public=False)
         self.run_lua = self.table.run_lua
+        self.place_stations()
+        self.prepare_plans()
+
+    def place_stations(self):
         self.run_lua("""
             play.battle = {id=31, sides={left={seat=1}, right={seat=2}}}
             play.phases, play.phaseStep = {{id="battle"}}, 0
@@ -41,6 +45,10 @@ class WheelPairTest(unittest.TestCase):
             end
             whiteHome = station(w, "White", 1, 0)
             redHome = station(r, "Red", 2, 270)
+        """)
+
+    def prepare_plans(self):
+        self.run_lua("""
             function placePlans()
                 for _, owner in ipairs({"White","Red"}) do
                     local wheel = owner == "White" and w or r

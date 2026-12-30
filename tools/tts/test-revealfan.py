@@ -106,6 +106,26 @@ class RevealFanTest(unittest.TestCase):
         self.assertFalse(piece.interactable)
         self.assertTrue(piece.collider.isTrigger)
 
+    def capture_pose(self, pieces, angle):
+        lift = self.spot.lift * math.sin(math.radians(angle))
+        self.fan.pose(self.spot, angle, lift)
+        snapshot = []
+        for piece in pieces:
+            self.assertTrue(piece.getLock())
+            self.assertIs(piece.interactable, False)
+            self.assertTrue(piece.collider.isTrigger)
+            p = piece.getPosition()
+            snapshot.append((p.x-self.spot.x, p.y-self.spot.y-lift, p.z-self.spot.z))
+            snapshot.extend(axes(piece))
+        self.game.flush(1)
+        return snapshot
+
+    def assert_rotation(self, angle, snapshot, final):
+        a = math.radians(angle-180)
+        for vector, (x, y, z) in zip(snapshot, final):
+            expected = (x*math.cos(a)-y*math.sin(a), x*math.sin(a)+y*math.cos(a), z)
+            self.assertLess(math.dist(vector, expected), 1e-6)
+
     def test_whole_group_turns_around_the_wheel_axis_in_place(self):
         pieces = self.take(count=3) + self.take("leader", 2)
         for piece in pieces:
@@ -113,25 +133,10 @@ class RevealFanTest(unittest.TestCase):
         self.game.flush(10)
         for piece in pieces:
             self.assertLess(piece.getPosition().y, 0)
-        poses = []
-        for angle in (90, 119, 135, 174, 180):
-            lift = self.spot.lift * math.sin(math.radians(angle))
-            self.fan.pose(self.spot, angle, lift)
-            snapshot = []
-            for piece in pieces:
-                self.assertTrue(piece.getLock())
-                self.assertIs(piece.interactable, False)
-                self.assertTrue(piece.collider.isTrigger)
-                p = piece.getPosition()
-                snapshot.append((p.x-self.spot.x, p.y-self.spot.y-lift, p.z-self.spot.z))
-                snapshot.extend(axes(piece))
-            poses.append((angle, snapshot))
-            self.game.flush(1)
-        for angle, snapshot in poses[:-1]:
-            a = math.radians(angle-180)
-            for vector, (x, y, z) in zip(snapshot, poses[-1][1]):
-                expected = (x*math.cos(a)-y*math.sin(a), x*math.sin(a)+y*math.cos(a), z)
-                self.assertLess(math.dist(vector, expected), 1e-6)
+        poses = [(angle, self.capture_pose(pieces, angle)) for angle in (90, 119, 135, 174)]
+        final = self.capture_pose(pieces, 180)
+        for angle, snapshot in poses:
+            self.assert_rotation(angle, snapshot, final)
         self.fan.finish(self.spot)
         for i, leader in enumerate(pieces[-2:]):
             self.assert_hover(leader)
@@ -162,53 +167,61 @@ class RevealFanTest(unittest.TestCase):
                 self.assertAlmostEqual(card.getScale().x*1.9641/.9, 1.368*ratio, places=3)
                 card.destruct()
 
+    def assert_leader_strengths_visible(self, leaders):
+        positions = [piece.getPosition() for piece in leaders]
+        for i, leader in enumerate(leaders):
+            self.assertAlmostEqual(leader.data.Transform.rotY, 180)
+            self.assertAlmostEqual(leader.data.Transform.rotZ, 0)
+            self.assertAlmostEqual(positions[i].z, positions[0].z)
+            if i == 0:
+                continue
+            self.assertGreater(positions[i].x, positions[i-1].x)
+            self.assertLess(positions[i].y, positions[i-1].y)
+            # LeaderToken prints strength at x=276 on a 300px disc.
+            # Keep the strip from x=228 to that anchor exposed.
+            strength_left = positions[i].x + (228 - 150)/150 * leader.getScale().x
+            for upper, p in zip(leaders[:i], positions[:i]):
+                self.assertGreater(strength_left, p.x + upper.getScale().x)
+
     def test_leftmost_leader_faces_up_and_the_others_show_strength_on_the_right(self):
         for count in range(2, 6):
             with self.subTest(count=count):
                 leaders = self.take("leader", count)
                 self.fan.finish(self.spot)
                 self.game.flush()
-                positions = [piece.getPosition() for piece in leaders]
-                for i, leader in enumerate(leaders):
-                    self.assertAlmostEqual(leader.data.Transform.rotY, 180)
-                    self.assertAlmostEqual(leader.data.Transform.rotZ, 0)
-                    self.assertAlmostEqual(positions[i].z, positions[0].z)
-                    if i:
-                        self.assertGreater(positions[i].x, positions[i-1].x)
-                        self.assertLess(positions[i].y, positions[i-1].y)
-                        # LeaderToken prints strength at x=276 on a 300px disc.
-                        # Keep the strip from x=228 to that anchor exposed.
-                        strength_left = positions[i].x + (228 - 150)/150 * leader.getScale().x
-                        for upper, p in zip(leaders[:i], positions[:i]):
-                            self.assertGreater(strength_left, p.x + upper.getScale().x)
+                self.assert_leader_strengths_visible(leaders)
                 for leader in leaders:
                     leader.destruct()
 
+    def pick_fan(self, kind, count):
+        pieces = self.take(kind, count)
+        self.fan.pose(self.spot, 125, .9)
+        self.fan.finish(self.spot)
+        self.game.flush()
+        positions = []
+        for piece in pieces:
+            self.assert_hover(piece)
+            positions.append(piece.getPosition().x - self.spot.x)
+            self.assertLess(piece.getScale().x, .9)
+            if (kind, count) == ("leader", 3):
+                self.assertAlmostEqual(piece.getScale().x, .49)
+            self.fan.pick(piece)
+            self.assert_loose(piece)
+            piece.destruct()
+        self.assertEqual(positions, sorted(set(positions)))
+        return positions
+
     def test_large_plans_keep_all_original_pieces_in_reach(self):
-        for kind, counts in (("card", (4, 6)), ("leader", (3, 5))):
-            for count in counts:
-                with self.subTest(kind=kind, count=count):
-                    pieces = self.take(kind, count)
-                    self.fan.pose(self.spot, 125, .9)
-                    self.fan.finish(self.spot)
-                    self.game.flush()
-                    positions = []
-                    for piece in pieces:
-                        self.assert_hover(piece)
-                        positions.append(piece.getPosition().x - self.spot.x)
-                        self.assertLess(piece.getScale().x, .9)
-                        if kind == "leader" and count == 3:
-                            self.assertAlmostEqual(piece.getScale().x, .49)
-                        self.fan.pick(piece)
-                        self.assert_loose(piece)
-                        piece.destruct()
-                    self.assertEqual(positions, sorted(set(positions)))
-                    if kind == "card":
-                        self.assertAlmostEqual(positions[0], -positions[-1])
-                        self.assertLess(positions[-1] - positions[0], 2.3)
-                    else:
-                        self.assertAlmostEqual((positions[0] + positions[-1])/2, .79968)
-                        self.assertLessEqual(positions[-1] - positions[0], 1.001)
+        for count in (4, 6):
+            with self.subTest(kind="card", count=count):
+                positions = self.pick_fan("card", count)
+                self.assertAlmostEqual(positions[0], -positions[-1])
+                self.assertLess(positions[-1] - positions[0], 2.3)
+        for count in (3, 5):
+            with self.subTest(kind="leader", count=count):
+                positions = self.pick_fan("leader", count)
+                self.assertAlmostEqual((positions[0] + positions[-1])/2, .79968)
+                self.assertLessEqual(positions[-1] - positions[0], 1.001)
 
     def test_reload_during_turn_and_after_reveal_then_pick_up(self):
         card, = self.take()

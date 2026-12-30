@@ -3,6 +3,7 @@
 import json
 import subprocess
 import unittest
+from itertools import combinations
 from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
@@ -108,6 +109,15 @@ class ReaderTest(unittest.TestCase):
         self.sheets()
         self.assertEqual(self.state(), before)
 
+    def assert_offer_spacing(self, offers):
+        spots = [offer.getPosition() for offer in offers]
+        self.assertEqual(len({p.z for p in spots}), 3)
+        for p in spots:
+            self.assertLess(abs(p.x), 5)
+            self.assertTrue(31 < -p.z < 36)
+        for p, other in combinations(spots, 2):
+            self.assertGreater((p.x - other.x)**2 + (p.z - other.z)**2, 1.4**2)
+
     def test_fifteen_offers_fit_at_the_receiving_seat(self):
         variants = self.fixtures["rulesets/r"]["factions"]
         for letter in "efghijklmnopq":
@@ -118,13 +128,7 @@ class ReaderTest(unittest.TestCase):
         for seat in range(3, 17):
             game.dropOn(game.find(f"dz:swap:crest:{seat}"), self.own)
         offers = [game.find(f"dz:swap:offer:{seat}:1") for seat in range(2, 17)]
-        spots = [offer.getPosition() for offer in offers]
-        self.assertEqual(len({p.z for p in spots}), 3)
-        for i, p in enumerate(spots):
-            self.assertLess(abs(p.x), 5)
-            self.assertTrue(31 < -p.z < 36)
-            for other in spots[:i]:
-                self.assertGreater((p.x - other.x)**2 + (p.z - other.z)**2, 1.4**2)
+        self.assert_offer_spacing(offers)
         game.dropOn(offers[-1], self.own)
         self.sheets((OWN, "c"), (OTHER, "q"))
         game.turn(offers[-1], 15)

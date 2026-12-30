@@ -10,11 +10,12 @@ wheel = import_module("test-wheel")
 pair = import_module("test-wheel-pair")
 
 
-def obstacle(table, tag, x, z, width=1, depth=1, kind="Custom_Tile", y=0.8):
+def obstacle(table, tag, position, size=(1, 1), *, kind="Custom_Tile"):
+    x, y, z = position
     data = dict(Name=kind, GMNotes=tag, Locked=True, Transform=dict(posX=x, posY=y, posZ=z))
     piece = table.game.spawnObjectData(table.lua.table_from(dict(data=data), recursive=True))
     center = piece.getPosition()
-    size = table.lua.table(x=width, z=depth)
+    size = table.lua.table(x=size[0], z=size[1])
     piece.getBounds = lambda: table.lua.table(center=center, size=size)
     return piece
 
@@ -31,10 +32,11 @@ class RevealSpaceTest(unittest.TestCase):
         self.centers = []
         self.cards = []
 
-    def prepare(self, owner, x, z, count, scale=0.907, yaw=0):
+    def prepare(self, owner, center, count, scale=0.907):
+        x, z = center
         dial = self.game.w if owner == "White" else self.game.r
         t = dial.data.Transform
-        t.posX, t.posZ, t.rotY = x, z, yaw
+        t.posX, t.posZ, t.rotY = x, z, 0
         t.scaleX = t.scaleY = t.scaleZ = scale
         self.centers.append((x, z, 2.25 * scale))
         for entry in self.game.play.plans[owner].values():
@@ -46,6 +48,7 @@ class RevealSpaceTest(unittest.TestCase):
             name = f"{owner} {i}"
             self.cards.append(name)
             self.game.addPiece(owner, "card", name)
+        return dial
 
     def reveal(self, reload=False):
         if len(self.centers) == 1:
@@ -82,8 +85,8 @@ class RevealSpaceTest(unittest.TestCase):
 
     def test_tangent_pair_keeps_both_cards_clear_after_reload(self):
         edge = self.game.publicRadius - 2.25 * 0.907 - 0.01
-        self.prepare("White", 0, edge, 2)
-        self.prepare("Red", 0, edge - 4.1, 2)
+        self.prepare("White", (0, edge), 2)
+        self.prepare("Red", (0, edge - 4.1), 2)
         self.reveal(reload=True)
         cards = self.check_layout()
         for first, second in (cards[:2], cards[2:]):
@@ -93,19 +96,21 @@ class RevealSpaceTest(unittest.TestCase):
         angle = math.radians(37)
         edge = self.game.publicRadius - 2.25 * 0.714 - 0.01
         for owner, radius, count in (("White", edge, 5), ("Red", edge - 3.25, 4)):
-            self.prepare(owner, radius * math.sin(angle), radius * math.cos(angle), count, 0.714, 118)
+            center = (radius * math.sin(angle), radius * math.cos(angle))
+            dial = self.prepare(owner, center, count, 0.714)
+            dial.data.Transform.rotY = 118
         self.reveal()
         self.check_layout()
 
     def test_ordinary_single_wheel_keeps_rows_in_front(self):
         # A manually placed wheel may already sit on loose pieces.
-        obstacle(self.table, "dz:troop:1:1", 0, 0)
+        obstacle(self.table, "dz:troop:1:1", (0, 0.8, 0))
         for tag in ("dz:terrain:1", "dz:map", "dz:letters:1", "dz:table:6", "dz:storm"):
-            obstacle(self.table, tag, 0, 0, 60, 60)
-        obstacle(self.table, "dz:parked:order:1", 0, 4, 5, 5, y=-2)
+            obstacle(self.table, tag, (0, 0.8, 0), (60, 60))
+        obstacle(self.table, "dz:parked:order:1", (0, -2, 4), (5, 5))
         self.game.w.type = "Custom_Model"
         self.game.w.getBounds = lambda: self.fail("A wheel must not block its own cards")
-        self.prepare("White", 0, 0, 3, 1)
+        self.prepare("White", (0, 0), 3, 1)
         self.reveal()
         points = self.check_layout()
         for (x, z, _), (expected_x, expected_z) in zip(points, [(-1.06, 3.97), (1.06, 3.97), (0, 7.22)]):
@@ -113,11 +118,11 @@ class RevealSpaceTest(unittest.TestCase):
             self.assertAlmostEqual(z, expected_z)
 
     def test_existing_card_and_locked_stack_block_extra_rows(self):
-        self.prepare("White", 0, 0, 3, 1)
-        card = obstacle(self.table, "", 1.8, 7.42, 2.1, 3.2, "CardCustom")
+        self.prepare("White", (0, 0), 3, 1)
+        card = obstacle(self.table, "", (1.8, 0.8, 7.42), (2.1, 3.2), kind="CardCustom")
         # Use the collider center and extents, even when the origin is elsewhere.
         card.setPosition(self.table.lua.table(8, 1, 7.42))
-        stack = obstacle(self.table, "dz:troop:2:1", 0, -3.97, kind="Stack")
+        stack = obstacle(self.table, "dz:troop:2:1", (0, 0.8, -3.97), kind="Stack")
         self.reveal()
         first, second, last = self.check_layout()
         self.assertAlmostEqual(first[1], 3.97)
@@ -128,16 +133,16 @@ class RevealSpaceTest(unittest.TestCase):
         self.assertTrue(stack.getLock())
 
     def test_reserves_destination_of_a_card_still_moving(self):
-        self.prepare("White", 0, 0, 1, 1)
-        card = obstacle(self.table, "dz:treachery", 11, 0, 2.1, 3.2, "CardCustom")
+        self.prepare("White", (0, 0), 1, 1)
+        card = obstacle(self.table, "dz:treachery", (11, 0.8, 0), (2.1, 3.2), kind="CardCustom")
         card.getPositionSmooth = lambda: self.table.lua.table(x=0, y=0.8, z=3.97)
         self.reveal(reload=True)
         point, = self.check_layout()
         self.assertGreater(abs(point[1] - 3.97), 3.2)
 
     def test_impossible_spread_keeps_all_pieces_private(self):
-        self.prepare("White", -2.6, 0, 2)
-        self.prepare("Red", 2.6, 0, 500)
+        self.prepare("White", (-2.6, 0), 2)
+        self.prepare("Red", (2.6, 0), 500)
         self.reveal()
         for owner, count in (("White", 4), ("Red", 502)):
             plan = self.game.play.plans[owner]
@@ -154,6 +159,24 @@ class BattleRevealTest(unittest.TestCase):
     def setUpClass(cls):
         pair.WheelPairTest.setUpClass()
 
+    def fill_plan(self, owner, cards, leaders):
+        seat, dial = (1, self.game.w) if owner == "White" else (2, self.game.r)
+        for _ in range(2, leaders + 1):
+            item = self.game.physical(owner, "leader", f"dz:leader:{seat}", seat)
+            self.game.dropOn(item, dial, owner)
+        names = [owner + " card"]
+        for index in range(2, cards + 1):
+            names.append(f"{owner} card {index}")
+            item = self.game.physical(owner, "card", names[-1], seat)
+            self.game.dropOn(item, dial, owner)
+        return names
+
+    def assert_frozen_plan(self, owner, count):
+        plan = self.game.play.plans[owner]
+        self.assertEqual(len(plan), count)
+        for entry in plan.values():
+            self.assertTrue(self.game.frozenPiece(self.game.getObjectFromGUID(entry.guid)))
+
     def launch(self, *, legacy=False, cards=1, leaders=1):
         stage = pair.WheelPairTest()
         stage.setUp()
@@ -162,17 +185,8 @@ class BattleRevealTest(unittest.TestCase):
         x, y = (2.6, 0.93) if legacy else (3.312, 1.76)
         self.game.left.x, self.game.right.x = -x, x
         self.game.left.y = self.game.right.y = y
-        names = []
-        for owner, dial in (("White", self.game.w), ("Red", self.game.r)):
-            seat = 1 if owner == "White" else 2
-            for index in range(2, leaders + 1):
-                item = self.game.physical(owner, "leader", f"dz:leader:{seat}", seat)
-                self.game.dropOn(item, dial, owner)
-            names.append(owner + " card")
-            for index in range(2, cards + 1):
-                names.append(f"{owner} card {index}")
-                item = self.game.physical(owner, "card", names[-1], seat)
-                self.game.dropOn(item, dial, owner)
+        names = self.fill_plan("White", cards, leaders)
+        names.extend(self.fill_plan("Red", cards, leaders))
         stage.run_lua("""
             play.battle.center = {x=0, z=left.z}
             ready()
@@ -182,24 +196,24 @@ class BattleRevealTest(unittest.TestCase):
             assert(w.xml:find("SEALED") and r.xml:find("SEALED"))
         """)
         for owner in ("White", "Red"):
-            plan = self.game.play.plans[owner]
-            self.assertEqual(len(plan), cards + leaders)
-            for entry in plan.values():
-                self.assertTrue(self.game.frozenPiece(self.game.getObjectFromGUID(entry.guid)))
+            self.assert_frozen_plan(owner, cards + leaders)
         self.spot = self.game.play.wheels.White.opening
         return names
+
+    def assert_revealed_card(self, card, fanned):
+        if fanned:
+            self.assertGreater(card.getPosition().y, 1.45)
+            self.assertLess(card.getScale().x, 1)
+            self.assertFalse(card.getLock())
+            self.assertIs(card.use_gravity, False)
+        else:
+            self.assertAlmostEqual(card.getScale().x, 1)
 
     def settle(self, names, *, fanned):
         self.game.flush()
         cards = [self.game.find(name) for name in names]
         for card in cards:
-            if fanned:
-                self.assertGreater(card.getPosition().y, 1.45)
-                self.assertLess(card.getScale().x, 1)
-                self.assertFalse(card.getLock())
-                self.assertIs(card.use_gravity, False)
-            else:
-                self.assertAlmostEqual(card.getScale().x, 1)
+            self.assert_revealed_card(card, fanned)
         self.game.Wheel.settleBattle(self.game.play)
         self.game.flush()
         for card in cards:
@@ -245,7 +259,7 @@ class BattleRevealTest(unittest.TestCase):
         names = self.launch()
         spot = self.spot
         z = spot.z + 2.25 * spot.sz + 1.72
-        troop = obstacle(self.table, "dz:troop:1:1", spot.x, z)
+        troop = obstacle(self.table, "dz:troop:1:1", (spot.x, 0.8, z))
         white, red = self.settle(names, fanned=True)
         # The battle controls occupy the opposite side.
         self.assertGreater(white.z, z + 2.1)
@@ -254,29 +268,36 @@ class BattleRevealTest(unittest.TestCase):
         self.assertAlmostEqual(troop.getPosition().z, z)
         self.assertTrue(troop.getLock())
 
+    def assert_cards_clear(self, cards, center, half_size):
+        x, z = center
+        width, depth = half_size
+        for card in cards:
+            if abs(card.x - x) < 1.06 + width:
+                self.assertGreaterEqual(abs(card.z - z), 1.625 + depth)
+
+    def assert_separate_cards(self, cards):
+        for a, b in combinations(cards, 2):
+            if abs(a.x - b.x) < 2.1199:
+                self.assertGreaterEqual(abs(a.z - b.z), 3.2499)
+
     def test_extra_rows_clear_the_controls_and_one_another(self):
         for legacy, count in ((False, 3), (False, 4), (True, 3), (True, 4)):
             with self.subTest(legacy=legacy, count=count):
                 names = self.launch(legacy=legacy, cards=count)
-                z = self.spot.z
-                obstacle(self.table, "dz:troop:1:1", self.spot.x, z + 3.97)
+                troop_z = self.spot.z + 3.97
+                obstacle(self.table, "dz:troop:1:1", (self.spot.x, 0.8, troop_z))
                 cards = self.settle(names, fanned=not legacy)
-                # The outcome row and the two central buttons must stay accessible.
-                for card in cards:
-                    if abs(card.x - self.spot.x) < 1.06 + 0.5:
-                        self.assertGreaterEqual(abs(card.z - z - 3.97), 1.625 + 0.5)
-                    for center, half_width, half_depth in ((z - 3.13, 2.26, 0.45), (z, 1.24, 1.3)):
-                        if abs(card.x) < 1.06 + half_width:
-                            self.assertGreaterEqual(abs(card.z - center), 1.625 + half_depth)
-                for a, b in combinations(cards, 2):
-                    if abs(a.x - b.x) < 2.1199:
-                        self.assertGreaterEqual(abs(a.z - b.z), 3.2499)
+                self.assert_cards_clear(cards, (self.spot.x, troop_z), (0.5, 0.5))
+                # Keep the outcome row and the two central buttons accessible.
+                self.assert_cards_clear(cards, (0, self.spot.z - 3.13), (2.26, 0.45))
+                self.assert_cards_clear(cards, (0, self.spot.z), (1.24, 1.3))
+                self.assert_separate_cards(cards)
 
     def test_blocked_wheel_keeps_both_plans_private(self):
         for legacy in (False, True):
             with self.subTest(legacy=legacy):
                 self.launch(legacy=legacy)
-                obstacle(self.table, "dz:spice", self.spot.x, self.spot.z)
+                obstacle(self.table, "dz:spice", (self.spot.x, 0.8, self.spot.z))
                 self.game.flush()
                 self.game.intact()
                 self.assertAlmostEqual(self.game.w.getPosition().z, self.spot.home.z)

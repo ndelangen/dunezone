@@ -137,27 +137,35 @@ class SnapTest(unittest.TestCase):
         self.assertEqual(len(self.matching(tile)), 1)
         self.assertTrue(tile.use_snap_points)
 
-    def test_troops_wait_for_placement_then_match_their_own_stack_on_planets_or_wells(self):
-        g = self.game
+    def waiting_stacks(self):
         stacks = {}
         for seat, kind in [(1, 1), (1, 2), (2, 1), (3, 1), (4, 1)]:
-            tile = g.find(f"dz:troop:{seat}:{kind}")
+            tile = self.game.find(f"dz:troop:{seat}:{kind}")
             self.assertLess(tile.getPosition().y, 0)
-            self.assertTrue(tile.getLock() and not tile.interactable)
+            self.assertTrue(tile.getLock())
+            self.assertFalse(tile.interactable)
             self.assertFalse(tile.use_snap_points)
             self.assertFalse(self.matching(tile))
             stacks[seat, kind] = tile.getGUID()
-        self.assertFalse(any(tag.startswith("dz:snap:troop:") for p in to_python(g.points) for tag in p.get("tags", [])))
-        g.turn(g.find("dz:setup:coin"), 15)
-        for restore in (False, True):
-            if restore:
-                self.load(self.state())
-            for (seat, kind), guid in stacks.items():
-                tile = g.find(f"dz:troop:{seat}:{kind}")
-                self.assertEqual(tile.getGUID(), guid)
-                self.assertTrue(tile.interactable and not tile.getLock())
-                self.assert_slot(tile, tile.getPosition(), (180 - 90 * (seat - 1)) % 360)
-            self.assertEqual(len(g.points), 2 + 18 + 3 + 5 + 6 + 8 + 5)
+        return stacks
+
+    def assert_stack_snaps(self, stacks):
+        for (seat, kind), guid in stacks.items():
+            tile = self.game.find(f"dz:troop:{seat}:{kind}")
+            self.assertEqual(tile.getGUID(), guid)
+            self.assertTrue(tile.interactable)
+            self.assertFalse(tile.getLock())
+            self.assert_slot(tile, tile.getPosition(), (180 - 90 * (seat - 1)) % 360)
+        self.assertEqual(len(self.game.points), 2 + 18 + 3 + 5 + 6 + 8 + 5)
+
+    def test_troops_wait_for_placement_then_match_their_own_stack_on_planets_or_wells(self):
+        stacks = self.waiting_stacks()
+        tags = (tag for p in to_python(self.game.points) for tag in p.get("tags", []))
+        self.assertFalse(any(tag.startswith("dz:snap:troop:") for tag in tags))
+        self.game.turn(self.game.find("dz:setup:coin"), 15)
+        self.assert_stack_snaps(stacks)
+        self.load(self.state())
+        self.assert_stack_snaps(stacks)
 
     def test_prebuilt_troops_in_an_older_save_gain_snaps_only_at_placement(self):
         g = self.game

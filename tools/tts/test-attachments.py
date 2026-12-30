@@ -31,11 +31,12 @@ def attachments(piece):
 
 
 class AttachmentTest(unittest.TestCase):
-    def test_reload_while_attaching(self):
+    def setUp(self):
         root = Path(__file__).resolve().parents[2]
         save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
-        lua = LuaRuntime()
-        game = lua.globals()
+        self.script = save["LuaScript"]
+        lua = self.lua = LuaRuntime()
+        game = self.game = lua.globals()
         fixtures = responses()
         fixtures["boards/plain"]["details"][0]["decals"] = [
             dict(model="/obj/icon/balance.obj", center=[0, 0], rotation=30, size=1, outline=True)
@@ -48,14 +49,16 @@ class AttachmentTest(unittest.TestCase):
         for data in save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
 
-        def load(saved):
-            game.discardCallbacks()
-            lua.execute(save["LuaScript"])
-            game.onLoad(saved)
-            game.flush()
+    def load(self, saved):
+        self.game.discardCallbacks()
+        self.lua.execute(self.script)
+        self.game.onLoad(saved)
+        self.game.flush()
 
+    def finish_setup(self):
+        game = self.game
         picks = [dict(id=prefix * 32, seat=i, ready=True) for i, prefix in enumerate(("a", "b"), 1)]
-        load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks)))
+        self.load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks)))
         game.flip(game.find("dz:swap:start"))
         game.Player.Red.seated = True
         tile = game.find("dz:setup:coin")
@@ -70,6 +73,9 @@ class AttachmentTest(unittest.TestCase):
             self.assertEqual(json.loads(game.onSave())["opening"]["index"], index + 1)
         game.answerStorm()
         game.flush()
+
+    def assert_pending_models(self):
+        game = self.game
         loose = {o.getGMNotes() for o in game.getObjects().values()}
         self.assertLessEqual({DECAL, RELIEF}, loose)
         self.assertNotIn(RIM, loose)
@@ -77,27 +83,36 @@ class AttachmentTest(unittest.TestCase):
         self.assertEqual(len(hill.getVectorLines()), 1)
         self.assertEqual(attachments(hill), [RIM])
         self.assertEqual(attachments(game.find("dz:phase:2")), [])
-        play = json.loads(game.onSave())
+        play = json.loads(self.game.onSave())
         self.assertIn("map", play)
 
+        return play
+
+    def assert_phase_models(self, play):
+        self.assertEqual(attachments(self.game.find("dz:phase:2")), [RELIEF])
+        for i in range(1, len(play["phases"]) + 1):
+            coin = self.game.find(f"dz:phase:{i}")
+            self.assertEqual(len(attachments(coin)), 1)
+            if i != 1 + play["phaseStep"]:
+                self.assertTrue(coin.getLock())
+
+    def test_reload_while_attaching(self):
+        self.finish_setup()
+        play = self.assert_pending_models()
+        game, lua = self.game, self.lua
         # A player can have the same model on the table. Recovery must leave it alone.
         visible = to_python(game.find(RELIEF).getData())
         visible["Transform"]["posY"] = 2
         copy_id = game.spawnObjectData(lua.table_from(dict(data=visible), recursive=True)).getGUID()
         game.delay = lua.table()
         for attempt in (1, 2):
-            load(game.onSave())
+            self.load(game.onSave())
             with self.subTest(reload=attempt, piece="terrain"):
                 hill = game.find("dz:terrain:1")
                 self.assertEqual(len(hill.getVectorLines()), 1)
                 self.assertCountEqual(attachments(hill), [DECAL, RIM])
             with self.subTest(reload=attempt, piece="phase"):
-                self.assertEqual(attachments(game.find("dz:phase:2")), [RELIEF])
-                for i in range(1, len(play["phases"]) + 1):
-                    coin = game.find(f"dz:phase:{i}")
-                    self.assertEqual(len(attachments(coin)), 1)
-                    if i != 1 + play["phaseStep"]:
-                        self.assertTrue(coin.getLock())
+                self.assert_phase_models(play)
             with self.subTest(reload=attempt, piece="loose models"):
                 loose = [
                     o.getGUID() for o in game.getObjects().values()

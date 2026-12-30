@@ -17,13 +17,15 @@ class CommitmentTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def deal(self, mode, *, free=False, two_sided=False, plain=0.5, configure=None):
+    def deal(self, mode, *, free_strength=None, two_sided=False, configure=None):
         fixtures = responses()
         fixtures["rulesets/r"]["battleDialing"] = mode
         definition = fixtures["factions/" + "a" * 32]
         troop = definition["data"]["troops"][0]
         art = definition["troops"][0]
-        front = dict(troop["faces"][0], strength=plain, supportCost=0 if free else 1)
+        front = dict(troop["faces"][0], strength=0.5, supportCost=1)
+        if free_strength is not None:
+            front.update(strength=free_strength, supportCost=0)
         troop.update(count=8, faces=[front])
         if two_sided:
             troop["hasBack"] = True
@@ -102,7 +104,7 @@ class CommitmentTest(unittest.TestCase):
             ])
             definition["troops"].extend([dict(art, troopId="pair"), dict(art, troopId="single")])
 
-        self.deal("advanced", free=True, plain=1, configure=supply)
+        self.deal("advanced", free_strength=1, configure=supply)
         self.assertEqual(self.game.find("dz:troop:1:1").getQuantity(), 499)
         tags = {o.getGMNotes() for o in self.game.getObjects().values()}
         self.assertNotIn("dz:troop:1:2", tags)
@@ -169,14 +171,14 @@ class CommitmentTest(unittest.TestCase):
         self.assertNotRegex(text, r"[\x00-\x1f\x7f<>\[\]]")
 
     def test_free_only_gf92_keeps_the_bonus(self):
-        self.deal("gf92", free=True, plain=1)
+        self.deal("gf92", free_strength=1)
         self.assertNotIn(0, self.discs)
         self.number(1, 8)
         dial = self.dial()
         self.assertEqual((dial["spice"], dial["bonus"], dial["value"]), (0, 3, 11))
 
     def test_mixed_cost_gf92_still_has_a_spice_disc(self):
-        self.deal("gf92", free=True, two_sided=True,
+        self.deal("gf92", free_strength=0.5, two_sided=True,
                   configure=lambda item: item["data"]["rules"].update(spiceCount=4))
         self.number(2, 4)
         self.number(0, 4)
@@ -186,7 +188,7 @@ class CommitmentTest(unittest.TestCase):
         self.assertEqual((self.dial()["value"], self.dial()["spice"]), (6, 0))
 
     def test_plain_free_troops_clear_on_flip(self):
-        self.deal("advanced", free=True, plain=1)
+        self.deal("advanced", free_strength=1)
         self.assertNotIn(0, self.discs)
         self.assertNotIn("spice", self.discs[1].data.Description)
         self.number(1, 3)
@@ -194,7 +196,7 @@ class CommitmentTest(unittest.TestCase):
         self.assertEqual(self.dial()["counts"], [0])
 
     def test_free_fixed_face_clears_while_paid_back_chooses_support(self):
-        self.deal("advanced", free=True, plain=1, two_sided=True)
+        self.deal("advanced", free_strength=1, two_sided=True)
         self.assertIn("Flip to clear", self.discs[1].data.Description)
         self.assertIn("Flip to support", self.discs[2].data.Description)
         self.number(1, 3)
@@ -293,7 +295,7 @@ class CommitmentTest(unittest.TestCase):
         self.assertNotIn("10 troops", wheel.xml)
 
     def test_free_troops_can_still_choose_support(self):
-        self.deal("advanced", free=True)
+        self.deal("advanced", free_strength=0.5)
         self.assertNotIn(0, self.discs)
         self.number(1, 2)
         self.assertEqual(self.dial()["supported"], [2])
