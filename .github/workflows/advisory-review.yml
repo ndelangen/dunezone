@@ -99,13 +99,19 @@ jobs:
           for tree in base proposed; do
             (cd "$tree" && depcruise -c ../rules.json -T json src convex workers) > "$tree.json"
           done
+          # Removing an import can make the scanner show a different route that already
+          # existed. Report a route only when at least one of its imports is new.
           jq -sr '
-            def findings: [.summary.violations[] |
-              {rule: .rule.name, from, to, path: [(.cycle // .via // [])[].name]}];
-            (.[1] | findings) - (.[0] | findings) |
+            (reduce .[0].modules[] as $m ({};
+              .[$m.source] = INDEX($m.dependencies[] | select(.couldNotResolve == false); .resolved))) as $graph |
+            [.[1].summary.violations[] |
+              [.from, (.cycle // .via // [])[].name] as $nodes |
+              (if $nodes | length > 1 then $nodes else [.from, .to] end) as $path |
+              select(any(range(1; $path | length); . as $i | $graph[$path[$i - 1]][$path[$i]] == null)) |
+              {rule: .rule.name, path: $path}] |
             "## dependency-cruiser", "", "New import paths · \(length)", (if length > 25 then "Showing the first 25." else empty end), "",
             (if length > 0 then "<pre>",
-              (.[:25][] | .rule + "  " + ([.from] + (if .path == [] then [.to] else .path end) | join(" -> "))
+              (.[:25][] | .rule + "  " + (.path | join(" -> "))
                | gsub("[[:cntrl:]]"; " ") | .[:1200] | @html),
               "</pre>" else empty end)
           ' base.json proposed.json >> "$GITHUB_STEP_SUMMARY"

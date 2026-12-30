@@ -25,9 +25,16 @@ jobs:
           filter: blob:none
           fetch-depth: 0
           persist-credentials: false
+      # The action tries a depth-one fetch from origin. When main has moved, that
+      # can hide the merge base and force the API fallback with its 3,000-file cap.
+      # Keep the remote for Git to fetch missing blobs under its new name.
+      - name: Preserve the full history for React Doctor
+        run: git remote rename origin history
       # The action writes its report to the job summary even with PR comments off.
       - uses: millionco/react-doctor@695e46eee203a5d1855020191aa7e9c010a1250e # v2.4.0
         env:
+          # Only fetch blobs over HTTPS, even if the PR adds a directory named origin.
+          GIT_ALLOW_PROTOCOL: https
           REACT_DOCTOR_NO_TELEMETRY: "1"
           # The CLI needs no package install scripts to review a pull request.
           npm_config_ignore_scripts: "true"
