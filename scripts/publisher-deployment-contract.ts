@@ -180,7 +180,7 @@ async function draftTokens(json: TtsJson) {
   const id = await playableRuleset(json);
   const { ruleset, factions } = await json(TTS_API + 'rulesets/' + id + '.json');
   invariant(object(ruleset, 'TTS ruleset').id === id && Array.isArray(factions), 'Missing TTS draft');
-  // Playable rulesets can use factions outside their own list.
+  /* Playable rulesets can use factions outside their own list. */
   const published = factions.filter((row) => row?.published === true && typeof row.linked === 'boolean');
   const pick = published.find((row) => row.linked === true) ?? published[0];
   invariant(typeof pick?.id === 'string' && TTS_PUBLIC_ID.test(pick.id), 'Missing published TTS faction');
@@ -230,7 +230,7 @@ export async function verifyTtsStarter(
   const mesh = (await read('/obj/ruleset/collider.obj', 64 * 1024)).toString('utf8');
   invariant(/^v -?\d/m.test(mesh) && /^f \d/m.test(mesh), 'The ruleset collider needs OBJ vertices and faces');
 
-  // Some factions still need artwork. Check at most three token fronts.
+  /* Check up to three token fronts because some factions still need artwork. */
   for (const candidate of await draftTokens(json)) {
     const png = await checkTokenImage(request, candidate);
     if (png) {
