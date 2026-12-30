@@ -48,6 +48,9 @@ export function EmptyResults({ title, children, capped = false, action }: EmptyR
   );
 }
 
+/** Past-the-end 404s stay cached for a minute, so a page that new entries just created can still miss. */
+const recentPageHint = (noun: string) => `If new ${noun} were added in the last minute, wait a moment and refresh.`;
+
 export interface PastTheEndProps {
   /** How many pages the list has now. */
   pageCount: number;
@@ -57,7 +60,10 @@ export interface PastTheEndProps {
   pageLinkProps: (page: number) => PageLinkProps;
 }
 
-/** A page past the end, from an old link or a list that shrank: where the list ends, and a link there. */
+/**
+ * A page past the end, from an old link or a list that shrank: where the list ends, and a link there.
+ * Public pages keep a 404 for a minute at the edge, so a page that new entries just created can still show this.
+ */
 export function PastTheEnd({ pageCount, noun, pageLinkProps }: PastTheEndProps) {
   const { component: Root, ...linkProps } = pageLinkProps(pageCount);
   return (
@@ -69,7 +75,7 @@ export function PastTheEnd({ pageCount, noun, pageLinkProps }: PastTheEndProps) 
         </LabeledAction>
       }
     >
-      {pageCount === 1 ? `The ${noun} fit on one page.` : `The ${noun} end on page ${pageCount}.`}
+      {`${pageCount === 1 ? `The ${noun} fit on one page.` : `The ${noun} end on page ${pageCount}.`} ${recentPageHint(noun)}`}
     </EmptyResults>
   );
 }
