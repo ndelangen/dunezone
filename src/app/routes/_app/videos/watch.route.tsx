@@ -59,11 +59,25 @@ const PENDING = 'Suggested by a viewer.\nAn admin will review this.';
 
 type Tag = Readonly<{ name: string; pending: boolean }>;
 
+/* Spelled out rather than read off the hook below: a type that names a local function keeps that function, and the data module it calls, in the route definition every page loads. */
+type Edits = Readonly<{
+  language: Tag;
+  rulesets: readonly Tag[];
+  factions: readonly Tag[];
+  flagged: boolean;
+  flaggedByViewer: boolean;
+  refusal: string | null;
+  correctLanguage: (value: string) => void;
+  addRuleset: (value: string) => void;
+  addFaction: (value: string) => void;
+  flag: (reason: string) => void;
+}>;
+
 /**
  * What the page shows of a video's language, Rulesets and factions, and the ways to change them.
  * A suggestion is saved at once and comes back from the backend marked as waiting, so everyone sees it, not only who made it.
  */
-function useVideoEdits({ video, suggested }: VideoPage) {
+function useVideoEdits({ video, suggested }: VideoPage): Edits {
   const suggest = useSuggestVideoDetail();
   const flag = useFlagVideo();
   const mine = useViewerFlaggedVideo(video.sourceId);
@@ -94,8 +108,6 @@ function useVideoEdits({ video, suggested }: VideoPage) {
     },
   };
 }
-
-type Edits = ReturnType<typeof useVideoEdits>;
 
 function WatchPage() {
   const { v } = Route.useSearch();
