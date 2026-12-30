@@ -111,12 +111,21 @@ function Queues() {
     setRefusal(null);
     answer.mutate({ suggestionId, accept }, { onError });
   };
+  /*
+   * Every action waits while any answer is on its way.
+   * So a second press cannot repeat the first, and the opposite press cannot race it.
+   */
+  const busy = [keep, remove, answer].some((action) => action.isPending);
+  const waiting = busy ? 'Sending your answer' : undefined;
   const removal = (video: Video) => (
-    <HoldAction label="Remove video" verb="remove" pending={remove.isPending} onConfirm={() => removeVideo(video.id)} />
+    <HoldAction
+      label="Remove video"
+      verb="remove"
+      pending={remove.isPending}
+      disabledReason={remove.isPending ? undefined : waiting}
+      onConfirm={() => removeVideo(video.id)}
+    />
   );
-  /* The actions wait while an answer is on its way, so a second press cannot repeat or contradict the first. */
-  const waiting = answer.isPending ? 'Sending your answer' : undefined;
-  const keeping = keep.isPending ? 'Sending your answer' : undefined;
   const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons }) => ({
     id: video.id,
     video,
@@ -130,7 +139,7 @@ function Queues() {
     ),
     by: `Posted by ${by(postedBy)}`,
     keep: () => keepVideo(video.id),
-    waiting: keeping,
+    waiting,
     drop: removal(video),
   }));
   const fresh: Entry[] = data.fresh.map(({ video, postedBy }) => ({
@@ -143,7 +152,7 @@ function Queues() {
     ),
     by: `Posted by ${by(postedBy)}`,
     keep: () => keepVideo(video.id),
-    waiting: keeping,
+    waiting,
     drop: removal(video),
   }));
   const suggestions: Entry[] = data.suggestions.map((suggestion) => ({
