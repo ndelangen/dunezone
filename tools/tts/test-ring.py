@@ -3,11 +3,10 @@
 import json
 import math
 import unittest
-from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
@@ -111,14 +110,15 @@ class CrestRing(unittest.TestCase):
         sectors = {name: [] for name in (
             "plain-body", "plain-brass", "plain-bevel", "station-body", "station-brass",
             "station-bevel", "station-seat", "compass")}
+        names = {static_url(f"/obj/rim/{name}.obj"): name for name in sectors}
         for part in frame.data.ChildObjects.values():
             mesh = part.CustomMesh
-            name = Path(mesh.MeshURL.split("?")[0]).stem
-            self.assertIn(name, sectors)
+            self.assertIn(mesh.MeshURL, names)
+            name = names[mesh.MeshURL]
             self.assertIsNone(mesh.DiffuseURL)
             self.assertIsNotNone(part.ColorDiffuse)
-            self.assertEqual("/rim/support.obj" in mesh.ColliderURL, name.endswith("-body"))
-            self.assertIn("/obj/rim/", mesh.MeshURL)
+            collider = "rim/support" if name.endswith("-body") else "copperplate/collider"
+            self.assertEqual(mesh.ColliderURL, static_url(f"/obj/{collider}.obj"))
             t = part.Transform
             angle = math.radians(t.rotY)
             # A sector's centre is 1650 model units along its local +Z.
@@ -457,11 +457,11 @@ class CrestRing(unittest.TestCase):
         sector, banner = storm.data.ChildObjects[1], storm.data.ChildObjects[2]
         self.assertAlmostEqual(sector.ColorDiffuse.a, .28)
         self.assertAlmostEqual(sector.Transform.posY - .5, .664)
-        self.assertIn("/obj/storm/sector.obj", sector.CustomMesh.MeshURL)
-        self.assertIn("/obj/storm/marker.png", banner.CustomMesh.DiffuseURL)
+        self.assertEqual(sector.CustomMesh.MeshURL, static_url("/obj/storm/sector.obj"))
+        self.assertEqual(banner.CustomMesh.DiffuseURL, static_url("/obj/storm/marker.png"))
         for layer in (sector, banner):
             self.assertFalse(layer.CustomMesh.CastShadows)
-            self.assertIn("/obj/copperplate/collider.obj", layer.CustomMesh.ColliderURL)
+            self.assertEqual(layer.CustomMesh.ColliderURL, static_url("/obj/copperplate/collider.obj"))
             self.assertLess(layer.Transform.posY - .5 - 254 * layer.Transform.scaleY, 0)
 
         storm.setVectorLines(self.lua.table_from([{"thickness": .034}], recursive=True))

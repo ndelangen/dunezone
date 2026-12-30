@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, finish_setup, responses, to_python
 
 
@@ -86,7 +86,7 @@ class CommitmentTest(unittest.TestCase):
             self.assertIn("Red", mount.hidden.values())
             self.assertNotIn("White", mount.hidden.values())
             group = dials[3 * (column - 1):3 * column]
-            self.assertIn(f"/mount-{len(group)}.obj", mount.data.CustomMesh.MeshURL)
+            self.assertEqual(mount.data.CustomMesh.MeshURL, static_url(f"/obj/wheel/mount-{len(group)}.obj"))
             start, end = group[0].getPosition(), group[-1].getPosition()
             self.assertAlmostEqual(mount.getPosition().x, start.x)
             self.assertAlmostEqual(mount.getPosition().z, (start.z + end.z) / 2)

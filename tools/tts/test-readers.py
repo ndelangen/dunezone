@@ -237,6 +237,7 @@ class ReaderTest(unittest.TestCase):
         crest, shield = self.play()
         game.dropOn(crest, shield)
         original = game.find(SHIELD)
+        original.data.Memo = None  # Older saves only identify the faction in the URL.
         original.data.CustomPDF.PDFUrl += "?v=1234"
         saved = game.onSave()
         delayed = []
@@ -251,6 +252,47 @@ class ReaderTest(unittest.TestCase):
         self.assertTrue(original.isDestroyed())
         self.sheets((SHIELD, "c"))
         self.assertEqual(game.find(SHIELD).data.CustomPDF.PDFPage, 1)
+
+    def test_readers_share_one_lookup_after_reload_and_keep_their_own_pages(self):
+        game = self.game
+        crest, shield = self.play()
+        requests = []
+        get = game.WebRequest.get
+
+        def intercept(url, callback):
+            if "/published/files/resolve?" in url:
+                requests.append((url, callback))
+            else:
+                get(url, callback)
+
+        game.WebRequest.get = intercept
+        path = sheet("c").removeprefix("https://dune.zone")
+
+        def publish(digit):
+            [(url, callback)] = requests
+            requests.clear()
+            self.assertEqual(url, "https://dune.zone/published/files/resolve?path=" + path)
+            file = "/published/files/" + digit * 64 + ".pdf"
+            callback(self.lua.table(response_code=200, text=json.dumps({"files": {path: file}})))
+            game.flush()
+            for tag, reader in ((SHIELD, "White"), (RED_SHIELD, "Red")):
+                page = game.find(tag)
+                self.assertEqual(page.data.CustomPDF.PDFUrl, "https://dune.zone" + file)
+                self.assertNotIn(reader, page.hidden.values())
+                self.assertIn("Grey", page.hidden.values())
+
+        game.dropOn(crest, shield)
+        game.dropOn(crest, shield, "Red")
+        publish("a")
+        saved = game.onSave()
+        self.lua.execute(self.save["LuaScript"])
+        game.onLoad(saved)
+        game.flush()
+        game.find(SHIELD).data.CustomPDF.PDFPage = 1
+        game.find(RED_SHIELD).data.CustomPDF.PDFPage = 2
+        publish("b")
+        self.assertEqual(game.find(SHIELD).data.CustomPDF.PDFPage, 1)
+        self.assertEqual(game.find(RED_SHIELD).data.CustomPDF.PDFPage, 2)
 
     def test_older_save_uses_variant_from_shield_texture(self):
         game = self.game

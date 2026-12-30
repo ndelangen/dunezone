@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, responses, to_python
 
 
@@ -134,7 +134,7 @@ class BeaconTest(unittest.TestCase):
         beam = self.game.find("dz:beacon:projection")
         self.assert_inert(beam)
         self.assertEqual(len(beam.lines), 4)
-        self.assertIn("/obj/battle/projection.obj", beam.data.CustomMesh.MeshURL)
+        self.assertEqual(beam.data.CustomMesh.MeshURL, static_url("/obj/battle/projection.obj"))
         self.assertFalse(beam.data.CustomMesh.CastShadows)
         self.assertTrue(0 < beam.data.ColorDiffuse.a < .5)
         self.assertEqual(len(scan.lines), 1)

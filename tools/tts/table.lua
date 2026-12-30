@@ -1,5 +1,5 @@
 local Tabletop = {ring = {inner = ringRadius - 1.34, outer = ringRadius + 1.34}}
-local tableRoot = "https://dune.zone/obj/table/"
+local tableRoot = "/obj/table/"
 local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
 
@@ -196,8 +196,8 @@ local function spawnTable(count, signature)
         Transform = transform(0, -0.75, 0, 0, 1, 1, 1),
         ColorDiffuse = finish,
         CustomMesh = {
-            MeshURL = path .. ".obj" .. mediaVersion, DiffuseURL = tableRoot .. "rail.png" .. mediaVersion,
-            ColliderURL = path .. "-collider.obj" .. mediaVersion,
+            MeshURL = Files.url(path .. ".obj"), DiffuseURL = Files.url(tableRoot .. "rail.png"),
+            ColliderURL = Files.url(path .. "-collider.obj"),
             Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = true,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
         },
@@ -206,7 +206,7 @@ end
 
 local function furniture(seats, playing)
     local layout = "dz:table:3:" .. #seats
-    local signature = layout .. mediaVersion
+    local signature = layout .. sceneryVersion
     local current, support, sameLayout
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""

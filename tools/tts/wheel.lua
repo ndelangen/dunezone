@@ -10,7 +10,7 @@ local function displayOwner(object)
     return (object.getGMNotes() or ""):match("^dz:reveal:(%a+):(%w+)$")
 end
 
-local wheelRoot = "https://dune.zone/obj/wheel/"
+local wheelRoot = "/obj/wheel/"
 local instructions = "Click a troop or spice dial to add one. Q subtracts. Type a strength or right-click to adjust it. Drop cards and leaders here. Press 1 over a card to take it back. Claim a side, then click Ready battleplan below the wheel."
 
 local function part(model, texture)
@@ -18,8 +18,8 @@ local function part(model, texture)
         Name = "Custom_Model", Hands = false, HideWhenFaceDown = false, Sticky = false,
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
         CustomMesh = {
-            MeshURL = wheelRoot .. model .. ".obj" .. mediaVersion, DiffuseURL = texture,
-            ColliderURL = wheelRoot .. "collider.obj" .. mediaVersion, Convex = true, TypeIndex = 0,
+            MeshURL = Pieces.model(wheelRoot .. model .. ".obj"), DiffuseURL = texture,
+            ColliderURL = Pieces.model(wheelRoot .. "collider.obj"), Convex = true, TypeIndex = 0,
             MaterialIndex = 3, CastShadows = true,
             CustomShader = {SpecularIntensity = 0.1, SpecularSharpness = 3, FresnelStrength = 0}
         }
@@ -44,7 +44,7 @@ end
 function Wheel.plan(plan, kit, place, dialing)
     local owner = seats[kit.seat]
     local token = kit.definition.token or kit.variant.token
-    local wheel = part("paper", wheelRoot .. (dialing == "basic" and "basic.png" or "face.png") .. mediaVersion)
+    local wheel = part("paper", Files.url(wheelRoot .. (dialing == "basic" and "basic.png" or "face.png")))
     wheel.ChildObjects = artwork(Pieces.tint(kit.definition.data.themeColor), Pieces.image(token))
     wheel.GMNotes = "dz:wheel:" .. owner .. ":" .. (dialing or "advanced")
     wheel.Nickname = owner .. " battle wheel"
@@ -544,14 +544,13 @@ local function displayFace(owner, spot)
     local _, mode = identify(wheel)
     local data = wheel.getData()
     local mesh = data.CustomMesh
-    local face = part("face", mesh and mesh.DiffuseURL or wheelRoot .. "face.png" .. mediaVersion)
+    local face = part("face", mesh and mesh.DiffuseURL or Files.url(wheelRoot .. "face.png"))
     for _, child in ipairs(data.ChildObjects or {}) do
         -- Only mirror the fixed artwork. Attachments such as readouts
         -- and the real pieces are assembled independently at reveal.
         local name = (child.GMNotes or ""):match("^dz:wheel%-([%a%-]+)$")
         local url = child.CustomMesh and child.CustomMesh.MeshURL or ""
-        local legacy = (child.GMNotes or "") == "" and (url == wheelRoot .. "crest.obj"
-            or url:match("^(.-)%?v=") == wheelRoot .. "crest.obj")
+        local legacy = (child.GMNotes or "") == "" and Files.matches(url, wheelRoot .. "crest.obj")
         if legacy or name == "rim" or name == "token" or name == "cheap-hero" or name == "no-leader" then
             if legacy then name = "crest" else face.CustomMesh.MeshURL = mesh.MeshURL end
             local copy = part(name, child.CustomMesh.DiffuseURL)

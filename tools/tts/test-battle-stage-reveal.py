@@ -3,6 +3,7 @@
 import unittest
 from importlib import import_module
 
+from compiled_table import static_url
 from test import to_python
 
 
@@ -93,7 +94,7 @@ class BattleStageRevealTest(stage.BattleStage):
         self.reveal()
         white = self.game.find("dz:reveal:White:advanced").data.ChildObjects
         self.assertEqual(len(white), 1)
-        self.assertTrue(white[1].CustomMesh.MeshURL.startswith(root + "crest.obj"))
+        self.assertEqual(white[1].CustomMesh.MeshURL, static_url("/obj/wheel/crest.obj"))
         self.assertEqual(white[1].CustomMesh.DiffuseURL, "faction.png")
         self.assertIsNone(white[1].LuaScript)
         red = self.game.find("dz:reveal:Red:advanced").data.ChildObjects

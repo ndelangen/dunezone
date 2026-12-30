@@ -1,14 +1,13 @@
 local PredictionView = {}
-local root = "https://dune.zone/obj/prediction/"
 
 local function ink(name)
-    return root .. name .. ".png" .. mediaVersion
+    return Files.url("/obj/prediction/" .. name .. ".png")
 end
 
 local function emblem(faction)
     local group, slug = (faction.emblemObj or ""):match("^/obj/(%a+)/([%w_%-]+)%.obj$")
     if group == "emblem" or group == "generic" then return ink(group .. "-" .. slug) end
-    return Pieces.rounded(Pieces.image(faction.token))
+    return Pieces.rounded(Pieces.printUrl(faction.token))
 end
 
 -- Dune Zone's 900 × 1263 prediction face. Keep the 6px outline in the
@@ -32,9 +31,9 @@ local function assets(roster, row)
     -- which player or number the owner has selected.
     local list = {}
     local function add(name, url) list[#list+1] = {name=name, url=url} end
-    if row.front then add("predictionBase", Pieces.rounded(Pieces.image(row.front))) end
+    if row.front then add("predictionBase", Pieces.rounded(Pieces.printUrl(row.front))) end
     for i, faction in ipairs(roster) do
-        add("token" .. i, Pieces.rounded(Pieces.image(faction.token)))
+        add("token" .. i, Pieces.rounded(Pieces.printUrl(faction.token)))
         add("mark" .. i, emblem(faction))
     end
     for i = 0, 9 do add("digit" .. i, ink("digit-" .. i)) end

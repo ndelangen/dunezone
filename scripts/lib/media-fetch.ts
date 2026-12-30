@@ -2,7 +2,7 @@
  * The HTTP client the media scripts share for `/m` and `/__media/src` (#1888).
  * One attempt is the request and its whole body, so a connection that drops mid-body is retried like one that never connected.
  * 429, 5xx and connection errors are transport and are retried with the given pauses.
- * Any other answer is returned for the caller to judge.
+ * A deploy may also retry statuses that an older Worker returns during rollout.
  */
 import { TransientError, describeError, retryTransient } from '../retry-transient';
 
@@ -14,13 +14,17 @@ export type Integrity = { sha256: string; bytes: number };
 export async function fetchMedia(
   url: string,
   init: RequestInit,
-  { subject, delaysMs }: { subject: string; delaysMs: readonly number[] }
+  {
+    subject,
+    delaysMs,
+    retryStatuses,
+  }: { subject: string; delaysMs: readonly number[]; retryStatuses?: readonly number[] }
 ): Promise<Fetched> {
   return await retryTransient(
     async () => {
       try {
         const response = await fetch(url, init);
-        if (response.status === 429 || response.status >= 500) {
+        if (response.status === 429 || response.status >= 500 || retryStatuses?.includes(response.status)) {
           await response.body?.cancel();
           throw new TransientError(`HTTP ${response.status}`);
         }

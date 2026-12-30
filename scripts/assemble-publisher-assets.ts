@@ -1,8 +1,9 @@
-import { statSync } from 'node:fs';
+import { cpSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { writeRendererManifest } from '../workers/publisher/renderer-manifest-build';
 import { assemblePublisherAssets, inspectPublisherAssets, omitStaticRasters } from './lib/publisher-assets';
+import { tableFileManifest, tableFileSources } from './tts/table-file-manifest';
 
 const repositoryRoot = path.resolve(import.meta.dir, '..');
 const appDirectory = path.join(repositoryRoot, 'dist/client');
@@ -18,14 +19,23 @@ if (process.argv.includes('--omit-static-rasters')) {
   console.log(JSON.stringify({ ok: true, ...inspectPublisherAssets(publisherDirectory), omittedRasters }));
   process.exit(0);
 }
-const report = checkOnly
-  ? inspectPublisherAssets(publisherDirectory)
-  : assemblePublisherAssets(
-      appDirectory,
-      publisherDirectory,
-      headersFile,
-      (await import('../tools/tts/build')).ttsStarter
-    );
+if (!checkOnly) {
+  const { buildTtsStarter } = await import('../tools/tts/build');
+  const { ttsStarter, ttsTableFiles } = buildTtsStarter();
+  assemblePublisherAssets(appDirectory, publisherDirectory, headersFile, ttsStarter);
+  /* The starter can generate files on a fresh checkout after Vite has copied public/. */
+  for (const tree of ['obj', 'm']) {
+    const destination = path.join(publisherDirectory, tree);
+    if (!existsSync(destination)) {
+      cpSync(path.join(repositoryRoot, 'public', tree), destination, { recursive: true });
+    }
+  }
+  if (JSON.stringify(tableFileManifest(publisherDirectory)) !== JSON.stringify(ttsTableFiles)) {
+    throw new Error('The assembled table files differ from the starter. Rebuild the publisher assets.');
+  }
+  writeFileSync(path.join(publisherDirectory, 'obj/table-files.json'), JSON.stringify(tableFileSources(ttsTableFiles)));
+}
+const report = inspectPublisherAssets(publisherDirectory);
 if (!statSync(path.join(repositoryRoot, 'dist/server/server.js')).isFile()) {
   throw new Error('Application server build is missing');
 }

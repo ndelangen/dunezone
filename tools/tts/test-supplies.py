@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fresh_save, static_url
 from test import TABLE, responses, to_python
 
 
@@ -44,7 +44,7 @@ class SuppliesTest(unittest.TestCase):
         get = game.WebRequest.get
 
         def request(url, callback):
-            key = url.split("/v1/")[1].removesuffix(".json")
+            key = url.split("/v1/")[1].removesuffix("?files=1").removesuffix(".json")
             self.requests.append(key)
             if key in self.failures or key not in self.data:
                 status = self.failures.get(key, 404)
@@ -179,9 +179,9 @@ class SuppliesTest(unittest.TestCase):
         self.assertIsNot(case.interactable, False)
         self.assertEqual(case.getGMNotes(), "dz:case")
         self.assertEqual(case.data.Name, "Custom_Model_Bag")
-        self.assertIn("/obj/vats/decks.obj", case.data.CustomMesh.MeshURL)
-        self.assertIn("/obj/wells/tray.png", case.data.CustomMesh.DiffuseURL)
-        self.assertIn("/obj/decal/tarot-deck.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(case.data.CustomMesh.MeshURL, static_url("/obj/vats/decks.obj"))
+        self.assertEqual(case.data.CustomMesh.DiffuseURL, static_url("/obj/wells/tray.png"))
+        self.assertEqual(case.data.ChildObjects[1].CustomMesh.MeshURL, static_url("/obj/decal/tarot-deck.obj"))
         self.assertEqual(case.getQuantity(), 1)
         pack = self.search(case, 4)
         self.assertEqual(pack.data.Nickname, "nexus")

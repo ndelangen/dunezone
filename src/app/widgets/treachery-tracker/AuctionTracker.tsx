@@ -9,7 +9,7 @@ import { FactionTokenFace } from '@app/widgets/faction-token/FactionTokenFace';
 import type { FactionToken } from '@app/widgets/faction-token/FactionTokenFace';
 
 import styles from './AuctionTracker.module.css';
-import { CardGlyph, CardPreview, SheetCard, UnknownGlyph, faceAt } from './CardArt';
+import { CardGlyph, CardImage, CardPreview, SheetCard, UnknownGlyph, faceAt } from './CardArt';
 import { DeckFooter } from './DeckFooter';
 import { awaitingWinner, copyOf, currentTurn, drawPile, onBid as cardOnBid, sightingCard } from './tracker';
 import type { CardCopy, Sighting, TrackerAction } from './tracker';
@@ -104,7 +104,7 @@ function BidCard({ card, waiting, ...bid }: BidProps & Readonly<{ card: CardCopy
   if (card) {
     return (
       <CardPreview card={card}>
-        <img src={faceAt(card.def.face, 80)} alt={card.def.name} />
+        <CardImage src={faceAt(card.def.face, 80)} alt={card.def.name} />
       </CardPreview>
     );
   }
