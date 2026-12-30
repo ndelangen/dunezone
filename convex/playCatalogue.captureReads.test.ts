@@ -4,8 +4,9 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { factionMemberPublicationId } from '../src/shared/asset-publishing/componentPublication';
-import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
+import { publicationFaceId, publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { publishingCustomDeckCardback } from '../src/shared/assets/fixtures/publishingDeckCardback';
+import { publishingTokenFace } from '../src/shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../src/shared/assets/fixtures/publishingTreacheryCard';
 import { BOARD_MAX_TOKENS } from '../src/shared/boards/markup';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
@@ -68,6 +69,31 @@ describe('the catalogue reads Play captures from', () => {
     expect(
       await t.query(api.playCatalogue.spiceMarkers, { ids: [...Array<string>(BOARD_MAX_TOKENS).fill('invalid'), mine] })
     ).toEqual([]);
+  });
+
+  test('a Spice marker with a custom back stays hidden until its front publishes', async () => {
+    const t = applicationTest();
+    const subject = await t.run((ctx) => ctx.db.insert('users', { name: 'Author' }));
+    const { id } = await t.withIdentity({ subject }).mutation(api.assets.create, {
+      type: 'token-disc',
+      data: {
+        name: 'Mine',
+        about: '',
+        front: publishingTokenFace,
+        back: { mode: 'custom', face: publishingTokenFace },
+      },
+    });
+    const publish = (asset_id: string, cache_token: string) =>
+      t.run((ctx) =>
+        ctx.db.insert('publication_assets', { asset_type: 'token-disc', asset_id, cache_token, published_at: 10 })
+      );
+    const back = publicationFaceId(id, 'back');
+    await publish(back, 'v1');
+    expect(await t.query(api.playCatalogue.spiceMarkers, { ids: [id] })).toEqual([]);
+    await publish(id, 'v2');
+    expect(await t.query(api.playCatalogue.spiceMarkers, { ids: [id] })).toMatchObject([
+      { id, front: publishedHref('token-disc', id, 'v2'), back: publishedHref('token-disc', back, 'v1') },
+    ]);
   });
 
   test('a faction reads with its token and leader faces, keeping a face whose replacement is still pending', async () => {

@@ -185,6 +185,26 @@ describe('the draft reads the catalogue', () => {
     ).rejects.toThrow(/page size|byte limit/);
   });
 
+  test.each(['linked', 'other'] as const)('rejects duplicate token fronts for the %s faction', async (key) => {
+    const t = applicationTest();
+    const factions = await t.run(seed);
+    // The linked faction also has a back, so the duplicate creates a third publication.
+    await t.run((ctx) =>
+      ctx.db.insert('publication_assets', {
+        asset_type: 'faction-token',
+        asset_id: factions[key],
+        cache_token: 'duplicate',
+        published_at: 2,
+      })
+    );
+    await expect(
+      t.query(api.playCatalogue.draftableFactionPage, {
+        rulesetId: factions.ruleset,
+        paginationOpts: { cursor: null, numItems: 128, maximumBytesRead: 4_000_000 },
+      })
+    ).rejects.toThrow('duplicate faction-token assets');
+  });
+
   test('a lone token back never supplies the front or makes a faction draftable', async () => {
     const t = applicationTest();
     const { ruleset, other } = await t.run(seed);
