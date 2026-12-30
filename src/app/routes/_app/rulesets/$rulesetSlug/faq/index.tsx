@@ -335,7 +335,12 @@ function RulesetFaqNotFound({ data }: NotFoundRouteProps) {
       {pageCount == null ? (
         <NotFoundState noun="ruleset" recent />
       ) : (
-        <PastTheEnd pageCount={pageCount} noun="questions" pageLinkProps={(page) => faqPageLink(rulesetSlug, page)} recent />
+        <PastTheEnd
+          pageCount={pageCount}
+          noun="questions"
+          pageLinkProps={(page) => faqPageLink(rulesetSlug, page)}
+          recent
+        />
       )}
     </PageMessage>
   );
