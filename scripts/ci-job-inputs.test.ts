@@ -140,13 +140,15 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
   },
 };
 
-/* Lint-only checks and configurations that name an excluded path to leave it out, which is not a read. */
+/* These references do not make an excluded path an input to a reused verify job. */
 const NAMES_WITHOUT_READING = new Set([
   'scripts/assert-no-ai-tells.ts',
   'scripts/lib/ci-job-inputs.ts',
   'scripts/ci-job-inputs.test.ts',
   'vite.config.ts',
   'stryker.config.json',
+  /* These independent workflows install their own scanners from .github/requirements. */
+  '.github/workflows/advisory-review.yml',
   '.github/workflows/code-health.yml',
 ]);
 
@@ -214,7 +216,7 @@ describe('the verify jobs a pull request run can reuse', () => {
 
   /*
    * A path no job reads may still be named in code that opens it. Prose aside, the excluded paths are specific enough to search for,
-   * so every tracked script, configuration and workflow that names one must be a lint check or a file that only leaves it out.
+   * so check references in scripts, configurations and workflows that reused verify jobs run.
    */
   test('nothing a reused job runs names a path no job reads', () => {
     /* A path starts a string or follows a slash, so a property such as `style.cursor` does not count as naming `.cursor`. */
