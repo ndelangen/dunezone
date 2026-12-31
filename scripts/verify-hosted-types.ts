@@ -22,6 +22,7 @@ type AdmissionObservation = {
   tickets: { requestId: number; sentAt: number; sends: number; answeredAt: number | null; outcome?: string }[];
   authErrors: number;
 };
+export type BrowserError = { label: string; message: string };
 export type HostedPeer = {
   label: string;
   page: Page;

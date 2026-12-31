@@ -3,6 +3,7 @@ import type { Browser } from 'playwright';
 import { afterAll, beforeAll, expect, onTestFinished, test } from 'vite-plus/test';
 
 import { submitGame } from './verify-hosted-creation.ts';
+import type { BrowserError } from './verify-hosted-types.ts';
 
 let browser: Browser;
 beforeAll(async () => {
@@ -15,7 +16,7 @@ async function fixture(submit: string) {
   const page = await browser.newPage();
   onTestFinished(() => page.close());
   const label = 'player-a';
-  const consoleErrors: { label: string; message: string }[] = [];
+  const consoleErrors: BrowserError[] = [];
   page.on('console', (entry) => {
     if (entry.type() === 'error') {
       consoleErrors.push({ label, message: entry.text() });
@@ -64,6 +65,7 @@ test('a refusal without a server exception reports just this attempt', async () 
   const attempt = submitGame(who, who.consoleErrors);
   await expect(attempt).rejects.toThrow('That ruleset cannot start a game right now.');
   await expect(attempt).rejects.not.toThrow('CONVEX');
+  expect(who.consoleErrors).toContainEqual({ label: 'player-b', message: timedOut });
 });
 
 test('the regular flow accepts the expected name refusal but still reports a failed name check', async () => {

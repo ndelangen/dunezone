@@ -55,24 +55,28 @@ const PROFANE_WORDS = [
 ] as const;
 
 const LETTER_FORMS: Readonly<Record<string, string>> = {
-  a: '[a4@*]',
-  b: '[b8]',
-  e: '[e3*]',
-  i: '[i1!*]',
-  o: '[o0*]',
-  s: '[s5$]',
-  t: '[t7+]',
-  u: '[u*]',
+  a: 'a4@*',
+  b: 'b8',
+  e: 'e3*',
+  i: 'i1!*',
+  o: 'o0*',
+  s: 's5$',
+  t: 't7+',
+  u: 'u*',
 };
 /*
  * Classify Unicode punctuation and symbols once per name instead of compiling their ranges between every pair of letters (#3236).
  * Map each separator to one space except for symbols that can also spell a letter.
  * Those still count as separators, including on either side of a digit.
  */
-const LETTER_SYMBOLS = '@*!$+';
-const SEPARATOR_CHARACTER = `[ ${LETTER_SYMBOLS}]`;
+const LETTER_SYMBOLS = new Set(
+  Object.values(LETTER_FORMS)
+    .join('')
+    .replace(/[a-z0-9]/gu, '')
+);
+const SEPARATORS = ` ${[...LETTER_SYMBOLS].join('')}`;
 function foldSeparators(value: string) {
-  return value.replace(/[\s\p{P}\p{S}]/gu, (symbol) => (LETTER_SYMBOLS.includes(symbol) ? symbol : ' '));
+  return value.replace(/[\s\p{P}\p{S}]/gu, (symbol) => (LETTER_SYMBOLS.has(symbol) ? symbol : ' '));
 }
 
 /* A digit counts as a letter unless it stands alone between separators, so "Top 5 hits" and its address top-5-hits spell nothing while "5h1t" still does. */
@@ -81,14 +85,17 @@ function letterForm(letter: string) {
   if (!form) {
     return letter;
   }
-  const digits = form.slice(1, -1).replace(/\D/g, '');
+  const digits = form.replace(/\D/g, '');
+  if (!digits) {
+    return `[${form}]`;
+  }
   const others = form.replace(/\d/g, '');
-  const joined = `[^${SEPARATOR_CHARACTER.slice(1, -1)}]`;
+  const joined = `[^${SEPARATORS}]`;
   const alone = `(?<!${joined})[${digits}](?!${joined})`;
-  return digits ? `(?:${others}|(?!${alone})[${digits}])` : form;
+  return `(?:[${others}]|(?!${alone})[${digits}])`;
 }
 /* Capturing one separator before repeating it cut the first name and address checks from 102 ms to 17 ms in V8. */
-const SEPARATOR = `(${SEPARATOR_CHARACTER}){0,3}`;
+const SEPARATOR = `([${SEPARATORS}]){0,3}`;
 const WORD_PATTERNS = PROFANE_WORDS.map((word) => Array.from(word).map(letterForm).join(SEPARATOR)).join('|');
 const WHOLE_WORD = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WORD_PATTERNS})(?![\\p{L}\\p{N}])`, 'u');
 const SUFFIX_WORD = new RegExp(`${WORD_PATTERNS}|bastard|ass|cock|dick|prick`, 'u');

@@ -118,7 +118,7 @@ export async function rulesetObjection(
   board?: Awaited<ReturnType<typeof rulesetBoardState>>,
   hasLiveMember = liveMemberReader(ctx)
 ) {
-  const state = board ?? (await rulesetBoardState(ctx, rulesetId, 'creation'));
+  const state = board ?? (await rulesetBoardState(ctx, rulesetId, 'live'));
   if (!state.usable) {
     return 'No usable board is linked.';
   }
@@ -144,7 +144,7 @@ export async function rulesetObjection(
 export function rulesetPlayStatusReader(ctx: QueryCtx, mode: 'directory' | 'full') {
   const hasLiveMember = liveMemberReader(ctx, mode);
   return async (rulesetId: Id<'rulesets'>) => {
-    const board = await rulesetBoardState(ctx, rulesetId, 'listing');
+    const board = await rulesetBoardState(ctx, rulesetId, 'summary');
     return { selectable: board.usable, objection: await rulesetObjection(ctx, rulesetId, board, hasLiveMember) };
   };
 }

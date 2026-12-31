@@ -50,7 +50,7 @@ import { parseExpectedRenderer, rendererMismatch, rendererReport, runningChromiu
 import type { TableRendererObservation } from './verify-hosted-renderer.ts';
 import { verifyResults } from './verify-hosted-results.ts';
 import { required, requireView } from './verify-hosted-types.ts';
-import type { HostedPeer, Point, ConnectionStatus, ObservedRenderer } from './verify-hosted-types.ts';
+import type { BrowserError, HostedPeer, Point, ConnectionStatus, ObservedRenderer } from './verify-hosted-types.ts';
 
 const { values: parsedValues } = parseArgs({
   options: {
@@ -2659,7 +2659,7 @@ try {
       console.error(`Browser teardown failed: ${report.teardownErrors.at(-1)}`);
     }
   }
-  const redacted = (entries: { label: string; message: string }[]) =>
+  const redacted = (entries: BrowserError[]) =>
     entries.map(({ label, message }) => ({ label, message: redactSecrets(message) }));
   report.pageErrorCount = report.pageErrors.length;
   report.pageErrors = redacted(report.pageErrors);
@@ -2728,8 +2728,8 @@ type VerificationReport = {
   milestones: Record<string, number>;
   tableLoads: { label: string; seconds: number }[];
   captures: { filename: string; label: string; viewport: { width: number; height: number } | null }[];
-  pageErrors: { label: string; message: string }[];
-  consoleErrors: { label: string; message: string }[];
+  pageErrors: BrowserError[];
+  consoleErrors: BrowserError[];
   teardownErrors: string[];
   phaseTooltip?: Awaited<ReturnType<typeof capturePhaseTooltip>>;
   expectedRenderer?: ReturnType<typeof parseExpectedRenderer>;

@@ -39,6 +39,11 @@ export function parseBoardData(data: unknown) {
   return parsed;
 }
 
+/**
+ * Validate the territory boundaries, reusing the last linework within a write.
+ * Play also reuses the saved result by skin fingerprint.
+ * Bump SKIN_DRAWING_REVISION if previously valid boundaries can fail this check.
+ */
 export function assertBoardBoundaries(board: Board) {
   const linework = JSON.stringify([board.nodes, board.edges]);
   if (lastBoardBoundaries?.linework !== linework) {

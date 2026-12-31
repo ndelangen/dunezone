@@ -1,9 +1,9 @@
-import type { HostedPeer } from './verify-hosted-types.ts';
+import type { BrowserError, HostedPeer } from './verify-hosted-types.ts';
 
-/* A rejected submission stays on the form, so waiting for navigation alone hides the server error (#3236). */
+/** A rejected submission stays on the form, so waiting for navigation alone hides the server error (#3236). */
 export async function submitGame(
   { page, label }: Pick<HostedPeer, 'page' | 'label'>,
-  consoleErrors: readonly { label: string; message: string }[],
+  consoleErrors: readonly BrowserError[],
   expectedRefusal?: string
 ) {
   const alert = page
