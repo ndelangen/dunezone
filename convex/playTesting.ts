@@ -59,7 +59,7 @@ async function requireSyntheticUser(ctx: MutationCtx, userId: Id<'users'>) {
   requireSyntheticEmail((await ctx.db.get(userId))?.email);
 }
 
-/** Password's default stored secret: Lucia's Scrypt output, a 16-byte hex salt and a 64-byte hex key. */
+/** Password's default stored secret: scrypt output (hash-wasm since @convex-dev/auth 0.0.101, Lucia's Scrypt before, same format), a 16-byte hex salt and a 64-byte hex key. */
 const SCRYPT_SECRET = /^[a-f0-9]{32}:[a-f0-9]{128}$/;
 
 /**

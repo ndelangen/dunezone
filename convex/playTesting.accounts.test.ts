@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 /*
- * Password hashes and checks each password with Lucia's Scrypt, written in JavaScript, and coverage-v8 counts every block of its loop.
+ * Password hashes and checks each password with scrypt. The timings below were measured with Lucia's Scrypt, written in JavaScript, where coverage-v8 counts every block of its loop; @convex-dev/auth 0.0.101 moved to hash-wasm's scrypt, so the budget is now generous.
  * One Scrypt took about 0.1 s without coverage and 1 s with it on an idle Mac, and 2.9 to 3.4 s in CI's coverage run, which runs test files in parallel.
  * Its loop awaits only microtasks, so no timer fires until it finishes: a slow Scrypt fails as a test timeout, and the `auth:store` lines Vitest prints above it show which Password call it was.
  * So each test makes one Password call, and PASSWORD_TEST_BUDGET_MS covers it about four times over.
