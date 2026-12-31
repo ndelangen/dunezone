@@ -3,6 +3,9 @@
 local Prompt = {}
 local current = {}
 
+function Prompt.available() return not next(current) end
+function Prompt.owns(id) return current[id] ~= nil end
+
 local function bidPanel(id)
     return id == "bidPayment" or id:match("^bidOptions_") or id:match("^bidJournal_")
 end

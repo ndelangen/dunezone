@@ -8,6 +8,9 @@ end
 
 local function fail(text)
     state.busy = false
+    SetupProgress.clear()
+    if state.stage == "swap" then Swapping.loading(false) end
+    if state.stage == "welcome" then Welcome.loading(nil) end
     message(text)
 end
 
@@ -20,36 +23,53 @@ local function protect(callback, ...)
 end
 
 -- The Worker shares the cache across tables. A loaded game keeps its own pieces.
-local function get(path, done)
+local function get(path, done, openDraft)
     local url, first = api .. path .. ".json", nil
+    local owner = state
+    local function finish(value, code)
+        if not done then
+            if owner == state and owner.rules == first then protect(Draft.artworkLoaded, owner) end
+            return
+        end
+        local callback = done
+        done = nil
+        protect(callback, value, code)
+    end
     local function fetch(page)
         local target = page and url .. "?files=" .. page or url
         local snapshot = first and first.fileSnapshot
         if snapshot ~= nil then
             if type(snapshot) ~= "string" or #snapshot ~= 64 or not snapshot:match("^[0-9a-f]+$") then
-                return protect(done, first, 200)
+                return finish(first, 200)
             end
             target = target .. "&snapshot=" .. snapshot
         end
         WebRequest.get(target, function(request)
+            if not done and (state ~= owner or state.rules ~= first) then return end
             local code = request.response_code or 0
             if request.is_error or code ~= 200 then
                 -- A cold publisher can take longer to prepare files than TTS waits.
                 -- Retry the plain catalogue once. Later pages only add file URLs.
-                if first then return protect(done, first, 200) end
+                if first then return finish(first, 200) end
                 if page and (code < 400 or code == 408 or code >= 500) then return fetch() end
-                return protect(done, nil, code)
+                return finish(nil, code)
             end
             local ok, value = pcall(JSON.decode, request.text)
-            if not ok or type(value) ~= "table" then return protect(done, first, first and 200 or 502) end
-            if snapshot and value.fileSnapshot ~= snapshot then return protect(done, first, 200) end
+            if not ok or type(value) ~= "table" then return finish(first, first and 200 or 502) end
+            if snapshot and value.fileSnapshot ~= snapshot then return finish(first, 200) end
             first = first or value
             Files.include(value.files)
             local more = value.nextFilePage
             if page and type(more) == "number" and more > page and more <= 32 and more % 1 == 0 then
+                -- A new draft only shows linked families. Saved selections
+                -- and borrowed assets can need any page before setup opens.
+                if page == 1 and openDraft and value.draftReady and value.fileSnapshot and Draft.hasArtwork(value) then
+                    owner.fetchingCrests = true
+                    finish(first, 200)
+                end
                 return fetch(more)
             end
-            protect(done, first, 200)
+            finish(first, 200)
         end)
     end
     -- Edition PDFs recheck access on each read and have no file map.
@@ -91,10 +111,11 @@ local function building(attempt)
 end
 
 -- Three concurrent reads keep a large draft from opening a connection per piece.
-local function batch(requests, done)
+local function batch(requests, label, done)
     local attempt = state.busy
     local remaining, nextIndex, stopped = #requests, 0, false
     local values = {}
+    SetupProgress.stage(label, 0, remaining)
     local function step()
         if stopped then return end
         nextIndex = nextIndex + 1
@@ -109,6 +130,7 @@ local function batch(requests, done)
             values[item.path] = value
             remaining = remaining - 1
             if remaining == 0 then return done(values) end
+            SetupProgress.stage(label, #requests - remaining, #requests)
             step()
         end)
     end
@@ -218,6 +240,32 @@ local function retrySave()
     return fail("Flip the coin to retry this save.")
 end
 
+-- Keep the headings, controls and crest models on separate frames. The
+-- ruleset remains busy until every input has a matching draft slot.
+local function placeFactions(draft, saved)
+    Draft.show(draft, nil, 1)
+    draft.busy = false
+    SetupProgress.stage("Laying out factions", nil, nil, Draft.landed)
+    frameSetup("draft")
+    preview()
+    state.pending = nil
+    if state.failedExtra then
+        message(borrowRetry)
+    elseif saved and saved.extra and not state.supplement then
+        message("The extra ruleset is unavailable. Turn the top right symbol to choose another.")
+    elseif saved and saved.stage == "swap" then
+        message(state.board and "A faction changed. Check the pool and deal again." or
+            "The board is unavailable. Flip Rulesets to choose another.")
+    end
+end
+
+local function placeControls(draft, saved)
+    Draft.controls(draft)
+    Wait.frames(function()
+        if state == draft then protect(placeFactions, draft, saved) end
+    end, 1)
+end
+
 local function rules(index, supplement, saved)
     local rule = state.catalogue.rulesets[index]
     if not supplement and not saved and rule.ready ~= true and not state.allRulesets then
@@ -233,6 +281,8 @@ local function rules(index, supplement, saved)
     local selected = saved and saved.skin or (supplement and state.skin and state.skin.id)
     if retry and not state.rules.board then selected = retry.skin end
     state.busy = true
+    SetupProgress.stage(supplement and "Loading borrowed pieces" or "Loading factions")
+    if state.stage == "welcome" then Welcome.loading("Preparing the draft") end
     message("Loading " .. rule.name)
     get("rulesets/" .. rule.id, function(data)
         -- A draft can choose a replacement. A trade must retry the save to
@@ -273,34 +323,30 @@ local function rules(index, supplement, saved)
         end
         state.busy = false
         if supplement and not saved then
+            SetupProgress.clear()
             Draft.show(state)
             return preview()
         end
         Welcome.clear()
+        if saved then SetupProgress.clear() end
         if restoreSwap(saved) then
             state.pending = nil
             frameSetup("swap")
             return
         end
-        state.stage = "draft"
-        Draft.create(state)
-        frameSetup("draft")
-        preview()
-        state.pending = nil
-        if state.failedExtra then
-            message(borrowRetry)
-        elseif saved and saved.extra and not state.supplement then
-            message("The extra ruleset is unavailable. Turn the top right symbol to choose another.")
-        elseif saved and saved.stage == "swap" then
-            message(state.board and "A faction changed. Check the pool and deal again." or
-                "The board is unavailable. Flip Rulesets to choose another.")
-        end
-    end)
+        state.stage, state.busy = "draft", true
+        local draft = state
+        Draft.prepareTable(draft)
+        Wait.frames(function()
+            if state == draft then protect(placeControls, draft, saved) end
+        end, 1)
+    end, not saved and not supplement)
 end
 
 local function refresh(saved)
     state = {stage = "welcome", busy = true, pending = saved, page = saved and saved.page or 1,
         allRulesets = saved and saved.allRulesets or nil}
+    SetupProgress.stage("Loading rulesets")
     Welcome.create(state)
     frameSetup("welcome")
     get("catalogue", function(data)
@@ -312,6 +358,7 @@ local function refresh(saved)
         if index then
             return rules(index, false, saved)
         end
+        SetupProgress.clear()
         Welcome.create(state)
         if saved and saved.rule then message("That ruleset is unavailable. Choose a ruleset.") else state.pending = nil end
     end)
@@ -337,7 +384,7 @@ local function fixture(tag)
     return tag == "dz:case" or (tag and tag:match("^dz:shield:%d+$"))
 end
 
-local function waitForMap(play)
+local function prepareMap(play)
     Opening.order(play)
     if Layout.beforeForces(play) then Layout.cover(play) end
     for _, piece in ipairs(getObjects()) do
@@ -349,6 +396,9 @@ local function waitForMap(play)
     if not play.queue then Ring.start(play) end
     Decks.start(play)
     SharedCase.dock(not Decks.placed())
+end
+
+local function startStations(play)
     Phase.start(play)
     Plan.start(play)
     Wheel.start(play)
@@ -472,7 +522,7 @@ local function deal(play, resuming, nextStep)
             end
         end
     end
-    local previous, idle = 0, 0
+    local previous, idle, total = 0, 0, #queue + #restored
     local function step()
         if state.play ~= play then return end
         for i = #restored, 1, -1 do
@@ -490,13 +540,17 @@ local function deal(play, resuming, nextStep)
             end
         end
         if #queue == 0 and loading == 0 then
+            if total > 0 then SetupProgress.stage("Setting out pieces", total, total) end
+            -- Spread the name plates across the existing settling time.
+            local settleFrames = 15
+            if Layout.beforeForces(play) then Layout.preload(play, settleFrames) end
             return Wait.frames(function()
                 if state.play ~= play then return end
-                if Layout.beforeForces(play) then Layout.preload(play) end
                 if nextStep then
                     play.queue, play.assembling = nil, nil
                     return nextStep()
                 end
+                SetupProgress.clear()
                 if not Layout.beforeForces(play) then Terrain.finish(play) end
                 if play.queue then
                     if Layout.beforeForces(play) then Layout.cover(play) end
@@ -522,9 +576,10 @@ local function deal(play, resuming, nextStep)
                 Opening.start(play)
                 Battle.start(play, resuming)
                 state.restoring = nil
-            end, 15)
+            end, settleFrames)
         end
         local remaining = #queue + loading
+        if remaining ~= previous then SetupProgress.stage("Setting out pieces", total - remaining, total) end
         idle = remaining == previous and idle + 1 or 0
         previous = remaining
         if idle == 1800 and waiting then
@@ -542,6 +597,7 @@ local function deal(play, resuming, nextStep)
             local heavy = data.ContainedObjects and #data.ContainedObjects >= 10
             if heavy and i > 1 then break end
             if not placePiece(data, play, pending) then
+                SetupProgress.clear()
                 printToAll("Setup paused. Reload this save to continue dealing.")
                 return
             end
@@ -617,10 +673,17 @@ local function spawn(board, kits, shared, spice, issues)
         Swapping.clear(true)
         Tabletop.privacy(seats)
         Discoveries.start(play, Decks.stage(play) == "all")
-        waitForMap(play)
+        prepareMap(play)
         for _, issue in ipairs(warnings) do printToAll(issue, {1, 0.72, 0.32}) end
-        deal(play)
+        -- Keep the private zones and deck trays off the frame that creates
+        -- the phase track and revival stations.
+        Wait.frames(function()
+            if state.play ~= play then return end
+            startStations(play)
+            deal(play)
+        end, 1)
     end})
+    if not support and state.busy == attempt then return fail("Could not place the board. Click Start to retry.") end
     if support and Layout.beforeForces(play) then Tabletop.onlyFor(support) end
 end
 
@@ -675,7 +738,7 @@ local function supplies(board, kits)
     for _, kit in ipairs(kits) do
         for _, extra in ipairs(kit.definition.data.extras) do add(extra) end
     end
-    batch(requests, function(data)
+    batch(requests, "Loading decks", function(data)
         local decks, issues, filled, failed = {}, {}, {}, {}
         local function place(asset, slot, destination, edge)
             local supply = data[assetPath(asset)]
@@ -739,10 +802,11 @@ local function supplies(board, kits)
                     issues[#issues + 1] = "Playing without a " .. slot .. " deck."
                 end
             end
+            SetupProgress.stage("Preparing the table")
             spawn(board, kits, decks, data[spice], issues)
         end
         if #requests == 0 then return finish({}) end
-        batch(requests, finish)
+        batch(requests, "Loading extra decks", finish)
     end)
 end
 
@@ -760,8 +824,8 @@ local function build()
     if #requests ~= #seats + 1 then return fail("Redraft to fill every seat.") end
     local attempt = {}
     state.busy = attempt
-    Swapping.message("Gathering pieces")
-    batch(requests, function(data)
+    Swapping.loading(true)
+    batch(requests, "Loading factions and board", function(data)
         local kits = {}
         for i = 1, #seats do
             local item = state.picks[i]
@@ -773,6 +837,7 @@ local function build()
         if map.id ~= board.id then return fail("Board changed. Reload the catalogue.") end
         checkSkins(state, map)
         if not state.skin then return supplies(map, kits) end
+        SetupProgress.stage("Checking board skin")
         WebRequest.head(Pieces.skin(state.skin), function(request)
             if not building(attempt) then return end
             if request.is_error or request.response_code ~= 200 then
@@ -810,6 +875,7 @@ local function turn(key, step)
         Swapping.create(state, false, nil, draw)
         return Draft.clear(draw)
     elseif key == "rule" then
+        SetupProgress.clear()
         Draft.clear()
         state = {stage = "welcome", catalogue = state.catalogue, page = 1, allRulesets = state.allRulesets}
         frameSetup("welcome")
@@ -946,7 +1012,6 @@ function onPlayerAction(player, action, targets)
             local object = targets[1]
             local key, seat = OpeningRail.action(object)
             if key and not seat then
-                Flat.flash(object)
                 Opening.press(state.play, object, player.color)
                 return false
             end
@@ -1139,6 +1204,7 @@ local function phaseChanged(play)
 end
 
 function onUpdate()
+    SetupProgress.tick()
     local play = state.play
     if not play then return end
     Alliance.tick(play, Time.delta_time)
@@ -1380,7 +1446,8 @@ function onLoad(saved)
         Discoveries.start(data, Decks.stage(data) == "all")
         Sheets.restore()
         Layout.restoreBase(data, function()
-            waitForMap(data)
+            prepareMap(data)
+            startStations(data)
             deal(data, true)
         end)
         return

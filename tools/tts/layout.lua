@@ -201,9 +201,9 @@ end
 
 -- The same batches of glyphs stay below the table from the first deal
 -- until the last territory lands. Their parents normally sit below the felt.
-function Layout.preload(play)
+function Layout.preload(play, frames)
     if covered ~= play or not play.labels then return end
-    Lettering.start(play, true)
+    Lettering.start(play, true, frames)
     for _, piece in ipairs(getObjects()) do
         if (piece.getGMNotes() or ""):match("^dz:terrain:%d+$") then
             Terrain.prepare(piece, play)

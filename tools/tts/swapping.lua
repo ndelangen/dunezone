@@ -299,8 +299,32 @@ local function showWaiting(s, missing)
     Swapping.message("Waiting for " .. name .. (#missing > 1 and "  +" .. (#missing - 1) or ""))
 end
 
+local function pauseTrading()
+    if objects.start.rotation then return end
+    for _, key in ipairs(tradeControls) do
+        local item = objects[key]
+        item.rotation = item.object.getRotation()
+        Motion.park(item.object)
+    end
+    for i in ipairs(seats) do objects["crest:" .. i].object.tooltip = false end
+    for _, key in ipairs({"how", "reply", "help", "status"}) do write(key, "") end
+end
+
 local function refresh(s)
     if repair then return end
+    -- A replacement crest can arrive while setup is still fetching the board.
+    if s.busy then return pauseTrading() end
+    if objects.start.rotation then
+        SetupProgress.clear()
+        for _, key in ipairs(tradeControls) do
+            local item = objects[key]
+            Motion.unpark(item.object, item.p, item.rotation)
+            item.rotation = nil
+        end
+        for i in ipairs(seats) do objects["crest:" .. i].object.tooltip = true end
+        Flat.enable(objects.start.object)
+        Flat.enable(objects.redraft.object)
+    end
     redraft, warning = false, nil
     local incoming, outgoing = {}, {}
     for i = 1, #seats do incoming[i] = {} end
@@ -351,6 +375,11 @@ local function refresh(s)
     end
 end
 
+function Swapping.loading(enabled)
+    if not active or repair then return end
+    if enabled then pauseTrading() else refresh(active) end
+end
+
 -- A timed-out color change can still land. Let the table keep the current
 -- seats deliberately before any private cards are assigned to those colors.
 local function confirmColors()
@@ -383,15 +412,13 @@ local function seatPlayers(s)
         if dealing then
             dealing = nil
             for i in ipairs(seats) do release(objects["crest:" .. i].object) end
-            for _, key in ipairs(tradeControls) do
-                local item = objects[key]
-                Motion.unpark(item.object, item.p, item.rotation)
-            end
-            Flat.enable(objects.start.object)
-            Flat.enable(objects.redraft.object)
         end
         refresh(s)
     end)
+    if Seating.busy() and not s.busy then
+        pauseTrading()
+        SetupProgress.stage("Assigning seat colors")
+    end
 end
 
 -- Turn each chosen print over in its draft slot, gather the sunbursts
@@ -441,18 +468,16 @@ local function reveal(s, origins)
     local stage, remaining = objects, #seats
     local interval = math.min(0.35, 2.14 / (#seats - 1))
     local radius = Tabletop.radius(#seats)
+    pauseTrading()
+    SetupProgress.stage("Dealing factions", 0, #seats)
     local function landed()
         if dealing ~= stage then return end
         remaining = remaining - 1
+        SetupProgress.stage("Dealing factions", #seats - remaining, #seats)
         if remaining > 0 then return end
         Wait.frames(function()
             if dealing == stage then seatPlayers(s) end
         end, 2)
-    end
-    for _, key in ipairs(tradeControls) do
-        local item = stage[key]
-        item.rotation = item.object.getRotation()
-        Motion.park(item.object)
     end
     for i in ipairs(seats) do
         gather(stage, i, origins[s.picks[i].id])
@@ -814,6 +839,7 @@ end
 
 function Swapping.clear(keepInlays, sameDeal)
     if not sameDeal then advance = nil end
+    if active and not active.busy then SetupProgress.clear() end
     rulers, warning = {}, nil
     active, objects, occupants, comparisons, dealing, repair = nil, {}, {}, {}, nil, nil
     if not sameDeal then Seating.cancel() end
@@ -831,7 +857,7 @@ function Swapping.create(s, restoring, savedGuests, draw)
     Swapping.clear(false, sameDeal)
     active, occupants, s.offers = s, previous, s.offers or {}
     if not restoring then dealing = objects end
-    checkSeats(s, savedGuests)
+    if checkSeats(s, savedGuests) and sameDeal then SetupProgress.clear() end
     expire(s, function(offer) return not valid(s, offer) end)
     put("lines", Lettering.support(0, 0), {0, -0.5, 0})
     label("title", "Faction trades", {0, 0.55, 4.6}, Lettering.heading.size, Lettering.heading.ink)
@@ -839,7 +865,7 @@ function Swapping.create(s, restoring, savedGuests, draw)
     label("reply", "", {0, 0.55, 2.21}, instruction.size, instruction.ink)
     local function action(key, title, caption, x)
         local tile = put(key, Flat.shape(x, 0, 4.12, key=="start"), {x, Flat.y, 0})
-        if not dealing then Flat.enable(tile.object) end
+        if not dealing and not s.busy then Flat.enable(tile.object) end
         local data = Flat.caption(caption, x, 0)
         put(title, data, {x, data.Transform.posY, data.Transform.posZ})
     end

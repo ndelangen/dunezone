@@ -86,6 +86,27 @@ local function paginate(s, query, number)
 end
 
 -- Keep one physical crest per family. A variant change never gives a family extra chances.
+-- The catalogue groups variants by ID. The table also merges aliases,
+-- which can bring a seemingly unrelated crest into a visible family.
+function Draft.hasArtwork(data)
+    if not data.factions or not data.files then return false end
+    for _, family in ipairs(Families.catalogue(data.factions)) do
+        if family.linked then
+            for _, row in ipairs(family.rows) do
+                if not data.files[row.token] then return false end
+            end
+        end
+    end
+    return true
+end
+
+function Draft.landed()
+    for _, item in pairs(objects) do
+        if item.arriving and not item.object.isDestroyed() then return false end
+    end
+    return true
+end
+
 function Draft.prepare(s, saved)
     s.allFactions = saved ~= nil and saved.allFactions == true
     s.browsePage = saved and saved.browsePage
@@ -112,6 +133,11 @@ local function pool(s)
 end
 
 function Draft.deal(s)
+    if s.fetchingCrests then
+        for _, family in ipairs(s.families) do
+            if family.enabled and not family.linked then return Draft.message("Loading selected factions") end
+        end
+    end
     local list = pool(s)
     if #list < #seats then
         Draft.message("Add " .. (#seats - #list) .. " more or click Add random.")
@@ -451,6 +477,17 @@ end
 
 function Draft.show(s, highlight, direction, filtering, changed)
     local plan = DraftLayout.plan(s)
+    -- Search, pasted links and random picks still work during the second
+    -- request. Wait to build their physical crests so saves use pinned art.
+    s.waitingForCrests = nil
+    if s.fetchingCrests then
+        for key, tile in pairs(plan.byKey) do
+            if not tile.family.linked then
+                plan.byKey[key] = nil
+                s.waitingForCrests = true
+            end
+        end
+    end
     Rack.finishExits()
     local visible, removed = {}, {}
     -- Return displaced crests to the rack before filling the new slots.
@@ -501,6 +538,12 @@ function Draft.show(s, highlight, direction, filtering, changed)
     end
     captions(s, plan)
     update(s, plan)
+    if s.waitingForCrests then Draft.message("Loading more factions") end
+end
+
+function Draft.artworkLoaded(s)
+    s.fetchingCrests = nil
+    if active == s and s.waitingForCrests then Draft.show(s) end
 end
 
 local function reveal(s, family)
@@ -594,7 +637,7 @@ local function missing(s)
     if s.borrowDecks then return "Borrow decks" end
 end
 
-function Draft.create(s)
+function Draft.prepareTable(s)
     Draft.clear()
     active = s
     inspection()
@@ -605,13 +648,17 @@ function Draft.create(s)
     line("gesture", "", Lettering.instruction, 0, 12.52)
     line("status", "", Lettering.status, 0, 10.96)
     line("empty", "", Lettering.status, 0, DraftLayout.drawZ)
+end
+
+local function action(key, title, caption, x, z, width)
+    local tile = put(key, Flat.shape(x, z, width, key=="start"), x, Flat.y, z)
+    Flat.enable(tile.object)
+    local data = Flat.caption(caption, x, z)
+    put(title, data, x, data.Transform.posY, data.Transform.posZ)
+end
+
+function Draft.controls(s)
     local x = 12.35
-    local function action(key, title, caption, x, z, width)
-        local tile = put(key, Flat.shape(x, z, width, key=="start"), x, Flat.y, z)
-        Flat.enable(tile.object)
-        local data = Flat.caption(caption, x, z)
-        put(title, data, x, data.Transform.posY, data.Transform.posZ)
-    end
     action("start", "startTitle", "Start", x, 13.64, 5.2)
     action("random", "randomTitle", "Add random", x, 12.02, 5.2)
     control("prev", "Previous factions", -16.25, DraftLayout.searchZ)
@@ -632,6 +679,11 @@ function Draft.create(s)
         control("supply", request, DraftLayout.sideX, skinZ)
         line("supplyValue", "", Lettering.status, DraftLayout.sideX, 11.49)
     end
+end
+
+function Draft.create(s)
+    Draft.prepareTable(s)
+    Draft.controls(s)
     Draft.show(s, nil, 1)
 end
 
@@ -792,7 +844,7 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if flip ~= oldFlip and key == "prev" then step = -1 end
     if (key == "prev" or key == "next") and #s.pages == 1 then
         local single = s.matches == 1 and s.pages[1][1]
-        if single and #single.rows > 1 then
+        if single and #single.rows > 1 and objects["crest:1"] then
             if flip ~= oldFlip then return change(s, objects["crest:1"], single.enabled, step) end
             return turnVariant(s, objects["crest:1"], step)
         end

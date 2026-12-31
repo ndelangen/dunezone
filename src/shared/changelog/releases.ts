@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-31',
+    title: 'Follow setup in Tabletop Simulator',
+    changes: [
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'Everyone can see what the host is loading, and the draft opens as soon as the starting factions are ready.',
+      },
+    ],
+  },
+  {
     date: '2026-12-30',
     title: 'Play Dune Zone in Tabletop Simulator',
     changes: [

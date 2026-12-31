@@ -48,7 +48,7 @@ class LeaderTest(unittest.TestCase):
         self.game.onLoad(json.dumps(state))
         self.game.flush()
 
-    def deal(self, count=4):
+    def deal(self, count=4, *, pause_at_wells=False):
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()
         fixtures = roster(count)
@@ -60,7 +60,14 @@ class LeaderTest(unittest.TestCase):
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
         picks = [dict(id=letter * 32, seat=i, ready=True) for i, letter in enumerate(ascii_lowercase[:count], 1)]
         self.load(dict(stage="swap", count=count, rule="kiss", picks=picks))
-        game.flip(game.find("dz:swap:start"))
+        game.flip(game.find("dz:swap:start"), 0)
+        if pause_at_wells:
+            for _ in range(600):
+                game.flush(1)
+                if self.wells():
+                    break
+        else:
+            game.flush()
         play = json.loads(game.onSave())
         self.assertNotIn("queue", play)
         self.colors = play["seats"]
@@ -115,6 +122,26 @@ class LeaderTest(unittest.TestCase):
                 self.assertEqual(len(self.wells()), len(self.tiles))
                 for seat, owner in enumerate(self.colors, 1):
                     self.check_blank_row(seat, owner)
+
+    def test_leaders_snap_and_reload_between_batches_of_wells(self):
+        game = self.deal(6, pause_at_wells=True)
+        self.assertEqual(len(self.wells()), 4)
+        owner = self.colors[-1]
+        tile = self.tiles[self.faces[owner][-1]]
+        home = point(tile)
+        tile.zones = self.lua.table(self.zones[owner])
+        game.dropOn(tile, self.zones[owner], owner, 0)
+        self.assertAlmostEqual(math.dist(point(tile), home), 0)
+        game.flush(1)
+        existing = {well.getGUID() for well in self.wells()}
+        self.assertEqual(len(existing), 8)
+
+        play = json.loads(game.onSave())
+        game.discardCallbacks()
+        self.load(play)
+        self.assertEqual(len(self.wells()), len(self.tiles))
+        self.assertLessEqual(existing, {well.getGUID() for well in self.wells()})
+        self.check_private(self.well(6, 5), owner)
 
     def test_casualties_read_strongest_first_across_rows_and_after_reload(self):
         game = self.deal(7)

@@ -144,6 +144,7 @@ const script = [
     'Flat',
     'Storm',
     'Prompt',
+    'SetupProgress',
     'BidPeeks',
     'BidHistory',
     'BidPanel',

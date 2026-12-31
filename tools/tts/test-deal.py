@@ -379,6 +379,39 @@ class DealTest(unittest.TestCase):
         game.flip(self.piece("crest:1"))
         game.find("dz:map")
 
+    def test_setup_hides_trade_controls_until_a_seat_change_cancels_the_build(self):
+        game = self.deal(2)
+        game.flush()
+        game.flip(self.piece("crest:1"))
+        game.flip(self.piece("crest:2"), 15)
+        self.assertIn("reopen", self.piece("help").data.Text.Text)
+        get, requests = game.WebRequest.get, []
+        game.WebRequest.get = lambda url, callback: requests.append((url, callback))
+        start_trade(game, duration=12)
+        self.assertTrue(requests)
+
+        def check_paused():
+            self.assertIs(self.piece("crest:1").tooltip, False)
+            for key in ("start", "startTitle", "redraft", "back"):
+                self.assert_locked(self.piece(key))
+                self.assertLess(self.piece(key).getPosition().y, 0)
+            for key in ("how", "reply", "help", "status"):
+                self.assertFalse(self.piece(key).data.Text.Text)
+
+        check_paused()
+        self.piece("start").destruct()
+        game.flush(4)
+        check_paused()
+        game.Player.Red.seated = True
+        game.onPlayerChangeColor("Red")
+        for url, callback in requests:
+            get(url, callback)
+        game.flush()
+        self.check_landing()
+        self.assertTrue(self.piece("crest:1").tooltip)
+        self.assertIn("1 of 2 ready", self.piece("help").data.Text.Text)
+        self.assertIn("Red", self.piece("status").data.Text.Text)
+
     def test_ready_survives_a_repaired_control_or_an_early_click_with_a_crest_held(self):
         for action in ("repair", "holding"):
             with self.subTest(action=action):
