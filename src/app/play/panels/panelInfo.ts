@@ -107,6 +107,14 @@ export const PANEL_INFO = {
     keywords: 'rules rulebook reference how to play phases revival dialing starting spice setup',
     ...RULESET_GUIDANCE,
   },
+  /* General feedback only: a broken thing goes in the bug report, which the Panel leads to. */
+  feedback: {
+    key: 'feedback',
+    label: 'Feedback to the developer',
+    topic: 'feedback',
+    description: 'Ideas, praise and annoyances about Play. A bug goes in Report a bug instead.',
+    keywords: 'send idea suggestion wish opinion contact',
+  },
   shortcuts: {
     key: 'shortcuts',
     label: 'Keyboard shortcuts',

@@ -412,6 +412,18 @@ async function moveVideoSuggestions(ctx: MutationCtx, operation: Doc<'account_me
   return rows.length;
 }
 
+async function movePlayFeedback(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const source = operation.source_user_id;
+  const rows = await ctx.db
+    .query('play_feedback')
+    .withIndex('by_sent_by', (q) => q.eq('sent_by', source))
+    .take(BATCH);
+  for (const row of rows) {
+    await ctx.db.patch(row._id, { sent_by: operation.target_user_id });
+  }
+  return rows.length;
+}
+
 async function moveRulebooks(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const target = operation.target_user_id;
@@ -597,6 +609,7 @@ const MERGE_BATCHES = [
   moveVideos,
   moveVideoFlags,
   moveVideoSuggestions,
+  movePlayFeedback,
 ] as const;
 
 /** Every phase drains an indexed source range, so retries need no cursor and never repeat user-visible writes. */

@@ -37,6 +37,10 @@ rather than describing a tool that does not exist.
 - Player bug reports: the Report a bug Panel, opened from the game menu, files a public GitHub issue
   with the reporter's browser, graphics and settings in an Environment table, and every other
   player at the table gets a toast.
+- Player feedback: the Feedback to the developer Panel, also opened from the game menu, takes ideas,
+  praise and annoyances, and leads anything broken to the bug report. It goes to the private
+  `play_feedback` table in Convex, at most 20 messages a day per account, and administrators read and
+  delete it on the [Player feedback page](/admin/feedback). Nothing about the game is attached.
 
 The two health endpoints are identity checks. `/__play/health` returns a fixed `ok: true` with the
 release identity (`/__play/health` in the default export of `workers/game/index.ts`) without

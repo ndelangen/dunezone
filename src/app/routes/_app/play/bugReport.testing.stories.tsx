@@ -73,3 +73,16 @@ export const SendsBugReportDiagnostics = meta.story({
     await expect(logs.some((entry) => entry.level === 'info' && entry.text === logMessage)).toBe(true);
   },
 });
+
+/** The game menu opens the feedback Panel, and its "Something is broken" leads on to the bug report. */
+export const FeedbackLeadsBugsToTheReport = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await page.findByRole('button', { name: 'Game menu' }));
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Send feedback' }));
+    await userEvent.click(await page.findByRole('radio', { name: 'Something is broken' }, WAIT));
+    await userEvent.click(page.getByRole('button', { name: 'Report a bug' }));
+    await expect(await page.findByRole('textbox', { name: 'What went wrong?' }, WAIT)).toBeVisible();
+  },
+});
