@@ -18,37 +18,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('copies share a sheet while different prints of the same artwork keep their own IDs after shuffling', () => {
-  const files = createFiles({});
-  const other = '/published/cards/b/card.jpg?v=two';
-  const file = '/published/files/' + 'a'.repeat(64) + '.jpg';
-  files.include({ [front]: file, [other]: file });
-  const pieces = createPieces(files, () => 1);
-  const deck = pieces.asset({
-    ...supply,
-    members: [
-      { front, count: 2, asset: { ...treachery, data: { battlePriority: 1 } } },
-      { front: other, count: 1, asset: { ...treachery, data: { battlePriority: 2 } } },
-    ],
-  });
-  const cards = deck.ContainedObjects ?? [];
-  expect(deck.DeckIDs).toEqual([10_100, 10_200, 10_100]);
-  expect(cards.map((card) => card.CardID)).toEqual(deck.DeckIDs);
-  expect(pieces.sheetId()).toBe(102);
-  for (const [index, card] of cards.entries()) {
-    const rank = index === 1 ? 2 : 1;
-    const sheet = deck.CustomDeck?.[100 + rank];
-    expect(sheet?.FaceURL).toBe('https://dune.zone' + file);
-    expect(pieces.cardFaces(card, sheet)).toEqual([
-      images + (rank === 1 ? 'cards/a/card.jpg?v=two' : 'cards/b/card.jpg?v=two'),
-      images + 'cards/treachery/back.jpg',
-    ]);
-    expect(pieces.battlePriority({ memo: card.Memo })).toBe(rank);
-    expect(card.GMNotes).toBe('dz:treachery');
-    expect(card.Nickname).toBeUndefined();
-    expect(card.Description).toBeUndefined();
+test.each([false, true])(
+  'shuffled copies keep their sheet ID and hidden rank with shared artwork set to %s',
+  (shared) => {
+    const files = createFiles({});
+    const other = '/published/cards/b/card.jpg?v=two';
+    const unranked = '/published/cards/c/card.jpg?v=two';
+    const file = '/published/files/' + 'a'.repeat(64) + '.jpg';
+    if (shared) {
+      files.include({ [front]: file, [other]: file, [unranked]: file });
+    }
+    const pieces = createPieces(files, () => 1);
+    const deck = pieces.asset({
+      ...supply,
+      members: [
+        { front, count: 2, asset: { ...treachery, data: { battlePriority: 1 } } },
+        { front: other, count: 1, asset: { ...treachery, data: { battlePriority: 2 } } },
+        { front: unranked, count: 1, asset: treachery },
+      ],
+    });
+    const cards = deck.ContainedObjects ?? [];
+    expect(deck.DeckIDs).toEqual([10_100, 10_200, 10_300, 10_100]);
+    expect(cards.map((card) => card.CardID)).toEqual(deck.DeckIDs);
+    expect(pieces.sheetId()).toBe(103);
+    for (const [index, card] of cards.entries()) {
+      const rank = [1, 2, 3, 1][index];
+      const sheet = card.CustomDeck?.[100 + rank];
+      expect(sheet).toEqual(deck.CustomDeck?.[100 + rank]);
+      const printed = images + 'cards/' + 'abc'.charAt(rank - 1) + '/card.jpg?v=two';
+      expect(sheet?.FaceURL).toBe(shared ? 'https://dune.zone' + file : printed);
+      expect(pieces.cardFaces(card, sheet)).toEqual([printed, images + 'cards/treachery/back.jpg']);
+      expect(pieces.battlePriority({ memo: card.Memo })).toBe(rank);
+      expect(card.GMNotes).toBe('dz:treachery');
+      expect(card.Nickname).toBeUndefined();
+      expect(card.Description).toBeUndefined();
+    }
   }
-});
+);
 
 test('a one-card supply starts face down and only its memo sets battle priority', () => {
   const pieces = createPieces(createFiles({}), () => 1);
@@ -58,12 +64,17 @@ test('a one-card supply starts face down and only its memo sets battle priority'
   });
   expect(card).toMatchObject({ Name: 'CardCustom', Transform: { rotZ: 180 }, Memo: 'dz:battle:2' });
   expect(pieces.battlePriority({ memo: card.Memo })).toBe(2);
+  const priority = pieces.asset({ front, back, asset: { ...treachery, data: { battlePriority: 2 } } });
+  expect(priority.Nickname).toBeUndefined();
+  expect(priority.Description).toBeUndefined();
+  expect(pieces.battlePriority({ memo: priority.Memo })).toBe(2);
   const single = pieces.asset({ front, back, asset: treachery });
   expect(single.Transform.rotZ).toBe(0);
   expect(single.Nickname).toBeUndefined();
   expect(single.Memo).toBeUndefined();
   const named = { getName: vi.fn(() => treachery.name), memo: single.Memo };
   expect(pieces.battlePriority(named)).toBe(3);
+  expect(pieces.battlePriority({ memo: 'custom' })).toBe(3);
   expect(named.getName).not.toHaveBeenCalled();
 });
 

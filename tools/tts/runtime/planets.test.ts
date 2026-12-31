@@ -2,7 +2,8 @@ import { expect, test, vi } from 'vite-plus/test';
 
 import { createPlanets } from './planets';
 import type { Planets } from './planets';
-const depth = 7.8;
+
+const depth = 7.91;
 const planets: Planets = createPlanets({
   depth,
   art: { rings: { aspect: 2, path: 'rings.png' } },
@@ -12,6 +13,10 @@ const planets: Planets = createPlanets({
 });
 type Printed = Parameters<typeof planets.place>[1];
 type Place = Parameters<typeof planets.place>[3];
+
+function stacks(count: number): Printed {
+  return Array.from({ length: count }, (_, i) => ({ index: i + 1 }));
+}
 
 test('a missing assignment uses the first world and repeated names refer to the first match', () => {
   const printed: Printed = [{ index: 2 }, { index: 4 }];
@@ -33,8 +38,22 @@ test('a missing assignment uses the first world and repeated names refer to the 
   expect(last[1]).toBeCloseTo(-first[1]);
 });
 
+test.each([1, 2, 3, 4, 7, 64])('a round planet keeps stacks apart at a count of %i', (count) => {
+  const printed = stacks(count);
+  const place = vi.fn<Place>();
+  const troops = printed.map(() => ({ planet: 'Home' }));
+  planets.place({ planets: [{ name: 'Home' }], troops }, printed, 1, place);
+  expect(place).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0, depth);
+  for (const [i, stack] of printed.entries()) {
+    expect(Math.hypot(stack.x, stack.z - depth) + stack.width / 2).toBeLessThan(1.5);
+    for (const other of printed.slice(0, i)) {
+      expect(Math.hypot(stack.x - other.x, stack.z - other.z)).toBeGreaterThan((stack.width + other.width) / 2);
+    }
+  }
+});
+
 test('the short final row stays centered on the planet', () => {
-  const printed: Printed = Array.from({ length: 5 }, (_, i) => ({ index: i + 1 }));
+  const printed = stacks(5);
   planets.place({ planets: [{ name: 'One' }], troops: printed.map(() => ({})) }, printed, 1, vi.fn());
   expect(printed[1].x).toBe(0);
   expect(printed[3].x).toBeCloseTo(-(printed[4].x ?? 0));
@@ -43,8 +62,21 @@ test('the short final row stays centered on the planet', () => {
   expect(printed[0].plate).toBeUndefined();
 });
 
+test.each([1, 2, 3, 7])('reserve wells stay centered within the seat at a count of %i', (count) => {
+  const printed = stacks(count);
+  const place = vi.fn<Place>();
+  planets.place({ planets: [], troops: printed.map(() => ({})) }, printed, 1, place);
+  expect(place).not.toHaveBeenCalled();
+  for (const [i, stack] of printed.entries()) {
+    expect.assert(stack.plate !== undefined);
+    expect(stack.x).toBeCloseTo(-printed[count - i - 1].x, 7);
+    expect(stack.z).toBe(depth);
+    expect(Math.abs(stack.x) + stack.plate / 2).toBeLessThan(2.6);
+  }
+});
+
 test('without planets each stack gets a well sized for the number of printed stacks', () => {
-  const printed: Printed = Array.from({ length: 8 }, (_, i) => ({ index: i + 1 }));
+  const printed = stacks(8);
   const place = vi.fn<Place>();
   planets.place({ troops: [] }, printed, 1, place);
   expect(place).not.toHaveBeenCalled();

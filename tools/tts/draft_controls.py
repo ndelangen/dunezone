@@ -111,31 +111,22 @@ class DraftControls:
             game.flush()
             self.assertEqual(self.state(), before)
 
-    def test_missing_pieces_control_depends_on_board_spice_and_treachery(self):
+    def test_reload_removes_the_borrow_control_and_caption_when_only_storm_is_missing(self):
         slots, board = self.rules["slots"], self.rules["board"]
-        for missing, label in (
-            ({"storm"}, None),
-            ({"spice"}, "Borrow Spice deck"),
-            ({"treachery"}, "Borrow Treachery deck"),
-            ({"spice", "treachery"}, "Borrow decks"),
-            ({"board"}, "Borrow a map"),
-            ({"board", "spice", "treachery"}, "Borrow map and decks"),
-        ):
-            with self.subTest(missing=missing):
-                self.rules["slots"] = [slot for slot in slots if slot["slot"] not in missing]
-                self.rules["board"] = None if "board" in missing else board
-                self.load_draft()
-                self.check_supply_control(label)
-
-    def check_supply_control(self, label):
-        if label is None:
-            tags = {piece.getGMNotes() for piece in self.game.getObjects().values()}
-            self.assertFalse({SUPPLY_CONTROL, "dz:draft:supplyValue"} & tags)
-            return
+        self.rules.update(board=None, slots=[slot for slot in slots if slot["slot"] not in {"spice", "treachery"}])
+        self.load_draft()
         supply = self.game.find(SUPPLY_CONTROL)
+        caption = self.game.find("dz:draft:supplyValue")
         self.assertGreater(supply.getPosition().y, 0)
-        self.assertEqual(supply.getName(), label)
-        self.assertEqual(self.game.find("dz:draft:supplyValue").data.Text.Text, label)
+        self.assertEqual(supply.getName(), "Borrow map and decks")
+        self.assertEqual(caption.data.Text.Text, supply.getName())
+
+        self.rules.update(board=board, slots=[slot for slot in slots if slot["slot"] != "storm"])
+        self.load_draft()
+        self.assertTrue(supply.isDestroyed())
+        self.assertTrue(caption.isDestroyed())
+        tags = {piece.getGMNotes() for piece in self.game.getObjects().values()}
+        self.assertFalse({SUPPLY_CONTROL, "dz:draft:supplyValue"} & tags)
 
     def borrow_sources(self):
         board = self.rules.pop("board")

@@ -15,7 +15,6 @@ class BidPowersTest(unittest.TestCase):
 
     def setUp(self):
         self.table = award.AwardTest()
-        self.table.script += "\npowers = BidPowers"
         self.table.new_table()
         self.game = self.table.game
         self.execute = self.table.execute
@@ -24,13 +23,6 @@ class BidPowersTest(unittest.TestCase):
             UI.getXml = function() return stormXml end
             function printToColor(message, color)
                 notices[#notices+1] = {message=message, color=color}
-            end
-            function kit(seat, name, slug, tracker)
-                return {seat=seat, variant={name=name,slug=slug},
-                    definition={data={rules={treacheryTracker=tracker}}}}
-            end
-            function configure(...)
-                play.auction.powers = Decks.prepare({...}).powers
             end
             spiceCases(9)
         """)
@@ -60,12 +52,9 @@ class BidPowersTest(unittest.TestCase):
     def click(self, text, player="White"):
         self.send(self.button(text), player)
 
-    def test_neither_a_name_nor_an_old_saved_collector_selects_the_recipient(self):
+    def test_an_old_saved_collector_cannot_select_the_recipient(self):
         self.execute("""
-            configure(kit(1, "House Atreides"), kit(2, "Corrino", "emperor-2-dreamrules"))
-            assert(not play.auction.powers.emperor)
-            play.auction.powers.emperor = 2
-            play.auction.powers.ambiguous = true
+            play.auction.powers = {peek={1}, bonus={}, emperor=2, ambiguous=true}
             win("White", 3)
         """)
         self.table.reload()
@@ -369,17 +358,21 @@ class BidPowersTest(unittest.TestCase):
 
     def test_private_reminders_are_once_per_lot_and_survive_reload(self):
         self.execute("""
-            configure(kit(1, "Custom tracker", nil, true), kit(2,"House Harkonnen"))
+            play.auction.powers = Decks.prepare({
+                {seat=1, variant={name="Custom tracker"}, definition={data={rules={treacheryTracker=true}}}},
+                {seat=2, variant={name="House Harkonnen"}, definition={data={rules={treacheryTracker=true}}}}
+            }).powers
             lot.setName("Secret face")
             waiting = card(-21.36)
-            powers.hint(play,play.bidder)
-            powers.hint(play,play.bidder)
+            onObjectPeek(lot, "Red")
+            Decks.phase(play)
         """)
+        self.assertEqual(len(self.game.notices), 1)
+        self.assertEqual(self.game.notices[1].color, "White")
         self.table.reload()
         self.game.win("Red")
         self.table.reload()
         self.assertEqual(len(self.game.notices), 2)
-        self.assertEqual(self.game.notices[1].color, "White")
         self.assertIn("Peek", self.game.notices[1].message)
         self.assertNotIn("Secret face", self.game.notices[1].message)
         self.assertEqual(self.game.notices[2].color, "Red")
@@ -387,16 +380,8 @@ class BidPowersTest(unittest.TestCase):
         self.assertEqual(len(self.game.calls), 0)
         self.game.finishBid("Red")
         self.assertEqual(len(self.game.calls), 1)
-        self.assertEqual(len(self.game.notices), 3)
-        self.assertEqual(self.game.notices[3].color, "White")
-
-    def test_no_reminder_after_a_peek_or_for_disabled_tracker(self):
-        self.execute("""
-            configure(kit(1, "Atreides", "atreides", false), kit(2, "Other", nil, true))
-            onObjectPeek(lot,"Red")
-            powers.hint(play,play.bidder)
-        """)
-        self.assertEqual(len(self.game.notices), 0)
+        self.assertEqual(len(self.game.notices), 4)
+        self.assertCountEqual([self.game.notices[i].color for i in (3, 4)], ["White", "Red"])
 
 
 if __name__ == "__main__":

@@ -196,36 +196,6 @@ class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
             assert(card.memo == "" and card.getPosition().z == 6)
         """)
 
-    def test_battle_order_survives_shuffling_without_labelling_hidden_cards(self):
-        self.execute("""
-            local function member(id, priority, count)
-                return {
-                    asset={type="card-treachery", data={battlePriority=priority}},
-                    front="/published/cards/" .. id .. "/card.jpg", count=count
-                }
-            end
-            local back = "/published/cards/common/back.jpg"
-            local data = Pieces.asset({
-                asset={type="deck", name="Battle"}, back=back,
-                members={member("a",1,2),member("b",2,1),member("c",nil,1)}
-            })
-            local groups = {}
-            for _, card in ipairs(data.ContainedObjects) do
-                local face = card.CustomDeck[tostring(card.CardID/100)].FaceURL
-                local id = assert(face:match("/cards/(%a)/"))
-                assert(not card.Nickname and not card.Description and card.GMNotes == "dz:treachery")
-                local rank = Pieces.battlePriority({memo=card.Memo})
-                assert(rank == ({a=1,b=2,c=3})[id])
-                groups[rank] = (groups[rank] or 0) + 1
-            end
-            assert(groups[1] == 2 and groups[2] == 1 and groups[3] == 1)
-            local single = member("d",2,1)
-            single.back, single.asset.name = back, "Private title"
-            local piece = Pieces.asset(single)
-            assert(not piece.Nickname and not piece.Description and Pieces.battlePriority({memo=piece.Memo}) == 2)
-            assert(Pieces.battlePriority({memo="custom"}) == 3 and Pieces.battlePriority({}) == 3)
-        """)
-
     def act(self, action, seat=None, error=None):
         self.g.act(action, seat)
         self.assertEqual(self.g.completed, 1)

@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createStorm } from './storm';
 import { sectorLines } from './stormBoard';
+import type { Segment } from './stormBoard';
 import { createTurnOrder } from './turnOrder';
 
 afterEach(() => {
@@ -33,23 +34,23 @@ test('a cut through a dash preserves the distance to the next dash on a stretche
   expect(line.thickness).toBe(0.033 / 2);
 });
 
-test('a stretch entirely in a gap or with no length adds no native line', () => {
+test('polar cuts preserve the dash pattern and omit gaps and empty segments', () => {
+  const frame = 487.06;
+  const segment = (start: number, end: number): Segment => [
+    [0.5 + start / frame, 0.5],
+    [0.5 + end / frame, 0.5],
+  ];
   const lines = sectorLines(
-    [
-      [
-        [0.5 + 5 / 64, 0.5],
-        [0.5 + 7 / 64, 0.5],
-      ],
-      [
-        [0.5, 0.5],
-        [0.5, 0.5],
-      ],
-    ],
-    64,
+    [segment(2.5, 10.25), segment(13, 16.4), segment(19.5, 20), segment(22, 22), segment(5, 7)],
+    frame,
     { x: 1, z: 1 },
     0.1
   );
-  expect(lines).toEqual([]);
+  const point = (distance: number, height = 0.1) => [expect.closeTo((30 * distance) / frame, 8), height, 0];
+  expect(lines.map((line) => line.points)).toEqual([
+    [point(2.5), point(5), point(6, 0), point(7), point(10.25)],
+    [point(14), point(16.4)],
+  ]);
 });
 
 function fixture() {

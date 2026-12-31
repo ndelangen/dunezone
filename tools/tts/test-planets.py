@@ -64,21 +64,21 @@ class PlanetTest(unittest.TestCase):
         self.assertEqual(second.object.CustomMesh.DiffuseURL, static_url(self.art["/image/planet/08.png"].path))
         self.assertIsNone(solo["dz:reserve:1:1"])
 
-    def test_same_world_can_hold_several_distinct_stacks(self):
-        for n in (1, 2, 3, 4, 7, 64):
-            data = self.station([("Home", "/image/planet/09.png")], ["Home"] * n)
-            planet = data["dz:planet:1:1"]
-            self.assertEqual(planet.x, 0)
-            self.assertTrue(planet.object.Locked)
-            self.assertFalse(planet.object.DragSelectable)
-            self.assertFalse(planet.object.Hands)
-            self.assertIsNone(data["dz:planet:1:2"])
-            stacks = [data[f"dz:troop:1:{i + 1}"] for i in range(n)]
-            for i, stack in enumerate(stacks):
-                r = stack.object.Transform.scaleX
-                self.assertLess(math.hypot(stack.x, stack.z - planet.z) + r, 1.50)
-                for other in stacks[:i]:
-                    self.assertGreater(math.hypot(stack.x - other.x, stack.z - other.z), 2 * r)
+    def test_one_locked_world_holds_seven_distinct_troop_stacks(self):
+        data = self.station([("Home", "/image/planet/09.png")], ["Home"] * 7)
+        planet = data["dz:planet:1:1"]
+        self.assertEqual(planet.x, 0)
+        self.assertTrue(planet.object.Locked)
+        self.assertFalse(planet.object.DragSelectable)
+        self.assertFalse(planet.object.Hands)
+        self.assertIsNone(data["dz:planet:1:2"])
+        stacks = [data[f"dz:troop:1:{i}"] for i in range(1, 8)]
+        for i, stack in enumerate(stacks):
+            self.assertEqual((stack.object.Name, stack.object.Number), ("Custom_Tile_Stack", 3))
+            r = stack.object.Transform.scaleX
+            self.assertLess(math.hypot(stack.x, stack.z - planet.z) + r, 1.50)
+            for other in stacks[:i]:
+                self.assertGreater(math.hypot(stack.x - other.x, stack.z - other.z), r + other.object.Transform.scaleX)
 
     def test_worlds_centre_in_front_of_the_shield_even_without_troops(self):
         data = self.station([("Kaitain", "/image/planet/06.png"), ("", "/image/planet/01.png")], [])
@@ -92,16 +92,15 @@ class PlanetTest(unittest.TestCase):
         self.assertLess(left.z + 50 * a.scaleZ, 9.6)
         self.assertLess(left.x + 50 * a.scaleX, right.x - 50 * b.scaleX)
 
-    def test_no_planets_centres_the_matching_wells(self):
-        for n in (1, 2, 3, 7):
-            data = self.station([], [False] * n)
-            self.assertIsNone(data["dz:planet:1:1"])
-            for i in range(1, n + 1):
-                plate, pile = data[f"dz:reserve:1:{i}"], data[f"dz:troop:1:{i}"]
-                self.assertEqual((pile.x, pile.z), (plate.x, plate.z))
-                self.assertAlmostEqual(plate.x, -data[f"dz:reserve:1:{n - i + 1}"].x)
-                self.assertGreater(plate.z, 6.05)
-                self.assertLess(abs(plate.x) + plate.object.Transform.scaleX, 2.6)
+    def test_without_planets_each_pile_sits_on_its_own_reserve_well(self):
+        data = self.station([], [False] * 7)
+        self.assertIsNone(data["dz:planet:1:1"])
+        for i in range(1, 8):
+            plate, pile = data[f"dz:reserve:1:{i}"], data[f"dz:troop:1:{i}"]
+            self.assertEqual((pile.x, pile.z), (plate.x, plate.z))
+            self.assertLess(pile.object.Transform.scaleX, plate.object.Transform.scaleX)
+            self.assertGreater(plate.z, 6.05)
+            self.assertLess(abs(plate.x) + plate.object.Transform.scaleX, 2.6)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,5 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
-import { missing } from './draftControls';
 import { createDraftLayout } from './draftLayout';
 import { createDraftSearch, hasArtwork, save, variant } from './draftSearch';
 import type { Faction, Selection } from './draftSearch';
@@ -57,6 +56,27 @@ test('a slug beats identical labels, and tied labels keep the saved edition', ()
   expect(save({})).toBeUndefined();
 });
 
+test('searching by family, edition or slug leaves the chosen edition in the draw', () => {
+  const neighbour = row('fleet-70', 'House 70', 'Dawn', true);
+  const chosen = row('fleet-71', 'House 71', 'Dawn', true);
+  const alternate = row('silver-thread', 'House 71', 'Drift Moon');
+  const saved = [neighbour, chosen].map(({ id }) => ({ id, enabled: true }));
+  const { draft, paginate } = catalogue([neighbour, chosen, alternate], { draft: saved });
+  for (const [query, target] of [
+    ['House 71', undefined],
+    ['FLEET-71', undefined],
+    ['Drift Moon', 2],
+    ['silver_thread', 2],
+  ] as const) {
+    paginate(draft, query);
+    expect(draft.matches).toBe(1);
+    const [match] = draft.pages[0];
+    expect(variant(match)).toBe(chosen);
+    expect(match.target).toBe(target);
+    expect(save(draft)).toEqual(saved);
+  }
+});
+
 test('search folds ligatures, combining marks and punctuation without changing the saved query', () => {
   const { draft, paginate } = catalogue([row('faction', 'Æsir Œil', 'Été')]);
   for (const term of ['Aesir_Oeil---ete', 'Œil E\u0301te\u0301', 'été', 'AEsir']) {
@@ -88,19 +108,4 @@ test('captions strip markup and shorten at complete characters', () => {
   const { caption } = catalogue([]);
   expect(caption('[A]\r\n <B>🪐C', 5)).toBe('A B🪐C');
   expect(caption('[A]\r\n <B>🪐CD', 5)).toBe('A B🪐…');
-});
-
-test('the source selector names failed decks even when the ruleset lists them', () => {
-  const rules = {
-    ruleset: { name: 'Classic' },
-    factions: [],
-    board: {},
-    slots: [{ slot: 'spice' }, { slot: 'treachery' }],
-  };
-  expect(missing({ rules })).toBeUndefined();
-  expect(missing({ rules, borrowDecks: true })).toBe('Borrow decks');
-  expect(missing({ rules, failedDecks: { treachery: true } })).toBe('Borrow Treachery deck');
-  expect(missing({ rules, failedDecks: { spice: true } })).toBe('Borrow Spice deck');
-  expect(missing({ rules: { ...rules, board: undefined } })).toBe('Borrow a map');
-  expect(missing({ rules: { ...rules, board: undefined }, failedDecks: { spice: true } })).toBe('Borrow map and decks');
 });

@@ -1,7 +1,53 @@
-import { expect, test, vi } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
+import { createFiles, site } from './files';
+import { createPieces } from './pieces';
+import { createWeather } from './weather';
 import { fits, target } from './weatherSpot';
 import type { WeatherMap } from './weatherSpot';
+
+afterEach(() => vi.unstubAllGlobals());
+
+test('storm cards keep their own sector counts after shuffling even when they share one image', () => {
+  vi.stubGlobal('$multi', (...values: unknown[]) => values);
+  vi.stubGlobal('JSON', { encode: JSON.stringify, stringify: JSON.stringify, parse: JSON.parse });
+  const files = createFiles({});
+  const pieces = createPieces(files, () => 1);
+  const weather = createWeather({
+    pieces,
+    isSpice: vi.fn(),
+    discoveries: { reserve: vi.fn(), draw: vi.fn() },
+    terrain: { guide: vi.fn(), clearGuides: vi.fn() },
+  });
+  const image = '/published/files/' + 'a'.repeat(64) + '.jpg';
+  const front = (sectors: number) => `/published/cards/${sectors}/card.jpg`;
+  type StormCard = NonNullable<Parameters<typeof pieces.asset>[0]['members']>[number] & {
+    asset: { data: { sectors: number } };
+  };
+  const members = [0, 3, 6].map<StormCard>((sectors) => ({
+    front: front(sectors),
+    count: 1,
+    asset: { type: 'card-storm', name: 'Storm', data: { sectors } },
+  }));
+  files.include(Object.fromEntries(members.map((card) => [card.front, image])));
+  const supply = {
+    asset: { type: 'deck', name: 'Storm' },
+    front: '',
+    back: '/published/cards/test/back.jpg',
+    members,
+  };
+  const pile = pieces.asset(supply);
+  weather.annotate(pile, supply, 'storm');
+  const cards = pile.ContainedObjects ?? [];
+  expect(cards).toHaveLength(3);
+  for (const [index, card] of cards.entries()) {
+    const sheet = Object.values(card.CustomDeck ?? {})[0];
+    const effect = [3, 6, 0][index];
+    expect(sheet.FaceURL).toBe(site + image);
+    expect(pieces.cardFaces(card, sheet)[0]).toBe(pieces.printUrl(front(effect)));
+    expect(card.GMNotes).toBe('dz:supply:storm|' + JSON.stringify({ effect }));
+  }
+});
 
 function square(half: number): [number, number][] {
   return [

@@ -38,9 +38,9 @@ local Payments, Alliance, Plan = stationModules.payments, stationModules.allianc
 local Leaders, Kit = stationModules.equipment.leaders, stationModules.equipment.kit
 local Wheel, Tanks = stationModules.wheel, stationModules.tanks
 local BidJournal, BidCounts, Bidder, BidNeedle = bids.journal, bids.counts, bids.bidder, bids.needle
-local BidPowers, BidModerator, BidBoard = bids.powers, bids.moderator, bids.board
+local BidModerator, BidBoard = bids.moderator, bids.board
 
-local Layout, Weather, Prompt = modules.placement.layout, modules.weather, modules.prompt
+local Layout, Prompt = modules.placement.layout, modules.prompt
 local SetupProgress, Extras, Decks = modules.setupProgress, modules.extras, modules.decks
 local MoveClock, Order, Result = modules.moveClock, modules.order, modules.result
 local Phase, Revival, Beacon = modules.phase, modules.revival, modules.beacon

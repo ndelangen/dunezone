@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -23,14 +23,6 @@ try {
       copyFileSync(join(import.meta.dirname, file), join(work, file));
     }
   }
-  const fixtures = execFileSync(
-    python,
-    ['-B', '-c', 'import json, smoke_table; print(json.dumps(smoke_table.responses()))'],
-    {
-      cwd: join(import.meta.dirname, '..'),
-    }
-  );
-  writeFileSync(join(work, 'smoke.json'), fixtures);
   const result = spawnSync(
     python,
     ['-B', join(simulator, 'run_scenarios.py'), work, '--save', save, ...options, '--engine', 'sim'],

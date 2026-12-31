@@ -55,6 +55,15 @@ test('both sides share the supply while another troop with the same name stays i
   expect(dial.counts).toEqual([3, 0, 3]);
 });
 
+test('a saved face missing its supported strength rejects the troop edit', () => {
+  const face = { ...front, strength: 1 };
+  Reflect.deleteProperty(face, 'supportedStrength');
+  expect(edit({ ...binding, faces: [face] }, { value: 0 }, 1, 1)).toEqual([
+    undefined,
+    'Check the troop and spice counts.',
+  ]);
+});
+
 test('a flip advances manual support, wraps to zero and preserves a strength adjustment', () => {
   const dial = { value: 0, strength: 0.5, counts: [0, 1, 0], supported: [0, 0, 0] };
   const paid = accepted(edit(binding, dial, 2, undefined, 0, true));

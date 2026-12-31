@@ -16,17 +16,25 @@ test('valid edition paths match the publisher, including the largest exact integ
       site + rulebookEditionArtifactPath(id, edition, 'pdf')
     );
   }
-  for (const edition of [0, -1, 1.1, '1', false, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+  for (const edition of [0, -1, 1.1, '1', '../../bad', false, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
     expect(bookUrl({ ...first, edition })).toBeUndefined();
   }
-  for (const bad of [false, id.toUpperCase(), id.slice(1), id + 'x', id.replace('a', '_')]) {
+  for (const bad of [
+    false,
+    '../bad',
+    'https://invalid.example/book.pdf',
+    id.toUpperCase(),
+    id.slice(1),
+    id + 'x',
+    id.replace('a', '_'),
+  ]) {
     expect(bookUrl({ ...first, id: bad })).toBeUndefined();
   }
 });
 
 test('only the first row for each PDF survives, even when titles repeat', () => {
   const second = { ...first, edition: 2 };
-  expect(publishedBooks([false, {}, first, { ...first, name: 'Other' }, second])).toEqual([first, second]);
+  expect(publishedBooks(['bad', false, {}, first, { ...first, name: 'Other' }, second])).toEqual([first, second]);
   expect(publishedBooks([])).toEqual([]);
   expect(publishedBooks(undefined)).toBeUndefined();
 });

@@ -9,26 +9,56 @@ import { createPageReader } from './sessionRequests';
 afterEach(() => vi.unstubAllGlobals());
 
 const base = api + 'rulesets/r.json?files=';
+const catalogueUrl = api + 'catalogue.json';
 const card = (name: string) => '/published/cards/' + name + '/card.jpg';
 const file = (hex: string) => '/published/files/' + hex.repeat(64) + '.jpg';
 
-function reader() {
+function reader(path = 'rulesets/r', immediateFailure?: number) {
   const session: SetupSession = { state: { stage: 'welcome' }, seats: [] };
   const files = createFiles({});
   const get = createPageReader(files, { hasArtwork, artworkLoaded: vi.fn() }, session, (read) => read());
   const requests: string[] = [];
-  const replies: ((data: object, code?: number) => void)[] = [];
+  const replies: ((data: object, code?: number, error?: boolean) => void)[] = [];
   vi.stubGlobal('JSON', { decode: JSON.parse, parse: JSON.parse, stringify: JSON.stringify });
   vi.stubGlobal('WebRequest', {
-    get(url: string, receive: (response: Pick<WebRequest, 'response_code' | 'text'>) => void) {
+    get(url: string, receive: (response: Pick<WebRequest, 'response_code' | 'text' | 'is_error'>) => void) {
       requests.push(url);
-      replies.push((data, code = 200) => receive({ text: JSON.stringify(data), response_code: code }));
+      const reply = (data: object, code = 200, error = code === 0) =>
+        receive({ text: JSON.stringify(data), response_code: code, is_error: error });
+      replies.push(reply);
+      if (requests.length === 1 && immediateFailure !== undefined) {
+        reply({}, immediateFailure);
+      }
+      return { url };
     },
   });
   const done = vi.fn();
-  get('rulesets/r', done);
-  return { session, requests, replies, done, image: createPrints(files).image };
+  const observe = vi.fn();
+  get(path, done, false, observe);
+  return { session, requests, replies, done, observe, image: createPrints(files).image };
 }
+
+test.each([0, 408, 503])('track the pending retry when the catalogue immediately returns %i', (code) => {
+  const { requests, replies, done, observe } = reader('catalogue', code);
+  const catalogue = { rulesets: [{ name: 'KISS' }] };
+  expect(observe).toHaveBeenLastCalledWith({ url: catalogueUrl });
+  expect(done).not.toHaveBeenCalled();
+  replies[1](catalogue);
+  expect(requests).toEqual([catalogueUrl + '?files=1', catalogueUrl]);
+  expect(done).toHaveBeenCalledExactlyOnceWith(catalogue, 200);
+});
+
+test.each([
+  { code: 404, urls: [catalogueUrl + '?files=1'] },
+  { code: 502, urls: [catalogueUrl + '?files=1', catalogueUrl] },
+])('stop after a missing catalogue or a failed retry with status $code', ({ code, urls }) => {
+  const { requests, replies, done } = reader('catalogue');
+  for (const index of urls.keys()) {
+    replies[index]({}, code, true);
+  }
+  expect(requests).toEqual(urls);
+  expect(done).toHaveBeenCalledExactlyOnceWith(undefined, code);
+});
 
 test.each([2, 33, 2.5, undefined])('keep the first publication and stop after page three for next page %s', (last) => {
   const { requests, replies, done, image } = reader();

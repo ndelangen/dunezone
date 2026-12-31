@@ -41,12 +41,14 @@ class DialingTest(unittest.TestCase):
         mixed = self.lua.table_from({2: 1, "2": -1})
         self.assertIsInstance(self.dial.calculate("advanced", faces, mixed), str)
         self.assertIsInstance(self.dial.calculate("advanced", faces, numeric, 0, mixed), str)
-        faces[1].supportCost = False
-        self.assertIsInstance(self.dial.calculate("advanced", faces, numeric), str)
 
-    def test_incomplete_face_returns_a_wheel_error(self):
-        binding = self.lua.table_from(dict(mode="advanced", faces=[dict(strength=1)]), recursive=True)
-        dial, reason = self.forces.edit(binding, self.lua.table(value=0), 1, 1)
+    def test_false_cost_returns_lua_nil_and_a_wheel_error(self):
+        faces = self.lua.table_from(
+            [dict(ORDINARY, supportCost=False), dict(strength=1, supportedStrength=2)], recursive=True
+        )
+        self.assertIsInstance(self.dial.calculate("advanced", faces, self.lua.table_from({2: 1})), str)
+        binding = self.lua.table(mode="advanced", faces=faces)
+        dial, reason = self.forces.edit(binding, self.lua.table(value=0), 2, 1)
         self.assertIsNone(dial)
         self.assertEqual(reason, "Check the troop and spice counts.")
 

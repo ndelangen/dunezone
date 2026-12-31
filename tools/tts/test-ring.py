@@ -469,14 +469,6 @@ class CrestRing(unittest.TestCase):
         self.assertEqual(len(storm.getVectorLines()), 0)
         self.assertEqual(len(self.game.map.getVectorLines()), 18)
 
-    def test_polar_cuts_clip_dashes_without_restarting_the_pattern(self):
-        def segment(start, end):
-            return [[0.5 + distance / 487.06, 0.5] for distance in (start, end)]
-
-        lines = self.sector_lines([segment(2.5, 10.25), segment(13, 16.4), segment(19.5, 20), segment(22, 22)])
-        self.assertEqual([[round(p[1] * 487.06 / 30, 2) for p in line] for line in lines],
-                         [[2.5, 5, 6, 7, 10.25], [14, 16.4]])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -616,6 +616,11 @@ check TTS events, object lifetimes and reloads. When a test needs to inspect a
 module inside the save, `compiled_table.py` adds its name to the test script
 only. Players load the same starter without those extra names.
 
+Both test suites use the catalogue in `scenarios/catalogue.ts`. The Python
+tests ask Bun for the two-seat version once and decode a fresh copy for each
+test. The simulator uses six seats with five leaders each, so six traitors
+remain in the deck after the deal.
+
 ```sh
 bun x tsc --noEmit -p tools/tts/runtime
 bun run test tools/tts/runtime scripts/tts/compileLua.test.ts

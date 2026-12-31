@@ -69,6 +69,13 @@ test('longer territory names claim each full match and leave separate mentions i
     'dz:terrain:4': true,
     'dz:terrain:5': true,
   });
+  expect(territories('In Basin, Imperial   Basin, Wind-Pass North, Wind Pass and Tueks Sietch.', labels)).toEqual({
+    'dz:terrain:1': true,
+    'dz:terrain:2': true,
+    'dz:terrain:3': true,
+    'dz:terrain:4': true,
+    'dz:terrain:5': true,
+  });
   expect(territories('Subbasin, Wind Passing', labels)).toEqual({});
 });
 

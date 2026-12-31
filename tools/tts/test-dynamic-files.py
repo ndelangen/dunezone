@@ -33,46 +33,10 @@ class TableFilesTest(unittest.TestCase):
 
     def load(self, saved=""):
         self.modules = self.lua.execute(fixture_script(self.save) + """
-            return {pieces=Pieces, leaders=Leaders, bids=BidCounts, plan=Plan, weather=Weather,
-                view=PredictionView}
+            return {pieces=Pieces, leaders=Leaders, bids=BidCounts, plan=Plan, view=PredictionView}
         """)
         self.game.onLoad(saved)
         self.game.flush()
-
-    def test_slow_catalogue_falls_back_once_and_still_opens_the_game(self):
-        url = SITE + API + "catalogue.json"
-        for code in (0, 408, 503):
-            with self.subTest(code=code):
-                requests = []
-
-                def read(path, done):
-                    requests.append(path)
-                    if path == url:
-                        done(self.lua.table(response_code=200, text=json.dumps(self.data["catalogue"])))
-                    else:
-                        done(self.lua.table(response_code=code, is_error=code == 0))
-
-                self.game.WebRequest.get = read
-                self.load()
-                self.assertEqual(requests, [url + "?files=1", url])
-                self.assertEqual(self.game.find("dz:welcome:book:1").getName(), "KISS")
-
-    def test_plain_catalogue_failure_and_missing_publications_stop_retrying(self):
-        url = SITE + API + "catalogue.json"
-        for code in (404, 502):
-            with self.subTest(code=code):
-                requests = []
-
-                def read(path, done):
-                    requests.append(path)
-                    done(self.lua.table(response_code=code, is_error=True))
-
-                self.game.WebRequest.get = read
-                self.load()
-                expected = [url + "?files=1"]
-                if code == 502:
-                    expected.append(url)
-                self.assertEqual(requests, expected)
 
     def test_failed_extra_page_keeps_the_catalogue_and_its_first_file_map(self):
         cover = "/user-images/" + "a" * 64 + ".jpg"
@@ -177,6 +141,7 @@ class TableFilesTest(unittest.TestCase):
         fresh = self.modules.pieces.deck("Treachery", self.lua.table_from(source, recursive=True))
         self.assertNotEqual(fresh.DeckIDs[1], fresh.DeckIDs[2])
         for card in fresh.ContainedObjects.values():
+            self.assertEqual(list(card.CustomDeck.keys()), [str(int(card.CardID / 100))])
             sheet, = card.CustomDeck.values()
             self.assertEqual(sheet.FaceURL, SITE + file("1"))
             self.assertEqual(sheet.BackURL, SITE + file("2"))
@@ -212,23 +177,6 @@ class TableFilesTest(unittest.TestCase):
             with self.subTest(files=files):
                 self.load(json.dumps(dict(data, files=files)))
                 self.assertNotIn("files", json.loads(self.game.onSave()))
-
-    def test_shared_storm_art_keeps_each_cards_own_effect_after_shuffling(self):
-        faces = [f"/published/cards/{key}/card.jpg" for key in "36"]
-        self.data["catalogue"]["files"] = {front: file("a") for front in faces}
-        self.load()
-        deck = self.data["assets/deck/storm"]
-        deck["members"] = [dict(front=front, count=1, asset=dict(type="card-storm", data=dict(sectors=i)))
-                           for i, front in zip((3, 6), faces)]
-        supply = self.lua.table_from(deck, recursive=True)
-        pile = self.modules.pieces.asset(supply)
-        self.modules.weather.annotate(pile, supply, "storm")
-        for card in pile.ContainedObjects.values():
-            sheet, = card.CustomDeck.values()
-            self.assertEqual(sheet.FaceURL, SITE + file("a"))
-            front, _ = self.modules.pieces.cardFaces(card, sheet)
-            effect = json.loads(card.GMNotes.split("|")[1])["effect"]
-            self.assertIn(f"/{effect}/card.jpg", front)
 
 
 if __name__ == "__main__":

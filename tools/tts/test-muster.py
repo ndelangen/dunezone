@@ -99,17 +99,10 @@ class MusterTest(unittest.TestCase):
         self.assertEqual(len(self.play.turns.done), 0)
         self.assertFalse(self.crest.is_face_down)
 
-    def test_shorter_names_still_match_when_mentioned_separately(self):
-        self.table("In Basin, Imperial   Basin, Wind-Pass North and Wind Pass.")
+    def test_curly_apostrophes_and_accents_survive_the_lua_build(self):
+        self.table("Start in Tuek’s Sietch and Café.")
         self.game.turn(self.crest, 15)
-        self.highlights(1, ["Basin", "Imperial Basin", "Wind Pass", "Wind Pass North"])
-
-    def test_apostrophes_and_accented_names(self):
-        for possessive in ("Tueks", "Tuek's", "Tuek’s"):
-            with self.subTest(possessive=possessive):
-                self.table(f"Start in {possessive} Sietch and Café.")
-                self.game.turn(self.crest, 15)
-                self.highlights(1, ["Tueks Sietch", "Café"])
+        self.highlights(1, ["Tueks Sietch", "Café"])
 
     def test_unmatched_text_only_points_to_reserves(self):
         self.table("Outside Arrakeenshire and Subbasin, choose an unoccupied territory.")

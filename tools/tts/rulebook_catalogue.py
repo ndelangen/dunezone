@@ -310,12 +310,8 @@ class RulebookCatalogue:
         self.books()
         self.pages()
 
-    def test_invalid_ids_and_editions_cannot_supply_a_pdf(self):
-        self.fixtures[INDEX] = {"books": [
-            "bad", {}, {**GUIDE, "id": False}, {**GUIDE, "edition": False},
-            {**GUIDE, "id": "../bad"}, {**GUIDE, "edition": 0}, {**GUIDE, "edition": 1.5},
-            {**GUIDE, "edition": "../../bad"}, {**GUIDE, "id": "https://invalid.example/book.pdf"},
-        ]}
+    def test_invalid_editions_leave_the_preview_empty_and_still_allow_play(self):
+        self.fixtures[INDEX] = {"books": [{**GUIDE, "edition": False}]}
         self.game.turn(self.game.find(WELCOME), 15)
         self.pages()
         self.play()
