@@ -1,0 +1,22 @@
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+import { expect, test } from 'vite-plus/test';
+import { z } from 'zod';
+
+import { seatColors } from '../../tools/tts/seatColors';
+
+test('the starter uses each regular TTS seat once', () => {
+  const checker = createRequire(import.meta.url).resolve('tts-types/scripts/check-api.cjs');
+  const output = execFileSync(process.execPath, [checker, '--types'], { encoding: 'utf8' });
+  const api = z
+    .object({
+      seats: z.array(z.string()),
+      addressable: z.array(z.string()),
+      colors: z.array(z.string()),
+    })
+    .parse(JSON.parse(output));
+  expect([...seatColors].sort()).toEqual(api.seats.toSorted());
+  expect(api.addressable.toSorted()).toEqual([...api.seats, 'Black'].sort());
+  expect(api.colors.toSorted()).toEqual([...api.addressable, 'Grey'].sort());
+});
