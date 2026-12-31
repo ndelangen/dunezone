@@ -231,30 +231,7 @@ function Phase.refresh(play)
     end
 end
 
--- Only declarations ahead of the same standard phase compete for priority.
--- A faction directly under the storm goes last. Equal ranks retain author order.
-function Phase.order(phases, storm, seatsCount)
-    local ring = Storm.ring()
-    local function distance(entry)
-        return Storm.distance(entry.seat, storm, seatsCount, ring)
-    end
-    local extras = {}
-    local function precedes(a, b)
-        if a.priority ~= b.priority then return a.priority < b.priority end
-        local first, second = distance(a), distance(b)
-        if first ~= second then return first < second end
-        return a.order < b.order
-    end
-    for i, phase in ipairs(phases) do
-        if phase.before then
-            extras[#extras+1] = phase
-        elseif #extras > 0 then
-            table.sort(extras, precedes)
-            for j, entry in ipairs(extras) do phases[i - #extras + j - 1] = entry end
-            extras = {}
-        end
-    end
-end
+Phase.order = TurnOrder.phases
 
 local function home(coin, target)
     coin.setRotation({0, 0, 0})

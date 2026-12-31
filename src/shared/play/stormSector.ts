@@ -3,6 +3,7 @@ import type { TablePiece } from './model';
 import type { TableRoster } from './schema';
 import { BOARD_RADIUS } from './tableGeometry';
 import { tableSeatSectorIndices, tableSectorCenterAngle, TABLE_SECTOR_COUNT } from './tableSettings';
+import { compareStormSeats, stormDistance } from './turnOrder';
 
 export const DEFAULT_STORM_SECTOR_INDEX = 5;
 export const STORM_SECTOR_ANGLE = (Math.PI * 2) / TABLE_SECTOR_COUNT;
@@ -73,11 +74,8 @@ export function stormOrder(
       if (!seat.faction || sector === undefined) {
         return [];
       }
-      const distance = (storm - sector + TABLE_SECTOR_COUNT) % TABLE_SECTOR_COUNT;
-      return [
-        { factionId: seat.faction.id, seat: seat.position, distance: distance === 0 ? TABLE_SECTOR_COUNT : distance },
-      ];
+      return [{ factionId: seat.faction.id, seat: seat.position, distance: stormDistance(storm, sector) }];
     })
-    .sort((left, right) => left.distance - right.distance || left.seat - right.seat)
+    .sort(compareStormSeats)
     .map((entry) => entry.factionId);
 }

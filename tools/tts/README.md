@@ -627,10 +627,14 @@ with Lupa 2.9. It uses synthetic factions and leaves desktop TTS alone.
 node tools/tts/scenarios/run.ts /path/to/tts-simulator "Dune Zone.json" --seed 42 --output test-results/tts-scenarios
 ```
 
-The scenario checks what each player and a spectator can see, mixes flips
-and manual returns, and reloads before and after the piles form. It matches
-cards by GUID through packing. Use the same seed on both builds to compare
-the actions in `trace.html`.
+The traitor scenario checks what each player and a spectator can see. It
+mixes flips and manual returns, reloads before and after piles form, and
+tracks each card by GUID through packing. The auction scenario follows one
+bid and five passes until the winner takes the card. The last scenario
+pauses the movement clock as a guest and resumes it as host after a reload.
+It checks that Battle has no timer and all six crests turn face up after
+each phase.
+Use the same seed on both builds to compare the actions in `trace.html`.
 
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 

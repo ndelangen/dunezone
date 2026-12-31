@@ -8,9 +8,11 @@ import type { Table } from 'tts-simulator';
  */
 function responses() {
   const data: Record<string, unknown> = JSON.parse(readFileSync(new URL('./smoke.json', import.meta.url), 'utf8'));
+  const treachery = data['assets/deck/treachery'] as { members: { count: number }[] };
+  treachery.members[0]!.count = 18;
   const rules = data['rulesets/r'] as { board: { skins: unknown[] }; factions: { id: string }[] };
   const base = rules.factions[0]!;
-  const faction = data['factions/' + base.id] as { data: Record<string, unknown> };
+  const faction = data['factions/' + base.id] as { data: { rules: Record<string, unknown> } };
   rules.board.skins = [];
   rules.factions = ['Amber', 'Blue', 'Coral', 'Dove', 'Ebony', 'Fern'].map((name) => {
     const slug = name.toLowerCase();
@@ -26,7 +28,7 @@ function responses() {
       ...faction,
       token,
       tokenBack: token,
-      data: { ...faction.data, leaders, extraPhases: [] },
+      data: { ...faction.data, rules: { ...faction.data.rules, treacheryCount: 1 }, leaders, extraPhases: [] },
       cardbacks: { traitor: '/published/cards/test/back.jpg' },
       leaders: prints('leaders'),
       traitors: prints('traitors'),

@@ -50,19 +50,7 @@ local function grid(count)
     return columns, lines, math.floor(diameter), math.min(212 / lines, diameter * 1.4)
 end
 
-function BidCounts.inOrder(play)
-    local rows, rank = {}, {}
-    local ring = Storm.ring()
-    for _, row in ipairs(play.tanks) do
-        rows[#rows+1] = row
-        rank[row.seat] = Storm.distance(row.seat, play.storm, play.count, ring)
-    end
-    table.sort(rows, function(a,b)
-        if rank[a.seat] == rank[b.seat] then return a.seat < b.seat end
-        return rank[a.seat] < rank[b.seat]
-    end)
-    return rows
-end
+BidCounts.inOrder = TurnOrder.inOrder
 
 local function tooltip(row, station)
     local name = row.name:gsub("[%[%]<>%c]", ""):gsub("&", "&amp;"):gsub('"', "&quot;")

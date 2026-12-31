@@ -62,7 +62,7 @@ function BidPowers.hint(play, bid)
     end
     if bid.turn then
         local seen = {}
-        for _, seat in ipairs(BidPeeks.names(play, bid.lot)) do seen[seat] = true end
+        for _, seat in ipairs(runtime.bidHistory.names(play, bid.lot)) do seen[seat] = true end
         for _, seat in ipairs(options.peek) do
             if not seen[seat] then remind(seat, "peek", "A new card is up for bid. Peek now if your rules allow it.") end
         end

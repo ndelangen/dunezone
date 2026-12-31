@@ -19,12 +19,7 @@ function Storm.ring()
     return Ring.sectors()
 end
 
--- The first seat sits at a quarter turn. The storm travels counterclockwise and
--- has already passed any faction directly under it.
-function Storm.distance(seat, storm, seatsCount, ring)
-    local sector = ring and ring[seat] or Ring.initial(seat, seatsCount)
-    return (storm - sector - 1) % count + 1
-end
+Storm.distance = TurnOrder.distance
 
 local function describe(marker, play)
     local ring = Storm.ring()

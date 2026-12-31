@@ -615,7 +615,7 @@ function Decks.tick(play, delta)
 end
 
 function Decks.observe(play, object, color, action)
-    if bidding(play) and BidPeeks.observe(play, color, action, {object}, piles()) then
+    if bidding(play) and runtime.bidHistory.observe(play, object, color, action, piles(), seats) then
         update(play)
     end
 end

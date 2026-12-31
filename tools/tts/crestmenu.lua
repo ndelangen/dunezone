@@ -92,17 +92,9 @@ local function ping(from, to)
 end
 
 local function stormOrder(play, color)
-    local ring, order = Storm.ring(), {}
     if not play.storm then return Tabletop.notify("The storm has no starting sector yet.", color) end
-    for i in ipairs(seats) do
-        order[i] = {seat=i, distance=Storm.distance(i, play.storm, play.count, ring)}
-    end
-    table.sort(order, function(a, b)
-        if a.distance == b.distance then return a.seat < b.seat end
-        return a.distance < b.distance
-    end)
     local names = {}
-    for i, item in ipairs(order) do names[i] = i .. ". " .. title(item.seat) end
+    for i, seat in ipairs(TurnOrder.seats(play)) do names[i] = i .. ". " .. title(seat) end
     Tabletop.notify("Storm order from sector " .. (play.storm + 1) .. "\n" .. table.concat(names, "   "), color)
 end
 

@@ -1,5 +1,6 @@
 import type { PhaseDeclaration, PhaseTarget, SetupPhaseTarget } from '../factions/extraPhases';
 import { GameRejection } from './rejection';
+import { comparePhaseOrder } from './turnOrder';
 
 function phase<
   const Id extends string,
@@ -161,15 +162,12 @@ function placedBefore(
   return factions
     .flatMap(({ factionId, declarations }) =>
       declarations.flatMap((declaration, order) =>
-        declaration.before === target ? [{ factionId, declaration, order }] : []
+        declaration.before === target
+          ? [{ factionId, declaration, order, priority: declaration.priority, rank: rank(factionId) }]
+          : []
       )
     )
-    .sort(
-      (left, right) =>
-        left.declaration.priority - right.declaration.priority ||
-        rank(left.factionId) - rank(right.factionId) ||
-        left.order - right.order
-    );
+    .sort(comparePhaseOrder);
 }
 
 function factionEntry(factionId: string, declaration: PhaseDeclaration): PhaseEntry {

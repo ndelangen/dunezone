@@ -14,28 +14,7 @@ local function pointAt(station, raised)
     if crest then crest.highlightOn(raised and gold or mint) end
 end
 
--- The dial previews the same storm order used when the card arrives.
--- Stations from the table have string keys, eligible subsets have numbers.
-function Bidder.nextSeat(play, stations, after, backwards)
-    local ring = Storm.ring()
-    local function rank(seat)
-        return Storm.distance(seat, play.storm, play.count, ring)
-    end
-    local function before(a, b)
-        if backwards then a, b = b, a end
-        if rank(a) == rank(b) then return a < b end
-        return rank(a) < rank(b)
-    end
-    local first, following
-    for key, station in pairs(stations) do
-        if not station.down and not station.full then
-            local seat = tonumber(key)
-            if not first or before(seat, first) then first = seat end
-            if after and before(after, seat) and (not following or before(seat, following)) then following = seat end
-        end
-    end
-    return following or first
-end
+Bidder.nextSeat = TurnOrder.nextSeat
 
 function Bidder.canOpen(play, bid)
     if not bid or not bid.turn or bid.turn ~= bid.opener or bid.paused or bid.high
@@ -283,7 +262,7 @@ end
 function Bidder.sync(play, eligible, action, color, value, stations, update)
     if not eligible or not play.tanks then
         if play.auction then play.auction.nextOpener = nil end
-        BidHistory.sync(play)
+        runtime.bidHistory.sync(play)
         pointAt(nil)
         play.bidder, choosing = nil, nil
         return
@@ -387,7 +366,7 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
             bid.unsold = true
         end
     end
-    BidHistory.sync(play, bid, not opened and event, opened)
+    runtime.bidHistory.sync(play, bid, not opened and event, opened)
     pointAt(eligible[bid.turn], bid.start)
     return winner
 end

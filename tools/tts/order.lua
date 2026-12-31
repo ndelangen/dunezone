@@ -227,16 +227,7 @@ end
 function Order.reorder(play, swapped)
     local turns = play.turns
     if not Ring.tracking(turns) then return end
-    local ring = play.ring or Storm.ring()
-    local function rank(i)
-        if not play.storm then return play.order[i].seat end
-        return Storm.distance(play.order[i].seat, play.storm, play.count, ring)
-    end
-    table.sort(turns.sequence, function(i, j)
-        local a, b = rank(i), rank(j)
-        if a == b then return play.order[i].seat < play.order[j].seat end
-        return a < b
-    end)
+    TurnOrder.reorder(play, turns.sequence)
     turns.storm = play.storm
     follow(play, swapped)
 end
