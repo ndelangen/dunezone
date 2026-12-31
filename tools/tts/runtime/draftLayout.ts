@@ -5,18 +5,18 @@ type Family = {
   slot?: number;
 };
 
-type Draft = {
-  families: readonly Family[];
-  pages: readonly (readonly Family[])[];
+type Draft<F> = {
+  families: readonly F[];
+  pages: readonly (readonly F[])[];
   page: number;
   matches: number;
   search: string;
 };
 
 type Target = { x: number; z: number; diameter: number };
-type Crest = Target & { family: Family; key: string; offPage?: boolean; name?: number };
-type Plan = {
-  byKey: Record<string, Crest>;
+type Crest<F> = Target & { family: F; key: string; offPage?: boolean; name?: number };
+export type Plan<F> = {
+  byKey: Record<string, Crest<F>>;
   targets: Target[];
   count: number;
   shown: number;
@@ -37,13 +37,13 @@ function centre(index: number, count: number, columns: number, pitch: number) {
   return { x: ((index % columns) - (length - 1) / 2) * pitch, line };
 }
 
-function place(plan: Plan, tile: Crest) {
+function place<F>(plan: Plan<F>, tile: Crest<F>) {
   plan.byKey[tile.key] = tile;
   plan.targets.push(tile);
 }
 
 /* Keep every pick on this page. Start the slice of other picks 24 places earlier when possible. */
-function draw(draft: Draft, plan: Plan) {
+function draw<F extends Family>(draft: Draft<F>, plan: Plan<F>) {
   const picks = draft.families.filter((family) => family.enabled);
   plan.count = picks.length;
   let offPage = 0;
@@ -79,7 +79,7 @@ function draw(draft: Draft, plan: Plan) {
   }
 }
 
-function alternatives(draft: Draft, plan: Plan) {
+function alternatives<F extends Family>(draft: Draft<F>, plan: Plan<F>) {
   const page = draft.pages[draft.page - 1];
   const choices = page.filter((family) => !family.enabled);
   const count = choices.length;
@@ -96,8 +96,8 @@ function alternatives(draft: Draft, plan: Plan) {
   }
 }
 
-function plan(draft: Draft) {
-  const layout: Plan = { byKey: {}, targets: [], count: 0, shown: 0, choices: 0 };
+function plan<F extends Family>(draft: Draft<F>) {
+  const layout: Plan<F> = { byKey: {}, targets: [], count: 0, shown: 0, choices: 0 };
   draw(draft, layout);
   alternatives(draft, layout);
   const variants = draft.search !== '' && draft.matches === 1 && draft.pages[0][0].rows.length > 1;
@@ -111,7 +111,7 @@ function plan(draft: Draft) {
   return layout;
 }
 
-function clearOfResults(piece: GObject, layout: Plan) {
+function clearOfResults(piece: GObject, layout: Plan<Family>) {
   const position = piece.getPosition();
   const radius = piece.getScale().x;
   for (const tile of layout.targets) {

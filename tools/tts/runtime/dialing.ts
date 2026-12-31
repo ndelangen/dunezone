@@ -50,14 +50,13 @@ function declaration(faces: Faces, counts: Counts) {
   return { troops, types };
 }
 
-function allocations(faces: Faces, counts: Counts, limit: number) {
-  const groups = faces.map((face, i) => ({
+function supportGroups(faces: Faces, counts: Counts) {
+  return faces.map((face, i) => ({
     count: counts[i + 1] ?? 0,
     strength: face.strength,
     supportedStrength: face.supportedStrength,
     supportCost: face.supportCost ?? 1,
   }));
-  return rules.supportAllocations(groups, limit);
 }
 
 function manual(faces: Faces, counts: Counts, support: Counts) {
@@ -72,7 +71,7 @@ function manual(faces: Faces, counts: Counts, support: Counts) {
 }
 
 function automatic(faces: Faces, counts: Counts, spice: number, lower: boolean) {
-  const states = allocations(faces, counts, spice);
+  const states = rules.supportAllocations(supportGroups(faces, counts), spice);
   if (!states) {
     return 'Choose fewer troops for this battle.';
   }
@@ -135,26 +134,12 @@ export function calculate(
   return checked(result);
 }
 
-function supportedChoices(faces: Faces, counts: Counts) {
-  const states = allocations(faces, counts, 500);
-  if (!states) {
-    return [];
-  }
-  const amounts = [0];
-  for (let spend = 1; spend <= 500; spend++) {
-    if (states.bySpice[spend]) {
-      amounts.push(spend);
-    }
-  }
-  return amounts;
-}
-
 export function choices(mode: BattleDialing = 'advanced', faces: Faces, counts: Counts) {
   if (!valid(faces, counts)) {
     return [];
   }
   if (mode === 'advanced') {
-    return supportedChoices(faces, counts);
+    return rules.supportSpends(supportGroups(faces, counts), 500);
   }
   if (mode === 'gf92') {
     const { troops, types } = declaration(faces, counts);

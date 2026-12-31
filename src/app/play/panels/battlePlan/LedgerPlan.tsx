@@ -14,7 +14,6 @@ import {
   capableFaces,
   cardsOf,
   disclosure,
-  fullSupport,
   leadersOf,
   planLocks,
   planPieces,
@@ -165,6 +164,8 @@ function DialRows(props: BattlePlanViewProps & { disabled: boolean }) {
       );
     });
   }
+  const amounts = spiceMatters(plan) ? supportableSpice(plan, balance) : undefined;
+  const all = amounts?.at(-1) ?? 0;
   return (
     <>
       {faces.map((face) => (
@@ -178,7 +179,7 @@ function DialRows(props: BattlePlanViewProps & { disabled: boolean }) {
           onChange={(total) => onEdit(setTotal(plan, face.id, total))}
         />
       ))}
-      {spiceMatters(plan) ? (
+      {amounts ? (
         <DialRow
           label={<TopicIcon topic="spice" size={18} className={styles.spiceIcon} />}
           sub={
@@ -186,8 +187,8 @@ function DialRows(props: BattlePlanViewProps & { disabled: boolean }) {
               <TooltipTarget>
                 <UnstyledButton
                   className={styles.quick}
-                  disabled={disabled || plan.spice === fullSupport(plan, balance)}
-                  onClick={() => onEdit({ spice: fullSupport(plan, balance) })}
+                  disabled={disabled || plan.spice === all}
+                  onClick={() => onEdit({ spice: all })}
                 >
                   All
                 </UnstyledButton>
@@ -196,11 +197,11 @@ function DialRows(props: BattlePlanViewProps & { disabled: boolean }) {
           }
           name="Spice"
           value={plan.spice}
-          max={supportableSpice(plan, balance).at(-1) ?? 0}
-          stops={supportableSpice(plan, balance)}
+          max={all}
+          stops={amounts}
           disabled={disabled}
           onChange={(wanted) => {
-            const spice = snapSpice(plan, balance, wanted);
+            const spice = snapSpice(amounts, plan.spice, wanted);
             if (spice !== plan.spice) {
               onEdit({ spice });
             }

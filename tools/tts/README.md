@@ -646,10 +646,15 @@ node tools/tts/scenarios/run.ts /path/to/tts-simulator "Dune Zone.json" --seed 4
 The traitor scenario checks what each player and a spectator can see. It
 mixes flips and manual returns, reloads before and after piles form, and
 tracks each card by GUID through packing. The auction scenario follows one
-bid and five passes until the winner takes the card. The last scenario
+bid and five passes until the winner takes the card. The movement scenario
 pauses the movement clock as a guest and resumes it as host after a reload.
 It checks that Battle has no timer and all six crests turn face up after
 each phase.
+
+The battle scenarios check that each plan stays private until both players
+are ready. One reloads during the countdown, then checks the reveal, spice
+payment and votes. The other cancels a battle and checks the refund.
+
 Use the same seed on both builds to compare the actions in `trace.html`.
 
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.

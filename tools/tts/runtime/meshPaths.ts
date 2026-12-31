@@ -1,4 +1,4 @@
-const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+export const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const assetChars = letters + '0123456789_-';
 
 export function usesOnly(value: string, characters: string) {

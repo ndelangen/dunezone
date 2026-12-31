@@ -2,6 +2,8 @@ import type { Board } from '../../boards/schema';
 import { emptyBattlePlan, BATTLE_COUNTDOWN_MS } from '../battle';
 import type { BattleAction, BattlePlanInput, BattleFace, Disclosure, StoredBattlePlan } from '../battle';
 import { isBattleCard, isBattleLeader } from '../battle';
+import { resolveCalls } from '../battleCalls';
+import type { BattleOutcome } from '../battleCalls';
 import { addTroopStrength, dialsFlat, flatDial, supportAllocations, supportedTroops } from '../battleDialing';
 import { nextSnapshot, requireAccepted } from '../commands';
 import type { StoredPiece, Vector3Tuple } from '../model';
@@ -257,10 +259,10 @@ function disclose(
 }
 
 function cancelBattle(snapshot: StoredSnapshot, battle: StoredBattle) {
-  /* Revealed plans are already public and on the table, so ending the battle settles it: with the winner a side called, or as nobody's win when the sides called different winners or none. */
+  /* Ending a battle after the reveal settles the plans already on the table. */
   if (battle.stage === 'revealed') {
-    const calls = new Set(battle.sides.flatMap((side) => (side?.choice ? [side.choice] : [])));
-    return resolveBattle(snapshot, battle, calls.size === 1 ? [...calls][0]! : 'none');
+    const [left, right] = battle.sides;
+    return resolveBattle(snapshot, battle, resolveCalls(left?.choice, right?.choice));
   }
   if (battle.stage !== 'preparing') {
     return refuse('The battle can only be cancelled during preparation or after the reveal.');
@@ -515,7 +517,7 @@ function settleOverlayPiece(piece: StoredPiece, battle: StoredBattle, placed: St
   return moved;
 }
 
-function resolveBattle(snapshot: StoredSnapshot, battle: StoredBattle, outcome: 'left' | 'none' | 'right') {
+function resolveBattle(snapshot: StoredSnapshot, battle: StoredBattle, outcome: BattleOutcome) {
   const result = {
     id: battle.id,
     anchor: battle.anchor,

@@ -49,7 +49,7 @@ export function description(binding: Binding, id: number) {
 }
 
 // Dialing accepts sparse counts keyed by printed face number. Wheel saves use dense arrays.
-function numbered(values: number[]) {
+export function numbered(values: number[]) {
   const counts: Record<number, number> = {};
   for (let i = 0; i < values.length; i++) {
     counts[i + 1] = values[i];

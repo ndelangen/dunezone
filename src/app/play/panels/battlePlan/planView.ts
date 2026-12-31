@@ -4,10 +4,12 @@ import {
   dialsFlat,
   dialsFree,
   flatStrength,
+  highestSpend,
   KISS_DIAL_CAP,
   kissSpice,
   spiceStrength,
   spiceStrengthChoices,
+  supportSpends,
 } from '@shared/play/battleDialing';
 import type { TablePiece } from '@shared/play/model';
 import type { ComponentProps } from 'react';
@@ -140,7 +142,7 @@ export function setTotal(plan: BattlePlan, faceId: string, total: number): Parti
   if (plan.dialing === 'gf92') {
     /* Spice strength the smaller dial no longer reaches comes down with it, as the room would take it down. */
     const choices = spiceStrengthChoices(flatStrength(troops, plan.faces), dialsFree(troops, plan.faces));
-    return { troops, spice: choices.findLast((choice) => choice <= plan.spice) ?? 0 };
+    return { troops, spice: highestSpend(choices, plan.spice) };
   }
   return { troops };
 }
@@ -164,7 +166,7 @@ export function spiceStrengthOptions(plan: BattlePlan, balance: number) {
 export function snapSpiceStrength(plan: BattlePlan, balance: number, wanted: number) {
   const options = spiceStrengthOptions(plan, balance);
   const onward = wanted > plan.spice ? options.find((choice) => choice >= wanted) : undefined;
-  return onward ?? options.findLast((choice) => choice <= wanted) ?? 0;
+  return onward ?? highestSpend(options, wanted);
 }
 
 /** Everything the plan could spend: the reserve and what the plan already holds. */
@@ -175,35 +177,14 @@ const availableSpice = (plan: BattlePlan, balance: number) => balance + plan.spi
  * The Worker refuses any other amount, since no number of supported troops adds up to it.
  */
 export function supportableSpice(plan: BattlePlan, balance: number): number[] {
-  const limit = availableSpice(plan, balance);
-  const reachable = new Set([0]);
-  for (const face of capableFaces(plan)) {
-    if (!face.supportCost) {
-      continue;
-    }
-    for (let count = 0; count < totalOf(plan, face.id); count++) {
-      /* A snapshot, so each pass adds one more troop at most. */
-      for (const spent of Array.from(reachable)) {
-        if (spent + face.supportCost <= limit) {
-          reachable.add(spent + face.supportCost);
-        }
-      }
-    }
-  }
-  return [...reachable].sort((a, b) => a - b);
+  const groups = capableFaces(plan).map((face) => ({ count: totalOf(plan, face.id), supportCost: face.supportCost }));
+  return supportSpends(groups, availableSpice(plan, balance));
 }
 
-/** The spice that would support every troop in Max mode, or as many as the viewer's spice reaches exactly. */
-export function fullSupport(plan: BattlePlan, balance: number) {
-  const wanted = capableFaces(plan).reduce((total, face) => total + totalOf(plan, face.id) * face.supportCost, 0);
-  return supportableSpice(plan, balance).findLast((amount) => amount <= wanted) ?? 0;
-}
-
-/** A spice amount moved to one whole troops can use: onward in the direction it moved, or the most they can use when it went past that. */
-export function snapSpice(plan: BattlePlan, balance: number, wanted: number) {
-  const amounts = supportableSpice(plan, balance);
-  const onward = wanted > plan.spice ? amounts.find((amount) => amount >= wanted) : undefined;
-  return onward ?? amounts.findLast((amount) => amount <= wanted) ?? 0;
+/** Snap in the direction of the edit, stopping at the largest reachable amount. */
+export function snapSpice(amounts: readonly number[], current: number, wanted: number) {
+  const onward = wanted > current ? amounts.find((amount) => amount >= wanted) : undefined;
+  return onward ?? highestSpend(amounts, wanted);
 }
 
 /** The most supported troops a face can have in Custom mode, given the spice the other faces already spend. */

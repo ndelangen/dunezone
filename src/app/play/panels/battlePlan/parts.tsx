@@ -397,9 +397,8 @@ export function DialRow({
         label={null}
         size="sm"
         /* A row with stops snaps the thumb to the nearest one as it moves, so every step it sends is one the plan can take. */
-        marks={stops?.map((stop) => ({ value: stop }))}
+        marks={stops?.map((stop) => ({ value: stop, hidden: true }))}
         restrictToMarks={!!stops}
-        classNames={stops ? { markWrapper: styles.stop } : undefined}
         onChange={(next) => {
           if (latest.current.locked) {
             return;

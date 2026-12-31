@@ -18,6 +18,7 @@ import { BOARD_FRAME_SIZE } from '../../src/shared/boards/markup';
 import { DEFAULT_PHASE_PRIORITY, SETUP_PHASE_TARGETS } from '../../src/shared/factions/extraPhases';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
+import { DEFAULT_LAST_TURN } from '../../src/shared/play/lastTurn';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
 import { TRAITORS_PER_PLAYER } from '../../src/shared/play/setup';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
@@ -30,12 +31,6 @@ import { strongholdFootprints } from './strongholdFootprints';
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
 function source(name: string) {
   return readFileSync(new URL(name + '.lua', import.meta.url), 'utf8');
-}
-
-function modules(...names: string[]) {
-  return names.map((name) =>
-    'local ' + name + ' = (function()\n' + source(name.toLowerCase()) + '\nend)()'
-  );
 }
 
 const host = {
@@ -92,10 +87,8 @@ const script = [
   /* The bundle resolves imports internally. Leave its fallback require unset. */
   'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
   'local api, available = runtime.api, runtime.seatColors',
-  'local BattlePlace = runtime.battlePlace',
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
-  'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
   'local crestTurnSeconds = 0.16',
   'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',
   'local bidLetters = JSON.decode([====[' + JSON.stringify(await bidType()) + ']====])',
@@ -111,80 +104,71 @@ const script = [
     `letters=letters, unicode=string.unicode, random=function(n) return math.random(n) end, frame=${BOARD_FRAME_SIZE}})`,
   'local Files, Tabletop, Pieces, Ring, TurnOrder = kit.files, kit.table, kit.pieces, kit.ring, kit.order',
   'local Seating, Inlay, Planets, Medal, Vats = kit.seating, kit.inlay, kit.planets, kit.medal, kit.vats',
-  'local Discoveries, Rack, Sheets, Shield = kit.discoveries, kit.rack, kit.sheets, kit.shield',
+  'local Discoveries, Sheets, Shield = kit.discoveries, kit.sheets, kit.shield',
   'local Terrain, Lettering, Storm = kit.terrain, kit.lettering, kit.storm',
-  'local SpiceSpot, PaymentLabel, SpiceDelivery = kit.spots, kit.label, kit.delivery',
-  ...modules(
-    'Payments',
-    'Alliance',
-  ),
+  'local SpiceSpot, SpiceDelivery = kit.spots, kit.delivery',
   'local Dialing = runtime.dialing',
   'local Forces, Flat, SharedCase = kit.forces, kit.flat, kit.sharedCase',
-  ...modules('Readout', 'Plan'),
-  'local equipment = runtime.createStations(kit, Plan, Alliance, Payments)',
+  'local stationModules = runtime.createTableStations(kit, {bankX=bankX, bankZ=bankZ, bankRadius=bankRadius, ' +
+    'spiceSpawnMax=spiceSpawnMax, ringTop=ringTop, crestTurnSeconds=crestTurnSeconds})',
+  'local Payments, Alliance, Readout, Plan = stationModules.payments, stationModules.alliance, stationModules.readout, stationModules.plan',
+  'local equipment = stationModules.equipment',
   'local Leaders, Kit = equipment.leaders, equipment.kit',
-  'local RevealSpace = runtime.createRevealSpace(function() return Tabletop.publicRadius(#seats) end)',
-  'local RevealFan = runtime.createRevealFan({tint=Pieces.tint, seats=function() return seats end})',
-  ...modules(
-    'PlanPieces',
-    'BattleSpice',
-    'Wheel',
-    'Tanks',
-  ),
+  'local RevealSpace, RevealFan, PlanPieces = stationModules.space, stationModules.fan, stationModules.planPieces',
+  'local BattleSpice, Wheel, Tanks = stationModules.spice, stationModules.wheel, stationModules.tanks',
   'local Weather = runtime.createWeather({pieces=Pieces, terrain=Terrain, discoveries=Discoveries, isSpice=Payments.isSpice})',
   'local Prompt = runtime.prompt',
   'local SetupProgress = runtime.createSetupProgress()',
-  'local bids = runtime.createAuction({seats=function() return seats end, participating=Tabletop.participating, ' +
+  'local bids = runtime.createAuction({seats=kit.seats, participating=Tabletop.participating, ' +
     'api=api, pieces=Pieces, turnOrder=TurnOrder, letters=bidLetters, url=Files.url, auction=Payments.auction, ' +
     'pointer=bidPointer, seatTint=rimTints.seat, model=Pieces.model, tint=Pieces.tint, notify=Tabletop.notify, ' +
     'ring=Storm.ring, snap=Ring.snap, initial=Ring.initial, seatYaw=Tabletop.seatYaw})',
   'local BidJournal, BidCounts, Bidder, BidNeedle = bids.journal, bids.counts, bids.bidder, bids.needle',
   'local BidPowers, BidModerator, BidBoard = bids.powers, bids.moderator, bids.board',
   'local Extras = runtime.createExtras(SharedCase, Pieces)',
-  'local Decks = runtime.createDecks({seats=function() return seats end, bids=bids, ring=Ring, table=Tabletop, '+
+  'local Decks = runtime.createDecks({seats=kit.seats, bids=bids, ring=Ring, table=Tabletop, '+
     'weather=Weather, planPieces=PlanPieces, case=SharedCase.case, bankData=Payments.bankData, bankX=bankX, bankZ=bankZ, '+
     'ink=wellTints.ink, model=Pieces.model, tint=Pieces.tint, url=Files.url, onlyFor=Tabletop.onlyFor})',
   'local placement = runtime.createPlacement(kit, equipment, {alliance=Alliance, decks=Decks, wheel=Wheel, tanks=Tanks})',
   'local Layout, Snaps = placement.layout, placement.snaps',
-  'local MoveClock = runtime.createMoveClock({seats=function() return seats end, radius=ringRadius, top=ringTop, ' +
+  'local MoveClock = runtime.createMoveClock({seats=kit.seats, radius=ringRadius, top=ringTop, ' +
     'snap=Ring.snap, rotation=Ring.rotation, short=Lettering.short, tint=Pieces.tint, table=Tabletop})',
-  'local Order = runtime.createOrder({seats=function() return seats end, table=Tabletop, ring=Ring, clock=MoveClock, ' +
+  'local Order = runtime.createOrder({seats=kit.seats, table=Tabletop, ring=Ring, clock=MoveClock, ' +
     'turnOrder=TurnOrder, tile=Pieces.tile, tint=Pieces.tint, guide=Terrain.guide, atHome=Tanks.atHome, revealing=Layout.revealing})',
-  ...modules(
-    'CrestMenu',
-    'Result',
-    'Phase',
-    'Revival',
-  ),
+  'local CrestMenu = runtime.createCrestMenu(kit, Tanks)',
+  'local Result = runtime.createResult({axis=setupAxis, pieces=Pieces, order=Order, ring=Ring, table=Tabletop})',
+  'local Phase',
+  'Phase = runtime.createPhase({pieces=Pieces, table=Tabletop, order=Order, clock=MoveClock, arrange=TurnOrder.phases, ' +
+    'bankSpot=Payments.bankSpot, occupant=Seating.occupant, seats=kit.seats, ' +
+    `lastTurn=${DEFAULT_LAST_TURN}, request=function(...) Phase.request(...) end})`,
+  'local Revival = runtime.createRevival(kit, Order, Tanks, Phase)',
   'local Beacon = runtime.createBeacon({pieces=Pieces, onlyFor=Tabletop.onlyFor, phase=Phase})',
-  ...modules(
-    'Strike',
-    'BattleRail',
-    'Battle',
-    'PredictionView',
-    'Prediction',
-  ),
-  'local FirstStorm = runtime.createFirstStorm({seats=function() return seats end, initial=Ring.initial, ' +
+  'local Battle = runtime.createBattle({seats=kit.seats, table=Tabletop, pieces=Pieces, terrain=Terrain, ' +
+    'occupant=Seating.occupant, crest=Medal.crest, plan=Plan, wheel=Wheel, payments=Payments, spice=BattleSpice, ' +
+    `beacon=Beacon, seconds=${BATTLE_COUNTDOWN_MS / 1000}})`,
+  'local BattleRail, Strike = Battle.rail, Battle.rail.strike',
+  'local Prediction = runtime.createPrediction(kit, JSON.decode([====[' +
+    JSON.stringify(SETUP_PHASE_TARGETS.map(({ id }) => id)) + ']====]))',
+  'local PredictionView = Prediction.view',
+  'local FirstStorm = runtime.createFirstStorm({seats=kit.seats, initial=Ring.initial, ' +
     'occupant=Seating.occupant, table=Tabletop, storm=Storm, random=function(low,high) return math.random(low,high) end})',
-  'local Returns = runtime.createReturns({seats=function() return seats end, radius=ringRadius, ' +
+  'local Returns = runtime.createReturns({seats=kit.seats, radius=ringRadius, ' +
     'snap=Ring.snap, isSkill=Extras.isSkill})',
-  'local OpeningCards = runtime.createOpeningCards({seats=function() return seats end, station=Tabletop.station, ' +
+  'local OpeningCards = runtime.createOpeningCards({seats=kit.seats, station=Tabletop.station, ' +
     'api=api, pieces=Pieces, shared=SharedCase, extras=Extras, returns=Returns})',
-  'local OpeningRail = runtime.createOpeningRail({seats=function() return seats end, letters=Lettering, table=Tabletop, ' +
+  'local OpeningRail = runtime.createOpeningRail({seats=kit.seats, letters=Lettering, table=Tabletop, ' +
     'tint=Pieces.tint, crest=Medal.crest, cards=OpeningCards, flat=Flat})',
   'local Opening',
-  'Opening = runtime.createOpening({seats=function() return seats end, axis=setupAxis, version=sceneryVersion, ' +
+  'Opening = runtime.createOpening({seats=kit.seats, axis=setupAxis, version=sceneryVersion, ' +
     'rules=JSON.decode([====[' + JSON.stringify(openingRules) + ']====]), table=Tabletop, pieces=Pieces, cards=OpeningCards, ' +
     'rail=OpeningRail, flat=Flat, order=Order, progress=SetupProgress, phase=Phase, decks=Decks, extras=Extras, ' +
     'firstStorm=FirstStorm, storm=Storm, prediction=Prediction, layout=Layout, snaps=Snaps, terrain=Terrain, ' +
     'loadStep=function(play, done) Opening.loadStep(play, done) end})',
-  ...modules('Welcome'),
+  'local Welcome = runtime.createWelcome(kit, defaultCovers)',
   'local DraftLayout = runtime.createDraftLayout(Pieces.tint)',
-  ...modules(
-    'Draft',
-    'Rulebooks',
-    'Swapping',
-  ),
+  'local Draft = runtime.createDraft(kit, DraftLayout, function(n) return math.random(n) end)',
+  'local Rulebooks = runtime.createRulebooks(kit, {phase=Phase, guidePages=guidePages, welcome=Welcome, draft=DraftLayout})',
+  'local Swapping = runtime.createSwapping(kit, SetupProgress)',
   source('global'),
 ].join('\n');
 

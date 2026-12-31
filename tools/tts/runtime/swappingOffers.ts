@@ -1,0 +1,100 @@
+import { stripMarkup } from './label';
+import type { FactionColors } from './seatPlan';
+
+export type Faction = FactionColors & {
+  id: string;
+  name: string;
+  variantName?: string;
+  token?: string;
+  emblemObj?: string;
+  sheet?: unknown;
+  ready?: boolean;
+};
+
+// Seat numbers in the save and on the physical tokens start at one.
+export type Offer = { origin: number; target: number; fromId: string; toId: string };
+export type SwapState = { picks: Faction[]; offers: Offer[]; busy?: boolean };
+
+export function proposal({ picks }: SwapState, origin: number, target: number): Offer {
+  return { origin, target, fromId: picks[origin - 1].id, toId: picks[target - 1].id };
+}
+
+// Offers bind two particular variants, even after a save and reload.
+export function valid({ picks }: SwapState, offer: Offer) {
+  const a = picks[offer.origin - 1];
+  const b = picks[offer.target - 1];
+  return !!a && !!b && a !== b && !a.ready && !b.ready && a.id === offer.fromId && b.id === offer.toId;
+}
+
+export function waiting({ picks }: SwapState) {
+  const missing: number[] = [];
+  for (let i = 0; i < picks.length; i++) {
+    if (!picks[i].ready) {
+      missing.push(i + 1);
+    }
+  }
+  return missing;
+}
+
+export function bySeat({ picks, offers }: SwapState) {
+  const rows = picks.map((): { incoming: Offer[]; outgoing: number[] } => ({ incoming: [], outgoing: [] }));
+  for (const offer of offers) {
+    rows[offer.target - 1].incoming.push(offer);
+    rows[offer.origin - 1].outgoing.push(offer.target);
+  }
+  return rows;
+}
+
+// Two offers can nearly fill the mat. At sixteen seats, all fifteen fit in three rows.
+export function offerSlot(index: number, count: number) {
+  const diameter = count <= 2 ? 3.08 : count <= 4 ? 2.32 : 1.72;
+  const pitch = diameter + 0.4;
+  const row = Math.floor(index / 5);
+  const columns = Math.min(count - row * 5, 5);
+  const side = ((index % 5) - (columns - 1) / 2) * pitch;
+  return { side, depth: 7.92 + diameter / 2 + row * pitch, diameter };
+}
+
+export function short(name: string, limit: number) {
+  const plain = stripMarkup(name);
+  let text = '';
+  for (let i = 0; i < plain.length; i++) {
+    if (' \t\r\n\v\f'.includes(plain[i])) {
+      if (!text.endsWith(' ')) {
+        text += ' ';
+      }
+    } else {
+      text += plain[i];
+    }
+  }
+  if (text.length <= limit) {
+    return text;
+  }
+  // The original label drops the trailing UTF-8 sequence at the cut, even if complete.
+  let end = limit - 1;
+  while (end > 0 && text.charCodeAt(end - 1) >= 128 && text.charCodeAt(end - 1) <= 191) {
+    end--;
+  }
+  const first = text.charCodeAt(end - 1);
+  if (first < 194 || first > 244 || end === 0) {
+    return text.slice(0, limit - 1) + '…';
+  }
+  return text.slice(0, end - 1) + '…';
+}
+
+export function note(
+  state: SwapState,
+  seats: readonly PlayerSeatColor[],
+  { incoming, outgoing }: ReturnType<typeof bySeat>[number]
+) {
+  const count = incoming.length;
+  const sent = outgoing.length;
+  if (count === 1 && sent === 0) {
+    const source = incoming[0].origin - 1;
+    return seats[source] + ' offers ' + short(state.picks[source].name, 16);
+  }
+  if (sent === 1 && count === 0) {
+    return 'Offered to ' + seats[outgoing[0] - 1];
+  }
+  return count + sent > 0 ? `${count} received   /   ${sent} sent` : 'Open to trade';
+}

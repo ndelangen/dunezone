@@ -1,7 +1,7 @@
 import { familyOf } from '../../../src/shared/play/draftFamily';
 import { asciiWords } from './label';
 
-type Row = {
+export type DraftRow = {
   id: string;
   familyId?: string;
   slug: string;
@@ -36,7 +36,7 @@ function nameOf(text: string) {
   return aliases[name] ?? name;
 }
 
-function preferred(a: Row, b: Row) {
+function preferred(a: DraftRow, b: DraftRow) {
   if ((a.linked ?? false) !== (b.linked ?? false)) {
     return a.linked ? -1 : 1;
   }
@@ -46,7 +46,7 @@ function preferred(a: Row, b: Row) {
   return a.slug === b.slug ? 0 : a.slug < b.slug ? -1 : 1;
 }
 
-function groupFamilies<T extends Row>(rows: readonly T[]) {
+function groupFamilies<T extends DraftRow>(rows: readonly T[]) {
   const parent: ByKey<string> = {};
   function root(key: string) {
     let next = parent[key];
@@ -85,13 +85,13 @@ function groupFamilies<T extends Row>(rows: readonly T[]) {
   return families;
 }
 
-export function draftCatalogue<T extends Row>(rows: readonly T[], saved?: { draft?: Choice[] }) {
+export function draftCatalogue<T extends DraftRow>(rows: readonly T[], saved?: { draft?: Choice[] }) {
   const choices: ByKey<Choice> = {};
   for (const choice of saved?.draft ?? []) {
     choices[choice.id] = choice;
   }
-  const families = groupFamilies(rows.filter((row) => row.published && row.token));
-  const lookup: ByKey<{ family: Family<T>; index: number }> = {};
+  const families = groupFamilies(rows.filter((row): row is T & { token: string } => !!row.published && !!row.token));
+  const lookup: ByKey<{ family: Family<T & { token: string }>; index: number }> = {};
   for (const family of families) {
     family.rows.sort((a, b) => preferred(a, b));
     let restored: Choice | undefined;

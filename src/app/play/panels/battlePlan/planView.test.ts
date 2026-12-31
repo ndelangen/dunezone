@@ -6,9 +6,9 @@ import { expect, test } from 'vite-plus/test';
 
 import {
   cardsOf,
-  fullSupport,
   planPieces,
   snapSpice,
+  supportableSpice,
   supportMatters,
   toggleIn,
   toggleLeader,
@@ -67,15 +67,28 @@ const face = (values: Partial<BattleFace>): BattleFace => ({
   ...values,
 });
 
+test('Max counts the spice already set aside and skips faces that cannot fight', () => {
+  const plan = {
+    ...emptyBattlePlan([face({ supportCost: 3 }), face({ id: 'envoy', capable: false })]),
+    pieces: [],
+    spice: 3,
+    troops: [
+      { faceId: 'troop-0-front', undialed: 2, dialed: 1 },
+      { faceId: 'envoy', undialed: 1, dialed: 0 },
+    ],
+  };
+  expect(supportableSpice(plan, 5)).toEqual([0, 3, 6]);
+});
+
 test('All supports only as many whole troops as the spice pays for exactly', () => {
   const plan = {
     ...emptyBattlePlan([face({ supportCost: 2 })]),
     pieces: [],
     troops: [{ faceId: 'troop-0-front', undialed: 2, dialed: 0 }],
   };
-  expect(fullSupport(plan, 3)).toBe(2);
-  expect(fullSupport(plan, 4)).toBe(4);
-  expect(fullSupport(plan, 9)).toBe(4);
+  expect(supportableSpice(plan, 3).at(-1)).toBe(2);
+  expect(supportableSpice(plan, 4).at(-1)).toBe(4);
+  expect(supportableSpice(plan, 9).at(-1)).toBe(4);
 });
 
 test('a spice amount no troops add up to moves on to one that does, the way it was moved', () => {
@@ -85,11 +98,12 @@ test('a spice amount no troops add up to moves on to one that does, the way it w
     spice: 2,
     troops: [{ faceId: 'troop-0-front', undialed: 1, dialed: 1 }],
   };
-  expect(snapSpice(plan, 6, 3)).toBe(4);
-  expect(snapSpice(plan, 6, 1)).toBe(0);
+  const amounts = supportableSpice(plan, 6);
+  expect(snapSpice(amounts, plan.spice, 3)).toBe(4);
+  expect(snapSpice(amounts, plan.spice, 1)).toBe(0);
   /* Past what the troops can use, it stops at the most they can. */
-  expect(snapSpice(plan, 6, 5)).toBe(4);
-  expect(snapSpice({ ...plan, troops: [] }, 6, 3)).toBe(0);
+  expect(snapSpice(amounts, plan.spice, 5)).toBe(4);
+  expect(snapSpice([0], plan.spice, 3)).toBe(0);
 });
 
 test('free support that still changes strength keeps its Custom choice, and a Custom plan never loses it', () => {

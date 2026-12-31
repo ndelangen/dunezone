@@ -3,6 +3,7 @@ import { seatColors } from '../seatColors';
 import { isSeatColor } from './hands';
 import type { FactionColors, Occupant } from './seatPlan';
 import { preferredSeats, resize, schedule } from './seatPlan';
+import { tablePlayer } from './tablePlayer';
 
 type Services = {
   seats: (this: void) => PlayerSeatColor[];
@@ -34,9 +35,10 @@ function identity(id?: string | number) {
   return id && id !== '' && id !== '0' && id !== 0 ? id : true;
 }
 
-function occupant(color: PlayerSeatColor | 'Black'): Occupant {
-  const player = Player[color];
-  return player?.seated ? identity(player.steam_id) : false;
+function occupant(color: PlayerColor): Occupant {
+  const player = tablePlayer(color);
+  // A spectating host can start a public action. Track who started it until the callback runs.
+  return player && (player.seated || (color === 'Grey' && player.host)) ? identity(player.steam_id) : false;
 }
 
 function changeColor(from: PlayerSeatColor, to: PlayerSeatColor) {

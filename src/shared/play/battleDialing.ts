@@ -22,7 +22,10 @@ type Troops = readonly { faceId: string; dialed: number; undialed: number }[];
 type BattleFace = { id: string; supportedStrength: number; supportCost: number };
 
 type Strengths = { strength: number; supportedStrength: number };
-type SupportGroup = Strengths & { supportCost: number; count: number };
+const maxAllocations = 100_000;
+
+type SupportCost = { supportCost: number; count: number };
+type SupportGroup = Strengths & SupportCost;
 type Allocation = { spice: number; gain: number } & (
   | { previous: undefined }
   | { previous: Allocation; index: number; quantity: number }
@@ -49,7 +52,7 @@ function offerSupport(choices: SupportChoices, from: Allocation, batch: SupportB
     return true;
   }
   if (!current) {
-    if (choices.amounts.length >= 100_000) {
+    if (choices.amounts.length >= maxAllocations) {
       return false;
     }
     choices.amounts.push(spice);
@@ -67,9 +70,66 @@ function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: num
     cost: quantity * face.supportCost,
     gain: quantity * (face.supportedStrength - face.strength),
   };
+  if (batch.cost > choices.limit) {
+    return true;
+  }
   /* Snapshot the previous choices so even free troops count only once per batch. */
   const previous = amounts.map((spent) => bySpice[spent]!);
-  return previous.every((from) => offerSupport(choices, from, batch));
+  for (const from of previous) {
+    if (!offerSupport(choices, from, batch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Batches of 1, 2, 4 and the remainder can represent every count up to the total. */
+function supportBatches(remaining: number) {
+  const batches: number[] = [];
+  for (let size = 1; remaining > 0; size *= 2) {
+    const quantity = Math.min(size, remaining);
+    batches.push(quantity);
+    remaining -= quantity;
+  }
+  return batches;
+}
+
+/* Merge the current costs with those that include this batch. The engine considers
+   all cheaper spends too. An amount beyond the first maxAllocations cannot pass,
+   and adding later batches with nonnegative costs cannot make it eligible. */
+function includeCost(amounts: readonly number[], cost: number, limit: number) {
+  const next: number[] = [];
+  let plain = 0;
+  let extra = 0;
+  while (extra < amounts.length && next.length < maxAllocations) {
+    const added = amounts[extra] + cost;
+    const keep = amounts[plain];
+    if (plain < amounts.length && keep <= added) {
+      next.push(keep);
+      plain++;
+      if (keep === added) {
+        extra++;
+      }
+    } else if (added <= limit) {
+      next.push(added);
+      extra++;
+    } else {
+      break;
+    }
+  }
+  return next;
+}
+
+/** List the exact spends the engine can allocate, lowest first. */
+export function supportSpends(groups: readonly SupportCost[], limit: number) {
+  let amounts = [0];
+  for (const { count, supportCost } of groups) {
+    const payable = supportCost > 0 ? Math.min(count, Math.floor(limit / supportCost)) : 0;
+    for (const quantity of supportBatches(payable)) {
+      amounts = includeCost(amounts, quantity * supportCost, limit);
+    }
+  }
+  return amounts;
 }
 
 /** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */
@@ -86,15 +146,10 @@ export function supportAllocations(groups: readonly SupportGroup[], limit: numbe
   };
   for (let index = 0; index < groups.length; index++) {
     const face = groups[index];
-    let remaining = face.count;
-    let batch = 1;
-    while (remaining > 0) {
-      const quantity = Math.min(batch, remaining);
+    for (const quantity of supportBatches(face.count)) {
       if (!addSupportBatch(choices, face, index, quantity)) {
         return undefined;
       }
-      remaining -= quantity;
-      batch *= 2;
     }
   }
   return { bySpice: choices.bySpice, highest: choices.highest };
@@ -179,14 +234,18 @@ export function kissSpice(troops: Troops, faces: readonly BattleFace[]) {
   return spice;
 }
 
-function tier(dial: number, free: boolean, requested: number, lower: boolean) {
-  const choices = spiceStrengthChoices(dial, free);
-  let spice = 0;
-  for (const choice of choices) {
-    if (choice <= requested) {
-      spice = choice;
+/** Both tables list reachable costs in ascending order. Some troops skip whole spice amounts. */
+export function highestSpend(choices: readonly number[], limit: number) {
+  for (let i = choices.length - 1; i >= 0; i--) {
+    if (choices[i] <= limit) {
+      return choices[i];
     }
   }
+  return 0;
+}
+
+function tier(dial: number, free: boolean, requested: number, lower: boolean) {
+  const spice = highestSpend(spiceStrengthChoices(dial, free), requested);
   if (!lower && spice !== requested) {
     return { invalidTier: true } as const;
   }

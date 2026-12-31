@@ -89,17 +89,6 @@ class BattleTerritoryTest(unittest.TestCase):
         self.assertEqual(len(self.pole.lines), 1)
         self.assertEqual(self.game.scans, 1)
 
-    def test_map_edge_closes_the_outline(self):
-        coast = [[10, 1.8], [11.93, 1.8], [11.93, 2.2], [10, 2.2], [10, 1.8]]
-        self.play.details[1].boundaries = self.lua.table_from([coast], recursive=True)
-        self.terrain.battleHighlight(self.play, 1)
-        trace = to_python(self.basin.lines[2].points)
-        self.assertEqual(len(trace), 4)
-        self.assertAlmostEqual(trace[0][0], 11.93)
-        self.assertAlmostEqual(trace[-1][0], 11.93)
-        self.assertGreater(trace[0][2], 2.2)
-        self.assertLess(trace[-1][2], 1.8)
-
     def test_saved_target_rebuilds_and_clears(self):
         self.terrain.battleHighlight(self.play, 2)
         marked = to_python(self.pole.lines)

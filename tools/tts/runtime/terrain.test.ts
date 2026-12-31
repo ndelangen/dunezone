@@ -148,6 +148,23 @@ test('battle rims stay outside the face and inside its hole regardless of windin
   }
 });
 
+test('a coastal battle outline stops at the map edge in the territory’s local coordinates', () => {
+  const [trace] = battleRim({ x: 3, z: -2 }, [
+    [
+      [10, 1.8],
+      [11.93, 1.8],
+      [11.93, 2.2],
+      [10, 2.2],
+      [10, 1.8],
+    ],
+  ]);
+  expect(trace).toHaveLength(4);
+  expect(trace[0][0]).toBeCloseTo(11.93);
+  expect(trace[3][0]).toBeCloseTo(11.93);
+  expect(trace[0][1]).toBeGreaterThan(2.2);
+  expect(trace[3][1]).toBeLessThan(1.8);
+});
+
 test('the board edge closes a coastal rim, but a chord across the board still gets a stroke', () => {
   const [north, south] = battleRim({ x: 0, z: 0 }, [
     [

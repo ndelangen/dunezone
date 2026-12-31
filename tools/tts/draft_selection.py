@@ -161,6 +161,15 @@ class DraftSelection:
         self.assertTrue(all(row in self.linked_picks() for row in picks))
         self.assertFalse(self.state().get("allFactions"))
 
+    def test_random_draw_on_a_full_pool_keeps_the_current_picks(self):
+        picks = [{"id": row["id"], "enabled": True} for row in self.draft_rows()]
+        self.load_all(draft=picks)
+        before = self.selected_ids()
+        self.assertEqual(len(before), 72)
+        self.add_random()
+        self.assertEqual(self.selected_ids(), before)
+        self.assertEqual(self.game.find("dz:draft:status").data.Text.Text, "Every faction is in the pool.")
+
     def test_random_faction_opens_the_page_with_the_new_pick(self):
         g = self.game
         self.load_draft(draft=self.linked_picks())

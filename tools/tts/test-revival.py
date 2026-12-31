@@ -415,6 +415,26 @@ class RevivalTest(RevivalTable):
         g.flush()
         self.assertEqual(self.quantity(1, 2), 4)
 
+    def test_a_lone_spectating_host_can_revive_a_troop_without_a_grey_seat(self):
+        g = self.start()
+        self.lua.execute("""
+            Player.Grey = nil
+            local prior = getmetatable(Player).__index
+            getmetatable(Player).__index = function(_, key)
+                if key == 'Grey' then error('Grey has no seat') end
+                return prior[key]
+            end
+            function Player.getSpectators()
+                return {{color='Grey', host=true, seated=false, steam_id='host'}}
+            end
+        """)
+        pile = next(o for o in g.getObjects().values()
+                    if o.getGMNotes() == "dz:troop:1:1" and o.getQuantity() == 6)
+        self.assertTrue(g.onObjectNumberTyped(pile, "Grey", 1))
+        g.flush()
+        self.assert_status("Taken")
+        self.assertEqual(self.quantity(), 3)
+
     def test_replacing_the_helper_during_a_split_returns_the_troops(self):
         g = self.start()
         pile = next(o for o in g.getObjects().values()
