@@ -4,8 +4,8 @@ import {
   hasHolder,
   isCardOrDeck,
   isHandOrHidden,
-  isSeatColor,
   privateZone,
+  seatOf,
   zoneSeat,
 } from './hands';
 
@@ -37,13 +37,7 @@ function active(play: Play | undefined): play is Setup {
 }
 
 /* Deck GUIDs change when cards merge and split. Only track the cards inside. */
-function cards(piece: GObject): string[] | undefined {
-  if (piece.type === 'Card' && piece.getGMNotes() === traitors) {
-    return [piece.getGUID()];
-  }
-  if (piece.type !== 'Deck') {
-    return;
-  }
+function deckIds(piece: GObject) {
   const ids: string[] = [];
   for (const card of deckMembers(piece)) {
     if (card.gm_notes !== traitors) {
@@ -53,6 +47,19 @@ function cards(piece: GObject): string[] | undefined {
   }
   if (ids.length > 0) {
     return ids;
+  }
+}
+
+function traitorCard(piece: GObject) {
+  return piece.type === 'Card' && piece.getGMNotes() === traitors;
+}
+
+function cards(piece: GObject) {
+  if (traitorCard(piece)) {
+    return [piece.getGUID()];
+  }
+  if (piece.type === 'Deck') {
+    return deckIds(piece);
   }
 }
 
@@ -96,6 +103,21 @@ function vector(x: number, y: number, z: number): VectorInput {
   return { 1: x, 2: y, 3: z };
 }
 
+function faceDown(piece: GObject) {
+  piece.setRotation(vector(0, piece.getRotation().y, 180));
+}
+
+function pileHeight(target: Spot, piece: GObject) {
+  let height = 1.05;
+  for (const other of getObjects()) {
+    const stack = other !== piece && cards(other);
+    if (stack && near(other, target)) {
+      height += stack.length * 0.0272;
+    }
+  }
+  return height;
+}
+
 function place(piece: GObject, { x, z, heading }: Spot, height: number) {
   /* Stop a dragged card from spinning or sliding out of the pile. */
   piece.setVelocity(vector(0, 0, 0));
@@ -121,15 +143,9 @@ export function createReturns(services: Services) {
   }
 
   function ringSeat(play: Play, color: string | undefined) {
-    if (!isSeatColor(color)) {
-      return;
-    }
-    let seat = 0;
-    for (const owner of services.seats()) {
-      seat++;
-      if (owner === color && play.ring?.[seat - 1] !== undefined) {
-        return seat;
-      }
+    const seat = seatOf(services.seats(), color);
+    if (seat && play.ring?.[seat - 1] !== undefined) {
+      return seat;
     }
   }
 
@@ -142,7 +158,7 @@ export function createReturns(services: Services) {
     /* Hide the face while TTS reapplies the pointer's flip. */
     piece.attachHider?.(screen, true);
     piece.held_flip_index = 12;
-    piece.setRotation(vector(0, piece.getRotation().y, 180));
+    faceDown(piece);
   }
 
   function pick(play: Play | undefined, piece: GObject, color: PlayerColor | undefined, container?: GObject) {
@@ -252,16 +268,20 @@ export function createReturns(services: Services) {
     }, 6);
   }
 
+  function restorePile(play: Setup, seat: number) {
+    const slot = play.ring?.[seat - 1];
+    if (slot !== undefined && !collecting[seat]) {
+      collect(play, seat, spot(slot));
+    }
+  }
+
   function restore(play: Play | undefined) {
     if (!active(play) || !play.opening.returned) {
       return;
     }
     for (const seat of Object.values(play.opening.returned)) {
-      if (seat !== undefined && !collecting[seat]) {
-        const slot = play.ring?.[seat - 1];
-        if (slot !== undefined) {
-          collect(play, seat, spot(slot));
-        }
+      if (seat !== undefined) {
+        restorePile(play, seat);
       }
     }
   }
@@ -272,27 +292,17 @@ export function createReturns(services: Services) {
       return;
     }
     const target = spot(slot);
-    let height = 1.05;
-    for (const other of getObjects()) {
-      const stack = other !== piece && cards(other);
-      if (stack && near(other, target)) {
-        height += stack.length * 0.0272;
-      }
-    }
-    place(piece, target, height + (ids.length - 1) * 0.0136);
+    place(piece, target, pileHeight(target, piece) + (ids.length - 1) * 0.0136);
     collect(play, seat, target);
   }
 
   /* Only a flip in a native hand takes the shortcut. Hidden zones still use drag and drop. */
   function flip(play: Play | undefined, piece: GObject) {
-    if (!active(play) || piece.type !== 'Card') {
+    if (!active(play) || !traitorCard(piece)) {
       return;
     }
     const id = piece.getGUID();
-    if (piece.getGMNotes() !== traitors || pending[id]) {
-      return;
-    }
-    if (heldOrLocked(piece)) {
+    if (pending[id] || heldOrLocked(piece)) {
       return;
     }
     const seat = ringSeat(play, handOwner(piece));
@@ -305,8 +315,12 @@ export function createReturns(services: Services) {
     return true;
   }
 
+  function fromRelease(ids: string[], release: Release) {
+    return ids.filter((id) => released[id] === release);
+  }
+
   function settle(play: Setup, piece: GObject, ids: string[], release: Release) {
-    const matching = ids.filter((id) => released[id] === release);
+    const matching = fromRelease(ids, release);
     if (matching.length === 0 || !loose(piece)) {
       return;
     }
@@ -325,11 +339,7 @@ export function createReturns(services: Services) {
         settle(play, candidate, current, release);
       }
     }
-    for (const guid of ids) {
-      if (released[guid] === release) {
-        released[guid] = undefined;
-      }
-    }
+    forget(fromRelease(ids, release), released);
   }
 
   function waitForHand(play: Setup, piece: GObject, ids: string[], seat: number) {
@@ -354,7 +364,7 @@ export function createReturns(services: Services) {
     }
     const visible = owner(piece) === undefined;
     if (visible) {
-      piece.setRotation(vector(0, piece.getRotation().y, 180));
+      faceDown(piece);
     }
     piece.attachHider?.(screen, false);
     if (!active(play)) {

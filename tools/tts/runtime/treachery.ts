@@ -2,6 +2,10 @@ import { deckMembers, visitHand } from './hands';
 
 type Card = { guid?: string; id?: number };
 
+function hasGuid(guid?: string): guid is string {
+  return guid !== undefined && guid !== '';
+}
+
 export const role = 'dz:supply:treachery';
 
 export function counts(tag?: string) {
@@ -32,14 +36,26 @@ export function cardsIn(pile?: GObject): Card[] {
 
 type Visit = (guid?: string, face?: number) => void;
 
+function memberRole(member: ObjectData & { GMNotes?: string }) {
+  return member.gm_notes ?? member.GMNotes;
+}
+
 function visitDeck(piece: GObject, withFaces: boolean, visit: Visit) {
   const data = withFaces ? piece.getData() : undefined;
   const entries = deckMembers(piece);
   for (let i = 0; i < entries.length; i++) {
-    const member: ObjectData & { GMNotes?: string } = entries[i];
-    if (counts(member.gm_notes ?? member.GMNotes)) {
+    const member = entries[i];
+    if (counts(memberRole(member))) {
       visit(member.guid, data && faceAt(data, member.index ?? i));
     }
+  }
+}
+
+function visitPiece(piece: GObject, withFaces: boolean, visit: Visit) {
+  if (piece.type === 'Card' && counts(piece.getGMNotes())) {
+    visit(piece.getGUID(), withFaces ? piece.getData().CardID : undefined);
+  } else if (piece.type === 'Deck') {
+    visitDeck(piece, withFaces, visit);
   }
 }
 
@@ -51,43 +67,39 @@ function visitCards(color: PlayerSeatColor, withFaces: boolean, visit: Visit) {
       return;
     }
     scanned.push(piece);
-    if (piece.type === 'Card' && counts(piece.getGMNotes())) {
-      visit(piece.getGUID(), withFaces ? piece.getData().CardID : undefined);
-    } else if (piece.type === 'Deck') {
-      visitDeck(piece, withFaces, visit);
-    }
+    visitPiece(piece, withFaces, visit);
   });
 }
 
 /* A card can overlap several hand zones. Only native hand membership confirms delivery. */
 export function held(color: PlayerSeatColor, wanted?: string) {
   let total = 0;
-  let found = false;
   const seen: Record<string, boolean> = {};
   visitCards(color, false, (guid) => {
-    if (guid !== undefined && guid !== '') {
+    if (hasGuid(guid)) {
       if (seen[guid]) {
         return;
       }
       seen[guid] = true;
-      if (guid === wanted) {
-        found = true;
-      }
     }
     total++;
   });
-  return { total, found, seen };
+  return { total, found: hasGuid(wanted) && seen[wanted] === true, seen };
+}
+
+function sameFace(top: Card, face?: number) {
+  return top.id !== undefined && top.id === face;
 }
 
 /* A new deck can assign a GUID on extraction. Compare copies of that face before and after the deal. */
 export function bonusCopies(color: PlayerSeatColor, top: Card) {
   const matching: Record<string, boolean> = {};
-  const known = top.guid !== undefined && top.guid !== '';
+  const known = hasGuid(top.guid);
   visitCards(color, !known, (guid, face) => {
-    if (guid === undefined || guid === '') {
+    if (!hasGuid(guid)) {
       return;
     }
-    if (known ? top.guid === guid : top.id !== undefined && top.id === face) {
+    if (known ? top.guid === guid : sameFace(top, face)) {
       matching[guid] = true;
     }
   });

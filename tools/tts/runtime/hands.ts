@@ -5,6 +5,20 @@ export function isSeatColor(value: string | undefined): value is PlayerSeatColor
   return value !== undefined && colors.includes(value);
 }
 
+/* Saved tables number seats from one. Stop at the first gap, as ipairs does. */
+export function seatOf(seats: readonly PlayerSeatColor[], color: string | undefined) {
+  if (!isSeatColor(color)) {
+    return;
+  }
+  let seat = 0;
+  for (const owner of seats) {
+    seat++;
+    if (owner === color) {
+      return seat;
+    }
+  }
+}
+
 /* The simulator can report an empty string while a player releases a piece. */
 export function hasHolder(color: PlayerColor | '' | undefined): color is PlayerColor {
   return color !== undefined && color !== '';
