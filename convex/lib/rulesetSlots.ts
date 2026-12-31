@@ -2,7 +2,7 @@ import { RULESET_ASSET_SLOTS } from '../../src/shared/rulesets/assetSlots';
 import type { Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
-import { DECK_CARD, DECK_CARD_LIMIT } from './assetReads';
+import { DECK_CARD, CONTAINER_MEMBER_LIMIT } from './assetReads';
 import { readBoardListing } from './boardListing';
 import { rulesetBoardState } from './rulesetBoard';
 
@@ -102,7 +102,7 @@ function liveMemberReader(ctx: QueryCtx, mode: 'directory' | 'full' = 'full') {
         found = true;
         break;
       }
-      if (++examined === DECK_CARD_LIMIT) {
+      if (++examined === CONTAINER_MEMBER_LIMIT) {
         break;
       }
     }

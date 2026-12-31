@@ -46,7 +46,7 @@ import {
   BUNDLE_TOKEN,
   CONTAINER_KINDS,
   DECK_CARD,
-  DECK_CARD_LIMIT,
+  CONTAINER_MEMBER_LIMIT,
   DECKS_PER_CARD_LIMIT,
   liveAsset,
   membersOf,
@@ -940,9 +940,9 @@ async function requireRoomForMember(
   const held = await ctx.db
     .query('asset_relations')
     .withIndex('by_from_kind', (q) => q.eq('from_asset_id', container._id).eq('kind', rules.kind))
-    .take(DECK_CARD_LIMIT);
-  if (held.length >= DECK_CARD_LIMIT) {
-    throw new ConvexError(`A ${container.type} holds at most ${DECK_CARD_LIMIT} different ${rules.noun}.`);
+    .take(CONTAINER_MEMBER_LIMIT);
+  if (held.length >= CONTAINER_MEMBER_LIMIT) {
+    throw new ConvexError(`A ${container.type} holds at most ${CONTAINER_MEMBER_LIMIT} different ${rules.noun}.`);
   }
 }
 

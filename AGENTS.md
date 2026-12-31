@@ -460,10 +460,10 @@ three callers had already settled statically. The other module imported two stri
 and cost nothing but the second path. `no-restricted-imports` enforces this for all of `src/**`
 except `src/app/db/**`.
 
-`convex/queryAudience.ts` registers public and viewer queries without loading mutation triggers.
+`convex/queryAudience.ts` registers public, viewer and lifecycle queries without loading mutation triggers.
 Read-only modules can import `publicQuery` and `viewerQuery` there to keep trigger registration
-out of the first database read (#2437, #3236). `convex/functions.ts` re-exports both builders.
-`queryAudience.architecture.test.ts` checks the audience mark on every public query.
+out of the first database read (#2437, #3236). `convex/functions.ts` re-exports all three builders.
+`queryAudience.architecture.test.ts` checks the audience mark on every client-callable query.
 
 Inside `convex/`, mutations come from the trigger-aware builders in
 [`convex/functions.ts`](convex/functions.ts), never from `_generated/server`: the builders run the

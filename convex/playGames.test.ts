@@ -20,7 +20,7 @@ import type { MutationCtx } from './_generated/server';
 import { applicationTest } from './application.test.fixture';
 import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
-import { DECK_CARD_LIMIT } from './lib/assetReads';
+import { CONTAINER_MEMBER_LIMIT } from './lib/assetReads';
 import { syncBoardReadiness } from './lib/boardReadiness';
 import { reconcileCatalogueEntry } from './lib/catalogueEntries';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
@@ -291,7 +291,7 @@ describe('real games are created and entered by any signed-in player, Administra
     const { subject, ready, later, live } = await t.run(async (ctx) => {
       const owner = await person(ctx, 'Owner', false);
       const { ready, emptySpice } = await catalogue(ctx, owner.userId);
-      const live = await replaceDeletedCards(ctx, DECK_CARD_LIMIT - 1);
+      const live = await replaceDeletedCards(ctx, CONTAINER_MEMBER_LIMIT - 1);
       const gone = (await ctx.db.query('asset_relations').first())!.to_asset_id;
       const { _id, _creationTime, ...copy } = (await ctx.db.get(ready))!;
       const later = await ctx.db.insert('rulesets', { ...copy, slug: 'variant', name: 'Variant' });

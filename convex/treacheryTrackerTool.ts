@@ -6,7 +6,7 @@ import type { QueryCtx } from './_generated/server';
 import { publicQuery } from './functions';
 import { resolveBackHref } from './lib/assetBacks';
 import { assetDisplayName } from './lib/assetInput';
-import { DECK_CARD, DECK_CARD_LIMIT } from './lib/assetReads';
+import { DECK_CARD, CONTAINER_MEMBER_LIMIT } from './lib/assetReads';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
 
 /* Far more Treachery cards than the catalogue holds. */
@@ -148,7 +148,7 @@ async function copiesIn(
   known: Map<Id<'assets'>, Doc<'assets'> | null>,
   budget: Budget
 ) {
-  const most = Math.min(DECK_CARD_LIMIT, budget.left);
+  const most = Math.min(CONTAINER_MEMBER_LIMIT, budget.left);
   const relations = await ctx.db
     .query('asset_relations')
     .withIndex('by_from_kind', (q) => q.eq('from_asset_id', deck._id).eq('kind', DECK_CARD))

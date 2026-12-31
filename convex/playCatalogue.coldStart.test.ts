@@ -1,4 +1,3 @@
-/// <reference types="vite/client" />
 /* @vitest-environment edge-runtime */
 import { expect, test, vi } from 'vite-plus/test';
 
@@ -10,7 +9,7 @@ vi.mock('./assets', () => {
   throw new Error('Play loaded the asset editor endpoints');
 });
 
-test('the first supply and creation calls run without the asset editor', async () => {
+test('supply loads without mutation triggers and neither supply nor creation loads the asset editor', async () => {
   const t = playTest();
   const { subject, rulesetId } = await t.run(async (ctx) => {
     const person = await playPerson(ctx, 'Owner');
@@ -18,6 +17,7 @@ test('the first supply and creation calls run without the asset editor', async (
   });
   const owner = t.withIdentity({ subject });
   /* The public query can also run without mutation triggers. Creation still needs them. */
+  vi.resetModules();
   vi.doMock('./lib/applicationTriggers', () => {
     throw new Error('The catalogue loaded the mutation triggers');
   });

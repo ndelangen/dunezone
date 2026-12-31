@@ -11,10 +11,10 @@ import type { CardbackPresetMemo } from './cardbackPresets';
 
 /*
  * The asset pages and Play read the same faces and memberships.
- * Importing the assets endpoint here would make the first supply and creation calls load editor validators and rulebook fixtures.
+ * Importing convex/assets.ts from Play would load editor validators and rulebook fixtures before the first database read.
  */
 
-/** A deleted asset reserves its slug but reads as absent. */
+/** Find the live asset at this address. A deleted asset keeps its slug but returns null. */
 export async function liveAsset(ctx: QueryCtx, type: string, slug: string) {
   /* The type is part of the index range, so assets of other types that share the slug are never read. */
   const holders = await ctx.db
@@ -24,6 +24,7 @@ export async function liveAsset(ctx: QueryCtx, type: string, slug: string) {
   return holders.find((candidate) => !candidate.is_deleted) ?? null;
 }
 
+/** The relation kind distinguishes cards in decks from tokens in bundles in the same table. */
 export const DECK_CARD = 'deck-card';
 export const BUNDLE_TOKEN = 'bundle-token';
 
@@ -33,7 +34,7 @@ export const CONTAINER_KINDS: Record<string, { kind: string; holds: (type: strin
   bundle: { kind: BUNDLE_TOKEN, holds: holdsBundleMembership, noun: 'tokens' },
 };
 
-/** A token keeps its back reference when the target is deleted. Only a live target can supply the back. */
+/** Return the live token supplying the back, or null. Deleting the target leaves its reference in place. */
 export async function tokenBackFor(ctx: QueryCtx, data: unknown) {
   const back = tokenBackOf(data);
   if (back?.mode !== 'reference' || typeof back.asset_id !== 'string') {
@@ -43,7 +44,10 @@ export async function tokenBackFor(ctx: QueryCtx, data: unknown) {
   return target && !target.is_deleted ? target : null;
 }
 
-/** A referenced deck can supply a cardback only if it has an authored one of its own. */
+/**
+ * Return the deck that supplies the cardback, or null if the reference no longer works.
+ * Use the same authored cardback check as the catalogue so the detail page and tile agree.
+ */
 export async function referencedCardbackDeck(ctx: QueryCtx, row: Doc<'assets'>) {
   if (row.type !== 'deck') {
     return null;
@@ -57,7 +61,7 @@ export async function referencedCardbackDeck(ctx: QueryCtx, row: Doc<'assets'>) 
 }
 
 /** The maximum number of distinct members in a deck or bundle. */
-export const DECK_CARD_LIMIT = 500;
+export const CONTAINER_MEMBER_LIMIT = 500;
 
 /**
  * A container's member rows with their counts, soft-deleted members filtered out at read time.
@@ -67,9 +71,9 @@ export async function membersOf(ctx: QueryCtx, containerId: Id<'assets'>, kind: 
   const relations = await ctx.db
     .query('asset_relations')
     .withIndex('by_from_kind', (q) => q.eq('from_asset_id', containerId).eq('kind', kind))
-    .take(DECK_CARD_LIMIT + 1);
-  const truncated = relations.length > DECK_CARD_LIMIT;
-  const page = truncated ? relations.slice(0, DECK_CARD_LIMIT) : relations;
+    .take(CONTAINER_MEMBER_LIMIT + 1);
+  const truncated = relations.length > CONTAINER_MEMBER_LIMIT;
+  const page = truncated ? relations.slice(0, CONTAINER_MEMBER_LIMIT) : relations;
   const entries = [];
   for (const relation of page) {
     const member = await ctx.db.get('assets', relation.to_asset_id);
@@ -118,8 +122,17 @@ export async function presentedAppearance(
   if (cardback?.mode !== 'reference') {
     return { data: row.data, href };
   }
-  const targetId = typeof cardback.asset_id === 'string' ? (cardback.asset_id as Id<'assets'>) : null;
-  const target = targetId ? await cardbackTarget(ctx, targetId, deckBacks) : null;
+  return await referencedAppearance(ctx, row, cardback.asset_id, deckBacks);
+}
+
+async function referencedAppearance(
+  ctx: QueryCtx,
+  row: Doc<'assets'>,
+  targetId: unknown,
+  deckBacks: Map<Id<'assets'>, Doc<'assets'> | null>
+) {
+  const target =
+    typeof targetId === 'string' && targetId ? await cardbackTarget(ctx, targetId as Id<'assets'>, deckBacks) : null;
   const composition = target ? authoredDeckCardback(target) : null;
   return {
     data: { ...(row.data as Record<string, unknown>), cardback: composition },
@@ -140,9 +153,9 @@ export async function containerSummary(ctx: QueryCtx, row: Doc<'assets'>) {
   const relations = await ctx.db
     .query('asset_relations')
     .withIndex('by_from_kind', (q) => q.eq('from_asset_id', row._id).eq('kind', kind))
-    .take(DECK_CARD_LIMIT + 1);
-  const truncated = relations.length > DECK_CARD_LIMIT;
-  const counted = truncated ? relations.slice(0, DECK_CARD_LIMIT) : relations;
+    .take(CONTAINER_MEMBER_LIMIT + 1);
+  const truncated = relations.length > CONTAINER_MEMBER_LIMIT;
+  const counted = truncated ? relations.slice(0, CONTAINER_MEMBER_LIMIT) : relations;
   const count = counted.reduce((total, relation) => total + relation.count, 0);
   if (row.type === 'deck') {
     const appearance = await presentedAppearance(ctx, row, new Map(), new Map());

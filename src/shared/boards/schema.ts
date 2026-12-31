@@ -116,17 +116,20 @@ export function territoryNameError(name: string, otherNames: string[]): string |
 }
 
 function checkTerritoryNames(territories: [string, { name: string }][], ctx: z.RefinementCtx) {
-  const names = territories.map(([, property]) => territoryId(property.name));
+  const nameIds = territories.map(([, property]) => territoryId(property.name));
   const counts = new Map<string, number>();
-  for (const name of names) {
-    counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const id of nameIds) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  /* When a name is invalid, report its first field error even if the name also occurs twice. */
+  /*
+   * The property schema already checked every name.
+   * On a rejected board, report the first field error again in territory order, ahead of any duplicate.
+   */
   const recheck = ctx.issues.length > 0;
-  for (const [index, name] of names.entries()) {
+  for (const [index, id] of nameIds.entries()) {
     const [key, property] = territories[index];
-    const error = recheck ? territoryNameError(property.name, []) : undefined;
-    if (error || counts.get(name) !== 1) {
+    const error = recheck ? territoryName.safeParse(property.name).error?.issues[0]?.message : undefined;
+    if (error || counts.get(id) !== 1) {
       ctx.addIssue({ code: 'custom', path: ['properties', key, 'name'], message: error ?? DUPLICATE_TERRITORY_NAME });
     }
   }

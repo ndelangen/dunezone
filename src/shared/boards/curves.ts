@@ -38,7 +38,7 @@ export function at(board: Board, edge: Edge, t: number): Point {
   return pointAt(board, edge, t);
 }
 
-/** Sample a boundary including its endpoints. All interior points on an arc share one ellipse. */
+/** Sample a boundary including both endpoints. Compute the ellipse once per arc. */
 export function sampleEdge(board: Board, edge: Edge, divisions: number): Point[] {
   const arc = edge.kind === 'arc' ? arcParameters(board, edge) : undefined;
   return Array.from({ length: divisions + 1 }, (_, index) => pointAt(board, edge, index / divisions, arc));
