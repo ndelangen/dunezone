@@ -63,7 +63,7 @@ function setup() {
   return { play, returns, take, flush };
 }
 
-test('a player can return cards for another seat, including to sector zero', () => {
+test('a helper returns cards to sector zero and keeps the south pile clear of the opening case', () => {
   const { play, returns, take, flush } = setup();
   const white = card('a');
   const red = deck('dz:traitors', 'dz:traitors', 'dz:traitors');
@@ -81,6 +81,26 @@ test('a player can return cards for another seat, including to sector zero', () 
   for (const piece of [white, red]) {
     expect(piece.setRotation).toHaveBeenLastCalledWith([0, 90, 180]);
   }
+});
+
+test('a flip finds a traitor in a second hand even when a different shield overlaps it', () => {
+  const { play, returns, flush } = setup();
+  const traitor = card('choice');
+  const skill = card('skill', 'dz:supply:leaderSkills');
+  const stack = deck('dz:traitors', 'dz:traitors');
+  const shield = { type: 'FogOfWarTrigger', getData: () => ({ FogColor: 'White' }) } as GObject;
+  traitor.getZones = () => [shield];
+  const hands = [[skill, stack], [traitor]];
+  vi.stubGlobal('Player', {
+    Red: { seated: false, getHandCount: () => hands.length, getHandObjects: (index: number) => hands[index - 1] },
+  });
+  expect(returns.flip(play, skill)).toBeUndefined();
+  expect(returns.flip(play, stack)).toBeUndefined();
+  expect(returns.flip(play, traitor)).toBe(true);
+  flush();
+  expect(play.opening).toMatchObject({ returned: { choice: 2 } });
+  expect(traitor.setPosition).toHaveBeenCalledExactlyOnceWith([0, 1.05, -11.2]);
+  expect(traitor.setRotation).toHaveBeenCalledExactlyOnceWith([0, 90, 180]);
 });
 
 test('a normal shield determines ownership even when other private zones overlap it', () => {

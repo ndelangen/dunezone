@@ -600,9 +600,9 @@ to fetch missing images from dune.zone.
 
 ### Write and test table behavior
 
-Write table behavior in strict TypeScript under `tools/tts/runtime`. Its
-`tsconfig.json` limits the TTS globals to the mod. The build compiles the imports
-of `runtime/index.ts` into the starter, so players need only the JSON file.
+Write table behavior in strict TypeScript under `tools/tts/runtime`. The build
+compiles the imports of `runtime/index.ts` into the starter, so players need
+only the JSON file.
 Use the same rule as Play wherever the two games agree. For example, both
 start with the same traitor count, and TTS lets players change it before dealing.
 
@@ -615,6 +615,12 @@ Keep unit tests beside the TypeScript they exercise. Use the compiled save to
 check TTS events, object lifetimes and reloads. When a test needs to inspect a
 module inside the save, `compiled_table.py` adds its name to the test script
 only. Players load the same starter without those extra names.
+
+Use the simulator's piece and player checks first. For details they can't
+read, such as the cards inside a packed deck, add a read-only function to
+`scenarios/table/observe.ts`. The runner compiles that file separately with
+the same TTS types. It can import types from the mod. The runner leaves
+the mod's implementation out so the same checks can run against older saves.
 
 Both test suites use the catalogue in `scenarios/catalogue.ts`. The Python
 tests ask Bun for the two-seat version once and decode a fresh copy for each

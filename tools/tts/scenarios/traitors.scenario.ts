@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { scenario } from 'tts-simulator';
 import type { Player } from 'tts-simulator';
 
+import { observe } from './observe.ts';
 import { startOpening } from './opening.ts';
 
 function byGuid(left: string, right: string) {
@@ -20,35 +21,6 @@ function privateHand(owner: Player, viewers: readonly Player[], count: number) {
   }
   return cards;
 }
-
-/*
- * Merging gives each deck a new GUID. Locate it by its cards and the nearby
- * crest, independently of the mod's saved return records. Seat zero is supply.
- */
-const pilesBySeat = `(function()
-  local piles, crests = {}, {}
-  for _, piece in ipairs(getObjects()) do
-    local seat = piece.getGMNotes():match('^dz:faction:(%d+)$')
-    if seat then crests[tonumber(seat)] = piece.getPosition() end
-  end
-  for _, piece in ipairs(getObjects()) do
-    if piece.type == 'Deck' then
-      local cards = piece.getObjects()
-      if cards[1].gm_notes == 'dz:traitors' then
-        local ids = {}
-        for _, card in ipairs(cards) do ids[#ids+1] = card.guid end
-        table.sort(ids)
-        local p, seat = piece.getPosition(), 0
-        for n, crest in ipairs(crests) do
-          if (p.x-crest.x)^2 + (p.z-crest.z)^2 < 6^2 then seat = n end
-        end
-        piles[#piles+1] = {seat, piece.is_face_down, ids}
-      end
-    end
-  end
-  table.sort(piles, function(a,b) return a[1] < b[1] end)
-  return piles
-end)()`;
 
 export const test_private_traitor_returns = scenario((game) => {
   const { host, players, piece } = startOpening(game);
@@ -113,7 +85,7 @@ export const test_private_traitor_returns = scenario((game) => {
     checkKept();
     game.expect('JSON.decode(onSave()).opening.returned', returned);
     game.expect(
-      pilesBySeat,
+      observe + '.traitorPiles()',
       expected.map((cards, seat) => [seat, true, cards]),
       { label: 'One face-down pile beside each crest and one supply deck' }
     );
@@ -139,19 +111,7 @@ export const test_private_traitor_returns = scenario((game) => {
   checkKept();
   const bag = game.piece({ name: 'More decks and tokens' });
   game.expect(
-    `(function()
-      local decks = {}
-      for _, deck in ipairs(getObjectFromGUID('${bag.guid}').getData().ContainedObjects) do
-        if deck.Nickname == "Traitors" then
-          local cards = {}
-          for i = 1, #deck.ContainedObjects-1 do cards[i] = deck.ContainedObjects[i].GUID end
-          table.sort(cards)
-          local cover = deck.ContainedObjects[#deck.ContainedObjects]
-          decks[#decks+1] = {cards, cover.GMNotes}
-        end
-      end
-      return decks
-    end)()`,
+    `${observe}.packedTraitors('${bag.guid}')`,
     [[original.filter((id) => !kept.includes(id)).sort(byGuid), 'dz:double-back']],
     { label: 'One deck with every public traitor and a cover in the shared case' }
   );

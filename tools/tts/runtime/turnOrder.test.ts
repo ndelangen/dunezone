@@ -7,6 +7,11 @@ const order = createTurnOrder({
   initial: (seat) => seat + 5,
 });
 
+test('a crest under the storm goes last, including a saved crest in sector zero', () => {
+  expect(order.distance(1, 0, 6, [0])).toBe(18);
+  expect(order.seats({ count: 4, storm: 0 })).toEqual([3, 2, 4, 1]);
+});
+
 test('swapped crests reorder roster indices using the saved ring, including sector zero', () => {
   const roster = [{ seat: 3 }, { seat: 1 }, { seat: 4 }, { seat: 2 }];
   const sequence = [4, 1, 2];

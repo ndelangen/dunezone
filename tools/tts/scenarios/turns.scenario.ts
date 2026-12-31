@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Table } from 'tts-simulator';
 import { scenario } from 'tts-simulator';
 
+import { observe } from './observe.ts';
 import { confirmStorm, faction, startOpening } from './opening.ts';
 
 function startAuction(game: Table) {
@@ -74,11 +75,7 @@ export const test_opening_auction = scenario((game) => {
 });
 
 function checkTimer(game: Table, { piece, host, players }: ReturnType<typeof startAuction>) {
-  const elapsed = `(function()
-    local p = JSON.decode(onSave())
-    local seat = p.order[p.turns.sequence[1]].seat
-    return p.turns.elapsed[tostring(seat)]
-  end)()`;
+  const elapsed = observe + '.movementElapsed()';
   game.step('A guest pauses the active movement timer');
   piece('movement:stroke').expectCount(1);
   players[1]!.rightClick(piece('phase:6'), 'Pause timer');
@@ -86,17 +83,17 @@ function checkTimer(game: Table, { piece, host, players }: ReturnType<typeof sta
   const paused = game.run('return ' + elapsed);
   assert.ok(typeof paused === 'number' && paused > 0);
   game.advance(36);
-  game.expect(elapsed, paused);
+  game.expect(elapsed, paused, { label: 'The clock stays paused' });
   game.step('Reload the paused game and resume the same clock as host');
   game.reload();
   game.settle();
   piece('movement:stroke').expectCount(1);
   piece('movement:rim').expectCount(1);
   piece('movement:active').expectCount(1);
-  game.expect(elapsed, paused);
+  game.expect(elapsed, paused, { label: 'The paused clock survives a reload' });
   host.rightClick(piece('phase:6'), 'Resume timer');
   game.advance(36);
-  game.expect(elapsed + ' > ' + paused, true);
+  game.expect(elapsed + ' > ' + paused, true, { label: 'The clock advances after the host resumes play' });
 }
 
 function finishRound(game: Table, { players, host, piece }: ReturnType<typeof startAuction>) {

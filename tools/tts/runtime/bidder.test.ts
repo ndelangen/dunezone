@@ -42,6 +42,24 @@ test('a late timeout cannot make the seat that inherited the turn pass', () => {
   expect(play.auction.history?.[0].events).toEqual([]);
 });
 
+test('a raise reopens bidding without erasing the earlier pass from the log', () => {
+  const play = table();
+  const bidder = controls();
+  const eligible = { 1: {}, 2: {} };
+  bidder.sync(play, eligible, 'finish', 'White');
+  expect(play.bidder?.passed).toEqual({ '1': true });
+  bidder.sync(play, eligible, 'type', 'Red', 3);
+  bidder.sync(play, eligible, 'finish', 'Red');
+  expect(play.bidder).toMatchObject({ turn: 1, high: 2, seconds: 30, passed: {} });
+  bidder.sync(play, eligible, 'timeout');
+  expect(play.auction.history?.[0].events).toEqual([
+    { seat: 1, kind: 'pass' },
+    { seat: 2, kind: 'bid', amount: 3 },
+    { seat: 1, kind: 'pass', timeout: true },
+  ]);
+  expect(play.auction.history?.[0]).toMatchObject({ winner: 2, amount: 3 });
+});
+
 test('back preserves an edited bid and gives a previous passer another turn', () => {
   const play = table();
   const bid = open('lot', 3);

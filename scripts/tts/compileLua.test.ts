@@ -1,10 +1,11 @@
 import { expect, test } from 'vite-plus/test';
 
 import * as rules from '../../src/shared/play/battleDialing';
-import { runtimeLua } from '../../tools/tts/compileLua';
+import { compileLua, runtimeLua } from '../../tools/tts/compileLua';
 
 test('the save embeds all Play dialing rules in the table bundle', { timeout: 30_000 }, () => {
   const lua = runtimeLua();
+  expect(lua).not.toContain('tools.tts.scenarios');
   for (const name of Object.keys(rules)) {
     expect(lua).toContain('.' + name);
   }
@@ -14,4 +15,10 @@ test('the save embeds all Play dialing rules in the table bundle', { timeout: 30
   const firstModule = lua.search(/^\["(?:tools\.tts|src\.shared)\./m);
   expect(firstModule).toBeGreaterThan(0);
   expect(lua.slice(firstModule)).not.toMatch(/^ *local [\w, ]+$/m);
+});
+
+test('table observations use the save types without embedding the mod', { timeout: 30_000 }, () => {
+  const lua = compileLua(new URL('../../tools/tts/scenarios/table/observe.ts', import.meta.url), 'single');
+  expect(lua).toContain('tools.tts.scenarios.table.observe');
+  expect(lua).not.toContain('tools.tts.runtime');
 });

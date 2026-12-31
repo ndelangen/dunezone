@@ -72,17 +72,17 @@ test('the last timeout uses the seat color for an empty name and omits the reope
   expect(notify).not.toHaveBeenCalled();
 });
 
-test('a result or standalone auction pauses time, but an ordinary saved auction does not', () => {
+test('a queue, battle, result or standalone auction pauses the clock until play resumes', () => {
   const { clock, play, turns } = setup();
   clock.show(play, 2);
-  play.result = {};
-  clock.tick(play, 10);
-  play.result = undefined;
-  play.auction = { standalone: {} };
-  clock.tick(play, 5);
-  play.auction = {};
-  clock.tick(play, 2);
-  expect(turns.elapsed?.['1']).toBe(44);
+  for (const interruption of [{ queue: [] }, { battle: {} }, { result: {} }, { auction: { standalone: {} } }]) {
+    clock.tick({ ...play, ...interruption }, 3);
+    expect(turns.elapsed?.['1']).toBe(42);
+  }
+  clock.tick(play, 1);
+  expect(turns.elapsed?.['1']).toBe(43);
+  clock.tick({ ...play, auction: {} }, 2);
+  expect(turns.elapsed?.['1']).toBe(45);
 });
 
 test('menu actions follow the active crest and ignore spectators, queues and stale phases', () => {

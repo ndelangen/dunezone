@@ -37,8 +37,7 @@ local SpiceSpot, Forces, SharedCase = kit.spots, kit.forces, kit.sharedCase
 local Payments, Alliance, Plan = stationModules.payments, stationModules.alliance, stationModules.plan
 local Leaders, Kit = stationModules.equipment.leaders, stationModules.equipment.kit
 local Wheel, Tanks = stationModules.wheel, stationModules.tanks
-local BidJournal, BidCounts, Bidder, BidNeedle = bids.journal, bids.counts, bids.bidder, bids.needle
-local BidModerator, BidBoard = bids.moderator, bids.board
+local BidJournal, BidCounts, BidModerator = bids.journal, bids.counts, bids.moderator
 
 local Layout, Prompt = modules.placement.layout, modules.prompt
 local SetupProgress, Extras, Decks = modules.setupProgress, modules.extras, modules.decks

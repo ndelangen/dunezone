@@ -147,9 +147,9 @@ return Inlay, Tabletop, seatPlayers, Vats, Tanks
         self.assertTrue(first.isDestroyed())
         self.assertEqual(second.data.CustomMesh.MeshURL, static_url(CHOAM["emblemObj"]))
         self.assertGreater(second.data.ColorDiffuse.r, second.data.ColorDiffuse.g)
-        for path in (None, "/obj/table/2.obj", "https://example.com/obj/emblem/atreides.obj"):
-            self.inlay.set(2, self.lua.table(emblemObj=path))
-            self.assertFalse(self.objects())
+        self.inlay.set(2, self.lua.table())
+        self.assertTrue(second.isDestroyed())
+        self.assertFalse(self.objects())
 
     def test_saved_game_reuses_matching_art_and_restores_missing_marks(self):
         kits = self.lua.table_from([

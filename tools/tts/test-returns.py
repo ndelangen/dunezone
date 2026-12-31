@@ -176,19 +176,6 @@ class ReturnsTest(unittest.TestCase):
         self.assertIsNone(self.g.play.opening.returned)
         self.assertEqual(self.g.setupCards.kept().White, 2)
 
-    def test_south_return_clears_the_opening_case(self):
-        self.execute("""
-            play.ring[1] = 4
-            a = pile("dz:traitors", 3)
-            take(a, white, "White")
-            release(a, "White")
-            flush()
-        """)
-        p = self.g.a.getPosition()
-        self.assertAlmostEqual(p.x, 0)
-        self.assertAlmostEqual(p.z, -11.2)
-        self.assertTrue(self.g.a.is_face_down)
-
     def test_hand_card_remains_face_down_while_held_across_proceed(self):
         self.execute("""
             a = pile("dz:traitors",1)

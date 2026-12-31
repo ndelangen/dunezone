@@ -25,6 +25,27 @@ test('only a troop modifier adds an outline and star to a reserve plate', () => 
   expect(fallback.ChildObjects[3].ColorDiffuse).toEqual(tint('#f6f4cc'));
 });
 
+test.each([
+  { side: 'right', hue: '#403a24', rgb: [64, 58, 36] },
+  { side: 'left', hue: undefined, rgb: [246, 244, 204] },
+  { side: 'right-red', hue: '#b21c16', rgb: [178, 28, 22] },
+])('the $side star keeps its colour and sits above the troop figure', ({ side, hue, rgb }) => {
+  const vector = '/obj/troop/atreides.obj';
+  const star = '/obj/troop_modifier/star-' + side + '.obj';
+  const plate = medal.reserve({ vector, star, hue }, 1.34);
+  const [, figure, outline, fill] = plate.ChildObjects;
+  expect(fill.Transform).toMatchObject({ posX: -0.79, posZ: -0.79 });
+  expect(figure.Transform.scaleX / fill.Transform.scaleX).toBeCloseTo(0.73, 7);
+  const { r, g, b } = fill.ColorDiffuse;
+  expect([r, g, b]).toEqual(rgb.map((channel) => channel / 255));
+  expect(Math.abs(outline.ColorDiffuse.g - g)).toBeGreaterThan(0.5);
+  // Both the artwork and the 0.125 stack surface use the plate's local coordinates.
+  const top = ({ Transform }: typeof fill) => Transform.posY + 10 * Transform.scaleY;
+  expect(top(outline)).toBeGreaterThan(top(figure));
+  expect(top(fill)).toBeGreaterThan(top(outline));
+  expect(top(fill)).toBeLessThan(0.125);
+});
+
 test('a printed discovery back keeps its own texture and a nonblocking collider', () => {
   const box = medal.case('draw', undefined, 0.5, [], 'custom.png');
   expect(box.CustomMesh).toMatchObject({ TypeIndex: 6, DiffuseURL: '/obj/wells/tray.png' });

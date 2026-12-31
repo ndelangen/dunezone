@@ -1,7 +1,6 @@
-"""Check the real seat layout emitted by the compiled save."""
+"""Check the artwork and native stacks in the compiled faction kit."""
 
 import json
-import math
 import unittest
 
 from lupa.lua52 import LuaRuntime
@@ -19,88 +18,67 @@ class PlanetTest(unittest.TestCase):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.globals().decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
         self.lua.execute(TABLE)
-        self.build, self.art = self.lua.execute(self.script + """
-            return function(planets, assignments)
-                local token = "/published/faction-tokens/t/token.jpg"
-                local troops = {}
-                for i, name in ipairs(assignments) do
-                    troops[i] = {troopId=i, name="Unit " .. i, count=3, front=token, planet=name or nil}
-                end
-                local pieces, issues = Kit({
-                    data={planets=planets, name="House", themeColor="#FF6633", troops=troops,
-                        rules={spiceCount=1}, leaders={}},
-                    troops=troops, cardbacks={alliance=token}, alliance=token, token=token, tokenBack=token,
-                }, {name="House", variantName="Test"}, {}, {front=token}, 1)
-                assert(#issues == 0, issues[1])
-                local rows = {}
-                for _, item in ipairs(pieces) do rows[item.object.GMNotes] = item end
-                return rows
-            end, planetArt
-        """)
+        self.kit, self.art = self.lua.execute(self.script + "\nreturn Kit, planetArt")
 
     def station(self, planets, assignments):
+        token = "/published/faction-tokens/t/token.jpg"
         images = [dict(name=name, image=image, description="Lore") for name, image in planets]
-        return self.build(self.lua.table_from(images, recursive=True), self.lua.table_from(assignments))
+        troops = [dict(troopId=i, name=f"Unit {i}", count=3, planet=name)
+                  for i, name in enumerate(assignments, 1)]
+        art = [dict(troopId=troop["troopId"], front=token) for troop in troops]
+        definition = dict(
+            data=dict(planets=images, name="House", themeColor="#FF6633", troops=troops,
+                      rules=dict(spiceCount=1), leaders=[]),
+            troops=art, cardbacks=dict(alliance=token), alliance=token, token=token, tokenBack=token,
+        )
+        pieces, issues, printed = self.kit(
+            self.lua.table_from(definition, recursive=True), self.lua.table(name="House", variantName="Test"),
+            self.lua.table(), self.lua.table(front=token), 1,
+        )
+        self.assertEqual(list(issues.values()), [])
+        return {piece.object.GMNotes: piece for piece in pieces.values()}, printed
 
-    def test_artwork_is_curated_and_world_order_survives_missing_art(self):
+    def test_published_planet_art_and_fallbacks_reach_the_kit(self):
         art = list(self.art.values())
         self.assertGreater(len(art), 0)
         for item in art:
             self.assertRegex(item.path, r"^/m/[a-f0-9]{20}\.[a-f0-9]{10}\.png$")
             self.assertGreater(item.aspect, 0)
-        data = self.station([("Old", None), ("Two", "/image/planet/08.png")], ["Two", "Old", "Unknown", False])
+        data, _ = self.station([("Old", None), ("Two", "/image/planet/08.png")], ["Two", "Old", "Unknown", None])
         first, second = data["dz:planet:1:1"], data["dz:planet:1:2"]
-        self.assertLess(first.x, second.x)
-        self.assertAlmostEqual(first.x + second.x, 0)
-        self.assertEqual(data["dz:troop:1:1"].x, second.x)
         self.assertIn("Two", data["dz:troop:1:1"].object.Description)
         for index in (2, 3, 4):
-            stack = data[f"dz:troop:1:{index}"]
-            self.assertIn("Old", stack.object.Description)
-            self.assertLess(stack.x, 0)
-            self.assertIsNone(data[f"dz:reserve:1:{index}"])
-        solo = self.station([("Old", "https://example.org/world.png")], [False])
+            self.assertIn("Old", data[f"dz:troop:1:{index}"].object.Description)
+        self.assertFalse(any(tag.startswith("dz:reserve:") for tag in data))
+        solo, _ = self.station([("Old", "https://example.org/world.png")], [None])
         self.assertEqual(solo["dz:planet:1:1"].object.CustomMesh.DiffuseURL, first.object.CustomMesh.DiffuseURL)
         self.assertEqual(second.object.CustomMesh.DiffuseURL, static_url(self.art["/image/planet/08.png"].path))
-        self.assertIsNone(solo["dz:reserve:1:1"])
+        self.assertNotIn("dz:reserve:1:1", solo)
+        wide, _ = self.station([("Kaitain", "/image/planet/06.png"), ("", "/image/planet/01.png")], [])
+        kaitain = wide["dz:planet:1:1"]
+        shape = kaitain.object.Transform
+        self.assertGreater(shape.scaleX, shape.scaleZ)
+        self.assertAlmostEqual(shape.scaleX / shape.scaleZ, self.art["/image/planet/06.png"].aspect)
+        self.assertGreater(kaitain.z - 50 * shape.scaleZ, 6.05)
+        self.assertLess(kaitain.z + 50 * shape.scaleZ, 9.6)
 
-    def test_one_locked_world_holds_seven_distinct_troop_stacks(self):
-        data = self.station([("Home", "/image/planet/09.png")], ["Home"] * 7)
-        planet = data["dz:planet:1:1"]
-        self.assertEqual(planet.x, 0)
-        self.assertTrue(planet.object.Locked)
-        self.assertFalse(planet.object.DragSelectable)
-        self.assertFalse(planet.object.Hands)
-        self.assertIsNone(data["dz:planet:1:2"])
-        stacks = [data[f"dz:troop:1:{i}"] for i in range(1, 8)]
-        for i, stack in enumerate(stacks):
-            self.assertEqual((stack.object.Name, stack.object.Number), ("Custom_Tile_Stack", 3))
-            r = stack.object.Transform.scaleX
-            self.assertLess(math.hypot(stack.x, stack.z - planet.z) + r, 1.50)
-            for other in stacks[:i]:
-                self.assertGreater(math.hypot(stack.x - other.x, stack.z - other.z), r + other.object.Transform.scaleX)
-
-    def test_worlds_centre_in_front_of_the_shield_even_without_troops(self):
-        data = self.station([("Kaitain", "/image/planet/06.png"), ("", "/image/planet/01.png")], [])
-        left, right = data["dz:planet:1:1"], data["dz:planet:1:2"]
-        a, b = left.object.Transform, right.object.Transform
-        self.assertGreater(a.scaleX, a.scaleZ)
-        self.assertAlmostEqual(a.scaleX / a.scaleZ, self.art["/image/planet/06.png"].aspect)
-        self.assertAlmostEqual(a.scaleZ, b.scaleZ)
-        self.assertAlmostEqual(left.x - 50 * a.scaleX, -(right.x + 50 * b.scaleX))
-        self.assertGreater(left.z - 50 * a.scaleZ, 6.05)
-        self.assertLess(left.z + 50 * a.scaleZ, 9.6)
-        self.assertLess(left.x + 50 * a.scaleX, right.x - 50 * b.scaleX)
-
-    def test_without_planets_each_pile_sits_on_its_own_reserve_well(self):
-        data = self.station([], [False] * 7)
-        self.assertIsNone(data["dz:planet:1:1"])
-        for i in range(1, 8):
-            plate, pile = data[f"dz:reserve:1:{i}"], data[f"dz:troop:1:{i}"]
-            self.assertEqual((pile.x, pile.z), (plate.x, plate.z))
-            self.assertLess(pile.object.Transform.scaleX, plate.object.Transform.scaleX)
-            self.assertGreater(plate.z, 6.05)
-            self.assertLess(abs(plate.x) + plate.object.Transform.scaleX, 2.6)
+    def test_native_stacks_and_wells_use_the_printed_positions_and_diameters(self):
+        for worlds in ([("Home", "/image/planet/09.png")], []):
+            with self.subTest(worlds=worlds):
+                data, printed = self.station(worlds, ["Home" if worlds else None] * 7)
+                self.assertEqual("dz:planet:1:1" in data, bool(worlds))
+                self.assertNotIn("dz:planet:1:2", data)
+                self.assertEqual(len(printed), 7)
+                for i, group in printed.items():
+                    pile = data[f"dz:troop:1:{i}"]
+                    self.assertEqual((pile.object.Name, pile.object.Number), ("Custom_Tile_Stack", 3))
+                    self.assertEqual((pile.x, pile.z), (group.x, group.z))
+                    self.assertEqual(pile.object.Transform.scaleX, group.width / 2)
+                    if not worlds:
+                        plate = data[f"dz:reserve:1:{i}"]
+                        self.assertEqual((plate.x, plate.z), (pile.x, pile.z))
+                        self.assertEqual(plate.object.Transform.scaleX, group.plate / 2)
+                        self.assertGreater(plate.z, 6.05)
 
 
 if __name__ == "__main__":

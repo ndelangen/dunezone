@@ -31,7 +31,16 @@ test('felt limits bright colours and preserves contrast between dark ones', () =
   const emblemObj = '/obj/emblem/atreides.obj';
   expect(inlay.model({ emblemObj, color: 'dark' }, 5)?.ColorDiffuse.r).toBeCloseTo(0.178);
   expect(inlay.model({ emblemObj, color: 'bright' }, 5)?.ColorDiffuse.r).toBeCloseTo(0.248);
-  for (const bad of [false, '/obj/emblem/.obj', '/obj/icon/spice.obj', emblemObj + '?x']) {
-    expect(inlay.model({ emblemObj: bad }, 5)).toBeUndefined();
-  }
+});
+
+test.each([
+  undefined,
+  false,
+  '/obj/emblem/.obj',
+  '/obj/icon/spice.obj',
+  '/obj/table/2.obj',
+  '/obj/emblem/atreides.obj?x',
+  'https://example.com/obj/emblem/atreides.obj',
+])('the inlay rejects %s as an emblem', (emblemObj) => {
+  expect(inlay.model({ emblemObj }, 5)).toBeUndefined();
 });

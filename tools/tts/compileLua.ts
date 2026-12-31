@@ -27,8 +27,12 @@ class TablePrinter extends LuaPrinter {
   }
 }
 
-/** Only the table runtime gets the TTS globals. Its imports resolve inside the save. */
 export function runtimeLua() {
+  return compileLua(new URL('./runtime/index.ts', import.meta.url), 'bundle');
+}
+
+/** Tests can import the mod's types without embedding its code in every observation. */
+export function compileLua(source: URL, mode: 'bundle' | 'single') {
   const config = fileURLToPath(new URL('./runtime/tsconfig.json', import.meta.url));
   const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
     ...ts.sys,
@@ -42,7 +46,7 @@ export function runtimeLua() {
   if (parsed.errors.length) {
     throw new Error(ts.formatDiagnostics(parsed.errors, ts.createCompilerHost(parsed.options)));
   }
-  const entry = fileURLToPath(new URL('./runtime/index.ts', import.meta.url));
+  const entry = fileURLToPath(source);
   const options: CompilerOptions = {
     ...parsed.options,
     luaLibImport: LuaLibImportKind.RequireMinimal,
@@ -59,6 +63,7 @@ export function runtimeLua() {
   const modules: string[] = [];
   const result = new Transpiler().emit({
     program,
+    sourceFiles: mode === 'single' ? [program.getSourceFile(entry)!] : undefined,
     plugins: [{ printer: (program, host, name, file) => new TablePrinter(host, program, name).print(file) }],
     writeFile: (_name, text) => modules.push(text),
   });

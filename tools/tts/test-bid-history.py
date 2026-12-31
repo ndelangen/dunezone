@@ -50,19 +50,6 @@ class BidHistoryTest(unittest.TestCase):
             "winner": 2, "amount": 4,
         }])
 
-    def test_passes_stay_in_order_after_a_raise_reopens_bidding(self):
-        self.table.execute("""
-            finishBid("White")
-            assert(setBid("Red", 3))
-            finishBid("Red")
-            Decks.tick(play, 30)
-        """)
-        self.assertEqual(self.history()[0]["events"], [
-            {"seat": 1, "kind": "pass"},
-            {"seat": 2, "kind": "bid", "amount": 3},
-            {"seat": 1, "kind": "pass", "timeout": True},
-        ])
-
     def test_each_lot_keeps_its_own_peeks_opener_and_result(self):
         self.table.execute("""
             waiting = card(-21.36)

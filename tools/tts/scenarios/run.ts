@@ -3,6 +3,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { compileLua } from '../compileLua.ts';
+
 const [checkout, save, ...options] = process.argv.slice(2);
 if (!checkout || !save || options.includes('--')) {
   throw new Error('Usage: node tools/tts/scenarios/run.ts <simulator-checkout> <save.json> [runner options]');
@@ -18,6 +20,7 @@ try {
   symlinkSync(simulator, join(modules, 'tts-simulator'));
   symlinkSync(join(simulator, 'node_modules/@types'), join(modules, '@types'));
   writeFileSync(join(work, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(work, 'observe.lua'), compileLua(new URL('./table/observe.ts', import.meta.url), 'single'));
   for (const file of readdirSync(import.meta.dirname)) {
     if (file.endsWith('.ts') && file !== 'run.ts') {
       copyFileSync(join(import.meta.dirname, file), join(work, file));

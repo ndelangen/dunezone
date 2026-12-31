@@ -1,5 +1,6 @@
 """Drive the auction clock through the compiled table's frame callback."""
 
+import json
 import unittest
 from importlib import import_module
 
@@ -48,6 +49,8 @@ class BidClockTest(unittest.TestCase):
         self.assertEqual(bid.turn, 1)
         self.assertFalse(bid.passed["1"])
         self.assertEqual(bid.seconds, 30)
+        events = json.loads(self.game.onSave())["auction"]["history"][0]["events"]
+        self.assertEqual(events[0], {"seat": 1, "kind": "pass", "timeout": True})
 
     def test_sitting_out_skips_a_previous_passer(self):
         self.game.spiceCases(9)

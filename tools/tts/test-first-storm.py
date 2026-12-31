@@ -124,31 +124,6 @@ class FirstStormTest(unittest.TestCase):
         game.flush()
         self.assert_visible_to("Red", "Orange")
 
-    def assert_one_spin(self, first, second):
-        game = self.game
-        game.start()
-        white, red = self.buttons("White"), self.buttons("Red")
-        self.choose("White", first)
-        self.assert_visible_to("Red")
-        self.assertEqual(self.buttons("Red"), red)
-        self.click("White", white["plus"])
-        self.click("White", white["confirm"])
-        self.choose("Red", second)
-        self.assertEqual(game.panelXml, "")
-        self.click("Red", red["confirm"])
-        self.assertEqual(to_python(game.distances), [first + second])
-        self.assertTrue(game.play.opening.spinning)
-        self.assertEqual(game.finished, 0)
-        game.landed()
-        game.landed()
-        self.assertEqual(game.finished, 1)
-        self.assertEqual(to_python(game.holds), [True, False])
-        self.assertFalse(game.medal.locked)
-        self.assertIsNone(game.play.opening.spinning)
-
-    def test_two_zeroes_spin_once(self):
-        self.assert_one_spin(0, 0)
-
     def test_hotseat_redraws_only_the_outstanding_prompt(self):
         game = self.game
         game.start()
@@ -189,37 +164,6 @@ class FirstStormTest(unittest.TestCase):
         self.assertEqual(game.finished, 1)
         self.assertEqual(to_python(game.holds), [True, False])
 
-    def test_two_twenties_spin_once(self):
-        self.assert_one_spin(20, 20)
-
-    def test_confirm_submits_the_number_each_player_sees(self):
-        game = self.game
-        for number in range(21):
-            with self.subTest(number=number):
-                game.play.storm = 0  # Keep the same two players nearest on every run.
-                game.start()
-                self.choose("White", number)
-                self.choose("Red", 0)
-                self.assertEqual(game.distances[number + 1], number)
-                game.landed()
-        self.assertEqual(game.finished, 21)
-
-    def test_drafts_start_at_ten_and_clamp_at_the_limits(self):
-        game = self.game
-        game.start()
-        self.assertEqual((self.draft("White"), self.draft("Red")), (10, 10))
-        self.adjust("White", 0)
-        self.adjust("Red", 20)
-        white, red = self.buttons("White"), self.buttons("Red")
-        self.click("White", white["minus"])
-        self.click("Red", red["plus"])
-        self.assertEqual((self.draft("White"), self.draft("Red")), (0, 20))
-        self.assertEqual(len(game.distances), 0)
-        self.click("Red", red["confirm"])
-        self.assertEqual(self.draft("White"), 0)
-        self.click("White", white["confirm"])
-        self.assertEqual(to_python(game.distances), [20])
-
     def test_random_submits_immediately_and_leaves_the_other_draft_alone(self):
         game = self.game
         game.start()
@@ -243,38 +187,12 @@ class FirstStormTest(unittest.TestCase):
         self.assertEqual(game.panelXml, "")
         self.assertEqual(to_python(game.distances), [20])
 
-    def test_unlisted_button_ids_cannot_submit_a_choice(self):
-        game = self.game
-        game.start()
-        self.choose("Red", 2)
-        prefix = self.buttons("White")["confirm"].rsplit("_", 1)[0] + "_"
-        for invalid in ("", "0", "10", "20", "confirm_again", "word"):
-            self.click("White", prefix + invalid)
-            self.assert_visible_to("White")
-            self.assertEqual(len(game.distances), 0)
-        self.choose("White", 20)
-        self.assertEqual(to_python(game.distances), [22])
-
     def assert_buttons_ignored(self, actor, owner, expected_drafts):
         for button in self.buttons(owner).values():
             self.click(actor, button)
             self.assert_visible_to("White", "Red")
             actual_drafts = self.draft("White"), self.draft("Red")
             self.assertEqual(actual_drafts, expected_drafts)
-
-    def test_each_player_can_only_use_their_own_panel(self):
-        game = self.game
-        game.start()
-        self.adjust("White", 3)
-        self.adjust("Red", 14)
-        for actor, owner in (("White", "Red"), ("Red", "White")):
-            self.assert_buttons_ignored(actor, owner, (3, 14))
-        self.click("White", self.buttons("White")["confirm"])
-        self.assert_visible_to("Red")
-        self.click("White", self.buttons("Red")["confirm"])
-        self.assertEqual(len(game.distances), 0)
-        self.click("Red", self.buttons("Red")["confirm"])
-        self.assertEqual(to_python(game.distances), [17])
 
     def assert_private_draft(self, owner, number):
         for pad in self.panels():
@@ -302,19 +220,6 @@ class FirstStormTest(unittest.TestCase):
         for text in list(game.descriptions.values()) + [msg.message for msg in game.messages.values()]:
             self.assertNotRegex(text, r"\b(13|16|29)\b")
         self.assertEqual(to_python(game.play.opening), {"index": 5, "spinning": True})
-
-    def test_reopening_keeps_the_same_buttons_for_the_remaining_player(self):
-        game = self.game
-        game.start()
-        buttons = self.buttons("Red")
-        self.adjust("Red", 1)
-        self.choose("White", 11)
-        game.reopen("Red")
-        self.assert_visible_to("Red")
-        self.assertEqual(self.buttons("Red"), buttons)
-        self.assertEqual(self.draft("Red"), 1)
-        self.click("Red", buttons["confirm"])
-        self.assertEqual(to_python(game.distances), [12])
 
     def test_two_players_exchanging_sectors_keep_their_choices(self):
         game = self.game

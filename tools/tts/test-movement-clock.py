@@ -451,17 +451,10 @@ class MovementClockTest(unittest.TestCase):
         g.elapse(1)
         self.assertEqual(g.play.turns.elapsed["2"], 1)
 
-    def test_interruptions_and_phase_exit_stop_charging_time(self):
+    def test_phase_exit_stops_charging_time_and_removes_the_timer(self):
         g = self.game
-        g.elapse(4)
+        g.elapse(5)
         elapsed = g.play.turns.elapsed
-        for field in ("queue", "battle", "auction"):
-            with self.subTest(field=field):
-                g.play[field] = self.table.lua.table(standalone=True)
-                g.elapse(3)
-                self.assertEqual(elapsed["2"], 4)
-                g.play[field] = None
-        g.elapse(1)
         self.assertEqual(elapsed["2"], 5)
         g.step(3)
         g.elapse(5)

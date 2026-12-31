@@ -92,6 +92,20 @@ function crest(seat: number, position: VectorTuple) {
   } as unknown as GObject;
 }
 
+test('off-ring drops return the crest to its sector without changing the order', () => {
+  const { ring } = fixture();
+  vi.stubGlobal('Time', {});
+  const play = { count: 2, ring: [4, 13], order: [] };
+  const [home, yaw] = ring.snap(4);
+  for (const radius of [0, 12, 13.49, 17.85, 18, 19, 32]) {
+    const token = crest(1, [radius, 1, 0]);
+    expect(ring.drop(token, play, 'White')).toEqual([]);
+    expect(play.ring).toEqual([4, 13]);
+    expect(token.setPosition).toHaveBeenCalledExactlyOnceWith(home);
+    expect(token.setRotation).toHaveBeenCalledExactlyOnceWith([0, yaw, 0]);
+  }
+});
+
 test('a swap with a later seat preserves the gap and reports both return values', () => {
   const { ring, notify } = fixture();
   vi.stubGlobal('Time', {});
