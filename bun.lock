@@ -14,7 +14,6 @@
         "@dnd-kit/sortable": "^10.0.0",
         "@dnd-kit/utilities": "^3.2.2",
         "@fontsource/caladea": "^6.0.0",
-        "@fontsource/lato": "^6.0.0",
         "@jsquash/jpeg": "1.6.0",
         "@mantine/core": "9.9.2",
         "@mantine/hooks": "9.9.2",
@@ -413,8 +412,6 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
     "@fontsource/caladea": ["@fontsource/caladea@6.0.1", "", {}, "sha512-JjaS9JnIvA+7kalSemK2/pQenfIQTDbjPHK9OJ2APYxUI55NzAjiDCTIntwbA9TxVKrvEWNLyUW8oN9WUffuJg=="],
-
-    "@fontsource/lato": ["@fontsource/lato@6.0.1", "", {}, "sha512-fGQdJxvqv0mr+p/qPkOH2NymW3qmUyYygzdGlM4MZzvLJlE/bfpthKGgh0dzdZJ6ZOb5wfRbYaZxAE+SvwEImA=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

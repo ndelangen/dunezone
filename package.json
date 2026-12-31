@@ -129,7 +129,6 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/caladea": "^6.0.0",
-    "@fontsource/lato": "^6.0.0",
     "@jsquash/jpeg": "1.6.0",
     "@mantine/core": "9.9.2",
     "@mantine/hooks": "9.9.2",
