@@ -3,7 +3,7 @@ import { createPrivateKey, sign } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { BUG_REPORT_LABEL, BUG_REPORT_REPOSITORY } from '../../src/shared/play/bugReports';
+import { BUG_REPORT_REPOSITORY } from '../../src/shared/play/bugReports';
 import { redactReportText } from '../../src/shared/play/reportRedaction';
 
 export type BugReportSecrets = {
@@ -77,12 +77,22 @@ export const reportMarker = (requestId: string) => `<!-- dunezone-play-report:${
 /** GitHub refused the request without creating an issue; a new report is safe. */
 export class BugReportIssueRejected extends Error {}
 
-/** Once this request starts, a lost answer is ambiguous; callers must reconcile it rather than repeat the POST. */
-export async function createBugReportIssue(token: string, title: string, body: string) {
+/** A player's words inside a preformatted block of a public issue: no credentials, no mentions, no HTML. */
+export const safeProse = (value: string) =>
+  redactReportText(value)
+    .replaceAll('@', '@\u200b')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+type PlayIssue = { prefix: string; title: string; body: string; label: string };
+
+/** Once this request starts, a lost answer is ambiguous; callers must look for the issue before they repeat the POST. */
+export async function createPlayIssue(token: string, { prefix, title, body, label }: PlayIssue) {
   const response = await github(`/repos/${BUG_REPORT_REPOSITORY}/issues`, token, {
-    title: `[Play] ${redactReportText(title).replaceAll('@', ' ').replaceAll(/\s+/gu, ' ').trim().slice(0, 120)}`,
+    title: `${prefix} ${redactReportText(title).replaceAll('@', ' ').replaceAll(/\s+/gu, ' ').trim().slice(0, 120)}`,
     body,
-    labels: [BUG_REPORT_LABEL],
+    labels: [label],
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -93,21 +103,22 @@ export async function createBugReportIssue(token: string, title: string, body: s
     throw new Error('GitHub did not confirm the issue.');
   }
   const issue = issueSchema.parse(await response.json());
-  if (!issue.labels.some((label) => label.name === BUG_REPORT_LABEL)) {
+  if (!issue.labels.some((entry) => entry.name === label)) {
     throw new Error('GitHub did not confirm the report label.');
   }
   return issue.html_url;
 }
 
-export async function findBugReportIssue(token: string, requestId: string, since: number) {
+/** The recent issue that carries a marker, or null when there is none; throws when GitHub does not say. */
+export async function findPlayIssue(token: string, sought: { label: string; marker: string; since: number }) {
   const response = await github(
-    `/repos/${BUG_REPORT_REPOSITORY}/issues?state=all&labels=${BUG_REPORT_LABEL}&since=${encodeURIComponent(new Date(since).toISOString())}&per_page=100&sort=created&direction=desc`,
+    `/repos/${BUG_REPORT_REPOSITORY}/issues?state=all&labels=${sought.label}&since=${encodeURIComponent(new Date(sought.since).toISOString())}&per_page=100&sort=created&direction=desc`,
     token
   );
   if (!response.ok) {
     await response.body?.cancel();
-    return null;
+    throw new Error('GitHub did not list the issues.');
   }
   const issues = z.array(issueSchema).parse(await response.json());
-  return issues.find((issue) => issue.body?.includes(reportMarker(requestId)))?.html_url ?? null;
+  return issues.find((issue) => issue.body?.includes(sought.marker))?.html_url ?? null;
 }

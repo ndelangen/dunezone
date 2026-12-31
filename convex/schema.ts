@@ -915,12 +915,20 @@ export default defineSchema({
     .index('by_faq_item_created', ['faq_item_id', 'created_at'])
     .index('by_answered_by_created', ['answered_by', 'created_at'])
     .index('by_faq_item_answered_by', ['faq_item_id', 'answered_by']),
-  /** What a player told the developer from the feedback Panel in Play. Only admins read it. */
+  /**
+   * What a player told the developer from the feedback Panel in Play.
+   * The words also become a public GitHub issue;
+   * who sent them stays here, for admins only.
+   */
   play_feedback: defineTable({
     kind: v.union(...FEEDBACK_KINDS.map((kind) => v.literal(kind))),
     text: v.string(),
     sent_by: v.id('users'),
     created_at: v.number(),
+    /** The public issue, once GitHub confirmed it. */
+    issue_url: v.optional(v.string()),
+    /** The digest of the one-time claim the game Worker reads this message with. */
+    issue_claim: v.optional(v.string()),
   })
     .index('by_created_at', ['created_at'])
     .index('by_sent_by', ['sent_by']),

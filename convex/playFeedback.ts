@@ -2,9 +2,10 @@ import { DAY, RateLimiter } from '@convex-dev/rate-limiter';
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
-import { FEEDBACK_KINDS, feedbackTextSchema } from '../src/shared/play/feedback';
-import { components } from './_generated/api';
+import { feedbackTextSchema } from '../src/shared/play/feedback';
+import { components, internal } from './_generated/api';
 import { adminQuery, mutation } from './functions';
+import { feedbackKindValidator } from './lib/playFeedbackKind';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { profileSummaryReader } from './lib/profileSummary';
 
@@ -12,11 +13,9 @@ const limiter = new RateLimiter(components.rateLimiter, {
   playFeedback: { kind: 'fixed window', rate: 20, period: DAY },
 });
 
-const kindValidator = v.union(...FEEDBACK_KINDS.map((kind) => v.literal(kind)));
-
-/** Keeps a player's feedback for the developer. Only an admin can read it back. */
+/** Keeps a player's feedback for the developer and opens a public GitHub issue with its words. Only an admin can read who sent it. */
 export const send = mutation({
-  args: { kind: kindValidator, text: v.string() },
+  args: { kind: feedbackKindValidator, text: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
@@ -27,7 +26,13 @@ export const send = mutation({
     if (!(await limiter.limit(ctx, 'playFeedback', { key: userId })).ok) {
       throw new ConvexError('That is enough feedback for one day. Send the rest tomorrow.');
     }
-    await ctx.db.insert('play_feedback', { kind: args.kind, text: text.data, sent_by: userId, created_at: Date.now() });
+    const feedbackId = await ctx.db.insert('play_feedback', {
+      kind: args.kind,
+      text: text.data,
+      sent_by: userId,
+      created_at: Date.now(),
+    });
+    await ctx.scheduler.runAfter(0, internal.playFeedbackIssues.open, { feedbackId });
     return null;
   },
 });
@@ -38,9 +43,10 @@ export const list = adminQuery({
   returns: paginationResultValidator(
     v.object({
       id: v.id('play_feedback'),
-      kind: kindValidator,
+      kind: feedbackKindValidator,
       text: v.string(),
       sentAt: v.number(),
+      issueUrl: v.union(v.string(), v.null()),
       sentBy: v.union(v.object({ slug: v.string(), username: v.union(v.string(), v.null()) }), v.null()),
     })
   ),
@@ -59,6 +65,7 @@ export const list = adminQuery({
           kind: row.kind,
           text: row.text,
           sentAt: row.created_at,
+          issueUrl: row.issue_url ?? null,
           sentBy: sender ? { slug: sender.slug, username: sender.username } : null,
         };
       })
@@ -67,7 +74,7 @@ export const list = adminQuery({
   },
 });
 
-/** An admin deletes feedback that is dealt with. */
+/** An admin deletes feedback that is dealt with. Its GitHub issue stays as it is. */
 export const remove = mutation({
   args: { feedbackId: v.id('play_feedback') },
   returns: v.null(),

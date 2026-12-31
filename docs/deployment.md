@@ -264,7 +264,8 @@ The publisher forwards the reserved `/__play` namespace only when the request or
 `PUBLIC_BASE_URL`. Its `GAME_SERVICE` binding targets `dunezone-game`, whose `workers_dev` and
 `preview_urls` are disabled and whose route list is empty. Unknown reserved paths never become
 SPA documents. The game Worker accepts only `/__play/health`,
-`/__play/games/:gameId/socket|provision|account-deletion|retire` and, once its `ALERT_EMAIL_TO`
+`/__play/games/:gameId/socket|provision|account-deletion|retire`, `POST /__play/feedback/issue`
+([Player feedback issues](./technical/play-bug-reports.md#player-feedback-issues)) and, once its `ALERT_EMAIL_TO`
 secret is set, `POST /__play/alerts/issues`, the Workers Issues alert relay described in
 [Play operations](./technical/play-operations.md#3-alert-routing), and `POST /__play/alerts/video-flagged`,
 which emails the same inbox when a viewer flags a video and exists only once `VIDEO_ALERT_SECRET_SHA256`

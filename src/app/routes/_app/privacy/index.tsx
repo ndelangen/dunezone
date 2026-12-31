@@ -70,7 +70,8 @@ function PrivacyPage() {
                   </List.Item>
                   <List.Item>The sign-in records needed to keep you logged in and protect your account.</List.Item>
                   <List.Item>
-                    The feedback you send us from a game, with your account. Only the people who run Dune Zone read it.
+                    Which account sent us feedback from a game. The feedback itself is public on GitHub, without your
+                    account name.
                   </List.Item>
                   <List.Item>
                     Basic technical details such as your IP address, browser, when you visited, and errors that
