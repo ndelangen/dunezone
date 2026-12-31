@@ -96,7 +96,7 @@ A Babel 8.0.6 trial on the same source reduced React Compiler success events fro
 Defaulted destructured parameters hit the upstream [React Compiler issue #36868](https://github.com/react/react/issues/36868).
 Both builds completed, so a successful build alone does not establish compatibility.
 Revisit the application upgrade when the stable compiler handles those parameters without losing optimizations.
-Run `bun run test:mutation` locally with Node 24. The artifact includes `mutation.html` and
+Run `bun run test:mutation` locally with Node 26. The artifact includes `mutation.html` and
 `mutation.json`, which identify the code changes the tests missed. The mutation score is advisory;
 an initial test failure or scanner failure still fails the reporting job. Mutation coverage stays
 in this report, while Codecov keeps ownership of ordinary code coverage.
@@ -111,7 +111,7 @@ uv pip compile --python-version 3.14 --python-platform x86_64-manylinux_2_39 \
   --output-file .github/requirements/semgrep.txt .github/requirements/semgrep.in
 ```
 
-The target matches the Ubuntu 26.04 runner's architecture, glibc and Python version. The existing
+The target matches the Ubuntu 26.04 runner's architecture and Python version; `manylinux_2_39` is a glibc floor that runner meets. The existing
 lock keeps compatible dependency versions; use `--upgrade-package NAME` when deliberately updating
 a dependency. Review version changes under the repository's dependency policy.
 
@@ -165,8 +165,10 @@ Majors stay off where a consumer cannot take them yet: the `typescript` compiler
 Babel 8 for TanStack Start, `@convex-dev/auth` 2 and overrides. Node stays on the newest line Convex
 runs `"use node"` actions on (`convex.json` `node.nodeVersion`), with `.nvmrc` and `engines` moving
 together. Ranges in `package.json` move up with each update (`rangeStrategy: bump`), so a release
-inside an existing `^` range still reaches the weekly PR instead of staying unnoticed; transitive
-packages still only move when a direct dependency or a lockfile refresh moves them.
+inside an existing `^` range still reaches the weekly PR instead of staying unnoticed. A lockfile
+refresh before 07:00 on the first day of each month moves transitive packages. The local Convex backend
+and dashboard images are left out: they move by hand together with the precompiled backend release
+in `scripts/verify-hosted-play-stack.ts`.
 Automatic merging is off. Security updates can bypass the routine schedule under Renovate's
 security-update behaviour.
 

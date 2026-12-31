@@ -1,6 +1,6 @@
 /*
  * Password secrets for the hosted-play launcher's synthetic accounts (#1493).
- * By default Convex Auth's Password checks a password with Lucia's Scrypt inside the `auth:store` mutation.
+ * By default Convex Auth's Password checks a password with scrypt (hash-wasm since @convex-dev/auth 0.0.101) inside the `auth:store` mutation.
  * On CI's macOS runner that took a median 0.2 s of the backend's function limit at every sign-in,
  * and a stall of the runner during it ended one sign-in at the limit.
  * The launcher's accounts have random 48-hex-digit passwords, 192 bits of entropy. A key derivation's work factor

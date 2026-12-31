@@ -11,6 +11,10 @@
     "enabled": true
   },
   "rangeStrategy": "bump",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 7am on the first day of the month"]
+  },
   "separateMajorMinor": false,
   "separateMultipleMajor": false,
   "vulnerabilityAlerts": {
@@ -57,9 +61,15 @@
       "allowedVersions": "<27"
     },
     {
-      "description": "engines.node follows .nvmrc through the rule above; bumping its range on every patch release would only make it claim a Node CI does not run.",
-      "matchDepTypes": ["engines"],
-      "rangeStrategy": "replace"
+      "description": "Node's type definitions follow the runtime line above.",
+      "matchPackageNames": ["@types/node"],
+      "allowedVersions": "<27"
+    },
+    {
+      "description": "The local Convex backend and dashboard images share one release with the precompiled backend that scripts/verify-hosted-play-stack.ts downloads (it names the release and both archive digests). Renovate cannot move that download, so the images move by hand with it.",
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["ghcr.io/convex/**"],
+      "enabled": false
     },
     {
       "description": "The Bun catalog moves together, to the Oxlint, Oxfmt, Rolldown and Vitest versions vite-plus pins (vite-plus/versions), because vp runs its own copies and plugin types follow its bundled Rolldown (AGENTS.md); scripts/toolchain-versions.test.ts checks them. Take it by hand from the dependency dashboard.",

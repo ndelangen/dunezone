@@ -25,7 +25,7 @@ if (!args.includes('--env-file') || !args.includes('--origin')) {
 const localEnv = parseEnv(await readFile(option('--env-file'), 'utf8'));
 const backend = new URL(required(localEnv.CONVEX_SELF_HOSTED_URL, 'CONVEX_SELF_HOSTED_URL'));
 const origin = new URL(option('--origin'));
-/* The launcher runs this file directly in Node 24. Keep the origin guard before every backend request. */
+/* The launcher runs this file directly in Node 26. Keep the origin guard before every backend request. */
 for (const [label, url] of [
   ['CONVEX_SELF_HOSTED_URL', backend],
   ['--origin', origin],
