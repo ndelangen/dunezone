@@ -13,7 +13,8 @@ type Member = {
   back?: string;
   backMode?: string;
 };
-type Supply = Member & { membersTruncated?: boolean; members?: (Member & { count: number })[] };
+type Members = (Member & { count: number })[];
+type Supply = Member & { membersTruncated?: boolean; members?: Members };
 
 function copies(count: number, total: number) {
   if (typeof count !== 'number' || count < 1 || count > 100 || count % 1 !== 0) {
@@ -49,6 +50,40 @@ export function createPieces(files: Files, draw: (this: void, count: number) => 
     return piece;
   }
 
+  function supplyDeck(name: string, members: Members, back?: string) {
+    const prints: Parameters<typeof cards.deck>[1] = [];
+    for (const member of members) {
+      copies(member.count, prints.length);
+      if (!member.asset.type.startsWith('card-')) {
+        invalidAsset('Expected a card in the deck.');
+      }
+      const print = {
+        front: member.front,
+        back,
+        asset: member.asset,
+        treachery: member.asset.type === 'card-treachery',
+      };
+      for (let i = 0; i < member.count; i++) {
+        prints.push(print);
+      }
+    }
+    /* Even a one-card supply deck starts face down. */
+    const deck = cards.deck(name, prints);
+    deck.Transform.rotZ = 180;
+    return deck;
+  }
+
+  function bundle(name: string, members: Members, edge?: string) {
+    const contents: GObjectData[] = [];
+    for (const member of members) {
+      copies(member.count, contents.length);
+      for (let i = 0; i < member.count; i++) {
+        contents.push(token(member, edge));
+      }
+    }
+    return cases.bag(name, contents);
+  }
+
   function asset(supply: Supply & { asset: { type: `token-${string}` } }, edge?: string): ReturnType<typeof token>;
   function asset(supply: Supply, edge?: string): GObjectData;
   function asset(supply: Supply, edge?: string) {
@@ -71,36 +106,7 @@ export function createPieces(files: Files, draw: (this: void, count: number) => 
     if (!supply.members || supply.members.length === 0) {
       invalidAsset('The container is empty.');
     }
-    if (type === 'deck') {
-      const prints: Parameters<typeof cards.deck>[1] = [];
-      for (const member of supply.members) {
-        copies(member.count, prints.length);
-        if (!member.asset.type.startsWith('card-')) {
-          invalidAsset('Expected a card in the deck.');
-        }
-        const print = {
-          front: member.front,
-          back: supply.back,
-          asset: member.asset,
-          treachery: member.asset.type === 'card-treachery',
-        };
-        for (let i = 0; i < member.count; i++) {
-          prints.push(print);
-        }
-      }
-      // Even a one-card supply deck starts face down.
-      const deck = cards.deck(name, prints);
-      deck.Transform.rotZ = 180;
-      return deck;
-    }
-    const contents: GObjectData[] = [];
-    for (const member of supply.members) {
-      copies(member.count, contents.length);
-      for (let i = 0; i < member.count; i++) {
-        contents.push(token(member, edge));
-      }
-    }
-    return cases.bag(name, contents);
+    return type === 'deck' ? supplyDeck(name, supply.members, supply.back) : bundle(name, supply.members, edge);
   }
   return { ...models, ...cases, ...tiles, ...cards, ...createPrints(files), tint, asset };
 }

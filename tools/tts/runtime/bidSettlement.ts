@@ -113,7 +113,11 @@ export function createBidSettlement(services: SettlementServices) {
     return choosing(bid) ?? (payment && paying.has(payment));
   }
 
-  // Any helper can open the picker. Charge only the winner's reserve.
+  function validPayee(value: number | string, winner: number, stations: Stations): value is number {
+    return typeof value === 'number' && (value === 0 || (value !== winner && !!stations[String(value)]));
+  }
+
+  /* Any helper can open the picker. Charge only the winner's reserve. */
   function select(
     play: BidTable,
     bid: Round,
@@ -127,13 +131,18 @@ export function createBidSettlement(services: SettlementServices) {
     }
     const picker = choosing(bid);
     const actor = services.viewer(color);
-    if (value === undefined && !picker && actor !== undefined) {
-      choice = { bid, color, actor, seat: bid.high, lot: bid.lot, price: bid.amount };
-    } else if (value !== undefined && picker?.color === color) {
-      cancel();
-      if (update && typeof value === 'number' && (value === 0 || (value !== bid.high && stations[String(value)]))) {
-        pay(play, bid, value, update, color);
+    if (value === undefined) {
+      if (!picker && actor !== undefined) {
+        choice = { bid, color, actor, seat: bid.high, lot: bid.lot, price: bid.amount };
       }
+      return;
+    }
+    if (picker?.color !== color) {
+      return;
+    }
+    cancel();
+    if (update && validPayee(value, bid.high, stations)) {
+      pay(play, bid, value, update, color);
     }
   }
 

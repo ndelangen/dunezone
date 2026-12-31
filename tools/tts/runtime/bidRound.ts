@@ -67,12 +67,7 @@ export function canOpen(play: BidTable, bid?: Round) {
   }
   // Corrections can undo the last pass but leave it in the journal.
   const history = play.auction.history;
-  return (
-    play.auction.prepared !== undefined ||
-    !history ||
-    history.length === 0 ||
-    history[history.length - 1].events.length === 0
-  );
+  return play.auction.prepared !== undefined || !history || history.length === 0 || history.at(-1)!.events.length === 0;
 }
 
 export function chooseOpener(play: BidTable, bid: Round, seat: number, eligible: Eligible) {
@@ -108,11 +103,13 @@ export function challengers(bid: Round, eligible: Eligible) {
 
 function submit(bid: Round, seat: number, action?: string): BidEvent | undefined {
   if (bid.start && bid.amount !== undefined) {
-    (bid.offers ??= {})[String(seat)] = bid.amount;
+    bid.offers ??= {};
+    bid.offers[String(seat)] = bid.amount;
     return { kind: 'bid', seat, amount: bid.amount };
   }
   if (action && bid.high !== seat) {
-    (bid.passed ??= {})[String(seat)] = true;
+    bid.passed ??= {};
+    bid.passed[String(seat)] = true;
     return { kind: action === 'skip' ? 'skip' : 'pass', seat };
   }
 }
@@ -184,6 +181,29 @@ export function createBidRound(nextSeat: NextSeat) {
     return event ?? { kind: 'back', seat };
   }
 
+  function correctTurn(play: BidTable, bid: Round, eligible: Eligible, command: string, color: PlayerColor) {
+    switch (command) {
+      case 'pause':
+        bid.paused = true;
+        return;
+      case 'resume':
+        bid.paused = undefined;
+        return reconcile(play, bid, eligible);
+      case 'skip':
+        return advance(play, bid, eligible, command);
+      case 'confirm': {
+        if (!bid.high) {
+          return;
+        }
+        const event = bid.start && advance(play, bid, eligible);
+        bid.turn = undefined;
+        return event;
+      }
+      case 'back':
+        return back(play, bid, eligible, color);
+    }
+  }
+
   function moderate(play: BidTable, bid: Round, eligible: Eligible, command: string, color: PlayerColor) {
     if (command === 'restart' && bid.lot) {
       const first = bid.opener && eligible[bid.opener] ? bid.opener : nextSeat(play, eligible, bid.opener);
@@ -196,24 +216,7 @@ export function createBidRound(nextSeat: NextSeat) {
       bid.paused = undefined;
       bid.unsold = true;
     }
-    let event: BidEvent | undefined;
-    if (bid.turn) {
-      if (command === 'pause') {
-        bid.paused = true;
-      } else if (command === 'resume') {
-        bid.paused = undefined;
-        event = reconcile(play, bid, eligible);
-      } else if (command === 'skip') {
-        event = advance(play, bid, eligible, command);
-      } else if (command === 'confirm' && bid.high) {
-        if (bid.start) {
-          event = advance(play, bid, eligible);
-        }
-        bid.turn = undefined;
-      } else if (command === 'back') {
-        event = back(play, bid, eligible, color);
-      }
-    }
+    const event = bid.turn ? correctTurn(play, bid, eligible, command, color) : undefined;
     return { bid, event };
   }
 

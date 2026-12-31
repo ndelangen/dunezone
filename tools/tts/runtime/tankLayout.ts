@@ -30,7 +30,7 @@ function grid(count: number, width: number, depth: number, limit: number) {
   return { step, columns };
 }
 
-// Keep portraits at one size through two rows, with troops along their north edge.
+/* Keep portraits at one size through two rows, with troops along their north edge. */
 export function positions(vats: Vats, angle: number, count: number, scale: number, piles: number, leaders: number) {
   const span = (vats.halfAngle * 2) / count;
   const width = span * vats.inner - 0.24;
@@ -42,9 +42,19 @@ export function positions(vats: Vats, angle: number, count: number, scale: numbe
   const size = Math.min(portrait, (depth - troopDepth) / Math.max(1, rows));
   const top = -(troopDepth + rows * size) / 2;
 
-  // If any corner crosses a divider or rim, bend the entire bay along the arc.
+  /* If any corner crosses a divider or rim, bend the entire bay along the arc. */
   const [originX, , originZ] = vats.pose(angle);
   let straight = true;
+  function crossesEdge(x: number, z: number, radius: number) {
+    const r = Math.sqrt(x * x + z * z);
+    if (r - radius < vats.front || r + radius > vats.back) {
+      return true;
+    }
+    const side = Math.abs(x * Math.cos(angle) + z * Math.sin(angle));
+    const along = x * Math.sin(angle) - z * Math.cos(angle);
+    return along * Math.sin(span / 2) - side * Math.cos(span / 2) < radius + 0.04;
+  }
+
   function offsets(total: number, across: number, pitch: number, start: number, radius: number) {
     const result: Offset[] = [];
     for (let i = 0; i < total; i++) {
@@ -55,14 +65,7 @@ export function positions(vats: Vats, angle: number, count: number, scale: numbe
       const dz = start + (row + 0.5) * pitch;
       const x = originX + dx;
       const z = originZ - dz;
-      const r = Math.sqrt(x * x + z * z);
-      const side = Math.abs(x * Math.cos(angle) + z * Math.sin(angle));
-      const along = x * Math.sin(angle) - z * Math.cos(angle);
-      if (
-        r - radius < vats.front ||
-        r + radius > vats.back ||
-        along * Math.sin(span / 2) - side * Math.cos(span / 2) < radius + 0.04
-      ) {
+      if (crossesEdge(x, z, radius)) {
         straight = false;
       }
       result.push({ x, z, dx, dz });
@@ -83,7 +86,8 @@ export function positions(vats: Vats, angle: number, count: number, scale: numbe
   return { step, size, troops: troops.map((point) => place(point)), portraits: portraits.map((point) => place(point)) };
 }
 
-// Turning over a troop can change its role. Keep both faces separate even if they share a reserve.
+/* Turning over a troop can change its role.
+   Keep both faces separate even if they share a reserve. */
 function byFace({ kinds, troops }: Group) {
   const piles: GObject[][] = [];
   for (const kind of kinds) {
@@ -103,7 +107,8 @@ function byFace({ kinds, troops }: Group) {
 }
 
 function stack(pile: GObject[], point: Point, step: number, settled: Settled) {
-  // A native stack pivots at the bottom tile. Wait for every moving piece before merging.
+  /* A native stack pivots at the bottom tile.
+     Wait for every moving piece before merging. */
   let height = 0.57;
   let moving = false;
   for (const piece of pile) {
@@ -114,7 +119,8 @@ function stack(pile: GObject[], point: Point, step: number, settled: Settled) {
     height += 0.1 * piece.getScale().y * quantity(piece);
     height += 0.03;
   }
-  // putObject can replace both GUIDs. Rescan before the next merge.
+  /* putObject can replace both GUIDs.
+     Rescan before the next merge. */
   if (!moving && pile.length > 1 && pile[0].putObject(pile[1])) {
     settled(true);
   }

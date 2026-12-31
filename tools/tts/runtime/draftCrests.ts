@@ -13,6 +13,18 @@ function moved(item: Item, tile: Tile) {
   return item.p[0] !== tile.x || item.p[2] !== tile.z || item.diameter !== tile.diameter;
 }
 
+function needsReplacement(item: Item, family: Family, tile: Tile | undefined, filtering: boolean, changed?: Family) {
+  if (
+    tile?.family !== family ||
+    item.object.isDestroyed() ||
+    item.choice !== variant(family).id ||
+    family === changed
+  ) {
+    return true;
+  }
+  return (item.arriving && (filtering || moved(item, tile))) || (filtering && motion.busy(item.object));
+}
+
 export function createDraftCrests(
   { pieces, medal, rack }: Kit,
   layout: Layout,
@@ -86,7 +98,7 @@ export function createDraftCrests(
       '\nhttps://dune.zone/factions/' +
       row.slug;
     const entering = delay !== undefined && Time?.time !== undefined;
-    const item = put(key, data, tile.x, 0.65, tile.z, 180, family, entering);
+    const item = put(key, data, tile.x, 0.65, tile.z, 180, { family, entering });
     item.small = tile.offPage;
     item.diameter = tile.diameter;
     if (entering) {
@@ -98,7 +110,7 @@ export function createDraftCrests(
     return item;
   }
 
-  // Selection names stay with the row. Search hints follow their crests into the draw.
+  /* Selection names stay with the row. Search hints follow their crests into the draw. */
   function captions(s: Draft, plan: Plan<Family>) {
     const used: Record<string, boolean> = {};
     function caption(key: string, text: string, x: number, z: number, size: number) {
@@ -110,7 +122,7 @@ export function createDraftCrests(
         write(key, text);
       }
     }
-    for (const tile of Object.values(plan.byKey)) {
+    function captionTile(tile: Tile) {
       const family = tile.family;
       const row = variant(family);
       const hint = s.search !== '' && s.matches > 1 && s.matches <= 8 && !tile.offPage;
@@ -126,6 +138,9 @@ export function createDraftCrests(
         caption('picked:' + tile.name, short(row.name, limit), tile.x, z, plan.count > 10 ? 25 : 32);
       }
     }
+    for (const tile of Object.values(plan.byKey)) {
+      captionTile(tile);
+    }
     for (const key of Object.keys(objects)) {
       if (!used[key] && (key.startsWith('caption:') || key.startsWith('picked:'))) {
         remove(key);
@@ -133,7 +148,23 @@ export function createDraftCrests(
     }
   }
 
-  // Return displaced crests to the rack before filling the new slots.
+  function exitDelay(item: Item, page: number, plan: Plan<Family>, direction?: number) {
+    const o = item.object;
+    if (
+      item.arriving ||
+      o.isDestroyed() ||
+      motion.busy(o) ||
+      item.family?.enabled ||
+      item.family?.page === page ||
+      !layout.clearOfResults(o, plan)
+    ) {
+      return;
+    }
+    const index = taggedSeat(item.key, 'crest:') ?? 1;
+    return (direction === -1 ? layout.pageSize - index : index - 1) * 0.004;
+  }
+
+  /* Return displaced crests to the rack before filling the new slots. */
   function displace(s: Draft, plan: Plan<Family>, filtering: boolean, direction?: number, changed?: Family) {
     const visible = new Set<Family>();
     const removed: Item[] = [];
@@ -141,41 +172,20 @@ export function createDraftCrests(
       if (item.family) {
         const tile = plan.byKey[item.key];
         visible.add(item.family);
-        if (
-          !tile ||
-          tile.family !== item.family ||
-          item.object.isDestroyed() ||
-          item.choice !== variant(item.family).id ||
-          item.family === changed ||
-          (item.arriving && (filtering || moved(item, tile))) ||
-          (filtering && motion.busy(item.object))
-        ) {
+        if (needsReplacement(item, item.family, tile, filtering, changed)) {
           removed.push(item);
         }
       }
     }
     for (const item of removed) {
-      let delay: number | undefined;
-      const o = item.object;
-      if (
-        !item.arriving &&
-        !o.isDestroyed() &&
-        !motion.busy(o) &&
-        !item.family?.enabled &&
-        item.family?.page !== s.page &&
-        layout.clearOfResults(o, plan)
-      ) {
-        const index = taggedSeat(item.key, 'crest:') ?? 1;
-        delay = (direction === -1 ? layout.pageSize - index : index - 1) * 0.004;
-      }
-      remove(item.key, delay);
+      remove(item.key, exitDelay(item, s.page, plan, direction));
     }
     return { visible, removed: removed.length };
   }
 
-  function show(s: Draft, highlight?: Family, direction?: number, filtering = false, changed?: Family) {
+  /* Players can search and pick while artwork downloads. Only spawn tokens with pinned artwork. */
+  function readyPlan(s: Draft) {
     const plan = layout.plan(s);
-    // Let players search and pick while downloads finish. Only spawn tokens with pinned artwork.
     delete s.waitingForCrests;
     if (s.fetchingCrests) {
       for (const tile of Object.values(plan.byKey)) {
@@ -185,38 +195,51 @@ export function createDraftCrests(
         }
       }
     }
+    return plan;
+  }
+
+  function reposition(item: Item, tile: Tile, filtering: boolean, selected: boolean) {
+    if (!moved(item, tile)) {
+      if (selected) {
+        item.object.highlightOn(pieces.tint(brass), 1.6);
+        home(item);
+      }
+      return;
+    }
+    item.p = vector(tile.x, 0.65, tile.z);
+    item.diameter = tile.diameter;
+    const r = tile.diameter / 2;
+    item.object.setScale(vector(r, 1, r));
+    if (filtering) {
+      motion.unpark(item.object, item.p, vector(0, 180, 0));
+    } else {
+      home(item);
+    }
+  }
+
+  function entranceDelay(s: Draft, slot: number, direction: number, removed: number) {
+    const n = s.pages[s.page - 1].length;
+    const delay = (direction > 0 ? slot - 1 : n - slot) * Math.min(0.033, 1.12 / Math.max(n, 1));
+    return removed > 0 ? delay + rack.exitDuration : delay;
+  }
+
+  function show(s: Draft, highlight?: Family, direction?: number, filtering = false, changed?: Family) {
+    const plan = readyPlan(s);
     rack.finishExits();
     const { visible, removed } = displace(s, plan, filtering, direction, changed);
     for (const tile of Object.values(plan.byKey)) {
-      const family = tile.family;
-      const slot = family.slot ?? 1;
       const item = objects[tile.key];
-      if (!item) {
-        let delay: number | undefined;
-        if (direction !== undefined && !visible.has(family)) {
-          const n = s.pages[s.page - 1].length;
-          delay = (direction > 0 ? slot - 1 : n - slot) * Math.min(0.033, 1.12 / Math.max(n, 1));
-          if (removed > 0) {
-            delay += rack.exitDuration;
-          }
-        }
-        const fresh = display(tile, family === highlight, delay, direction);
-        if (filtering && plan.choices > 1 && !visible.has(family)) {
+      const selected = tile.family === highlight;
+      if (item !== undefined) {
+        reposition(item, tile, filtering, selected);
+      } else {
+        const slot = tile.family.slot ?? 1;
+        const entering = !visible.has(tile.family);
+        const delay = direction !== undefined && entering ? entranceDelay(s, slot, direction, removed) : undefined;
+        const fresh = display(tile, selected, delay, direction);
+        if (filtering && plan.choices > 1 && entering) {
           grow(fresh, slot);
         }
-      } else if (moved(item, tile)) {
-        item.p = vector(tile.x, 0.65, tile.z);
-        item.diameter = tile.diameter;
-        const r = tile.diameter / 2;
-        item.object.setScale(vector(r, 1, r));
-        if (filtering) {
-          motion.unpark(item.object, item.p, vector(0, 180, 0));
-        } else {
-          home(item);
-        }
-      } else if (family === highlight) {
-        item.object.highlightOn(pieces.tint(brass), 1.6);
-        home(item);
       }
     }
     captions(s, plan);

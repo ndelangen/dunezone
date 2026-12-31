@@ -119,9 +119,10 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
     y: number,
     z: number,
     angle?: number,
-    family?: Family,
-    entering?: boolean
+    crest?: { family: Family; entering: boolean }
   ) {
+    const family = crest?.family;
+    const entering = crest?.entering;
     remove(key);
     position(data, x, entering ? -3 : y, z, angle ?? data.Transform.rotY ?? 0);
     data.GMNotes = prefix + key;
@@ -178,6 +179,16 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
     write('status', text);
   }
 
+  function collectOrigins() {
+    const draw: Draw = { claim, origins: {} };
+    for (const item of Object.values(objects)) {
+      if (item.choice !== undefined && !item.object.isDestroyed()) {
+        draw.origins[item.choice] = { p: item.p, radius: item.object.getScale().x };
+      }
+    }
+    return draw;
+  }
+
   function deal(s: Draft) {
     if (s.fetchingCrests && s.families.some((family) => family.enabled && !family.linked)) {
       return message('Loading selected factions');
@@ -190,12 +201,7 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
     }
     s.picks = [];
     s.offers = [];
-    const draw: Draw = { claim, origins: {} };
-    for (const item of Object.values(objects)) {
-      if (item.choice !== undefined && !item.object.isDestroyed()) {
-        draw.origins[item.choice] = { p: item.p, radius: item.object.getScale().x };
-      }
-    }
+    const draw = collectOrigins();
     for (let i = 0; i < count; i++) {
       const [row] = pool.splice(random(pool.length) - 1, 1);
       s.picks.push({ ready: false, ...row });

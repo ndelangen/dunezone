@@ -130,26 +130,69 @@ function leave(container: GObject, object: GObject) {
   }, 1);
 }
 
+/* Legacy queues saved the five-unit staging offset. Staging now needs the actual destination. */
+function restoreQueue(play: Play) {
+  for (const data of play.queue ?? []) {
+    if ((tokenCase(data.GMNotes) || looseDiscovery(data.GMNotes)) && data.Transform.posY < 0) {
+      data.Transform.posY += 5;
+    }
+  }
+}
+
+function restorePieces(play: Play, docked: boolean, animate?: boolean) {
+  const cases: GObject[] = [];
+  const plates: Row = {};
+  const rising: GObject[] = [];
+  function restorePiece(piece: GObject) {
+    const tag = piece.getGMNotes();
+    const isCase = tokenCase(tag);
+    const slot = taggedSeat(tag, slotTag);
+    if (slot !== undefined) {
+      piece.interactable = false;
+      plates[slot] = piece;
+      return;
+    }
+    if (!isCase && (!looseDiscovery(tag) || piece.memo === drawn)) {
+      return;
+    }
+    if (defer(play, tag, docked)) {
+      motion.stow(piece);
+      return;
+    }
+    if (isCase) {
+      cases.push(piece);
+      if (animate && motion.stowed(piece)) {
+        rising.push(piece);
+      }
+    }
+    motion.unstow(piece, true);
+  }
+  for (const piece of getObjects()) {
+    restorePiece(piece);
+  }
+  return { cases, plates, rising };
+}
+
 export function createDiscoveries(services: Services) {
   const { medal, vats, matches } = services;
   const { collect, plan } = createCases(services);
 
-  /* Older saves centered just the supplied cases. Fill empty positions with plates that players can't search. */
-  function arrange(play: Play, cases: GObject[], plates: Row, animate?: boolean) {
-    if (cases.length > slots.length) {
-      return;
+  function fitCase(piece: GObject) {
+    const mesh: { MeshURL?: string } | undefined = piece.getData().CustomMesh;
+    if (mesh && matches(mesh.MeshURL, '/obj/cases/reserve.obj')) {
+      const scale = piece.getScale();
+      if (scale.x > 0.72) {
+        piece.setScale(vector(0.72, scale.y, 0.72));
+      }
     }
+  }
+
+  function caseRow(play: Play, cases: GObject[]) {
     const row: Row = {};
     const other: GObject[] = [];
     for (const piece of cases) {
       const slot = slotFor(play, piece);
-      const mesh: { MeshURL?: string } | undefined = piece.getData().CustomMesh;
-      if (mesh && matches(mesh.MeshURL, '/obj/cases/reserve.obj')) {
-        const scale = piece.getScale();
-        if (scale.x > 0.72) {
-          piece.setScale(vector(0.72, scale.y, 0.72));
-        }
-      }
+      fitCase(piece);
       if (slot !== undefined && !row[slot]) {
         row[slot] = piece;
       } else {
@@ -162,6 +205,15 @@ export function createDiscoveries(services: Services) {
         row[i] = other.shift();
       }
     }
+    return row;
+  }
+
+  /* Older saves centered just the supplied cases. Fill empty positions with plates that players can't search. */
+  function arrange(play: Play, cases: GObject[], plates: Row, animate?: boolean) {
+    if (cases.length > slots.length) {
+      return;
+    }
+    const row = caseRow(play, cases);
     for (let i = 1; i <= slots.length; i++) {
       const [x, y, z, yaw] = vats.pose(vats.decksAngle + (i - 2) * vats.drawStep, vats.drawRadius);
       const piece = row[i];
@@ -188,36 +240,8 @@ export function createDiscoveries(services: Services) {
 
   function start(play: Play, docked: boolean, animate?: boolean) {
     play.discoveriesShown = play.discoveriesShown || reachedSpice(play);
-    /* Legacy queues saved the five-unit staging offset. Staging now needs the actual destination. */
-    for (const data of play.queue ?? []) {
-      if ((tokenCase(data.GMNotes) || looseDiscovery(data.GMNotes)) && data.Transform.posY < 0) {
-        data.Transform.posY += 5;
-      }
-    }
-    const cases: GObject[] = [];
-    const plates: Row = {};
-    const rising: GObject[] = [];
-    for (const piece of getObjects()) {
-      const tag = piece.getGMNotes();
-      const isCase = tokenCase(tag);
-      const slot = taggedSeat(tag, slotTag);
-      if (slot !== undefined) {
-        piece.interactable = false;
-        plates[slot] = piece;
-      } else if (isCase || (looseDiscovery(tag) && piece.memo !== drawn)) {
-        if (defer(play, tag, docked)) {
-          motion.stow(piece);
-        } else {
-          if (isCase) {
-            cases.push(piece);
-            if (animate && motion.stowed(piece)) {
-              rising.push(piece);
-            }
-          }
-          motion.unstow(piece, true);
-        }
-      }
-    }
+    restoreQueue(play);
+    const { cases, plates, rising } = restorePieces(play, docked, animate);
     if (docked && !play.queue) {
       arrange(play, cases, plates, animate);
     }

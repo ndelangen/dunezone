@@ -51,6 +51,31 @@ function outside(p: Vector, x: number, z: number, radius: number) {
   return (p.x - x) ** 2 + (p.z - z) ** 2 > radius ** 2;
 }
 
+function resultCaption(kind: GameResultKind) {
+  if (kind === 'alliance') {
+    return 'Alliance won';
+  }
+  return kind === 'faction' ? 'Winner' : 'No winner';
+}
+
+function wreathLabel({ result, suddenDeath }: Play, names: string[]) {
+  if (result) {
+    const sentence = describeResult(resultKindForCount(names.length)!, names);
+    return {
+      caption: resultCaption(result.kind),
+      hint: `${sentence}. ${result.by} declared the result. Flip to continue playing.`,
+    };
+  }
+  if (names.length > 0) {
+    return {
+      caption: names.length === 1 ? 'One faction' : names.length + ' allies',
+      hint: 'Add crests, flip to declare victory or turn to cancel.',
+    };
+  }
+  const source = suddenDeath ? 'the rim' : 'the turn track';
+  return { caption: 'Victory', hint: `Drop crests from ${source} here. Flip with no crests to declare no winner.` };
+}
+
 export function createResult({ axis, pieces, order, ring, table }: Services) {
   const x = -axis;
   const z = axis;
@@ -94,18 +119,8 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
   function show(play: Play) {
     const { result } = play;
     const chosen = result?.seats ?? nominees;
-    let caption = 'Victory';
-    const source = play.suddenDeath ? 'the rim' : 'the turn track';
-    let hint = `Drop crests from ${source} here. Flip with no crests to declare no winner.`;
     const names = chosen.map((seat) => name(seat));
-    if (result) {
-      caption = result.kind === 'alliance' ? 'Alliance won' : result.kind === 'faction' ? 'Winner' : 'No winner';
-      const sentence = describeResult(resultKindForCount(names.length)!, names);
-      hint = `${sentence}. ${result.by} declared the result. Flip to continue playing.`;
-    } else if (chosen.length > 0) {
-      caption = chosen.length === 1 ? 'One faction' : chosen.length + ' allies';
-      hint = 'Add crests, flip to declare victory or turn to cancel.';
-    }
+    const { caption, hint } = wreathLabel(play, names);
     const coin = parts.coin;
     coin.setName(caption);
     coin.setDescription(hint);
@@ -115,6 +130,10 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     const size = Math.min(1, 17 / title.length);
     parts.title.setScale(vector(size, size, size));
     parts.title.TextTool?.setValue(title);
+    showCrests(chosen, names, result ? hint : undefined);
+  }
+
+  function showCrests(chosen: number[], names: string[], resultHint?: string) {
     const keep: Record<string, boolean> = { coin: true, title: true };
     const width = chosen.length <= 2 ? 1.24 : 0.84;
     for (let i = 0; i < chosen.length; i++) {
@@ -124,8 +143,8 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
       data.HideWhenFaceDown = false;
       const crest = part(key, data, spot(i, chosen.length));
       crest.setScale(vector(width / 2, 1, width / 2));
-      crest.setDescription(result ? hint : 'Move this crest away to withdraw the nomination.');
-      if (result) {
+      crest.setDescription(resultHint ?? 'Move this crest away to withdraw the nomination.');
+      if (resultHint !== undefined) {
         crest.highlightOn(gold);
       } else {
         crest.highlightOff();
@@ -142,15 +161,7 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     }
   }
 
-  function phase(play: Play) {
-    const active = available(play);
-    // Older saves included unfinished nominations. Only declared results persist.
-    play.ending = undefined;
-    nominees = [];
-    parts = {};
-    rows = {};
-    rimSeats = {};
-    turning = false;
+  function restorePieces(play: Play, active: boolean) {
     for (const piece of getObjects()) {
       const tag = piece.getGMNotes();
       if (active && play.suddenDeath) {
@@ -168,6 +179,18 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
         }
       }
     }
+  }
+
+  function phase(play: Play) {
+    const active = available(play);
+    /* Older saves included unfinished nominations. Only declared results persist. */
+    play.ending = undefined;
+    nominees = [];
+    parts = {};
+    rows = {};
+    rimSeats = {};
+    turning = false;
+    restorePieces(play, active);
     if (!active) {
       play.result = undefined;
       return;
@@ -231,6 +254,38 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     }
   }
 
+  function withdraw(seat: number, p: Vector) {
+    const index = nominees.indexOf(seat);
+    if (index < 0) {
+      return;
+    }
+    const point = spot(index, nominees.length);
+    if (outside(p, point[0], point[2], 0.55)) {
+      nominees.splice(index, 1);
+    }
+  }
+
+  function onWreath(coin: GObject, p: Vector) {
+    if (hasHolder(coin.held_by_color) || table.privateZone(coin)) {
+      return false;
+    }
+    const q = coin.getPosition();
+    return !outside(p, q.x, q.z, 0.96) && !outside(q, x, z, 0.4);
+  }
+
+  function nominate(piece: GObject, play: Play, color: PlayerColor, seat: number) {
+    /* Return the public crest without changing its readiness. */
+    if (play.suddenDeath) {
+      ring.home(piece, play, seat);
+    } else {
+      order.phase(play);
+    }
+    if (!play.result && !turning && table.participating(color) && !nominees.includes(seat)) {
+      nominees.push(seat);
+      show(play);
+    }
+  }
+
   function drop(piece: GObject, play: Play, color: PlayerColor) {
     const coin = parts.coin;
     if (!coin || coin.isDestroyed()) {
@@ -244,35 +299,16 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     const p = piece.getPosition();
     if (key !== undefined && !Number.isNaN(Number(key))) {
       if (!play.result && table.participating(color)) {
-        const index = nominees.indexOf(Number(key));
-        if (index >= 0) {
-          const point = spot(index, nominees.length);
-          if (outside(p, point[0], point[2], 0.55)) {
-            nominees.splice(index, 1);
-          }
-        }
+        withdraw(Number(key), p);
       }
       show(play);
       return true;
     }
     const seat = play.suddenDeath ? rimSeats[piece.getGUID()] : order.seat(piece);
-    if (seat === undefined || !rows[seat] || hasHolder(coin.held_by_color) || table.privateZone(coin)) {
+    if (seat === undefined || !rows[seat] || !onWreath(coin, p)) {
       return;
     }
-    const q = coin.getPosition();
-    if (outside(p, q.x, q.z, 0.96) || outside(q, x, z, 0.4)) {
-      return;
-    }
-    // Return the public crest without changing its readiness.
-    if (play.suddenDeath) {
-      ring.home(piece, play, seat);
-    } else {
-      order.phase(play);
-    }
-    if (!play.result && !turning && table.participating(color) && !nominees.includes(seat)) {
-      nominees.push(seat);
-      show(play);
-    }
+    nominate(piece, play, color, seat);
     return true;
   }
 
@@ -297,17 +333,21 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     }
   }
 
+  function afterTurn(piece: GObject, update: (this: void) => void) {
+    Wait.frames(() => {
+      if (!piece.isDestroyed() && keyOf(piece)) {
+        update();
+      }
+    }, 16);
+  }
+
   function rotate(piece: GObject, flip: number, oldFlip: number, play: Play, color: PlayerColor) {
     const key = keyOf(piece);
     if (key === undefined) {
       return;
     }
     if (key !== 'coin') {
-      Wait.frames(() => {
-        if (!piece.isDestroyed() && keyOf(piece)) {
-          show(play);
-        }
-      }, 16);
+      afterTurn(piece, () => show(play));
       return true;
     }
     if (turning) {
@@ -315,11 +355,7 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     }
     const p = piece.getPosition();
     if (hasHolder(piece.held_by_color) || table.privateZone(piece) || outside(p, x, z, 0.4)) {
-      Wait.frames(() => {
-        if (!piece.isDestroyed() && keyOf(piece)) {
-          home(piece);
-        }
-      }, 16);
+      afterTurn(piece, () => home(piece));
       return true;
     }
     turning = true;
@@ -331,12 +367,10 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
       }
       show(play);
     }
-    Wait.frames(() => {
-      if (!piece.isDestroyed() && keyOf(piece)) {
-        turning = false;
-        home(piece);
-      }
-    }, 16);
+    afterTurn(piece, () => {
+      turning = false;
+      home(piece);
+    });
     return true;
   }
 

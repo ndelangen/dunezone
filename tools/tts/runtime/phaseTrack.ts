@@ -43,14 +43,18 @@ export function phaseLabel(text: string) {
   const plain = stripMarkup(text);
   let name = '';
   let gap = false;
-  for (let i = 0; i < plain.length; i++) {
-    const space = ' \t\r\n\v\f'.includes(plain[i]);
+  for (const char of plain) {
+    const space = ' \t\r\n\v\f'.includes(char);
     if (!gap || !space) {
-      name += space ? ' ' : plain[i];
+      name += space ? ' ' : char;
     }
     gap = space;
   }
   return name;
+}
+
+function continuation(byte: number) {
+  return byte >= 128 && byte <= 191;
 }
 
 /* Match the saved track's byte limit. In Lua, drop the last UTF-8 lead byte and its continuations together. */
@@ -59,7 +63,7 @@ export function shortTitle(name: string) {
     return name;
   }
   let end = 31;
-  while (end > 0 && name.charCodeAt(end - 1) >= 128 && name.charCodeAt(end - 1) <= 191) {
+  while (end > 0 && continuation(name.charCodeAt(end - 1))) {
     end--;
   }
   const lead = name.charCodeAt(end - 1);
@@ -130,6 +134,12 @@ function suddenPhases(play: PhasePlay): PhaseEntry[] | undefined {
   }
 }
 
+function resume(play: PhasePlay) {
+  if (play.phases && play.opening && !setup(play)) {
+    play.phaseStep = skipStorm(play, play.phaseStep ?? 0, 1);
+  }
+}
+
 export function createTrack(lastTurn: number, order: Arrange) {
   const suddenStart = lastTurn * suddenLength;
 
@@ -137,12 +147,6 @@ export function createTrack(lastTurn: number, order: Arrange) {
     if (play.phases && play.phases.length > 0) {
       order(play.phases, play.storm, play.count);
       play.phaseStep = skipStorm(play, 0, 1);
-    }
-  }
-
-  function resume(play: PhasePlay) {
-    if (play.phases && play.opening && !setup(play)) {
-      play.phaseStep = skipStorm(play, play.phaseStep ?? 0, 1);
     }
   }
 

@@ -56,6 +56,21 @@ test.each([false, true])(
   }
 );
 
+test('a case shows the first tile or card back and leaves empty cases unprinted', () => {
+  const mesh = 'b'.repeat(64) + '.obj';
+  const files = createFiles({
+    '/obj/cases/reserve.obj': mesh,
+    '/obj/cases/spice.obj': mesh,
+    '/obj/cases/collider.obj': mesh,
+  });
+  const pieces = createPieces(files, () => 1);
+  const card = pieces.asset({ front, back, asset: treachery });
+  const spice = pieces.spice(front);
+  expect(pieces.bag('Cards', [card, spice]).CustomMesh?.DiffuseURL).toBe(images + 'cards/treachery/back.jpg');
+  expect(pieces.bag('Spice', [spice, card]).CustomMesh?.DiffuseURL).toBe(spice.CustomImage.ImageURL);
+  expect(pieces.bag('Empty', []).CustomMesh?.DiffuseURL).toBeUndefined();
+});
+
 test('a one-card supply starts face down and only its memo sets battle priority', () => {
   const pieces = createPieces(createFiles({}), () => 1);
   const card = pieces.asset({

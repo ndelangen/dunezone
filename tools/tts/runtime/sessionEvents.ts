@@ -14,7 +14,10 @@ import type { Play as TankPlay } from './tankPieces';
 import type { WelcomeState } from './welcomeLayout';
 import type { WheelPlay } from './wheelState';
 
-// Each module sees only the part of the save it uses. Events pass the same table to all of them.
+/*
+ * Each module sees only the part of the save it uses.
+ * Events pass the same table to all of them.
+ */
 export type EventPlay = PhasePlay &
   Parameters<SessionModules['opening']['start']>[0] &
   BattlePlay &
@@ -49,6 +52,10 @@ function clicked(button: string) {
   return button === '-1' || button === '1';
 }
 
+function changedSeats(player?: Player, previous?: Player) {
+  return player && previous && player.color !== previous.color;
+}
+
 export function createSessionEvents(modules: SessionModules, session: EventSession, actions: EventActions) {
   const {
     setupProgress,
@@ -72,13 +79,14 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   function onPlayerTurn(player: Player, previous?: Player) {
     bids.journal.changed();
     const { play } = session.state;
-    if (play) {
-      if (player && previous && player.color !== previous.color) {
-        play.paymentTurn = (play.paymentTurn ?? 0) + 1;
-      }
-      firstStorm.changed(play, true);
-      prediction.changed(play);
+    if (!play) {
+      return;
     }
+    if (changedSeats(player, previous)) {
+      play.paymentTurn = (play.paymentTurn ?? 0) + 1;
+    }
+    firstStorm.changed(play, true);
+    prediction.changed(play);
   }
 
   function onPlayerConnect() {
@@ -112,7 +120,10 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     }
     if (swapping(session.state)) {
       modules.swapping.check(session.state, color);
-      // Grey doesn't identify the vacated seat. Read the updated roster on the next frame.
+      /*
+       * Grey doesn't identify the vacated seat.
+       * Read the updated roster on the next frame.
+       */
       Wait.frames(() => modules.swapping.check(session.state as SwapState), 1);
     }
   }
@@ -140,7 +151,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
       return;
     }
     const { color } = player;
-    // Finish the native click before touching the dial or dealing its card.
+    /* Finish the native click before touching the dial or dealing its card. */
     Wait.frames(() => {
       if (session.state.play === play) {
         decks.choose(play, color, id);

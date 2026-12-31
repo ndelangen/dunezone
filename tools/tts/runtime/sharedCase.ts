@@ -71,6 +71,24 @@ export function createSharedCase(services: Services) {
     return find() ?? spawnObjectData({ data: makeCase([]) });
   }
 
+  function restorePiece(piece: GObject) {
+    if (isCardOrDeck(piece)) {
+      release(piece);
+    }
+    /* A save drops the PDF callback. The library reissues copies missing from the case. */
+    if (piece.getGMNotes() === loadingBook || (piece.type === 'Card' && piece.getGMNotes() === cover)) {
+      piece.destruct();
+    } else if (piece.type === 'Deck' && !joiningDeck(piece)) {
+      uncover(piece);
+    } else if (shared(piece)) {
+      /* Only replace legacy bags. Keep their pose and any pieces players added. */
+      const data = piece.getData();
+      if (prepare(data, nextDeckId) && spawnObjectData({ data })) {
+        piece.destruct();
+      }
+    }
+  }
+
   function restore(queue?: GObjectData[]) {
     for (const data of queue ?? []) {
       if (isCase(data)) {
@@ -78,21 +96,7 @@ export function createSharedCase(services: Services) {
       }
     }
     for (const piece of getObjects()) {
-      if (isCardOrDeck(piece)) {
-        release(piece);
-      }
-      /* A save drops the PDF callback. The library reissues copies missing from the case. */
-      if (piece.getGMNotes() === loadingBook || (piece.type === 'Card' && piece.getGMNotes() === cover)) {
-        piece.destruct();
-      } else if (piece.type === 'Deck' && !joiningDeck(piece)) {
-        uncover(piece);
-      } else if (shared(piece)) {
-        /* Only replace legacy bags. Keep their pose and any pieces players added. */
-        const data = piece.getData();
-        if (prepare(data, nextDeckId) && spawnObjectData({ data })) {
-          piece.destruct();
-        }
-      }
+      restorePiece(piece);
     }
   }
 

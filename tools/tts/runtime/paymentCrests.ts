@@ -19,9 +19,9 @@ function updateLine(line: string) {
   }
   const start = line.indexOf('Type an amount. Drop this crest ');
   const end = 'Turn for a bribe. Flip to cancel.';
-  if (start >= 0 && line.indexOf(end, start) >= 0) {
+  if (start >= 0 && line.includes(end, start)) {
     const suffixes = line.split(end);
-    return line.slice(0, start) + orderHint + suffixes[suffixes.length - 1];
+    return line.slice(0, start) + orderHint + suffixes.at(-1);
   }
   return line;
 }
@@ -87,7 +87,7 @@ export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
       'During collection, drop this crest on a spice pile to collect it.',
       data.rules.startText ?? '',
     ].join('\n');
-    // Ring.stage assigns the public socket after seating.
+    /* Ring.stage assigns the public socket after seating. */
     put(crest, 0, 0);
     spots.place(put, seat);
   };
@@ -138,6 +138,15 @@ export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
     }
   }
 
+  /* Another player's flip moves the private prompt to the face that lands. */
+  function refreshPrompt(seat: number, order: Order) {
+    Wait.frames(() => {
+      if (orders[seat] === order && !order.token.isDestroyed()) {
+        mark(order);
+      }
+    }, 16);
+  }
+
   function tryRotate(token: GObject, color: PlayerColor, flip: number, oldFlip: number) {
     const seat = taggedSeat(token.getGMNotes());
     if (seat === undefined) {
@@ -152,12 +161,7 @@ export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
     }
     if (order.amounts[color] === undefined) {
       if (flip !== oldFlip) {
-        // Another player's flip moves the private prompt to the face that lands.
-        Wait.frames(() => {
-          if (orders[seat] === order && !token.isDestroyed()) {
-            mark(order);
-          }
-        }, 16);
+        refreshPrompt(seat, order);
       }
       return true;
     }

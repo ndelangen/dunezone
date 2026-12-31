@@ -1,5 +1,7 @@
 import { treacheryHandLimit } from '../../../src/shared/factions/treacheryCards';
+import type { Action } from './bidder';
 import { observe as noteInspection } from './bidHistory';
+import type { Eligible } from './bidRound';
 import type { createDeckCrests } from './deckCrests';
 import type { createOffer } from './deckOffer';
 import { inspected } from './deckPiles';
@@ -28,7 +30,7 @@ export function createDeckBidding(
     return auction;
   }
 
-  const update: Update = (play, action, color, value) => {
+  function prepareRound(play: DeckPlay) {
     const { auction } = play;
     const phase = bidding(play);
     if (auction.standalone && (phase || auction.standalone.step !== play.phaseStep)) {
@@ -53,26 +55,11 @@ export function createDeckBidding(
       bidder.sync(play);
       auction.current = undefined;
     }
-    let waiting: boolean | undefined;
-    if (manual) {
-      if (!play.bidder) {
-        auction.current = undefined;
-      }
-      if (action === 'opener') {
-        action =
-          typeof value === 'number' && color && bidder.startManual(play, bidders, value, color) ? 'start' : undefined;
-      }
-    } else if (show) {
-      // A hotkey or container can remove the lot without a drop event.
-      const state = current(play, action);
-      waiting = state?.waiting;
-      if (!state?.ready && action && action !== 'crest') {
-        action = 'reset';
-      }
-    }
-    const winner = bidder.sync(play, show ? bidders : undefined, action, color, value, stations, () => {
-      update(play);
-    });
+    return { show, manual, active, bidders, stations };
+  }
+
+  function handoff(play: DeckPlay, show: boolean, manual: boolean) {
+    const { auction } = play;
     if (manual && play.bidder?.unsold) {
       bidder.sync(play);
       auction.current = undefined;
@@ -87,6 +74,44 @@ export function createDeckBidding(
         powers.hint(play, play.bidder);
       }
     }
+  }
+
+  function manualAction(
+    play: DeckPlay,
+    bidders: Eligible,
+    action?: Action,
+    color?: PlayerColor,
+    value?: string | number
+  ): Action | undefined {
+    if (!play.bidder) {
+      play.auction.current = undefined;
+    }
+    if (action !== 'opener') {
+      return action;
+    }
+    if (typeof value === 'number' && color && bidder.startManual(play, bidders, value, color)) {
+      return 'start';
+    }
+  }
+
+  const update: Update = (play, action, color, value) => {
+    const { auction } = play;
+    const { show, manual, active, bidders, stations } = prepareRound(play);
+    let waiting: boolean | undefined;
+    if (manual) {
+      action = manualAction(play, bidders, action, color, value);
+    } else if (show) {
+      /* A hotkey or container can remove the lot without a drop event. */
+      const state = current(play, action);
+      waiting = state?.waiting;
+      if (!state?.ready && action && action !== 'crest') {
+        action = 'reset';
+      }
+    }
+    const winner = bidder.sync(play, show ? bidders : undefined, action, color, value, stations, () => {
+      update(play);
+    });
+    handoff(play, show, manual);
     const count = auction.count ?? Math.max(0, active - (auction.fewer ? 1 : 0));
     board.show(reserve(), play, show && stations, transfer.busy(), waiting, count);
     return [count, winner];

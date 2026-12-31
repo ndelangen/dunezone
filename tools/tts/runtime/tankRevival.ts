@@ -1,7 +1,7 @@
 import { home } from './motion';
 import { quantity } from './spiceSpot';
 import { held, identity, inside, matching, revival, selectTroop, tracking, valid } from './tankPieces';
-import type { Bay, Group, Play, Services, Session } from './tankPieces';
+import type { Bay, Group, Play, Services, Session, Troop } from './tankPieces';
 import { clearPlate, hasPlate, troopType } from './tankReserves';
 import type { createReserves } from './tankReserves';
 import { vector } from './vector';
@@ -94,24 +94,28 @@ export function createRevival(
     );
   }
 
-  function transfer({ play, bay, seat, kind, piles, allowance, callback, color }: Request): Result {
-    const { troop } = troopType(play, seat, kind);
-    let bag: GObject | undefined;
-    if (troop?.width !== undefined) {
-      if (!hasPlate(troop) || !reserves.stock(seat, kind, troop)) {
-        return $multi(undefined, clearPlate);
-      }
-    } else {
-      const tag = 'dz:reserve:' + seat + ':' + kind;
-      bag = getObjects().find((item) => item.getGMNotes() === tag);
-      if ((!bag && !troop?.home) || (bag && (held(bag) || table.inHandOrHidden(bag)))) {
-        return $multi(undefined, 'Set the reserve bag down first, or move these troops by hand.');
-      }
+  function deposit(piece: GObject, id: string, bag: GObject, { play, seat, bay }: Request) {
+    if (bag.isDestroyed() || held(bag) || table.inHandOrHidden(bag)) {
+      return false;
     }
+    reserves.prepare(piece, play, seat);
+    const before = bag.getQuantity();
+    /* Native putObject can fire onObjectEnterContainer immediately.
+       Exempt only this tile. */
+    bay.returning = id;
+    const deposited = bag.putObject(piece);
+    bay.returning = undefined;
+    if (!deposited && !piece.isDestroyed() && bag.getQuantity() <= before) {
+      return false;
+    }
+    bag.highlightOn(gold, 1);
+    return true;
+  }
 
+  function startTransfer(request: Request, troop?: Troop, bag?: GObject) {
+    const { play, bay, seat, kind, callback, color } = request;
     const step = play.phaseStep;
     const player = color && occupant(color);
-    let remaining = allowance;
     let moved = 0;
     let pending = 1;
     bay.busy = true;
@@ -137,19 +141,9 @@ export function createRevival(
           return;
         }
       } else if (bag) {
-        if (bag.isDestroyed() || held(bag) || table.inHandOrHidden(bag)) {
+        if (!deposit(piece, id, bag, request)) {
           return;
         }
-        reserves.prepare(piece, play, seat);
-        const before = bag.getQuantity();
-        // Native putObject can fire onObjectEnterContainer immediately. Exempt only this tile.
-        bay.returning = id;
-        const deposited = bag.putObject(piece);
-        bay.returning = undefined;
-        if (!deposited && !piece.isDestroyed() && bag.getQuantity() <= before) {
-          return;
-        }
-        bag.highlightOn(gold, 1);
       } else {
         reserves.prepare(piece, play, seat);
         home(piece, troop?.home);
@@ -176,7 +170,7 @@ export function createRevival(
           (color && player !== occupant(color)) ||
           !send(tile)
         ) {
-          // A blocked delivery can go back on its pile while both pieces are still in the tanks.
+          /* A blocked delivery can go back on its pile while both pieces are still in the tanks. */
           const rest = getObjectFromGUID(original);
           if (rest && rest !== tile && available(tile, seat, kind) && available(rest, seat, kind)) {
             rest.putObject(tile);
@@ -197,7 +191,8 @@ export function createRevival(
           break;
         }
       }
-      // Older bags hold singles. Keep the claim pending until TTS replaces the last tile's handle.
+      /* Older bags hold singles.
+         Keep the claim pending until TTS replaces the last tile's handle. */
       if (take === count) {
         pending++;
         Wait.frames(() => {
@@ -211,13 +206,41 @@ export function createRevival(
       }
     }
 
-    for (const pile of piles) {
+    return { send, splitPile, finish };
+  }
+
+  function destination({ play, seat, kind }: Request) {
+    const { troop } = troopType(play, seat, kind);
+    let bag: GObject | undefined;
+    if (troop?.width !== undefined) {
+      if (!hasPlate(troop) || !reserves.stock(seat, kind, troop)) {
+        return clearPlate;
+      }
+    } else {
+      const tag = 'dz:reserve:' + seat + ':' + kind;
+      bag = getObjects().find((item) => item.getGMNotes() === tag);
+      if ((!bag && !troop?.home) || (bag && (held(bag) || table.inHandOrHidden(bag)))) {
+        return 'Set the reserve bag down first, or move these troops by hand.';
+      }
+    }
+
+    return { troop, bag };
+  }
+
+  function transfer(request: Request): Result {
+    const target = destination(request);
+    if (typeof target === 'string') {
+      return $multi(undefined, target);
+    }
+    const { send, splitPile, finish } = startTransfer(request, target.troop, target.bag);
+    let remaining = request.allowance;
+    for (const pile of request.piles) {
       if (remaining <= 0) {
         break;
       }
       const count = quantity(pile);
       const take = Math.min(count, remaining);
-      if (take === count && (!bag || count === 1)) {
+      if (take === count && (!target.bag || count === 1)) {
         if (!send(pile)) {
           break;
         }
@@ -230,7 +253,7 @@ export function createRevival(
     return $multi(true);
   }
 
-  // The medal, a typed count and a single paid revival all draw real troops.
+  /* The medal, a typed count and a single paid revival all draw real troops. */
   function free(
     play: Play,
     seat: number,

@@ -1,6 +1,6 @@
+import { letters, usesOnly } from '../../../src/shared/ascii';
 import type { Draft } from './draftTable';
 import { site } from './files';
-import { letters, usesOnly } from './meshPaths';
 import type { EventActions, EventSession, EventState } from './sessionEvents';
 import type { SessionModules } from './sessionModules';
 import type { SwapState } from './swappingOffers';
@@ -25,7 +25,10 @@ export function swapping(state: EventState): state is EventState & SwapState {
 const find = '!find';
 const spaces = ' \t\r\n\v\f';
 
-// An empty search resets the draft. Only the original command's ASCII whitespace separates words.
+/*
+ * An empty search resets the draft.
+ * Only the original command's ASCII whitespace separates words.
+ */
 export function searchTerm(text: string) {
   let start = find.length;
   let end = text.length;
@@ -41,7 +44,10 @@ export function searchTerm(text: string) {
   return text.slice(start, end);
 }
 
-// Chat may select a known catalogue record. Its text never becomes a network destination.
+/*
+ * Chat may select a known catalogue record.
+ * Its text never becomes a network destination.
+ */
 export function catalogueSlug(text: string, collection: 'factions' | 'rulesets') {
   const prefix = site + '/' + collection + '/';
   if (text.startsWith(prefix)) {
@@ -130,7 +136,9 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
       if (key) {
         protect(() => turn(key, step));
       }
-    } else if (swapping(state)) {
+      return;
+    }
+    if (swapping(state)) {
       const key = swap.rotate(state, object, spin, flip, color, oldSpin, oldFlip);
       if (key === 'ready') {
         return swap.whenReady(state, () => protect(() => turn('start')));
@@ -138,7 +146,9 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
       if (key) {
         protect(() => turn(key, undefined));
       }
-    } else if (state.stage === 'welcome') {
+      return;
+    }
+    if (state.stage === 'welcome') {
       const [key, step] = welcome.rotate(state, object, spin, flip, color, oldSpin, oldFlip);
       if (key === 'read') {
         return rulebooks.preview(object, step, color, get);
@@ -160,6 +170,18 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
     protect(() => draft.search(state, value, editing));
   }
 
+  function draftChat(state: EventState & Draft, text: string, sender: Player): false | undefined {
+    const term = searchTerm(text);
+    if (term !== undefined) {
+      protect(() => draft.search(state, term));
+      return false;
+    }
+    const slug = catalogueSlug(text, 'factions');
+    if (slug !== undefined && !draft.add(state, slug)) {
+      printToColor('That variant is unavailable.', sender.color);
+    }
+  }
+
   function onChat(text: string, sender: Player) {
     if (crestMenu.chat(text, sender)) {
       return false;
@@ -169,25 +191,20 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
       return;
     }
     if (drafting(state)) {
-      const term = searchTerm(text);
-      if (term !== undefined) {
-        protect(() => draft.search(state, term));
-        return false;
-      }
-      const slug = catalogueSlug(text, 'factions');
-      if (slug !== undefined && !draft.add(state, slug)) {
-        printToColor('That variant is unavailable.', sender.color);
-      }
-    } else if (state.stage === 'welcome' && state.catalogue) {
-      const slug = catalogueSlug(text, 'rulesets');
-      if (slug !== undefined) {
-        const index = indexFor(state.catalogue.rulesets, slug);
-        if (index !== undefined) {
-          rules(index);
-        } else {
-          message('That ruleset is unavailable.');
-        }
-      }
+      return draftChat(state, text, sender);
+    }
+    if (state.stage !== 'welcome' || !state.catalogue) {
+      return;
+    }
+    const slug = catalogueSlug(text, 'rulesets');
+    if (slug === undefined) {
+      return;
+    }
+    const index = indexFor(state.catalogue.rulesets, slug);
+    if (index !== undefined) {
+      rules(index);
+    } else {
+      message('That ruleset is unavailable.');
     }
   }
 

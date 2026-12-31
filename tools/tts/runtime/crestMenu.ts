@@ -60,7 +60,7 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
   function read(play: Play, from: number, to: number) {
     const row = rows[to];
     const color = seats()[from - 1];
-    if (!row || row.id === undefined) {
+    if (row?.id === undefined) {
       return table.notify('This save has no faction sheet for ' + title(to) + '.', color);
     }
     sheets.show('shield:' + from, row, color, shield.sheetPose(play, from));
@@ -75,26 +75,36 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
     }
   }
 
+  function canUseMenu(play: Play, token: GObject, tag: string, color: PlayerColor) {
+    return (
+      active === play && !play.queue && !token.isDestroyed() && token.getGMNotes() === tag && table.participating(color)
+    );
+  }
+
+  function seatedPlayer(color: PlayerColor) {
+    const colors = seats();
+    const from = seatOf(colors, color);
+    if (from !== undefined && Player[colors[from - 1]]?.seated) {
+      return from;
+    }
+  }
+
   function bind(play: Play, token: GObject, to: number) {
     const tag = token.getGMNotes();
     token.clearContextMenu();
 
-    function action(label: string, run: (color: PlayerColor) => void) {
+    function action(label: string, run: (this: void, color: PlayerColor) => void) {
       token.addContextMenuItem(label, (color) => {
-        if (active !== play || play.queue || token.isDestroyed() || token.getGMNotes() !== tag) {
-          return;
-        }
-        if (table.participating(color)) {
+        if (canUseMenu(play, token, tag, color)) {
           run(color);
         }
       });
     }
 
-    function personal(label: string, run: (from: number, to: number) => void) {
+    function personal(label: string, run: (this: void, from: number, to: number) => void) {
       action(label, (color) => {
-        const colors = seats();
-        const from = seatOf(colors, color);
-        if (from !== undefined && Player[colors[from - 1]]?.seated) {
+        const from = seatedPlayer(color);
+        if (from !== undefined) {
           run(from, to);
         }
       });

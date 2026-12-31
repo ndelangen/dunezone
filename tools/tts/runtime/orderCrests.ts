@@ -89,6 +89,50 @@ function hint(play: OrderPlay, row: Row, done: boolean) {
   );
 }
 
+function adjust(crest: GObject, seat: number, pos: VectorTuple, scale: number, roll: number, fixed: boolean) {
+  if (hasHolder(crest.held_by_color)) {
+    return;
+  }
+  if (Math.abs(crest.getScale().x - scale) > 0.001) {
+    crest.setScale(vector(scale, 1, scale));
+  }
+  const turn = vector(0, yaw, roll);
+  if (crest.getGMNotes().startsWith(parked)) {
+    crest.setGMNotes(order + seat);
+    motion.unpark(crest, pos, turn);
+    crest.setLock(fixed);
+    crest.interactable = true;
+    return;
+  }
+  if (fixed && !crest.getLock()) {
+    crest.setLock(true);
+  }
+  if (moved(crest, pos, roll) || motion.busy(crest)) {
+    motion.home(crest, pos, turn);
+  }
+}
+
+function restoreCrest(piece: GObject, revival: boolean, onTrack: boolean, previous?: Turns) {
+  removeReadyRing(piece);
+  if (!revival) {
+    piece.clearContextMenu();
+  }
+  /* A late landing must not restore the previous phase's lock. */
+  if (onTrack && (revival || previous?.revival)) {
+    motion.cancel(piece);
+    piece.setLock(revival);
+    piece.interactable = true;
+  }
+}
+
+function wantedSeats(rows: Row[]) {
+  const wanted: Record<number, boolean> = {};
+  for (const row of rows) {
+    wanted[row.seat] = true;
+  }
+  return wanted;
+}
+
 export function createCrests(services: CrestServices) {
   const { table, seats } = services;
   const crests = new Map<number, GObject>();
@@ -136,29 +180,6 @@ export function createCrests(services: CrestServices) {
     return spawnObjectData({ data });
   }
 
-  function adjust(crest: GObject, seat: number, pos: VectorTuple, scale: number, roll: number, fixed: boolean) {
-    if (hasHolder(crest.held_by_color)) {
-      return;
-    }
-    if (Math.abs(crest.getScale().x - scale) > 0.001) {
-      crest.setScale(vector(scale, 1, scale));
-    }
-    const turn = vector(0, yaw, roll);
-    if (crest.getGMNotes().startsWith(parked)) {
-      crest.setGMNotes(order + seat);
-      motion.unpark(crest, pos, turn);
-      crest.setLock(fixed);
-      crest.interactable = true;
-      return;
-    }
-    if (fixed && !crest.getLock()) {
-      crest.setLock(true);
-    }
-    if (moved(crest, pos, roll) || motion.busy(crest)) {
-      motion.home(crest, pos, turn);
-    }
-  }
-
   /* Align the edge facing the title. Locked revival tiles cannot settle under gravity. */
   function place(row: Row, index: number, count: number, done: boolean, fixed: boolean) {
     const scale = done ? 0.46 : 0.58;
@@ -201,13 +222,7 @@ export function createCrests(services: CrestServices) {
     showRevival(play, checklist);
   }
 
-  function show(play: OrderPlay, turns: Turns) {
-    if (turns.revival) {
-      if (checklist) {
-        showRevival(play, checklist);
-      }
-      return;
-    }
+  function showReadiness(play: OrderPlay, turns: Turns) {
     for (let i = 0; i < turns.sequence.length; i++) {
       const id = turns.sequence[i];
       const row = play.order[id - 1];
@@ -223,42 +238,49 @@ export function createCrests(services: CrestServices) {
     }
   }
 
+  function show(play: OrderPlay, turns: Turns) {
+    if (!turns.revival) {
+      showReadiness(play, turns);
+    } else if (checklist) {
+      showRevival(play, checklist);
+    }
+  }
+
+  function syncCrest(
+    piece: GObject,
+    wanted: Record<number, boolean>,
+    previous: Turns | undefined,
+    visible: boolean,
+    revival: boolean
+  ) {
+    const tag = piece.getGMNotes() ?? '';
+    const seat = taggedSeat(tag, order) ?? taggedSeat(tag, parked);
+    if (seat === undefined) {
+      return;
+    }
+    const stored = tag.startsWith(parked);
+    restoreCrest(piece, revival, visible && !stored, previous);
+    if (!wanted[seat]) {
+      piece.destruct();
+      return;
+    }
+    if (visible) {
+      crests.set(seat, piece);
+    }
+    if (!visible || (revival && stored)) {
+      park(piece, seat);
+    }
+    wanted[seat] = false;
+  }
+
   function sync(play: OrderPlay, previous: Turns | undefined, visible: boolean, revival: boolean) {
     if (previous !== play.turns) {
       checklist = undefined;
     }
-    const wanted: Record<number, boolean> = {};
-    for (const row of play.order ?? []) {
-      wanted[row.seat] = true;
-    }
+    const wanted = wantedSeats(play.order ?? []);
     crests.clear();
     for (const piece of getObjects()) {
-      const tag = piece.getGMNotes() ?? '';
-      const seat = taggedSeat(tag, order) ?? taggedSeat(tag, parked);
-      if (seat !== undefined) {
-        removeReadyRing(piece);
-        if (!revival) {
-          piece.clearContextMenu();
-        }
-        /* A late landing must not restore the previous phase's lock. */
-        const stored = tag.startsWith(parked);
-        if (visible && !stored && (revival || previous?.revival)) {
-          motion.cancel(piece);
-          piece.setLock(revival);
-          piece.interactable = true;
-        }
-        if (!wanted[seat]) {
-          piece.destruct();
-        } else if (visible) {
-          crests.set(seat, piece);
-          if (revival && stored) {
-            park(piece, seat);
-          }
-        } else {
-          park(piece, seat);
-        }
-        wanted[seat] = false;
-      }
+      syncCrest(piece, wanted, previous, visible, revival);
     }
   }
 

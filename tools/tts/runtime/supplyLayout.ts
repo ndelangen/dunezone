@@ -1,4 +1,4 @@
-import type { Opening } from './openingState';
+import type { Opening, Step } from './openingState';
 import { vector } from './vector';
 
 export const inside = 19.03;
@@ -84,6 +84,18 @@ export function createPlan(services: PlanServices) {
   };
 }
 
+function stageForStep(step: Step, past: boolean): SupplyStage | undefined {
+  if (step.before) {
+    return;
+  }
+  if (step.kind === 'forces' || step.kind === 'storm') {
+    return 'all';
+  }
+  if (step.kind === 'treachery') {
+    return past ? 'all' : 'treachery';
+  }
+}
+
 /* Some saves place troops before the deal. A faction may also insert a prediction after it. */
 export function stage({ opening }: Pick<SupplyPlay, 'opening'>): SupplyStage {
   const steps = opening?.steps;
@@ -92,14 +104,9 @@ export function stage({ opening }: Pick<SupplyPlay, 'opening'>): SupplyStage {
     return 'all';
   }
   for (let i = 0; i <= current; i++) {
-    const step = steps[i];
-    if (!step.before) {
-      if (step.kind === 'forces' || step.kind === 'storm') {
-        return 'all';
-      }
-      if (step.kind === 'treachery') {
-        return i < current ? 'all' : 'treachery';
-      }
+    const visible = stageForStep(steps[i], i < current);
+    if (visible) {
+      return visible;
     }
   }
   return 'none';

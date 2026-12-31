@@ -11,6 +11,17 @@ export function nearestFraction(p: Point, a: Point, b: Point) {
   return Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lengthSquared));
 }
 
+function withinRadius(p: Point, from: Point, to: Point, radiusSquared: number) {
+  const t = nearestFraction(p, from, to);
+  const x = p[0] - from[0] - t * (to[0] - from[0]);
+  const y = p[1] - from[1] - t * (to[1] - from[1]);
+  return x * x + y * y < radiusSquared;
+}
+
+function crossesRay(p: Point, a: Point, b: Point) {
+  return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0];
+}
+
 /**
  * Count crossings over every ring so an enclosed territory cuts a hole in the surrounding one.
  * A token with a radius must also clear each edge, including the edges of holes.
@@ -20,18 +31,13 @@ export function contains(rings: readonly (readonly Point[])[], p: Point, radius 
   const radiusSquared = radius * radius;
   for (const ring of rings) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i],
-        b = ring[j];
-      if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) {
+      const current = ring[i],
+        previous = ring[j];
+      if (crossesRay(p, current, previous)) {
         inside = !inside;
       }
-      if (radiusSquared > 0) {
-        const t = nearestFraction(p, b, a);
-        const x = p[0] - b[0] - t * (a[0] - b[0]);
-        const y = p[1] - b[1] - t * (a[1] - b[1]);
-        if (x * x + y * y < radiusSquared) {
-          return false;
-        }
+      if (radiusSquared > 0 && withinRadius(p, previous, current, radiusSquared)) {
+        return false;
       }
     }
   }

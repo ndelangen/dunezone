@@ -155,6 +155,23 @@ export function createPayments(kit: Services, settings: BankSettings) {
     };
   }
 
+  function deliverToShield(coins: GObject, play: Play, from: number, to: number, color: PlayerColor) {
+    const plan = delivery.plan(play, from, to, color, coins);
+    if (!plan) {
+      return;
+    }
+    const amount = quantity(coins);
+    if (from === to) {
+      delivery.move(coins, plan, (delivered, unsettled) => {
+        if (unsettled || delivered !== amount) {
+          table.notify('Check the spice by your shield.', color);
+        }
+      });
+    } else {
+      delivery.move(coins, plan, receipt(play, from, to, amount));
+    }
+  }
+
   function give(coins: GObject, { token, seat: to }: Target, play: Play, color: PlayerColor, onPlate = false) {
     if (!seats()[to - 1] || !resting(coins) || coins.getLock()) {
       return;
@@ -172,40 +189,31 @@ export function createPayments(kit: Services, settings: BankSettings) {
     if (!resting(token) || table.privateZone(token)) {
       return;
     }
-    const plan = delivery.plan(play, from, to, color, coins);
-    if (!plan) {
-      return;
-    }
-    const amount = quantity(coins);
-    if (from === to) {
-      delivery.move(coins, plan, (delivered, unsettled) => {
-        if (unsettled || delivered !== amount) {
-          table.notify('Check the spice by your shield.', color);
-        }
-      });
-    } else {
-      delivery.move(coins, plan, receipt(play, from, to, amount));
-    }
+    deliverToShield(coins, play, from, to, color);
   }
 
   /* Bids use a chosen payee. A typed payment uses the crest's drop position. */
+  function matchesOrder(order: Order, token: GObject, receiver?: number) {
+    if ('payee' in order) {
+      return order.payee === (receiver ?? 0);
+    }
+    return close(order.point, token.getPosition(), token.getScale().x);
+  }
+
   function destination(order: Order, seat: number, color: PlayerColor) {
     let target: { token: GObject; receiver?: number } | undefined;
     for (const token of getObjects()) {
       const tag = token.getGMNotes();
-      const index = taggedSeat(tag);
-      if ((index !== undefined && index !== seat) || tag === 'dz:bank') {
-        const match =
-          'payee' in order ? order.payee === (index ?? 0) : close(order.point, token.getPosition(), token.getScale().x);
-        if (match) {
-          if (target || hasHolder(token.held_by_color)) {
-            if ('payee' in order) {
-              table.notify("Check the recipient's token. No spice moved.", color);
-            }
-            return;
+      const receiver = taggedSeat(tag);
+      const eligible = tag === 'dz:bank' || (receiver !== undefined && receiver !== seat);
+      if (eligible && matchesOrder(order, token, receiver)) {
+        if (target || hasHolder(token.held_by_color)) {
+          if ('payee' in order) {
+            table.notify("Check the recipient's token. No spice moved.", color);
           }
-          target = { token, receiver: index };
+          return;
         }
+        target = { token, receiver };
       }
     }
     if (!target) {
@@ -244,7 +252,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
     } else if (!cases.withdraw(source, amount, color, token, done)) {
       return;
     }
-    // A split payment replaces the wheel's offer for the full cost.
+    /* A split payment replaces the wheel's offer for the full cost. */
     return seats()[seat - 1];
   }
 
@@ -260,7 +268,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
       table.notify('Flip the crest to cancel your typed payment first.', color);
       return;
     }
-    // Only the owner sees why a transfer failed.
+    /* Only the owner sees why a transfer failed. */
     const owner = seats()[seat - 1];
     const started = transfer(play, seat, owner, { amount, payee, confirm });
     if (!started && color !== owner) {
@@ -269,8 +277,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
     return started;
   }
 
-  function dropSpice(piece: GObject, play: Play, color: PlayerColor) {
-    const p = piece.getPosition();
+  function spiceTargets(p: Vector, color: PlayerColor) {
     let other: Target | undefined;
     let plate: Target | undefined;
     for (const token of getObjects()) {
@@ -278,7 +285,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
       const seat = taggedSeat(tag);
       if (seat !== undefined && close(p, token.getPosition(), token.getScale().x)) {
         if (seats()[seat - 1] === color) {
-          return give(piece, { token, seat }, play, color);
+          return { own: { token, seat } };
         }
         other = { token, seat };
       }
@@ -287,22 +294,55 @@ export function createPayments(kit: Services, settings: BankSettings) {
         plate = { token, seat: owner };
       }
     }
+    return { other, plate };
+  }
+
+  function returnToBank(piece: GObject, bank: GObject) {
+    if (hasHolder(bank.held_by_color)) {
+      return;
+    }
+    /* A drop on the bank's face can miss the native trigger. An infinite bag needs no restocking. */
+    if (bank.type === 'Infinite') {
+      piece.destruct();
+    } else {
+      pieces.deposit(piece, bank, delivery.clear);
+    }
+  }
+
+  function dropSpice(piece: GObject, play: Play, color: PlayerColor) {
+    const p = piece.getPosition();
+    const { own, other, plate } = spiceTargets(p, color);
+    if (own) {
+      return give(piece, own, play, color);
+    }
     const bank = findCase();
     if (bank && onBank(piece, bank, p)) {
-      if (hasHolder(bank.held_by_color)) {
-        return;
-      }
-      // A drop on the bank's face can miss the native trigger. An infinite bag needs no restocking.
-      if (bank.type === 'Infinite') {
-        piece.destruct();
-      } else {
-        pieces.deposit(piece, bank, delivery.clear);
-      }
+      returnToBank(piece, bank);
     } else if (other) {
       give(piece, other, play, color);
     } else if (plate && recipient(piece) === undefined) {
       give(piece, plate, play, color, true);
     }
+  }
+
+  function collectPile(
+    piece: GObject,
+    play: Play,
+    seat: number,
+    color: PlayerColor
+  ): LuaMultiReturn<[PlayerSeatColor?, boolean?]> {
+    const pile = nearestPile(piece);
+    if (!pile) {
+      return $multi();
+    }
+    ring.home(piece, play, seat);
+    const purse = findCase(seat, true);
+    if (purse) {
+      pieces.deposit(pile, purse, delivery.clear);
+    } else {
+      table.notify("Check the faction's spice case.", color);
+    }
+    return $multi(undefined, true);
   }
 
   function drop(piece: GObject, play: Play, color: PlayerColor): LuaMultiReturn<[PlayerSeatColor?, boolean?]> {
@@ -323,18 +363,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
         return $multi(undefined, true);
       }
       if (phase(play) === 'spice-collection') {
-        const pile = nearestPile(piece);
-        if (!pile) {
-          return $multi();
-        }
-        ring.home(piece, play, seat);
-        const purse = findCase(seat, true);
-        if (purse) {
-          pieces.deposit(pile, purse, delivery.clear);
-        } else {
-          table.notify("Check the faction's spice case.", color);
-        }
-        return $multi(undefined, true);
+        return collectPile(piece, play, seat, color);
       }
     }
     if (isSpice(piece)) {

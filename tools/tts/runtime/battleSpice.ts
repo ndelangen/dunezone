@@ -1,9 +1,9 @@
+import { letters, usesOnly } from '../../../src/shared/ascii';
 import { highestSpend } from '../../../src/shared/play/battleDialing';
 import { choices } from './dialing';
 import { edit as editDial, numbered } from './forceDial';
 import type { Binding } from './forceDial';
 import { hasHolder, isSeatColor, seatOf, tagOwner } from './hands';
-import { letters, usesOnly } from './meshPaths';
 import { below, find } from './motion';
 import type { createPlanPieces } from './planPieces';
 import { quantity } from './spiceSpot';
@@ -16,6 +16,16 @@ type Reserved = Partial<Record<string, GObject[]>>;
 
 function tagged(tag: string) {
   return getObjects().find((piece) => piece.getGMNotes() === tag);
+}
+
+function canDeposit(list: GObject[], cost: number) {
+  const bank = tagged('dz:bank');
+  if (list.length !== cost || !bank || hasHolder(bank.held_by_color)) {
+    return false;
+  }
+  return list.every(
+    (coin) => !coin.spawning && !hasHolder(coin.held_by_color) && coin.getLock() && coin.getQuantity() <= 1
+  );
 }
 
 export function createBattleSpice(
@@ -58,7 +68,8 @@ export function createBattleSpice(
   }
 
   function coins(owner: string) {
-    const list = (reserved[owner] ??= []);
+    reserved[owner] ??= [];
+    const list = reserved[owner];
     for (let i = list.length - 1; i >= 0; i--) {
       const coin = list[i];
       if (coin.isDestroyed() || coin.getGMNotes() !== prefix + owner) {
@@ -95,7 +106,7 @@ export function createBattleSpice(
         return;
       }
       while (list.length > target) {
-        const coin = list[list.length - 1];
+        const coin = list.at(-1)!;
         if (coin.spawning) {
           Wait.frames(finish, 1);
           return;
@@ -202,9 +213,8 @@ export function createBattleSpice(
     return $multi(undefined);
   }
 
-  // A tile can be saved before it receives a GUID. Rebuild reservations from the owner tags.
-  function start(play: Play) {
-    reserved = {};
+  /* A tile can be saved before it receives a GUID. Rebuild reservations from the owner tags. */
+  function collectReservations() {
     const wheels: Record<string, boolean> = {};
     for (const piece of getObjects()) {
       const tag = piece.getGMNotes() ?? '';
@@ -215,9 +225,16 @@ export function createBattleSpice(
       const owner = tag.startsWith(prefix) ? tag.slice(prefix.length) : '';
       if (usesOnly(owner, letters)) {
         hide(piece, owner);
-        (reserved[owner] ??= []).push(piece);
+        reserved[owner] ??= [];
+        reserved[owner].push(piece);
       }
     }
+    return wheels;
+  }
+
+  function start(play: Play) {
+    reserved = {};
+    const wheels = collectReservations();
     for (const owner in reserved) {
       const dial = play.wheels?.[owner];
       if (!wheels[owner] || !dial || dial.revealed || dial.returned) {
@@ -260,13 +277,7 @@ export function createBattleSpice(
     if (dial.opening && !dial.opening.home && list.length === 0) {
       return true;
     }
-    const bank = tagged('dz:bank');
-    if (list.length !== dial.spice || !bank || hasHolder(bank.held_by_color)) {
-      return false;
-    }
-    return list.every(
-      (coin) => !coin.spawning && !hasHolder(coin.held_by_color) && coin.getLock() && coin.getQuantity() <= 1
-    );
+    return canDeposit(list, dial.spice);
   }
 
   // Record exactly what the bank took so a later crest action cannot charge twice.

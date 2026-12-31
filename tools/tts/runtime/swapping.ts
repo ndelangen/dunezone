@@ -1,6 +1,6 @@
 import type { Occupant } from './seatPlan';
 import { createSwapBoard, held, home } from './swappingBoard';
-import type { Draw, Progress, Services } from './swappingBoard';
+import type { Board, Draw, Progress, Services } from './swappingBoard';
 import { createTradeLines } from './swappingLines';
 import { proposal, valid, waiting } from './swappingOffers';
 import type { Offer, SwapState } from './swappingOffers';
@@ -9,8 +9,13 @@ import { createSwapView, offerKey } from './swappingView';
 import { tablePlayer } from './tablePlayer';
 
 type Guests = Partial<Record<number, boolean>>;
+type SwapItem = ReturnType<Board['put']>;
 type Warning = { move: NonNullable<ReturnType<Services['seating']['pending']>>; allowed?: boolean };
 const departed = { disconnected: true } as const;
+
+function isDealControl(key: string | undefined) {
+  return key === 'start' || key === 'redraft';
+}
 
 export function createSwapping(kit: Services, progress: Progress) {
   const { seats, seating, table, inlay } = kit;
@@ -208,28 +213,52 @@ export function createSwapping(kit: Services, progress: Progress) {
     refresh(state);
   }
 
-  // A sender's crest identifies the trade. Elsewhere accept only an unambiguous hit.
+  function hitsOffer({ origin, target }: Offer, p: Vector) {
+    const item = stage.objects[offerKey(origin, target)];
+    const piece = item?.object;
+    if (!piece || piece.isDestroyed() || held(piece) || piece.getLock() || item.width === undefined) {
+      return false;
+    }
+    const q = piece.getPosition();
+    return (p.x - q.x) ** 2 + (p.z - q.z) ** 2 <= (item.width / 2) ** 2;
+  }
+
+  /*
+   * A sender's crest identifies the trade.
+   * Elsewhere accept only an unambiguous hit.
+   */
   function incomingAt(state: SwapState, seat: number, p: Vector, target?: number) {
     if (target !== undefined) {
       return stage.objects[offerKey(target, seat)]?.offer;
     }
     let match: Offer | undefined;
     for (const offer of state.offers) {
-      if (offer.target === seat) {
-        const item = stage.objects[offerKey(offer.origin, seat)];
-        const piece = item?.object;
-        if (piece && !piece.isDestroyed() && !held(piece) && !piece.getLock() && item.width !== undefined) {
-          const q = piece.getPosition();
-          if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 <= (item.width / 2) ** 2) {
-            if (match) {
-              return;
-            }
-            match = offer;
-          }
+      if (offer.target === seat && hitsOffer(offer, p)) {
+        if (match) {
+          return;
         }
+        match = offer;
       }
     }
     return match;
+  }
+
+  function dropOffer(state: SwapState, color: PlayerColor, offer: Offer, p: Vector) {
+    const seat = offer.target;
+    const q = board.position(seat, table.radius(seats().length), 0);
+    if ((p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 <= 2.45 ** 2) {
+      view.read(state, seat, color, offer);
+    }
+  }
+
+  function dropCrest(state: SwapState, seat: number, p: Vector) {
+    const target = board.droppedOn(p)?.seat;
+    const offer = incomingAt(state, seat, p, target);
+    if (offer) {
+      accept(state, offer);
+    } else if (target !== undefined && target !== seat) {
+      propose(state, seat, target);
+    }
   }
 
   function drop(state: SwapState, color: PlayerColor, object: GObject) {
@@ -250,21 +279,11 @@ export function createSwapping(kit: Services, progress: Progress) {
     const p = object.getPosition();
     const original = item.object;
     if (!state.busy && item.offer && valid(state, item.offer)) {
-      const seat = item.offer.target;
-      const q = board.position(seat, table.radius(seats().length), 0);
-      if ((p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 <= 2.45 ** 2) {
-        view.read(state, seat, color, item.offer);
-      }
+      dropOffer(state, color, item.offer, p);
     } else if (!state.busy && item.seat !== undefined) {
-      const target = board.droppedOn(p)?.seat;
-      const offer = incomingAt(state, item.seat, p, target);
-      if (offer) {
-        accept(state, offer);
-      } else if (target !== undefined && target !== item.seat) {
-        propose(state, item.seat, target);
-      }
+      dropCrest(state, item.seat, p);
     }
-    // A reciprocal trade already sent this crest to its new seat.
+    /* A reciprocal trade already sent this crest to its new seat. */
     if (item.object === original) {
       home(item);
     }
@@ -275,7 +294,7 @@ export function createSwapping(kit: Services, progress: Progress) {
       return;
     }
     const key = locate(object)?.key;
-    if (key !== 'start' && key !== 'redraft') {
+    if (!isDealControl(key)) {
       return;
     }
     check(state);
@@ -304,6 +323,53 @@ export function createSwapping(kit: Services, progress: Progress) {
     }
   }
 
+  function settleAfterRotation(item: SwapItem) {
+    const original = item.object;
+    Wait.frames(() => {
+      if (stage.objects[item.key] === item && item.object === original) {
+        home(item);
+      }
+    }, 16);
+  }
+
+  function toggleReady(state: SwapState, seat: number) {
+    const pick = state.picks[seat - 1];
+    pick.ready = !pick.ready;
+    lines.cancel(seat);
+    expire(state, (other) => other.origin === seat || other.target === seat);
+    refresh(state);
+    if (pick.ready && waiting(state).length === 0) {
+      return 'ready' as const;
+    }
+  }
+
+  function rotateTrade(
+    state: SwapState,
+    { seat, offer }: SwapItem,
+    color: PlayerColor,
+    flipped: boolean,
+    spun: boolean
+  ) {
+    if (offer) {
+      if (flipped) {
+        accept(state, offer);
+      } else if (spun) {
+        expire(state, (other) => other === offer);
+        refresh(state);
+      }
+      return;
+    }
+    if (seat === undefined) {
+      return;
+    }
+    if (flipped) {
+      return toggleReady(state, seat);
+    }
+    if (spun) {
+      view.read(state, seat, color);
+    }
+  }
+
   function rotate(
     state: SwapState,
     object: GObject,
@@ -317,7 +383,7 @@ export function createSwapping(kit: Services, progress: Progress) {
       return;
     }
     const item = locate(object);
-    if ((item?.key === 'start' || item?.key === 'redraft') && flip !== oldFlip) {
+    if (isDealControl(item?.key) && flip !== oldFlip) {
       return press(state, object);
     }
     if (!item || object.getLock()) {
@@ -327,39 +393,11 @@ export function createSwapping(kit: Services, progress: Progress) {
     if (stage.objects[item.key] !== item) {
       return;
     }
-    const original = item.object;
-    Wait.frames(() => {
-      if (stage.objects[item.key] === item && item.object === original) {
-        home(item);
-      }
-    }, 16);
+    settleAfterRotation(item);
     if (state.busy || seating.busy()) {
       return;
     }
-    const { seat, offer } = item;
-    if (offer) {
-      if (flip !== oldFlip) {
-        accept(state, offer);
-      } else if (spin !== oldSpin) {
-        expire(state, (other) => other === offer);
-        refresh(state);
-      }
-      return;
-    }
-    if (seat !== undefined) {
-      if (flip !== oldFlip) {
-        const pick = state.picks[seat - 1];
-        pick.ready = !pick.ready;
-        lines.cancel(seat);
-        expire(state, (other) => other.origin === seat || other.target === seat);
-        refresh(state);
-        if (pick.ready && waiting(state).length === 0) {
-          return 'ready';
-        }
-      } else if (spin !== oldSpin) {
-        view.read(state, seat, color);
-      }
-    }
+    return rotateTrade(state, item, color, flip !== oldFlip, spin !== oldSpin);
   }
 
   // Only the final flip arms automatic setup. A manual action cancels it, and a failed setup waits for a retry.

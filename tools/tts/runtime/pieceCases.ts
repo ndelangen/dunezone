@@ -12,15 +12,30 @@ function trim(radius: number, y: number, thickness: number, color: ColorInput) {
 }
 
 function cover(first?: GObjectData) {
-  if (first?.CustomImage?.ImageURL !== undefined) {
-    return first.CustomImage.ImageURL;
-  }
-  const sheets = first?.CustomDeck;
-  if (sheets) {
-    for (const id in sheets) {
-      return sheets[id].BackURL;
-    }
-  }
+  return first?.CustomImage?.ImageURL ?? Object.values(first?.CustomDeck ?? {})[0]?.BackURL;
+}
+
+function container(
+  name: string | undefined,
+  tag: string,
+  contents: GObjectData[],
+  size: GObjectData['Transform'],
+  locked: boolean
+) {
+  return {
+    Name: 'Custom_Model_Bag',
+    Nickname: name,
+    GMNotes: tag,
+    Transform: size,
+    Bag: { Order: 1 },
+    ContainedObjects: contents,
+    Hands: false,
+    Locked: locked,
+    DragSelectable: !locked,
+    Sticky: false,
+    Snap: false,
+    Grid: false,
+  } satisfies GObjectData;
 }
 
 export function createCases({ model }: ReturnType<typeof createModels>) {
@@ -36,28 +51,6 @@ export function createCases({ model }: ReturnType<typeof createModels>) {
       CastShadows: castShadows,
       CustomShader: { SpecularIntensity: 0.08, SpecularSharpness: 5, FresnelStrength: 0.05 },
     };
-  }
-  function container(
-    name: string | undefined,
-    tag: string,
-    contents: GObjectData[],
-    size: GObjectData['Transform'],
-    locked: boolean
-  ) {
-    return {
-      Name: 'Custom_Model_Bag',
-      Nickname: name,
-      GMNotes: tag,
-      Transform: size,
-      Bag: { Order: 1 },
-      ContainedObjects: contents,
-      Hands: false,
-      Locked: locked,
-      DragSelectable: !locked,
-      Sticky: false,
-      Snap: false,
-      Grid: false,
-    } satisfies GObjectData;
   }
   function personalCase(
     name: string,

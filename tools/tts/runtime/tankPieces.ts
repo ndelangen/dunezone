@@ -37,7 +37,7 @@ export type Play = Pick<PlanPiecesPlay, 'plans'> &
     tanks?: Row[];
     tankSizes?: Partial<Record<string, VectorTuple>>;
     manualTanks?: boolean;
-    phases?: Parameters<typeof phaseAt>[0];
+    phases?: NonNullable<Parameters<typeof phaseAt>[0]>;
     phaseStep?: number;
     battle?: object;
     inlays?: Mark[];
@@ -74,7 +74,7 @@ export type Session = {
   deferred?: Play;
 };
 
-// Seat and troop numbers distinguish homebrew units with identical names.
+/* Seat and troop numbers distinguish homebrew units with identical names. */
 export function roster(kits: Kit[], plan: GObjectData[] = []) {
   const homes: Partial<Record<string, GObjectData['Transform']>> = {};
   for (const piece of plan) {
@@ -113,7 +113,7 @@ export function held(piece: GObject) {
   return hasHolder(piece.held_by_color);
 }
 
-// A tile already on its way home must stay out of the next sort.
+/* A tile already on its way home must stay out of the next sort. */
 export function destination(piece: GObject) {
   return piece.getPositionSmooth?.() ?? piece.getPosition();
 }
@@ -133,21 +133,26 @@ function nativeTile(piece: GObject) {
 
 const troopPrefix = 'dz:troop:';
 
+/* A native stack may carry the tag on its members only.
+   Mixed stacks stay put. */
+function pieceTag(piece: GObject) {
+  const notes = piece.getGMNotes() ?? '';
+  if (piece.type !== 'Stack') {
+    return nativeTile(piece) ? notes : undefined;
+  }
+  const members = (piece.getObjects() ?? []) as ObjectData[];
+  if (members.length === 0) {
+    return;
+  }
+  const tag = notes === '' ? (members[0].gm_notes ?? '') : notes;
+  if (members.every((item) => item.gm_notes === tag)) {
+    return tag;
+  }
+}
+
 export function identity(piece: GObject): LuaMultiReturn<[] | [number, string]> {
-  let notes = piece.getGMNotes() ?? '';
-  if (piece.type === 'Stack') {
-    // A native stack may carry the tag on its members only. Mixed stacks stay put.
-    const members = (piece.getObjects() ?? []) as ObjectData[];
-    if (members.length === 0) {
-      return $multi();
-    }
-    if (notes === '') {
-      notes = members[0].gm_notes ?? '';
-    }
-    if (members.some((item) => item.gm_notes !== notes)) {
-      return $multi();
-    }
-  } else if (!nativeTile(piece)) {
+  const notes = pieceTag(piece);
+  if (notes === undefined) {
     return $multi();
   }
   const leader = taggedSeat(notes, 'dz:leader:');
@@ -157,7 +162,8 @@ export function identity(piece: GObject): LuaMultiReturn<[] | [number, string]> 
   if (notes.startsWith(troopPrefix)) {
     const end = notes.indexOf(':', troopPrefix.length);
     const seat = digits(notes.slice(troopPrefix.length, end < 0 ? notes.length : end));
-    // Older troops have no kind. Keep the empty string as a selectable key.
+    /* Older troops have no kind.
+       Keep the empty string as a selectable key. */
     const kind = end < 0 ? '' : notes.slice(end + 1);
     if (seat !== undefined && (kind === '' || digits(kind) !== undefined)) {
       return $multi(seat, kind);
@@ -196,27 +202,31 @@ export function middle(vats: Vats, index: number, count: number) {
   return vats.halfAngle * ((2 * index + 1) / count - 1);
 }
 
-// A pickup hides a stack from the layout. Only a turn of the medal or an explicit pick changes the saved choice.
+function nextKind(kinds: string[], current: string, change: number) {
+  const saved = Number(current);
+  const selected = Number.isNaN(saved) ? 0 : saved;
+  let next = change > 0 ? kinds[0] : kinds.at(-1)!;
+  for (const kind of kinds) {
+    const index = Number(kind);
+    if (change > 0 && index > selected) {
+      return kind;
+    }
+    if (change < 0 && index < selected) {
+      next = kind;
+    }
+  }
+  return next;
+}
+
+/* A pickup hides a stack from the layout.
+   Only a turn of the medal or an explicit pick changes the saved choice. */
 export function selectTroop(row: Row, { kinds, troops }: Group, change: number) {
   if (kinds.length === 0) {
     return;
   }
   row.selected ??= kinds[0];
   if (change !== 0) {
-    const saved = Number(row.selected);
-    const selected = Number.isNaN(saved) ? 0 : saved;
-    let next = change > 0 ? kinds[0] : kinds[kinds.length - 1];
-    for (const kind of kinds) {
-      const index = Number(kind);
-      if (change > 0 && index > selected) {
-        next = kind;
-        break;
-      }
-      if (change < 0 && index < selected) {
-        next = kind;
-      }
-    }
-    row.selected = next;
+    row.selected = nextKind(kinds, row.selected, change);
   }
   return troops[row.selected];
 }

@@ -71,6 +71,34 @@ export function withdraw(
     }
   }
 
+  function takePiles() {
+    /* Take the highest index first so the remaining indices stay valid. */
+    const contents = bag.getData().ContainedObjects ?? [];
+    let height = spot[1];
+    function takePile(i: number) {
+      const data = contents[i];
+      if (!matches(data)) {
+        return;
+      }
+      const half = halfCard * Math.max(1, data.ContainedObjects?.length ?? 0);
+      const pack = bag.takeObject({
+        index: i,
+        position: vector(spot[0], height + half, spot[2]),
+        rotation: vector(0, 180, 180),
+        smooth: false,
+      });
+      if (!pack) {
+        return;
+      }
+      pin(pack);
+      piles.push(pack);
+      height = height + 2 * half + 0.03;
+    }
+    for (let i = contents.length - 1; i >= 0; i--) {
+      takePile(i);
+    }
+  }
+
   if (resume) {
     for (const piece of getObjects()) {
       if (piece.memo === joining) {
@@ -78,51 +106,36 @@ export function withdraw(
       }
     }
   } else {
-    /* Take the highest index first so the remaining indices stay valid. */
-    const contents = bag.getData().ContainedObjects ?? [];
-    let height = spot[1];
-    for (let i = contents.length - 1; i >= 0; i--) {
-      const data = contents[i];
-      if (matches(data)) {
-        const half = halfCard * Math.max(1, data.ContainedObjects?.length ?? 0);
-        const pack = bag.takeObject({
-          index: i,
-          position: vector(spot[0], height + half, spot[2]),
-          rotation: vector(0, 180, 180),
-          smooth: false,
-        });
-        if (pack) {
-          pin(pack);
-          piles.push(pack);
-          height = height + 2 * half + 0.03;
-        }
-      }
-    }
+    takePiles();
   }
   if (piles.length === 0) {
     done([]);
     return false;
   }
 
+  function finishPiece(piece: GObject, failed: boolean) {
+    if (piece.isDestroyed()) {
+      return true;
+    }
+    if (joining !== undefined && piece.memo === joining) {
+      piece.memo = '';
+      piece.interactable = true;
+      piece.setLock(false);
+    } else {
+      release(piece);
+    }
+    if (inHandOrHidden(piece)) {
+      failed = true;
+    }
+    if (failed) {
+      land(piece);
+    }
+    return failed;
+  }
+
   function finish(failed: boolean) {
     for (const piece of piles) {
-      if (piece.isDestroyed()) {
-        failed = true;
-      } else {
-        if (joining !== undefined && piece.memo === joining) {
-          piece.memo = '';
-          piece.interactable = true;
-          piece.setLock(false);
-        } else {
-          release(piece);
-        }
-        if (inHandOrHidden(piece)) {
-          failed = true;
-        }
-        if (failed) {
-          land(piece);
-        }
-      }
+      failed = finishPiece(piece, failed);
     }
     done(failed ? undefined : piles);
   }
@@ -152,8 +165,51 @@ export function withdraw(
   return true;
 }
 
+function putCoveredDeck(
+  bag: GObject,
+  pile: GObject,
+  expected: { count: number; tag: string; name: string },
+  done: Finish,
+  fail: (this: void) => void
+) {
+  function confirm(id: string) {
+    if (!pile.isDestroyed() || bag.isDestroyed()) {
+      return fail();
+    }
+    const entries = bag.getObjects() as ObjectData[];
+    if (entries.some((item) => item.guid === id)) {
+      return done();
+    }
+    fail();
+  }
+
+  if (pile.isDestroyed() || bag.isDestroyed() || pile.getQuantity() !== expected.count + 1 || !protectedDeck(pile)) {
+    return fail();
+  }
+  pile.setName(expected.name);
+  pile.setGMNotes(expected.tag);
+  release(pile);
+  const id = pile.getGUID();
+  bag.putObject(pile);
+  Wait.frames(() => confirm(id), 2);
+}
+
 export function createPacking(services: PackingServices, shared: (this: void, piece: GObject) => boolean | undefined) {
   const packing = new Set<GObject>();
+
+  function createCover(bag: GObject, pile: GObject, back: string) {
+    /* A hand return must clear the collider before TTS can drop the newly formed deck in the bag. */
+    const pos = pile.getPosition();
+    const target = bag.getPosition();
+    if ((pos.x - target.x) ** 2 + (pos.z - target.z) ** 2 < 9) {
+      pile.setPosition(vector(pos.x, target.y + 3, pos.z));
+    }
+    const data: GObjectData = doubleBack(back, services.nextDeckId);
+    const t = data.Transform;
+    [t.posX, t.posY, t.posZ] = below;
+    data.Locked = true;
+    return spawnObjectData({ data });
+  }
 
   function store(bag: GObject, pile: GObject, role: string | undefined, title: string | undefined, done: Finish) {
     const original = pile.getData();
@@ -161,22 +217,14 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
     if (!sheet || bag.isDestroyed()) {
       return done(issue);
     }
-    const tag = role ?? original.GMNotes ?? '';
-    const n = Math.max(1, pile.getQuantity());
-    const name = title ?? original.Nickname ?? '';
+    const expected = {
+      tag: role ?? original.GMNotes ?? '',
+      count: Math.max(1, pile.getQuantity()),
+      name: title ?? original.Nickname ?? '',
+    };
     services.reserveSheets(original);
 
-    /* A hand return must clear the collider before TTS can drop the newly formed deck in the bag. */
-    const pos = pile.getPosition();
-    const target = bag.getPosition();
-    if ((pos.x - target.x) ** 2 + (pos.z - target.z) ** 2 < 9) {
-      pile.setPosition(vector(pos.x, target.y + 3, pos.z));
-    }
-    const data: GObjectData = doubleBack(sheet.back, services.nextDeckId);
-    const t = data.Transform;
-    [t.posX, t.posY, t.posZ] = below;
-    data.Locked = true;
-    const guard = spawnObjectData({ data });
+    const guard = createCover(bag, pile, sheet.back);
     if (!guard) {
       return done(issue);
     }
@@ -196,27 +244,6 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
       done(issue);
     }
 
-    function put() {
-      if (pile.isDestroyed() || bag.isDestroyed() || pile.getQuantity() !== n + 1 || !protectedDeck(pile)) {
-        return fail();
-      }
-      pile.setName(name);
-      pile.setGMNotes(tag);
-      release(pile);
-      const id = pile.getGUID();
-      bag.putObject(pile);
-      Wait.frames(() => {
-        if (!pile.isDestroyed() || bag.isDestroyed()) {
-          return fail();
-        }
-        const entries = bag.getObjects() as ObjectData[];
-        if (entries.some((item) => item.guid === id)) {
-          return done();
-        }
-        fail();
-      }, 2);
-    }
-
     function insert() {
       if (pile.isDestroyed() || guard.isDestroyed() || bag.isDestroyed()) {
         return fail();
@@ -232,7 +259,7 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
       }
       pile = deck;
       mark(pile);
-      Wait.frames(put, 3);
+      Wait.frames(() => putCoveredDeck(bag, pile, expected, done, fail), 3);
     }
     Wait.condition(
       insert,

@@ -100,7 +100,8 @@ function takePile(row: Spot[], gap: Spot) {
   for (let i = row.length - 1; i >= gap.index; i--) {
     const other = row[i];
     const { pile } = other;
-    if (pile && !other.busy && !other.blocked && other.count === quantity(pile)) {
+    const movable = pile && !other.busy && !other.blocked;
+    if (movable && other.count === quantity(pile)) {
       other.pile = undefined;
       return pile;
     }

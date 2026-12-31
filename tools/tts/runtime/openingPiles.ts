@@ -22,6 +22,21 @@ function inBag(data: GObjectData, role: string): boolean {
   return data.ContainedObjects?.some((child) => child.GMNotes === role || inBag(child, role)) ?? false;
 }
 
+function pileProblem(piece: GObject, action: Action, quantity: number) {
+  if (quantity !== Math.max(1, piece.getQuantity())) {
+    return 'Separate the mixed deck first.';
+  }
+  if (hasHolder(piece.held_by_color)) {
+    return 'Set the cards down first.';
+  }
+  if (action !== 'reset' && (piece.getLock() || busy(piece))) {
+    return 'Unlock the cards on the table first.';
+  }
+  if (action !== 'reset' && action !== 'pack' && !piece.is_face_down) {
+    return 'Turn the draw pile face down first.';
+  }
+}
+
 export function shuffle(pile: GObject) {
   if (pile.type === 'Deck') {
     pile.shuffle();
@@ -48,6 +63,32 @@ export function createPiles({ seats, station, returns, extras }: PileServices) {
   }
 
   /* TTS can lose a deck's tag when the last two cards separate. Count its members first. */
+  function available(
+    piece: GObject,
+    role: string,
+    action: Action,
+    privateIds: Record<string, boolean>,
+    firstDeal?: boolean,
+    returned?: Opening['returned']
+  ) {
+    const n = count(piece, role);
+    if (n === 0 || action === 'reset') {
+      return n;
+    }
+    const hidden = privateIds[piece.getGUID()] || inHandOrHidden(piece);
+    if (hidden && !(firstDeal && unopened(piece))) {
+      return 0;
+    }
+    if (action !== 'deal') {
+      return n;
+    }
+    const seen = returns.count(piece, returned);
+    if (seen > 0 && seen < n) {
+      return 'Separate returned traitors from the draw pile first.';
+    }
+    return n - seen;
+  }
+
   function scan(role: string, action: Action, original?: boolean, returned?: Opening['returned']): Cards | string {
     const { privateIds, held } = hands(role);
     const piles: GObject[] = [];
@@ -61,32 +102,14 @@ export function createPiles({ seats, station, returns, extras }: PileServices) {
       ) {
         return `Take the ${extras.titles[role] ?? 'Treachery'} cards out of their bags before resetting.`;
       }
-      let n = count(piece, role);
-      if (n > 0 && action !== 'reset') {
-        const hidden = privateIds[piece.getGUID()] || inHandOrHidden(piece);
-        if (hidden && !(firstDeal && unopened(piece))) {
-          n = 0;
-        }
-      }
-      if (action === 'deal' && n > 0) {
-        const seen = returns.count(piece, returned);
-        if (seen > 0 && seen < n) {
-          return 'Separate returned traitors from the draw pile first.';
-        }
-        n -= seen;
+      const n = available(piece, role, action, privateIds, firstDeal, returned);
+      if (typeof n === 'string') {
+        return n;
       }
       if (n > 0) {
-        if (n !== Math.max(1, piece.getQuantity())) {
-          return 'Separate the mixed deck first.';
-        }
-        if (hasHolder(piece.held_by_color)) {
-          return 'Set the cards down first.';
-        }
-        if (action !== 'reset' && (piece.getLock() || busy(piece))) {
-          return 'Unlock the cards on the table first.';
-        }
-        if (action !== 'reset' && action !== 'pack' && !piece.is_face_down) {
-          return 'Turn the draw pile face down first.';
+        const problem = pileProblem(piece, action, n);
+        if (problem) {
+          return problem;
         }
         piles.push(piece);
         total += n;

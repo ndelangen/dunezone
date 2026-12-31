@@ -77,6 +77,13 @@ export function dialArtwork(services: DialServices) {
   const gold = tint('#FFD073');
   const light = tint('#FFF2BE');
   const amber = tint('#FC923C');
+  const pointerStrokes = [
+    { x: 1.78, lift: 0.02, thickness: 0.38, color: ink },
+    { x: 1.78, lift: 0.03, thickness: 0.25, color: gold },
+    { x: 1.73, lift: 0.04, thickness: 0.08, color: light },
+    { x: 2.17, lift: 0.02, thickness: 0.14, color: ink },
+    { x: 2.17, lift: 0.03, thickness: 0.07, color: gold },
+  ];
 
   function point(angle: number, distance: number, lift: number) {
     return vector(distance * Math.sin(angle), height + lift, radius + distance * Math.cos(angle));
@@ -97,7 +104,7 @@ export function dialArtwork(services: DialServices) {
   }
 
   function pointer(lines: VectorLineParameter[], side: number) {
-    function stroke(x: number, lift: number, thickness: number, color: ColorInput) {
+    for (const { x, lift, thickness, color } of pointerStrokes) {
       const y = height + lift;
       lines.push({
         color,
@@ -109,11 +116,6 @@ export function dialArtwork(services: DialServices) {
         ],
       });
     }
-    stroke(1.78, 0.02, 0.38, ink);
-    stroke(1.78, 0.03, 0.25, gold);
-    stroke(1.73, 0.04, 0.08, light);
-    stroke(2.17, 0.02, 0.14, ink);
-    stroke(2.17, 0.03, 0.07, gold);
   }
 
   function arrows() {
@@ -131,14 +133,19 @@ export function dialArtwork(services: DialServices) {
     }
     for (let i = 0; i < 3; i++) {
       const a = (i * tau) / 3;
-      lines.push({ points: [point(a, 1.33, 0.018), point(a, 1.505, 0.018)], color: ink, thickness: 0.05 });
-      lines.push({ points: [point(a, 1.36, 0.024), point(a, 1.48, 0.024)], color: light, thickness: 0.018 });
+      lines.push(
+        { points: [point(a, 1.33, 0.018), point(a, 1.505, 0.018)], color: ink, thickness: 0.05 },
+        { points: [point(a, 1.36, 0.024), point(a, 1.48, 0.024)], color: light, thickness: 0.018 }
+      );
     }
     return lines;
   }
 
   function countdown(elapsed: number, paused: boolean, moving: boolean) {
-    const color = paused ? brass : elapsed >= movementSeconds - 30 ? amber : gold;
+    let color = brass;
+    if (!paused) {
+      color = elapsed >= movementSeconds - 30 ? amber : gold;
+    }
     const length = Math.max(0.001, tau * (1 - elapsed / movementSeconds));
     return arc(color, 0.114, moving ? 0.013 : 0.012, length);
   }
@@ -214,13 +221,9 @@ export function startDial(art: ReturnType<typeof dialArtwork>, untimed: boolean,
     }
   }
 
-  function paint(line: VectorLineParameter, moving: boolean) {
-    if (moving) {
-      rim?.setVectorLines(art.bezel(line));
-    } else {
-      alignStroke();
-      stroke?.setVectorLines([line]);
-    }
+  function paintStroke(line: VectorLineParameter) {
+    alignStroke();
+    stroke?.setVectorLines([line]);
   }
 
   /* At rest TTS replaces only the countdown stroke. In flight the rim carries the whole dial. */
@@ -237,7 +240,11 @@ export function startDial(art: ReturnType<typeof dialArtwork>, untimed: boolean,
       return;
     }
     const line = art.countdown(elapsed, paused, moving);
-    paint(line, moving);
+    if (moving) {
+      rim?.setVectorLines(art.bezel(line));
+    } else {
+      paintStroke(line);
+    }
     /* Give guests time to receive the new stroke before clearing the previous one. */
     if (combined !== moving) {
       overlap = 0.125;

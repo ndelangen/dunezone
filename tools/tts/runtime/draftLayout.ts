@@ -43,22 +43,27 @@ function place<F>(plan: Plan<F>, tile: Crest<F>) {
 }
 
 /* Keep every pick on this page. Start the slice of other picks 24 places earlier when possible. */
-function draw<F extends Family>(draft: Draft<F>, plan: Plan<F>) {
-  const picks = draft.families.filter((family) => family.enabled);
-  plan.count = picks.length;
+function pickWindow(picks: readonly Family[], page: number) {
   let offPage = 0;
   let before = 0;
   for (const family of picks) {
-    if (family.page !== draft.page) {
+    if (family.page !== page) {
       offPage++;
-      if (family.page !== undefined && family.page < draft.page) {
+      if (family.page !== undefined && family.page < page) {
         before++;
       }
     }
   }
 
   const first = Math.max(0, Math.min(offPage - maxOffPage, before - 24));
-  const count = plan.count - Math.max(0, offPage - maxOffPage);
+  const count = picks.length - Math.max(0, offPage - maxOffPage);
+  return { first, count };
+}
+
+function draw<F extends Family>(draft: Draft<F>, plan: Plan<F>) {
+  const picks = draft.families.filter((family) => family.enabled);
+  plan.count = picks.length;
+  const { first, count } = pickWindow(picks, draft.page);
   const rows = Math.max(1, Math.ceil(count / 16));
   const columns = Math.max(1, Math.ceil(count / rows));
   const pitch = Math.min(4.32, width / columns, 5.2 / rows);
@@ -87,11 +92,13 @@ function alternatives<F extends Family>(draft: Draft<F>, plan: Plan<F>) {
   const columns = Math.max(1, Math.min(count, Math.max(10, Math.ceil(count / 4))));
   const pitch = Math.min(count <= 8 ? 5.4 : 3.27, width / columns);
   const focus = draft.search !== '' && page.length === 1;
-  const diameter = focus ? 6.24 : Math.min(count <= 8 ? 3.9 : 2.78, pitch * 0.85);
+  const maxDiameter = count <= 8 ? 3.9 : 2.78;
+  const diameter = focus ? 6.24 : Math.min(maxDiameter, pitch * 0.85);
   for (let i = 0; i < count; i++) {
     const family = choices[i];
     const { x, line } = centre(i, count, columns, pitch);
-    const z = focus ? focusZ : count <= 8 ? -1.25 : -0.5 - line * 3.26;
+    const rowZ = count <= 8 ? -1.25 : -0.5 - line * 3.26;
+    const z = focus ? focusZ : rowZ;
     place(plan, { family, key: `crest:${family.slot}`, x, z, diameter });
   }
 }

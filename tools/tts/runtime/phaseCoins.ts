@@ -73,8 +73,8 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
       lines.push({ points, color: ink, thickness: 0.03 });
     }
     coin.setVectorLines(lines);
-    const width = rimmed ? 1.36 : entry.before ? 0.89 : 1.04;
-    pieces.relief(coin, symbol, width, 0.051, ink);
+    const plainWidth = entry.before ? 0.89 : 1.04;
+    pieces.relief(coin, symbol, rimmed ? 1.36 : plainWidth, 0.051, ink);
   }
 
   function style(coin: GObject, entry: Face) {
@@ -155,6 +155,20 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
     return piece;
   }
 
+  function placeCoin(slot: number, entry: Face, hidden: boolean) {
+    const target = position(slot, page.count, hidden ? -4 : 0);
+    const coin = part(String(slot), 'backgammon_piece_white', hidden ? clear : ivory, target);
+    if (hidden) {
+      table.onlyFor(coin);
+    }
+    size(coin);
+    home(coin, target);
+    if (!hidden) {
+      coin.setInvisibleTo([]);
+    }
+    face(coin, entry);
+  }
+
   function start(play: PhasePlay) {
     const { first, count, current } = view(play);
     bankSpot(play, position(0, count));
@@ -170,18 +184,7 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
     part('title', '3DText', gold, heading, opening ? setupHeading(play, opening) : '');
     const entries = opening?.steps ?? play.phases;
     for (let i = 1; i <= count; i++) {
-      const hidden = opening && i === current;
-      const target = position(i, count, hidden ? -4 : 0);
-      const coin = part(String(i), 'backgammon_piece_white', hidden ? clear : ivory, target);
-      if (hidden) {
-        table.onlyFor(coin);
-      }
-      size(coin);
-      home(coin, target);
-      if (!hidden) {
-        coin.setInvisibleTo([]);
-      }
-      face(coin, entries[first + i - 1]);
+      placeCoin(i, entries[first + i - 1], !!opening && i === current);
     }
   }
 

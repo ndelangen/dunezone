@@ -74,8 +74,7 @@ function looseTiles(bag: GObject, tag: string) {
     const item = entry.index === undefined ? undefined : contents[entry.index];
     if (
       entry.gm_notes === tag &&
-      item &&
-      item.GMNotes === tag &&
+      item?.GMNotes === tag &&
       item.Name === 'Custom_Tile' &&
       (item.Number ?? 1) <= 1 &&
       (item.ContainedObjects?.length ?? 0) === 0
@@ -86,7 +85,7 @@ function looseTiles(bag: GObject, tag: string) {
   return indices.sort((a, b) => a - b);
 }
 
-// A bag counts a stack as one item. Split it before depositing, then find the replacement last tile by GUID.
+/* A bag counts a stack as one item. Split it before depositing. */
 function deposit(
   coins: GObject,
   bag: GObject | undefined,
@@ -112,6 +111,10 @@ function deposit(
   if (amount <= 1) {
     return put(coins);
   }
+  splitStack(coins, target, amount, put);
+}
+
+function splitStack(coins: GObject, target: GObject, amount: number, put: (this: void, piece: GObject) => void) {
   const id = coins.getGUID();
   const p = target.getPosition();
   for (let i = 1; i < amount; i++) {
@@ -125,6 +128,7 @@ function deposit(
       break;
     }
   }
+  /* The replacement last tile keeps the stack's GUID. */
   Wait.frames(() => {
     const last = getObjectFromGUID(id);
     if (last && last.getQuantity() <= 1) {

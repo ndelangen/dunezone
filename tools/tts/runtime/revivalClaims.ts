@@ -18,15 +18,15 @@ const free = ['free revival', 'free revivals', 'free revives'];
 function normalize(source: string) {
   let text = '';
   let gap = false;
-  for (let i = 0; i < source.length; i++) {
-    if (' \t\r\n\v\f'.includes(source[i])) {
+  for (const char of source) {
+    if (' \t\r\n\v\f'.includes(char)) {
       gap = text !== '';
     } else {
       if (gap) {
         text += ' ';
         gap = false;
       }
-      text += source[i].toLowerCase();
+      text += char.toLowerCase();
     }
   }
   return text.endsWith('.') ? text.slice(0, -1) : text;
@@ -83,8 +83,18 @@ export function instructions(
   return prompt + '\nRight-click to pass or mark a revival by hand.\n' + (row.revival ?? '');
 }
 
-/* Older saves kept only the most recent Revival. Check unknown earlier turns
-   by hand so a rewind can't grant a second free revival. */
+/* Older saves kept only the most recent Revival.
+   Check unknown earlier turns by hand so a rewind can't grant a second free revival. */
+function newRound(play: Claims, turn: number, unrecordedBefore?: number): Round {
+  const claims: Round['claims'] = {};
+  if (unrecordedBefore !== undefined && turn < unrecordedBefore) {
+    for (const row of revivalRows(play)) {
+      claims[String(row.seat)] = { pending: true };
+    }
+  }
+  return { turn, claims };
+}
+
 export function restoreClaims(play: Claims, turn: number) {
   const previous = play.revival;
   const history: History = (play.revivalHistory ??= { unrecordedBefore: previous?.turn });
@@ -95,15 +105,6 @@ export function restoreClaims(play: Claims, turn: number) {
     history[`${previous.turn}`] = previous;
   }
   const key: `${number}` = `${turn}`;
-  let round = history[key];
-  if (!round) {
-    round = { turn, claims: {} };
-    if (history.unrecordedBefore !== undefined && turn < history.unrecordedBefore) {
-      for (const row of revivalRows(play)) {
-        round.claims[String(row.seat)] = { pending: true };
-      }
-    }
-  }
-  play.revival = round;
+  play.revival = history[key] || newRound(play, turn, history.unrecordedBefore);
   delete history[key];
 }

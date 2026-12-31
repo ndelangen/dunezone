@@ -23,7 +23,7 @@ export function createDeckQueue(
       return stop();
     }
     if (rest && split) {
-      // The cut halves can land in either order. The original top belongs in waiting.
+      /* The cut halves can land in either order. The original top belongs in waiting. */
       const { cards, count } = split;
       if (!inOrder(deck, cards, 0, count)) {
         [deck, rest] = [rest, deck];
@@ -73,7 +73,7 @@ export function createDeckQueue(
     }
     const split = { ...recordPile(draw), step: play.phaseStep, count };
     play.auction.split = split;
-    // TTS can only cut into two decks. Extract a lone bottom card by its native top-based index.
+    /* TTS can only cut into two decks. Extract a lone bottom card by its native top-based index. */
     if (count === quantity - 1) {
       const p = draw.getPosition();
       draw.takeObject({
@@ -91,7 +91,7 @@ export function createDeckQueue(
     Wait.frames(() => queue(play, split, halves?.[1], halves?.[0]), 2);
   }
 
-  // A save can catch a native cut before the original pile disappears.
+  /* A save can catch a native cut before the original pile disappears. */
   function resumeSplit(play: DeckPlay, split: Split) {
     let frames = 0;
     moving(240);
@@ -129,7 +129,7 @@ export function createDeckQueue(
     Wait.frames(reconcile, 2);
   }
 
-  // The saved order is also the receipt for putObject. Never merge or shuffle those cards twice.
+  /* The saved order is also the receipt for putObject. Never merge or shuffle those cards twice. */
   function resumeRefill(play: DeckPlay, refill: Refill) {
     const { auction } = play;
     moving();
@@ -183,7 +183,7 @@ export function createDeckQueue(
         return abandon();
       }
       refill.order = [...cardsIn(draw), ...cardsIn(spent)];
-      // TTS uses height to decide which cards go on top.
+      /* TTS uses height to decide which cards go on top. */
       if (draw) {
         const p = position('treachery');
         p[1] += (draw.getBoundsNormalized().size.y + spent.getBoundsNormalized().size.y) / 2 + 0.3;
@@ -198,33 +198,9 @@ export function createDeckQueue(
     Wait.frames(check, 6);
   }
 
-  // Only an explicit click starts a fresh deal.
-  function deal(play: DeckPlay) {
+  function drawCards(play: DeckPlay, slots: ReturnType<typeof piles>) {
     const { auction } = play;
-    if (transfer.busy() || play.queue || !automated(play) || auction.preparedLot) {
-      return;
-    }
-    const { conflicts, current, waiting, treachery: draw, spent } = piles();
-    if (conflicts.waiting || conflicts.treachery || conflicts.current) {
-      return printToAll('Stack each pile before dealing.');
-    }
-    if (current) {
-      if (closed(play) && current.type === 'Card' && publicDraw(current)) {
-        auction.closed = undefined;
-        auction.prepared = play.phaseStep;
-        auction.preparedLot = current.getGUID();
-      }
-      update(play);
-      return;
-    }
-    if (waiting) {
-      if (!publicDraw(waiting)) {
-        return printToAll('Set aside only face-down treachery cards.');
-      }
-      auction.closed = undefined;
-      auction.prepared = play.phaseStep;
-      return offer(play, waiting);
-    }
+    const { conflicts, treachery: draw, spent } = slots;
     const [count] = update(play);
     if (count === 0) {
       return;
@@ -252,6 +228,37 @@ export function createDeckQueue(
     if (draw) {
       open(play, draw, count);
     }
+  }
+
+  /* Only an explicit click starts a fresh deal. */
+  function deal(play: DeckPlay) {
+    const { auction } = play;
+    if (transfer.busy() || play.queue || !automated(play) || auction.preparedLot) {
+      return;
+    }
+    const slots = piles();
+    const { conflicts, current, waiting } = slots;
+    if (conflicts.waiting || conflicts.treachery || conflicts.current) {
+      return printToAll('Stack each pile before dealing.');
+    }
+    if (current) {
+      if (closed(play) && current.type === 'Card' && publicDraw(current)) {
+        auction.closed = undefined;
+        auction.prepared = play.phaseStep;
+        auction.preparedLot = current.getGUID();
+      }
+      update(play);
+      return;
+    }
+    if (waiting) {
+      if (!publicDraw(waiting)) {
+        return printToAll('Set aside only face-down treachery cards.');
+      }
+      auction.closed = undefined;
+      auction.prepared = play.phaseStep;
+      return offer(play, waiting);
+    }
+    return drawCards(play, slots);
   }
   return { deal, resumeSplit, resumeRefill };
 }

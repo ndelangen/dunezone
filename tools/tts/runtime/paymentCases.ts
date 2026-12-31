@@ -187,7 +187,7 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     if (coins.getGMNotes() !== spiceTag || coins.getQuantity() < 2) {
       return;
     }
-    // A case counts a dropped stack as one item. Draw it back out to deposit each tile separately.
+    /* A case counts a dropped stack as one item. Draw it back out to deposit each tile separately. */
     const guid = coins.getGUID();
     Wait.frames(() => {
       if (!bag.isDestroyed() && (bag.getObjects() as ObjectData[]).some((piece) => piece.guid === guid)) {
@@ -214,6 +214,17 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     table.notify("There isn't enough loose spice in that case.", color);
   }
 
+  function depositCoin(source: GObject, destination: GObject, coin: GObject) {
+    delivery.clear(coin);
+    if (coin.getQuantity() <= 1 && !destination.isDestroyed() && destination.putObject(coin)) {
+      return true;
+    }
+    if (!source.isDestroyed()) {
+      source.putObject(coin);
+    }
+    return false;
+  }
+
   function withdraw(source: GObject, amount: number, color: PlayerColor, destination: GObject, confirm?: Confirm) {
     const p = destination.getPosition();
     const selected = selectSpice(source, amount, color);
@@ -237,13 +248,8 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
       if (remaining <= 0) {
         return;
       }
-      if (coin && !coin.isDestroyed()) {
-        delivery.clear(coin);
-        if (coin.getQuantity() <= 1 && !destination.isDestroyed() && destination.putObject(coin)) {
-          delivered++;
-        } else if (!source.isDestroyed()) {
-          source.putObject(coin);
-        }
+      if (coin && !coin.isDestroyed() && depositCoin(source, destination, coin)) {
+        delivered++;
       }
       finish(1);
     }
@@ -259,7 +265,7 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
         break;
       }
     }
-    // Report partial transfers once. A late callback must leave manually settled coins alone.
+    /* Report partial transfers once. A late callback must leave manually settled coins alone. */
     if (remaining > 0) {
       Wait.time(() => {
         if (remaining > 0) {
@@ -290,39 +296,25 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     return withdraw(purse, amount, color, target, confirm);
   }
 
-  function takeStack(source: GObject, seat: number, actor: PlayerColor, requested: number, play: SpiceTable) {
-    if (play.queue || busy(source) || !table.participating(actor)) {
-      return;
-    }
-    // A helper can draw behind a shield. Only its owner sees case feedback.
-    const color = seat === 0 ? actor : seats()[seat - 1];
-    if (!color) {
-      return;
-    }
-    if (hasHolder(source.held_by_color)) {
-      return table.notify('Put the spice case down first.', color);
-    }
-    const amount = requested === 0 ? 10 : requested;
-    const limit = seat === 0 ? spiceSpawnMax : 99;
-    if (amount < 1 || amount > limit || amount % 1 !== 0) {
-      return table.notify(`Type an amount from 1 to ${limit}.`, color);
-    }
-    const spacing = Math.min(0.13, 10 / amount);
-    let spot: Point;
-    let yaw = 180;
+  function drawSpot(source: GObject, seat: number, color: PlayerColor, count: number, top: number) {
     if (seat === 0) {
-      const target = bankDrawSpot(source.getPosition(), table.ring.outer);
-      if (!target || table.privateZone(source)) {
-        return table.notify('Put the bank outside the board in the public area.', color);
+      const spot = bankDrawSpot(source.getPosition(), table.ring.outer);
+      if (!spot || table.privateZone(source)) {
+        table.notify('Put the bank outside the board in the public area.', color);
+        return;
       }
-      spot = target;
-    } else {
-      spot = table.station(play.count, seat, table.caseX + 1.4, table.leaderRail);
-      yaw = wrap(180 - ((seat - 1) * 360) / play.count);
-      if (!covered(table.privateZone(source), color, spot, 0.7 + amount * spacing)) {
-        return table.notify('Check that your hidden zone covers the case and the space beside it.', color);
-      }
+      return { spot, yaw: 180 };
     }
+    const spot = table.station(count, seat, table.caseX + 1.4, table.leaderRail);
+    const yaw = wrap(180 - ((seat - 1) * 360) / count);
+    if (!covered(table.privateZone(source), color, spot, top)) {
+      table.notify('Check that your hidden zone covers the case and the space beside it.', color);
+      return;
+    }
+    return { spot, yaw };
+  }
+
+  function drawStack(source: GObject, color: PlayerColor, amount: number, spot: Point, yaw: number, spacing: number) {
     if (getObjects().some((piece) => nearPlate(piece.getPosition(), spot, 0.95))) {
       return table.notify('Clear the space beside the spice case first.', color);
     }
@@ -340,10 +332,34 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
       if (!tile) {
         return table.notify('Check the stack. The case changed during the draw.', color);
       }
-      // Older saves shrank the personal supply on crowded tables.
+      /* Older saves shrank the personal supply on crowded tables. */
       if (Math.abs(tile.getScale().x - 0.4) > 0.001) {
         tile.setScale(vector(0.4, 1, 0.4));
       }
+    }
+  }
+
+  function takeStack(source: GObject, seat: number, actor: PlayerColor, requested: number, play: SpiceTable) {
+    if (play.queue || busy(source) || !table.participating(actor)) {
+      return;
+    }
+    /* A helper can draw behind a shield. Only its owner sees case feedback. */
+    const color = seat === 0 ? actor : seats()[seat - 1];
+    if (!color) {
+      return;
+    }
+    if (hasHolder(source.held_by_color)) {
+      return table.notify('Put the spice case down first.', color);
+    }
+    const amount = requested === 0 ? 10 : requested;
+    const limit = seat === 0 ? spiceSpawnMax : 99;
+    if (amount < 1 || amount > limit || amount % 1 !== 0) {
+      return table.notify(`Type an amount from 1 to ${limit}.`, color);
+    }
+    const spacing = Math.min(0.13, 10 / amount);
+    const target = drawSpot(source, seat, color, play.count, 0.7 + amount * spacing);
+    if (target) {
+      drawStack(source, color, amount, target.spot, target.yaw, spacing);
     }
   }
 

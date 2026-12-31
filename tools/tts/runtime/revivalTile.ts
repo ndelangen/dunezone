@@ -52,21 +52,25 @@ export function createRevivalTile({ files, vats, medal }: Services) {
     });
   }
 
-  function place(covered: boolean, enabled: boolean, stage?: Stage) {
+  function prepare(covered: boolean) {
     if (!tile || tile.isDestroyed()) {
       tile = restore();
     }
-    if (tile) {
-      motion.cancel(tile);
-      tile.clearContextMenu();
-      tile.clearButtons?.();
-      if (!covered) {
-        motion.unstow(tile, false);
-      }
-      tile.setRotation(rotation);
-    } else {
+    if (!tile) {
       tile = spawn();
+      return;
     }
+    motion.cancel(tile);
+    tile.clearContextMenu();
+    tile.clearButtons?.();
+    if (!covered) {
+      motion.unstow(tile, false);
+    }
+    tile.setRotation(rotation);
+  }
+
+  function place(covered: boolean, enabled: boolean, stage?: Stage) {
+    prepare(covered);
     if (!tile) {
       return;
     }

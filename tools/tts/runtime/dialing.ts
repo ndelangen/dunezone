@@ -30,7 +30,10 @@ function validCounts(faces: Faces, counts: Counts) {
 }
 
 function validFace(face: Face) {
-  if (typeof face !== 'object' || !Number.isFinite(face.strength) || !Number.isFinite(face.supportedStrength)) {
+  if (typeof face !== 'object') {
+    return false;
+  }
+  if (!Number.isFinite(face.strength) || !Number.isFinite(face.supportedStrength)) {
     return false;
   }
   return face.supportCost === undefined || whole(face.supportCost);

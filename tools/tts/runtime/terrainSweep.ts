@@ -15,7 +15,10 @@ type Sweep = {
 
 function angle(x: number, z: number, polar: boolean) {
   const turn = Math.atan2(x, z);
-  return polar ? -1 : turn < 0 ? turn + 2 * Math.PI : turn;
+  if (polar) {
+    return -1;
+  }
+  return turn < 0 ? turn + 2 * Math.PI : turn;
 }
 
 /* Saves made before the opening track have fully seated terrain. Recover the colours and destinations
@@ -28,7 +31,8 @@ function recover(details: Face[], pieces: Pieces) {
     if (face) {
       const { x, y, z } = piece.getPosition();
       const tint = piece.getData().ColorDiffuse ?? pieces.tint('#FFFFFF');
-      face.landing ??= { x, y: y < 0 ? y + (y < -3 ? 5 : 1) : y, z, tint };
+      const depth = y < -3 ? 5 : 1;
+      face.landing ??= { x, y: y < 0 ? y + depth : y, z, tint };
       order.push({ angle: angle(x, z, x * x + z * z < 1), landing: face.landing });
     }
   }
@@ -36,6 +40,40 @@ function recover(details: Face[], pieces: Pieces) {
   for (let i = 0; i < order.length; i++) {
     order[i].landing.fraction = i / Math.max(1, order.length - 1);
   }
+}
+
+function animateLanding(
+  object: GObject,
+  face: Face,
+  target: Landing,
+  delay: number,
+  duration: number,
+  settle: (this: void) => void
+) {
+  const ink = target.tint;
+  let hidden = true;
+  run(
+    delay,
+    duration,
+    (t) => {
+      if (!face.landing || object.isDestroyed()) {
+        return false;
+      }
+      const lift = 1 - t;
+      const span = 1 + 0.055 * lift;
+      object.setPosition(
+        vector(target.x * span, target.y + 0.87 * lift + 0.25 * Math.sin(Math.PI * t), target.z * span)
+      );
+      object.setRotation(vector(-0.24 * target.z * lift, 4 * lift, 0.24 * target.x * lift));
+      const light = 0.45 + 0.55 * t;
+      object.setColorTint({ 1: ink.r! * light, 2: ink.g! * light, 3: ink.b! * light });
+      if (hidden) {
+        object.setInvisibleTo([]);
+        hidden = false;
+      }
+    },
+    settle
+  );
 }
 
 export function createSweep(pieces: Pieces, paint: (this: void, piece: GObject, play: Play) => void) {
@@ -126,35 +164,12 @@ export function createSweep(pieces: Pieces, paint: (this: void, piece: GObject, 
       return settle();
     }
     flight.finish = settle;
-    const ink = target.tint;
-    let hidden = true;
-    run(
-      delay,
-      duration,
-      (t) => {
-        if (!face.landing || object.isDestroyed()) {
-          return false;
-        }
-        const lift = 1 - t;
-        const span = 1 + 0.055 * lift;
-        object.setPosition(
-          vector(target.x * span, target.y + 0.87 * lift + 0.25 * Math.sin(Math.PI * t), target.z * span)
-        );
-        object.setRotation(vector(-0.24 * target.z * lift, 4 * lift, 0.24 * target.x * lift));
-        const light = 0.45 + 0.55 * t;
-        object.setColorTint({ 1: ink.r! * light, 2: ink.g! * light, 3: ink.b! * light });
-        if (hidden) {
-          object.setInvisibleTo([]);
-          hidden = false;
-        }
-      },
-      settle
-    );
+    animateLanding(object, face, target, delay, duration, settle);
   }
 
   /* If the deal finishes early, troops must already have level ground. */
   function finish({ details }: Play) {
-    if (!details || !sweep || sweep.details !== details) {
+    if (!details || sweep?.details !== details) {
       return;
     }
     for (const face of details) {

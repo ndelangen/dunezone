@@ -28,7 +28,13 @@ type Services = {
   medal: { reserve: (this: void, troop: object, diameter: number) => Unplaced & { CustomMesh: Mesh } };
 };
 
-// Symbolic homebrew values stay unranked. Zero still beats an unknown strength.
+/* Lua's tonumber treats blank text and the word Infinity as symbolic values. */
+function leaderStrength(raw?: string | number) {
+  const value = typeof raw === 'string' && raw.trim() !== '' && !raw.endsWith('Infinity') ? Number(raw) : raw;
+  return typeof value === 'number' && !Number.isNaN(value) ? value : false;
+}
+
+/* Symbolic homebrew values stay unranked. Zero still beats an unknown strength. */
 export function strengths(
   definition: Pick<Definition, 'leaders' | 'token'> & { data: Partial<Pick<Definition['data'], 'leaders'>> }
 ) {
@@ -41,10 +47,7 @@ export function strengths(
   }
   for (const member of definition.data.leaders ?? []) {
     if (published.has(member.memberId) && definition.token) {
-      // Lua's tonumber treats blank text and the word Infinity as symbolic values.
-      const raw = member.strength;
-      const value = typeof raw === 'string' && raw.trim() !== '' && !raw.endsWith('Infinity') ? Number(raw) : raw;
-      values.push(typeof value === 'number' && !Number.isNaN(value) ? value : false);
+      values.push(leaderStrength(member.strength));
     }
   }
   return values;
@@ -88,7 +91,10 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
       }
       const left = a.getGUID();
       const right = b.getGUID();
-      return left === right ? 0 : left < right ? -1 : 1;
+      if (left === right) {
+        return 0;
+      }
+      return left < right ? -1 : 1;
     });
   }
 
@@ -143,19 +149,23 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     return true;
   }
 
+  function canReturn(piece: GObject, target: Slot, restoring?: boolean) {
+    if (motion.busy(piece) || piece.getLock()) {
+      return false;
+    }
+    if (restoring && (!target.previous || distanceSquared(piece.getPosition(), target.previous) > 0.05 ** 2)) {
+      return false;
+    }
+    const zone = plan.zoneOf(piece);
+    return zone && covered(target, zone) && plan.covers(zone, piece.getPosition(), 0);
+  }
+
   function drop(piece: GObject, play: Play, restoring?: boolean) {
     if (piece.isDestroyed() || play.queue) {
       return;
     }
     const target = slotFor(piece);
-    if (!target || motion.busy(piece) || piece.getLock()) {
-      return;
-    }
-    if (restoring && (!target.previous || distanceSquared(piece.getPosition(), target.previous) > 0.05 ** 2)) {
-      return;
-    }
-    const zone = plan.zoneOf(piece);
-    if (!zone || !covered(target, zone) || !plan.covers(zone, piece.getPosition(), 0)) {
+    if (!target || !canReturn(piece, target, restoring)) {
       return;
     }
     const scale = piece.getScale();

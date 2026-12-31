@@ -14,21 +14,17 @@ export function sweep(start: number, delta: number, t: number) {
 }
 
 type Callback = (this: void) => void;
+type Update = (this: void, eased: number, t: number) => boolean | void;
 
-export function run(
-  delay: number,
-  duration: number,
-  update: (this: void, eased: number, t: number) => boolean | void,
-  finish?: Callback
-) {
-  const start = Time?.time === undefined ? undefined : Time.time + delay;
+function ease(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - 4 * (1 - t) ** 3;
+}
+
+function animationTick(start: number | undefined, duration: number, update: Update, finish?: Callback) {
   function tick() {
     const t = start === undefined ? 1 : Math.min(1, (Time.time - start) / duration);
-    if (t >= 0) {
-      const ease = t < 0.5 ? 4 * t * t * t : 1 - 4 * (1 - t) ** 3;
-      if (update(ease, t) === false) {
-        return;
-      }
+    if (t >= 0 && update(ease(t), t) === false) {
+      return;
     }
     if (t < 1) {
       Wait.frames(tick, 1);
@@ -36,6 +32,12 @@ export function run(
       finish?.();
     }
   }
+  return tick;
+}
+
+export function run(delay: number, duration: number, update: Update, finish?: Callback) {
+  const start = Time?.time === undefined ? undefined : Time.time + delay;
+  const tick = animationTick(start, duration, update, finish);
   if (delay > 0 && start !== undefined) {
     Wait.time(tick, delay);
   } else {

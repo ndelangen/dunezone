@@ -1,7 +1,7 @@
 import { gameAssetColors } from '../../../src/shared/play/assetColors';
 import type { BattleDialing } from '../../../src/shared/rulesets/battleDialingModes';
 import { description, edit, faceName, strength, summary, support } from './forceDial';
-import type { Binding } from './forceDial';
+import type { Binding, TroopFace } from './forceDial';
 import { tagOwner } from './hands';
 import type { Definition, Printed, Tile } from './kit';
 import type { Place, PlanServices } from './layoutPlan';
@@ -87,6 +87,42 @@ function home(piece: GObject, play: Play) {
   return true;
 }
 
+function includeSupport(binding: Binding, { strength, supportedStrength, supportCost }: TroopFace) {
+  const advanced = binding.mode === 'advanced';
+  if (advanced && supportedStrength !== strength) {
+    binding.canSupport = true;
+  }
+  if ((supportCost ?? 1) > 0 && (binding.mode === 'gf92' || (advanced && supportedStrength > strength))) {
+    binding.spiceDisc = true;
+  }
+}
+
+function dialFaces(data: Definition['data'], printed: Printed, mode: BattleDialing = 'advanced') {
+  const prints: string[] = [];
+  const binding: Binding = { mode, faces: [], spots: {}, canSupport: false, spiceDisc: false };
+  for (const group of printed) {
+    const troop = data.troops[group.index - 1];
+    for (const face of troop.faces ?? []) {
+      const art = group.art[face.side];
+      if (art) {
+        const { name, side, strength, supportedStrength, supportCost } = face;
+        binding.faces.push({
+          troop: group.index,
+          limit: troop.count,
+          name,
+          side,
+          strength,
+          supportedStrength,
+          supportCost,
+        });
+        prints.push(art);
+        includeSupport(binding, face);
+      }
+    }
+  }
+  return { binding, prints };
+}
+
 export function createForces({ seats, table, pieces }: Services) {
   // Fill each column from the top and centre the last column even when it has just one tile.
   function position(index: number, count: number, seatCount: number): LuaMultiReturn<[number, number, number]> {
@@ -104,7 +140,7 @@ export function createForces({ seats, table, pieces }: Services) {
     objects: GObjectData[],
     kit: Kit,
     place: Place,
-    mode: BattleDialing = 'advanced',
+    mode: BattleDialing | undefined,
     spice: { front: string },
     printed: Printed
   ) {
@@ -113,33 +149,7 @@ export function createForces({ seats, table, pieces }: Services) {
       definition: { data },
     } = kit;
     const owner = seats()[seat - 1];
-    const prints: string[] = [];
-    const binding: Binding = { mode, faces: [], spots: {}, canSupport: false, spiceDisc: false };
-    for (const group of printed) {
-      const troop = data.troops[group.index - 1];
-      for (const face of troop.faces ?? []) {
-        const art = group.art[face.side];
-        if (art) {
-          const { name, side, strength, supportedStrength, supportCost } = face;
-          binding.faces.push({
-            troop: group.index,
-            limit: troop.count,
-            name,
-            side,
-            strength,
-            supportedStrength,
-            supportCost,
-          });
-          prints.push(art);
-          if (mode === 'advanced' && supportedStrength !== strength) {
-            binding.canSupport = true;
-          }
-          if ((supportCost ?? 1) > 0 && (mode === 'gf92' || (mode === 'advanced' && supportedStrength > strength))) {
-            binding.spiceDisc = true;
-          }
-        }
-      }
-    }
+    const { binding, prints } = dialFaces(data, printed, mode);
     if (binding.faces.length === 0) {
       kit.dials = undefined;
       return;

@@ -1,8 +1,8 @@
-import { stripMarkup } from './label';
-import { usesOnly } from './meshPaths';
+import { usesOnly } from '../../../src/shared/ascii';
 import type { OpeningPlay } from './openingState';
 import { stepOf } from './openingSteps';
 import type { SetupTable } from './openingSteps';
+import { phaseLabel } from './phaseTrack';
 import { seatField } from './spiceTags';
 
 type Declaration = { id: string; type?: string; before: string };
@@ -35,20 +35,9 @@ export type Play = Pick<OpeningPlay, 'opening' | 'queue'> & Pick<SetupTable, 'in
 
 const prefix = 'dz:prediction:';
 
-// Collapse whitespace without trimming either end of a saved faction name.
+/* The roster keeps the same outer spaces as the phase track. */
 function rosterName(variant: Kit['variant']) {
-  const name = stripMarkup(`${variant.name} / ${variant.variantName ?? 'Original'}`);
-  let result = '';
-  let gap = false;
-  for (let i = 0; i < name.length; i++) {
-    const code = name.charCodeAt(i);
-    const space = code === 32 || (code >= 9 && code <= 13);
-    if (!space || !gap) {
-      result += space ? ' ' : name[i];
-    }
-    gap = space;
-  }
-  return result;
+  return phaseLabel(`${variant.name} / ${variant.variantName ?? 'Original'}`);
 }
 
 // Saves identify a prediction by its seat, declaration ID and original one-based order.

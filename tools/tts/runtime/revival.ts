@@ -146,6 +146,23 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     crest.addContextMenuItem('Mark as revived', (color) => mark(color, false));
   }
 
+  function requestedAmount(play: Play, row: Tank, number?: number) {
+    const n = allowance(row.revival);
+    if (n === 0) {
+      return tanks.casualties(play)[row.seat]
+        ? 'Right-click the crest above the phase track to pass.'
+        : "This faction's Tanks are empty.";
+    }
+    if (number === undefined && (n === undefined || row.troops?.length !== 1)) {
+      return 'Type your free count on a troop stack in the Tanks. You can also move troops by hand.';
+    }
+    const amount = number ?? n;
+    if (amount === undefined || amount < 1 || amount > (n ?? 99) || amount % 1 !== 0) {
+      return 'Type a number from 1 to ' + (n ?? 99) + '.';
+    }
+    return amount;
+  }
+
   function take(play: Play, row: Tank, color: PlayerColor, number?: number, target?: GObject) {
     const round = play.revival;
     if (!round) {
@@ -162,22 +179,9 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
         color
       );
     }
-    const n = allowance(row.revival);
-    if (n === 0) {
-      const hint = tanks.casualties(play)[row.seat]
-        ? 'Right-click the crest above the phase track to pass.'
-        : "This faction's Tanks are empty.";
-      return table.notify(hint, color);
-    }
-    if (number === undefined && (n === undefined || row.troops?.length !== 1)) {
-      return table.notify(
-        'Type your free count on a troop stack in the Tanks. You can also move troops by hand.',
-        color
-      );
-    }
-    const amount = number ?? n;
-    if (amount === undefined || amount < 1 || amount > (n ?? 99) || amount % 1 !== 0) {
-      return table.notify('Type a number from 1 to ' + (n ?? 99) + '.', color);
+    const amount = requestedAmount(play, row, number);
+    if (typeof amount === 'string') {
+      return table.notify(amount, color);
     }
     /* Reserve the claim before a stack splits. A save can lose the native
        callback, so never repeat a pending withdrawal on load. */
@@ -321,26 +325,27 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     oldFlip: number,
     play: Play
   ) {
-    if (tile.isTile(piece)) {
-      if (!active(play)) {
+    if (!tile.isTile(piece)) {
+      if (play.turns?.revival && order.seat(piece) !== undefined) {
         return true;
       }
-      if (flip !== oldFlip) {
-        click(piece, color, play);
-      } else if (spin !== oldSpin) {
-        const row = targetRow(play, piece, color);
-        if (row) {
-          tanks.cycle(play, row.seat, wrap(spin - oldSpin) > 180 ? -1 : 1, color);
-        }
+      return;
+    }
+    if (!active(play)) {
+      return true;
+    }
+    if (flip !== oldFlip) {
+      click(piece, color, play);
+    } else if (spin !== oldSpin) {
+      const row = targetRow(play, piece, color);
+      if (row) {
+        tanks.cycle(play, row.seat, wrap(spin - oldSpin) > 180 ? -1 : 1, color);
       }
-      Wait.frames(() => {
-        tile.drop(piece);
-      }, 16);
-      return true;
     }
-    if (play.turns?.revival && order.seat(piece) !== undefined) {
-      return true;
-    }
+    Wait.frames(() => {
+      tile.drop(piece);
+    }, 16);
+    return true;
   }
 
   function phase(play: Play, stage?: Stage) {

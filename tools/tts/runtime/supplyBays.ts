@@ -34,6 +34,18 @@ function lowerDeck(piece: GObject) {
   arc(piece, p, 0, 0.54, 0);
 }
 
+function revealDeck(piece: GObject, animate?: boolean) {
+  if (animate && Time?.time !== undefined && stowed(piece)) {
+    Wait.time(() => {
+      if (!piece.isDestroyed()) {
+        unstow(piece, true, lowerDeck);
+      }
+    }, 0.3);
+  } else {
+    unstow(piece, true);
+  }
+}
+
 export function createSupplyBays<T extends SupplyPlay>(services: SupplyServices<T>) {
   const { shown, publicDraw, drawOccupied, update, sync } = services;
   let reserve: GObject | undefined;
@@ -106,6 +118,35 @@ export function createSupplyBays<T extends SupplyPlay>(services: SupplyServices<
     }
   }
 
+  /* Only an unlocked deck at the deal spot can return to the draw pile. */
+  function stageSupply(piece: GObject, opening?: SupplyOpening, animate?: boolean) {
+    const well = supply(piece.getGMNotes());
+    if (!well || hasHolder(piece.held_by_color)) {
+      return;
+    }
+    const { x, z } = piece.getPosition();
+    if (!visible(well)) {
+      /* Older saves parked decks beyond the rim. Their memos still identify them. */
+      if (stowed(piece) || near(x, z, well.x, well.z)) {
+        stow(piece);
+      }
+      return;
+    }
+    if (well !== wells.treachery || !opening) {
+      revealDeck(piece, animate);
+      return;
+    }
+    const spot = centerSpot(opening);
+    if (shown() === 'treachery') {
+      centerDraw(piece, spot);
+      return;
+    }
+    unstow(piece, true);
+    if (opening.centerDeal && near(x, z, spot[0], spot[2]) && !piece.getLock()) {
+      return piece;
+    }
+  }
+
   /* Preserve the GUID and order of each deck already on the table. */
   function supplies(play: SupplyPlay, animate?: boolean) {
     const { opening } = play;
@@ -113,36 +154,12 @@ export function createSupplyBays<T extends SupplyPlay>(services: SupplyServices<
     let ambiguous = false;
     stageQueue(play);
     for (const piece of getObjects()) {
-      const well = supply(piece.getGMNotes());
-      if (well && !hasHolder(piece.held_by_color)) {
-        const { x, z } = piece.getPosition();
-        if (!visible(well)) {
-          // Older saves parked decks beyond the rim. Their memos still identify them.
-          if (stowed(piece) || near(x, z, well.x, well.z)) {
-            stow(piece);
-          }
-        } else if (well === wells.treachery && opening) {
-          const spot = centerSpot(opening);
-          if (shown() === 'treachery') {
-            centerDraw(piece, spot);
-          } else {
-            unstow(piece, true);
-            if (opening.centerDeal && near(x, z, spot[0], spot[2]) && !piece.getLock()) {
-              if (draw) {
-                ambiguous = true;
-              }
-              draw = piece;
-            }
-          }
-        } else if (animate && Time?.time !== undefined && stowed(piece)) {
-          Wait.time(() => {
-            if (!piece.isDestroyed()) {
-              unstow(piece, true, lowerDeck);
-            }
-          }, 0.3);
-        } else {
-          unstow(piece, true);
+      const candidate = stageSupply(piece, opening, animate);
+      if (candidate) {
+        if (draw) {
+          ambiguous = true;
         }
+        draw = candidate;
       }
     }
     if (opening) {

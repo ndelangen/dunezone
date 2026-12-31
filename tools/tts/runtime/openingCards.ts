@@ -22,32 +22,36 @@ type Key = 'traitors' | 'treachery' | 'fate';
 type Deck = { key: Key; role: string; source: Print[] };
 type Replacement = { key: Key; old: GObject[]; data: GObjectData };
 
-function resetDecks(s: Opening): Deck[] | undefined {
-  const step = s.steps[s.index - 1];
-  if (step?.kind === 'traitors') {
-    if (s.traitorSource && s.traitorSource.length > 0 && s.traitorSource.length === s.traitors) {
-      return [{ key: 'traitors', role: traitors, source: s.traitorSource }];
-    }
-    return;
-  }
-  if (step?.kind !== 'treachery') {
-    return;
-  }
+function complete(source?: Print[], count?: number): source is Print[] {
+  return !!source && source.length > 0 && source.length === count;
+}
+
+function startingDecks(s: Opening): Deck[] | undefined {
   const decks: Deck[] = [];
   if ((s.treachery ?? 0) > 0) {
-    if (s.treacherySource?.length !== s.treachery) {
+    if (!complete(s.treacherySource, s.treachery)) {
       return;
     }
     decks.push({ key: 'treachery', role: treachery, source: s.treacherySource });
   }
   if (s.fate) {
-    if (!s.fateSource || s.fateSource.length === 0 || s.fateSource.length !== s.fateCount) {
+    if (!complete(s.fateSource, s.fateCount)) {
       return;
     }
     decks.push({ key: 'fate', role: fate, source: s.fateSource });
   }
   if (decks.length > 0) {
     return decks;
+  }
+}
+
+function resetDecks(s: Opening): Deck[] | undefined {
+  const step = s.steps[s.index - 1];
+  if (step?.kind === 'traitors' && complete(s.traitorSource, s.traitors)) {
+    return [{ key: 'traitors', role: traitors, source: s.traitorSource }];
+  }
+  if (step?.kind === 'treachery') {
+    return startingDecks(s);
   }
 }
 
@@ -64,8 +68,24 @@ function spawn(data: GObjectData) {
   }
 }
 
+function spawnReplacements(replacements: Replacement[]) {
+  const spawned: GObject[] = [];
+  for (const { data } of replacements) {
+    const pile = spawn(data);
+    if (!pile) {
+      for (const other of spawned) {
+        other.destruct();
+      }
+      return;
+    }
+    spawned.push(pile);
+  }
+  return spawned;
+}
+
 function ledgerFor(s: Opening): NonNullable<Opening['dealt']> {
-  return (s.dealt ??= { traitors: {}, treachery: {} });
+  s.dealt ??= { traitors: {}, treachery: {} };
+  return s.dealt;
 }
 
 /* A completed deal in an old save may already have left the hand. */
@@ -237,16 +257,9 @@ export function createOpeningCards(services: Services) {
       const spot = role === treachery ? treacherySpot(play) : center(s, role);
       replacements.push({ key, old: cards.piles, data: freshDeck(role, source, spot) });
     }
-    const spawned: GObject[] = [];
-    for (const { data } of replacements) {
-      const pile = spawn(data);
-      if (!pile) {
-        for (const other of spawned) {
-          other.destruct();
-        }
-        return done('Could not restore the cards. The original cards are still in place.');
-      }
-      spawned.push(pile);
+    const spawned = spawnReplacements(replacements);
+    if (!spawned) {
+      return done('Could not restore the cards. The original cards are still in place.');
     }
     if (originals[0].role === traitors) {
       returns.leave(play);

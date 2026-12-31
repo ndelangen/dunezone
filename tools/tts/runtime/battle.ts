@@ -338,22 +338,25 @@ export function createBattle(services: Services) {
     rail.show(play);
   }
 
+  function control(play: Play, battle: Battle, color: PlayerColor, flip: boolean, delta: number) {
+    if (!flip) {
+      return rail.shift(play, delta < 0, color);
+    }
+    if (battle.stage === 'preparing') {
+      return finish(play, battle);
+    }
+    if (battle.stage === 'revealed') {
+      const { left, right } = battle.sides;
+      return finish(play, battle, battle.tableChoice ?? resolveCalls(left?.choice, right?.choice));
+    }
+  }
+
   function act(play: Play, battle: Battle, key: Control, color: PlayerColor, flip: boolean, delta: number) {
     if (battle.stage === 'opening') {
       return;
     }
     if (key === 'control') {
-      if (!flip) {
-        return rail.shift(play, delta < 0, color);
-      }
-      if (battle.stage === 'preparing') {
-        return finish(play, battle);
-      }
-      if (battle.stage === 'revealed') {
-        const { left, right } = battle.sides;
-        return finish(play, battle, battle.tableChoice ?? resolveCalls(left?.choice, right?.choice));
-      }
-      return;
+      return control(play, battle, color, flip, delta);
     }
     if (key === 'plan') {
       return visit(play, battle, color);
@@ -379,6 +382,20 @@ export function createBattle(services: Services) {
     }
   }
 
+  function pressSide(play: Play, battle: Battle, key: SideKey, color: PlayerColor) {
+    const seat = actor(color);
+    const side = battle.sides[key];
+    if (!side) {
+      claim(play, battle, key, seat, color);
+    } else if (side.seat !== seat || side.ready) {
+      toggle(play, battle, side, color);
+    }
+    const updated = battle.sides[key];
+    if (updated && updated.seat === seat && !updated.ready) {
+      act(play, battle, 'plan', color, true, 0);
+    }
+  }
+
   function press(play: Play, object: GObject, color: PlayerColor) {
     const battle = play.battle;
     if (!battle) {
@@ -394,17 +411,7 @@ export function createBattle(services: Services) {
     if (battle.stage === 'revealed' || key === 'control' || key === 'plan') {
       act(play, battle, key, color, true, 0);
     } else if (key === 'left' || key === 'right') {
-      const seat = actor(color);
-      const side = battle.sides[key];
-      if (!side) {
-        claim(play, battle, key, seat, color);
-      } else if (side.seat !== seat || side.ready) {
-        toggle(play, battle, side, color);
-      }
-      const updated = battle.sides[key];
-      if (updated && updated.seat === seat && !updated.ready) {
-        act(play, battle, 'plan', color, true, 0);
-      }
+      pressSide(play, battle, key, color);
     }
     return true;
   }

@@ -1,17 +1,12 @@
+import { usesOnly as containsOnly } from '../../../src/shared/ascii';
+
+export { containsOnly };
+
 const site = 'https://dune.zone';
 const factions = '/published/factions/';
 const suffix = '/sheet.pdf';
 export const idChars = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const versionChars = idChars + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ.~_%-';
-
-export function containsOnly(value: string, chars: string) {
-  for (let i = 0; i < value.length; i++) {
-    if (!chars.includes(value[i])) {
-      return false;
-    }
-  }
-  return value.length > 0;
-}
 
 export function factionId(id: unknown): id is string {
   return typeof id === 'string' && id.length === 32 && containsOnly(id, idChars);
@@ -19,22 +14,21 @@ export function factionId(id: unknown): id is string {
 
 export const sheetTag = 'dz:sheet:';
 
-// Two factions can publish identical files. Use the memo first, then try the old canonical URL.
+/* Two factions can publish identical files.
+ * Use the memo first, then try the old canonical URL.
+ */
 export function savedId(memo = '', url = '') {
-  if (memo.startsWith(sheetTag)) {
-    const id = memo.slice(sheetTag.length);
-    if (containsOnly(id, idChars)) {
-      return id;
-    }
+  const saved = memo.startsWith(sheetTag) ? memo.slice(sheetTag.length) : '';
+  if (containsOnly(saved, idChars)) {
+    return saved;
   }
   const prefix = site + factions;
   const end = url.indexOf(suffix, prefix.length);
-  if (url.startsWith(prefix) && end > prefix.length) {
-    const id = url.slice(prefix.length, end);
-    if (containsOnly(id, idChars)) {
-      return id;
-    }
+  if (!url.startsWith(prefix) || end <= prefix.length) {
+    return;
   }
+  const id = url.slice(prefix.length, end);
+  return containsOnly(id, idChars) ? id : undefined;
 }
 
 // A draft can name an edition only under this faction's publication path.
@@ -136,7 +130,26 @@ export function sheetUrls(resolve: ResolveFile) {
       return;
     }
     requests[id] = request;
+    fetchSheet(id, request);
+  }
 
+  /* A draft already has its edition.
+   * Only private readers need the HEAD request.
+   */
+  function checkEdition(request: Request, url: string, finish: Reader) {
+    request.checkingEdition = true;
+    const preview = request.readers.draft;
+    if (preview) {
+      delete request.readers.draft;
+      preview(request.previewUrl);
+    }
+    if (Object.keys(request.readers).length === 0) {
+      return finish();
+    }
+    WebRequest.head(url, (reply) => finish(currentUrl(url, reply)));
+  }
+
+  function fetchSheet(id: string, request: Request) {
     const finish = (href?: string) => {
       if (requests[id] !== request) {
         return;
@@ -157,17 +170,7 @@ export function sheetUrls(resolve: ResolveFile) {
       if (resolved[id]) {
         return finish(resolved[id]);
       }
-      // A draft already has its edition. Only private readers need the HEAD request.
-      request.checkingEdition = true;
-      const preview = request.readers.draft;
-      if (preview) {
-        delete request.readers.draft;
-        preview(request.previewUrl);
-      }
-      if (Object.keys(request.readers).length === 0) {
-        return finish(undefined);
-      }
-      WebRequest.head(url, (reply) => finish(currentUrl(url, reply)));
+      checkEdition(request, url, finish);
     });
   }
 

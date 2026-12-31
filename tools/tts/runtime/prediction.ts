@@ -19,6 +19,19 @@ type Services = {
 };
 type Dialog = { play: Play; row: Row; player: Occupant; prefix: string; draft: Draft };
 
+function editDraft(action: string, roster: Faction[], draft: Draft) {
+  const index = action.startsWith('pick') ? digits(action.slice(4)) : undefined;
+  if (index !== undefined && roster[index - 1] !== undefined) {
+    draft.choice = index;
+    return true;
+  }
+  if (action === 'plus' || action === 'minus') {
+    draft.turn = Math.max(1, draft.turn + (action === 'plus' ? 1 : -1));
+    return true;
+  }
+  return false;
+}
+
 export function createPrediction(kit: Services, setupTargets: readonly string[]) {
   const { table, seats, seating, pieces } = kit;
   const view = createPredictionView(kit);
@@ -136,6 +149,21 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }
   }
 
+  function restoreCards({ roster, rows }: NonNullable<Play['predictions']>) {
+    for (const object of getObjects()) {
+      const [index, kind] = identify(object);
+      if (index !== undefined && rows[index - 1] !== undefined) {
+        if (kind === 'seal') {
+          cards[index] = object;
+          paint(object, roster, rows[index - 1]);
+        } else if (kind === 'turn' || kind === 'faction') {
+          /* Older saves already store the dial values in the row. */
+          object.destruct();
+        }
+      }
+    }
+  }
+
   function start(play: Play) {
     cards = {};
     peeks.clear();
@@ -150,18 +178,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
         faction.emblemObj ??= inlay.emblemObj;
       }
     }
-    for (const object of getObjects()) {
-      const [index, kind] = identify(object);
-      if (index !== undefined && p.rows[index - 1] !== undefined) {
-        if (kind === 'seal') {
-          cards[index] = object;
-          paint(object, p.roster, p.rows[index - 1]);
-        } else if (kind === 'turn' || kind === 'faction') {
-          // Older saves already store the dial values in the row.
-          object.destruct();
-        }
-      }
-    }
+    restoreCards(p);
     if (play.opening?.ordered) {
       phase(play);
     }
@@ -185,38 +202,36 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }, 2);
   }
 
+  function canChoose(play: Play, player: Pick<Player, 'color'>, id: string, active: Dialog) {
+    const { row } = active;
+    return (
+      current(play) === row &&
+      !row.sealed &&
+      row.owner === player.color &&
+      seating.occupant(row.owner) === active.player &&
+      id.startsWith(active.prefix)
+    );
+  }
+
   function choose(player?: Pick<Player, 'color'>, id = '', play?: Play) {
     if (!player || !play?.predictions || dialog?.play !== play || play.queue) {
       return;
     }
-    const { row, draft, prefix } = dialog;
-    if (
-      current(play) !== row ||
-      row.sealed ||
-      row.owner !== player.color ||
-      seating.occupant(row.owner) !== dialog.player ||
-      !id.startsWith(prefix)
-    ) {
+    if (!canChoose(play, player, id, dialog)) {
       return;
     }
+    const { row, draft, prefix } = dialog;
     const { roster } = play.predictions;
     const action = id.slice(prefix.length);
-    const index = action.startsWith('pick') ? digits(action.slice(4)) : undefined;
-    if (index !== undefined && roster[index - 1] !== undefined) {
-      draft.choice = index;
-    } else if (action === 'plus' || action === 'minus') {
-      draft.turn = Math.max(1, draft.turn + (action === 'plus' ? 1 : -1));
+    if (editDraft(action, roster, draft)) {
+      view.show(roster, draft, prefix, false);
     } else if (action === 'confirm' && draft.choice !== undefined) {
       row.choice = draft.choice;
       row.turn = draft.turn;
       row.sealed = true;
       phase(play);
       printToAll(row.owner + ' sealed a prediction.', pieces.tint('#EABA71'));
-      return;
-    } else {
-      return;
     }
-    view.show(roster, draft, prefix, false);
   }
 
   function tryRotate(

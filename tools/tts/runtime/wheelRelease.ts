@@ -22,14 +22,19 @@ export function createWheelRelease({ fan, planPieces }: WheelServices) {
     const spice: GObject[] = [];
     const cards: GObject[] = [];
     pieces.forEach(({ kind }, i) => {
-      const group = kind === 'leader' ? leaders : kind === 'spice' ? spice : cards;
-      group.push(resolved[i]);
+      if (kind === 'leader') {
+        leaders.push(resolved[i]);
+      } else if (kind === 'spice') {
+        spice.push(resolved[i]);
+      } else {
+        cards.push(resolved[i]);
+      }
     });
     const angle = rad * spot.yaw;
     const c = Math.cos(angle);
     const s = Math.sin(angle);
     function take(piece: GObject, localX: number, height: number, localZ: number, yaw = (spot.yaw + 180) % 360) {
-      // The physical flip reverses the local X and Y axes.
+      /* The physical flip reverses the local X and Y axes. */
       const x = -localX * spot.sx;
       const z = localZ * spot.sz;
       piece.setRotation(vector(0, yaw, 0));

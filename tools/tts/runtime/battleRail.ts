@@ -15,6 +15,8 @@ type Services = {
   crest: ReturnType<typeof createMedal>['crest'];
 };
 
+type ButtonLayout = { x: number; z: number; chosen?: boolean; width?: number; depth?: number };
+
 const button = '#453B30';
 const ink = '#FFF5DF';
 const muted = '#D7CBB4';
@@ -92,13 +94,9 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     battle: Battle,
     key: Control,
     part: Button,
-    x: number,
-    z: number,
+    { x, z, chosen = false, width = 1, depth = 1 }: ButtonLayout,
     text: string,
-    hint: string,
-    chosen = false,
-    width = 1,
-    depth = 1
+    hint: string
   ) {
     const data = model(pieces, part, chosen ? '#FFD772' : button);
     data.Transform.scaleX = width;
@@ -115,14 +113,20 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
   function prepare(play: Play, battle: Battle) {
     const claimed = battle.sides.left ?? battle.sides.right;
     if (claimed) {
-      action(battle, 'plan', 'left', -1.08, -3.06, 'Battle plan', 'Click or flip to visit your private wheel.', true);
+      action(
+        battle,
+        'plan',
+        'left',
+        { x: -1.08, z: -3.06, chosen: true },
+        'Battle plan',
+        'Click or flip to visit your private wheel.'
+      );
     }
     const cancel = action(
       battle,
       'control',
       claimed ? 'right' : 'cancel',
-      claimed ? 1.08 : 0,
-      -3.06,
+      { x: claimed ? 1.08 : 0, z: -3.06 },
       claimed ? 'Cancel' : 'Cancel battle',
       'Click to cancel. Q moves the panel above the target, E below.'
     );
@@ -131,43 +135,74 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     cancel.addContextMenuItem('Below the target', (color) => shift(play, false, color));
   }
 
-  function results(battle: Battle) {
-    const left = battle.sides.left!;
-    const right = battle.sides.right!;
-    const { tableChoice } = battle;
+  function votes(battle: Battle) {
     for (const key of sides) {
       const choice = battle.sides[key]?.choice;
       if (choice) {
         label(battle, key + 'Vote', slots[key], -2.36, options[choice], 20, ink, 1.59);
       }
     }
+  }
+
+  function waiting(battle: Battle) {
+    const { tableChoice } = battle;
+    if (tableChoice) {
+      label(battle, 'waiting', 0, 0.86, 'Table · ' + options[tableChoice], 16, ink, 1.59);
+      return;
+    }
+    const left = battle.sides.left!;
+    const right = battle.sides.right!;
+    if (!left.choice && !right.choice) {
+      return;
+    }
+    const pending = left.choice ? right : left;
+    const message = left.choice && right.choice ? 'Calls differ' : 'Waiting for ' + seats()[pending.seat - 1];
+    label(battle, 'waiting', 0, 0.86, message, 18, ink, 1.59);
+  }
+
+  function results(battle: Battle) {
+    const left = battle.sides.left!;
+    const right = battle.sides.right!;
+    const { tableChoice } = battle;
+    votes(battle);
     function chosen(key: keyof typeof options) {
       return tableChoice ? tableChoice === key : left.choice === key || right.choice === key;
     }
-    action(battle, 'left', 'left', -1.08, -3.06, 'Left won', 'Click if the aggressor won.', chosen('left'));
-    action(battle, 'right', 'right', 1.08, -3.06, 'Right won', 'Click if the defender won.', chosen('right'));
-    action(battle, 'none', 'choice', 0, 0, 'No winner', 'Click if neither side won.', chosen('none'), 0.83, 0.94);
+    action(
+      battle,
+      'left',
+      'left',
+      { x: -1.08, z: -3.06, chosen: chosen('left') },
+      'Left won',
+      'Click if the aggressor won.'
+    );
+    action(
+      battle,
+      'right',
+      'right',
+      { x: 1.08, z: -3.06, chosen: chosen('right') },
+      'Right won',
+      'Click if the defender won.'
+    );
+    action(
+      battle,
+      'none',
+      'choice',
+      { x: 0, z: 0, chosen: chosen('none'), width: 0.83, depth: 0.94 },
+      'No winner',
+      'Click if neither side won.'
+    );
     action(
       battle,
       'control',
       'choice',
-      0,
-      -0.97,
+      { x: 0, z: -0.97, width: 0.96, depth: 0.72 },
       'Resolve battle',
       tableChoice
         ? "Click to confirm the table's call."
-        : 'Click to accept a single call. Conflicting calls give no winner.',
-      false,
-      0.96,
-      0.72
+        : 'Click to accept a single call. Conflicting calls give no winner.'
     );
-    if (tableChoice) {
-      label(battle, 'waiting', 0, 0.86, 'Table · ' + options[tableChoice], 16, ink, 1.59);
-    } else if (left.choice || right.choice) {
-      const message =
-        left.choice && right.choice ? 'Calls differ' : 'Waiting for ' + seats()[(left.choice ? right : left).seat - 1];
-      label(battle, 'waiting', 0, 0.86, message, 18, ink, 1.59);
-    }
+    waiting(battle);
   }
 
   function show(play: Play, seconds?: number) {

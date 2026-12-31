@@ -16,6 +16,7 @@ export type Planets = {
   ) => asserts printed is (T & PlacedStack)[];
 };
 type World = { planet: Planet; art: Art; groups: Stack[] };
+type Size = { width: number; length: number };
 type Services = {
   depth: number;
   art: Partial<Record<string, Art>>;
@@ -35,7 +36,7 @@ function wells(groups: Stack[], depth: number) {
   });
 }
 
-function arrange({ groups, planet }: World, x: number, depth: number, width: number, length: number) {
+function arrange({ groups, planet }: World, x: number, depth: number, { width, length }: Size) {
   const n = groups.length;
   if (n === 0) {
     return;
@@ -56,7 +57,7 @@ function arrange({ groups, planet }: World, x: number, depth: number, width: num
 }
 
 export function createPlanets({ depth, art, fallback, pieces, url }: Services): Planets {
-  function world(entry: World, seat: number, index: number, width: number, length: number) {
+  function world(entry: World, seat: number, index: number, { width, length }: Size) {
     return {
       Name: 'Custom_Model',
       GMNotes: 'dz:planet:' + seat + ':' + index,
@@ -122,8 +123,9 @@ export function createPlanets({ depth, art, fallback, pieces, url }: Services): 
     worlds.forEach((entry, i) => {
       const width = length * entry.art.aspect;
       const x = left + width / 2;
-      put(world(entry, seat, i + 1, width, length), x, depth);
-      arrange(entry, x, depth, width, length);
+      const size = { width, length };
+      put(world(entry, seat, i + 1, size), x, depth);
+      arrange(entry, x, depth, size);
       left = left + width + gap;
     });
   }

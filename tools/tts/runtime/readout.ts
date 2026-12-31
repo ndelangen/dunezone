@@ -9,8 +9,11 @@ const prefix = 'dz:readout:';
 const x = -152;
 
 function slot(row: number, count: number) {
-  // Four discs fit edge to edge between the wordmark and rim.
-  return count === 4 ? 25 - row * 46 : (count === 3 ? 23 : 0) - row * 51;
+  /* Four discs fit edge to edge between the wordmark and rim. */
+  if (count === 4) {
+    return 25 - row * 46;
+  }
+  return (count === 3 ? 23 : 0) - row * 51;
 }
 
 export function createReadout({ identify, support }: Pick<ReturnType<typeof createForces>, 'identify' | 'support'>) {
@@ -73,6 +76,17 @@ export function createReadout({ identify, support }: Pick<ReturnType<typeof crea
     }
   }
 
+  function troopFaces(owner: string) {
+    const faces: Partial<Record<number, GObject>> = {};
+    for (const piece of getObjects()) {
+      const [color, index] = identify(piece);
+      if (color === owner) {
+        faces[index] = piece;
+      }
+    }
+    return faces;
+  }
+
   function mount(wheel: GObject, owner: string, dial: Dial, groups: number[]) {
     const id = wheel.getGUID();
     if (mounted[id] === dial) {
@@ -83,13 +97,7 @@ export function createReadout({ identify, support }: Pick<ReturnType<typeof crea
     for (const part of wheel.getAttachments()) {
       existing[part.gm_notes ?? ''] = true;
     }
-    const faces: Partial<Record<number, GObject>> = {};
-    for (const piece of getObjects()) {
-      const [color, index] = identify(piece);
-      if (color === owner) {
-        faces[index] = piece;
-      }
-    }
+    const faces = troopFaces(owner);
     for (let row = 0; row < groups.length; row++) {
       const index = groups[row];
       const tag = prefix + owner + ':' + index;
@@ -139,8 +147,10 @@ export function createReadout({ identify, support }: Pick<ReturnType<typeof crea
       const supported = support(binding, dial, index);
       if (supported !== undefined) {
         const fraction = supported + '/' + count;
-        lines.push(text(-80, y + 8, fraction, Math.min(67, Math.floor(315 / fraction.length))));
-        lines.push(text(-80, y - 12, 'supported', 34));
+        lines.push(
+          text(-80, y + 8, fraction, Math.min(67, Math.floor(315 / fraction.length))),
+          text(-80, y - 12, 'supported', 34)
+        );
       } else {
         lines.push(text(x + 43, y, count, Math.min(89, Math.floor(136 / count.length))));
       }

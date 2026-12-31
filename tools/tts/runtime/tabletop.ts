@@ -18,12 +18,16 @@ const reserveDepth = 7.91;
 
 /* A seat can empty between requesting a sheet and receiving the response. */
 function notify(message: string, color?: PlayerColor, tint?: ColorInput | ColorLiteral) {
-  if (color && color !== 'Grey' && Player[color]?.seated) {
-    if (tint) {
-      printToColor(message, color, tint);
-    } else {
-      printToColor(message, color);
-    }
+  if (!color || color === 'Grey') {
+    return;
+  }
+  if (!Player[color]?.seated) {
+    return;
+  }
+  if (tint) {
+    printToColor(message, color, tint);
+  } else {
+    printToColor(message, color);
   }
 }
 

@@ -49,24 +49,62 @@ function privateZones(objects: GObject[]) {
   return { zones, shields };
 }
 
+/* Global.setSnapPoints replaces the whole list, including players' points. */
+function playerPoints() {
+  const points: SnapPoint<VectorInput>[] = [];
+  for (const point of Global.getSnapPoints() ?? []) {
+    const tags = point.tags ?? [];
+    if (tags.length !== 1 || !owned(tags[0])) {
+      points.push(point);
+    }
+  }
+  return points;
+}
+
+function updateTags(piece: GObject, tag?: string) {
+  let present = false;
+  let removed = false;
+  let custom = false;
+  for (const old of piece.getTags() ?? []) {
+    if (old.toLowerCase() === tag) {
+      present = true;
+    } else if (owned(old)) {
+      piece.removeTag(old);
+      removed = true;
+    } else {
+      custom = true;
+    }
+  }
+  return { present, removed, custom };
+}
+
+function addTroopPoints(
+  play: Play,
+  bySeat: Active['troops'],
+  add: (this: void, tag: string, position: VectorTuple, yaw: number) => string
+) {
+  for (const row of play.tanks ?? []) {
+    const seat = row.seat;
+    const tags: TroopTags = {};
+    const yaw = wrap(180 - ((seat - 1) * 360) / play.count);
+    const troops = row.troops ?? [];
+    for (let i = 0; i < troops.length; i++) {
+      const home = troops[i].home;
+      if (home) {
+        const tag = troop + seat + ':' + (i + 1);
+        tags[String(i + 1)] = add(tag, vector(home[0], 0.65, home[2]), yaw);
+      }
+    }
+    bySeat[seat] = tags;
+  }
+}
+
 export function createSnaps({ seats, snap, identity, leaders }: Services) {
   let active: Active | undefined;
   const previous = new WeakMap<GObject, boolean>();
 
   function attach(piece: GObject, tag?: string) {
-    let present = false;
-    let removed = false;
-    let custom = false;
-    for (const old of piece.getTags() ?? []) {
-      if (old.toLowerCase() === tag) {
-        present = true;
-      } else if (owned(old)) {
-        piece.removeTag(old);
-        removed = true;
-      } else {
-        custom = true;
-      }
-    }
+    const { present, removed, custom } = updateTags(piece, tag);
     if (tag) {
       if (!present && !removed) {
         previous.set(piece, piece.use_snap_points === true);
@@ -83,6 +121,17 @@ export function createSnaps({ seats, snap, identity, leaders }: Services) {
       }
       previous.delete(piece);
     }
+  }
+
+  function leaderTag(piece: GObject, tags: Active['leaders'], initial?: boolean) {
+    const slot = leaders.slotFor(piece);
+    const tag = slot && tags.get(slot);
+    if (!slot || !tag || initial) {
+      return tag;
+    }
+    /* The host may have added another hidden zone since the deal. */
+    const { zones, shields } = privateZones(getObjects());
+    return leaders.covered(slot, shields[slot.owner], zones) ? tag : undefined;
   }
 
   /* TTS can replace a tile when a player splits a stack. Recheck only the piece in hand. */
@@ -103,16 +152,7 @@ export function createSnaps({ seats, snap, identity, leaders }: Services) {
       return attach(piece);
     }
     if (kind === 'leader') {
-      const slot = leaders.slotFor(piece);
-      let tag = slot && active.leaders.get(slot);
-      if (slot && tag && !initial) {
-        // The host may have added another hidden zone since the deal.
-        const { zones, shields } = privateZones(getObjects());
-        if (!leaders.covered(slot, shields[slot.owner], zones)) {
-          tag = undefined;
-        }
-      }
-      return attach(piece, tag);
+      return attach(piece, leaderTag(piece, active.leaders, initial));
     }
     attach(piece, active.troops[seat]?.[kind]);
   }
@@ -123,14 +163,7 @@ export function createSnaps({ seats, snap, identity, leaders }: Services) {
     }
     active = { play, leaders: new Map(), troops: {}, waiting: beforeForces(play) };
     const objects = getObjects();
-    // Global.setSnapPoints replaces the whole list, including players' points.
-    const points: SnapPoint<VectorInput>[] = [];
-    for (const point of Global.getSnapPoints() ?? []) {
-      const tags = point.tags ?? [];
-      if (tags.length !== 1 || !owned(tags[0])) {
-        points.push(point);
-      }
-    }
+    const points = playerPoints();
     function add(tag: string, position: VectorTuple, yaw: number) {
       points.push({ tags: [tag], position, rotation: vector(0, yaw, 0), rotation_snap: true });
       return tag;
@@ -151,20 +184,7 @@ export function createSnaps({ seats, snap, identity, leaders }: Services) {
       }
     }
     if (!active.waiting) {
-      for (const row of play.tanks ?? []) {
-        const seat = row.seat;
-        const tags: TroopTags = {};
-        const yaw = wrap(180 - ((seat - 1) * 360) / play.count);
-        const troops = row.troops ?? [];
-        for (let i = 0; i < troops.length; i++) {
-          const home = troops[i].home;
-          if (home) {
-            const tag = troop + seat + ':' + (i + 1);
-            tags[String(i + 1)] = add(tag, vector(home[0], 0.65, home[2]), yaw);
-          }
-        }
-        active.troops[seat] = tags;
-      }
+      addTroopPoints(play, active.troops, add);
     }
     Global.setSnapPoints(points);
     for (const piece of objects) {
@@ -173,7 +193,7 @@ export function createSnaps({ seats, snap, identity, leaders }: Services) {
   }
 
   function refresh(play: Play) {
-    if (active && active.play === play && active.waiting && !beforeForces(play)) {
+    if (active?.play === play && active.waiting && !beforeForces(play)) {
       start(play);
     }
   }

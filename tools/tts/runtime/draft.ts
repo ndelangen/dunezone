@@ -14,6 +14,26 @@ function crest(item?: Item): item is Crest {
   return item?.family !== undefined;
 }
 
+function unavailable(item: Item, object: GObject) {
+  return item.arriving || item.parked || object.getLock() || motion.busy(object);
+}
+
+function clicked(press: Item['press'], color: PlayerColor, p: Vector) {
+  return (
+    press !== undefined &&
+    press.color === color &&
+    Time.time - press.at <= 0.42 &&
+    (p.x - press.x) ** 2 + (p.z - press.z) ** 2 < 0.56 ** 2
+  );
+}
+
+function rotationStep(key: string, flipped: boolean, spin: number, oldSpin: number) {
+  if (flipped) {
+    return key === 'prev' ? -1 : 1;
+  }
+  return wrap(spin - oldSpin) > 180 ? -1 : 1;
+}
+
 export function createDraft(kit: Kit, layout: Layout, random: Random) {
   const { prepare, paginate, caption: short } = createDraftSearch(kit.lettering, layout.pageSize);
   const table = createDraftTable(kit, random);
@@ -172,6 +192,32 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     item.press = { color, x: p.x, z: p.z, at: Time.time };
   }
 
+  function inspect(item: Crest, color: PlayerColor, x: number, z: number) {
+    home(item);
+    const row = variant(item.family);
+    kit.sheets.inspect(row, color, { at: vector(x, 1.21, z), yaw: 180, scale: layout.sheetScale }, (ready) => {
+      const name = short(row.name, 16) + '   /   ' + short(row.variantName ?? 'Original', 14);
+      write('sheet', ready ? name : '');
+    });
+  }
+
+  function drag(s: Draft, item: Crest, p: Vector) {
+    const start = objects.start.p;
+    if ((p.x - start[0]) ** 2 + (p.z - start[2]) ** 2 < 2 ** 2) {
+      if (item.small) {
+        return reveal(s, item.family);
+      }
+      if (!item.family.enabled) {
+        return change(s, item, true, 0);
+      }
+    } else if (p.z < layout.searchZ && item.family.enabled) {
+      return change(s, item, false, 0);
+    } else if (Math.abs(p.z - layout.drawZ) < 3.2 && Math.abs(p.x) <= 17 && !item.family.enabled) {
+      return change(s, item, true, 0);
+    }
+    home(item);
+  }
+
   function drop(s: Draft, color: PlayerColor, object: GObject) {
     const item = locate(object);
     if (!item) {
@@ -179,7 +225,7 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     }
     const press = item.press;
     delete item.press;
-    if (item.arriving || item.parked || object.getLock() || motion.busy(object)) {
+    if (unavailable(item, object)) {
       return;
     }
     if (item.key === 'skin') {
@@ -187,45 +233,64 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
       return home(item);
     }
     const p = object.getPosition();
-    if (!s.busy && crest(item) && kit.table.participating(color)) {
-      if (table.held()) {
-        home(item);
-        return message('Set all crests down first.');
-      }
-      const x = -layout.sideX;
-      const z = layout.sideZ;
-      if (Math.abs(p.x - x) <= 4.4 && Math.abs(p.z - z) <= 6.1) {
-        home(item);
-        const row = variant(item.family);
-        kit.sheets.inspect(row, color, { at: vector(x, 1.21, z), yaw: 180, scale: layout.sheetScale }, (ready) => {
-          const name = short(row.name, 16) + '   /   ' + short(row.variantName ?? 'Original', 14);
-          write('sheet', ready ? name : '');
-        });
-        return;
-      }
-      if (
-        press &&
-        press.color === color &&
-        Time.time - press.at <= 0.42 &&
-        (p.x - press.x) ** 2 + (p.z - press.z) ** 2 < 0.56 ** 2
-      ) {
-        return change(s, item, !item.family.enabled, 0);
-      }
-      const start = objects.start.p;
-      if ((p.x - start[0]) ** 2 + (p.z - start[2]) ** 2 < 2 ** 2) {
-        if (item.small) {
-          return reveal(s, item.family);
-        }
-        if (!item.family.enabled) {
-          return change(s, item, true, 0);
-        }
-      } else if (p.z < layout.searchZ && item.family.enabled) {
-        return change(s, item, false, 0);
-      } else if (Math.abs(p.z - layout.drawZ) < 3.2 && Math.abs(p.x) <= 17 && !item.family.enabled) {
-        return change(s, item, true, 0);
-      }
+    if (s.busy || !crest(item) || !kit.table.participating(color)) {
+      return home(item);
     }
-    home(item);
+    if (table.held()) {
+      home(item);
+      return message('Set all crests down first.');
+    }
+    const x = -layout.sideX;
+    const z = layout.sideZ;
+    if (Math.abs(p.x - x) <= 4.4 && Math.abs(p.z - z) <= 6.1) {
+      return inspect(item, color, x, z);
+    }
+    if (clicked(press, color, p)) {
+      return change(s, item, !item.family.enabled, 0);
+    }
+    drag(s, item, p);
+  }
+
+  function rotateArrow(s: Draft, flipped: boolean, step: number) {
+    const first = objects['crest:1'];
+    if (s.matches !== 1 || s.pages[0][0].rows.length <= 1 || !crest(first)) {
+      return;
+    }
+    if (flipped) {
+      change(s, first, s.pages[0][0].enabled, step);
+    } else {
+      turnVariant(s, first, step);
+    }
+  }
+
+  function rotateCrest(s: Draft, item: Crest, flipped: boolean, step: number) {
+    if (flipped) {
+      change(s, item, !item.family.enabled, 0);
+    } else if (item.family.rows.length === 1) {
+      message('This faction has one variant.');
+    } else {
+      turnVariant(s, item, step);
+    }
+  }
+
+  function release(item: Item, object: GObject) {
+    Wait.frames(() => {
+      if (objects[item.key] === item && !object.isDestroyed() && !motion.busy(object)) {
+        home(item);
+      }
+    }, 16);
+    delete item.press;
+  }
+
+  function canRotate(s: Draft, color: PlayerColor, unchanged: boolean) {
+    if (s.busy || !kit.table.participating(color) || unchanged) {
+      return false;
+    }
+    if (table.held()) {
+      message('Set all crests down first.');
+      return false;
+    }
+    return true;
   }
 
   function rotate(
@@ -238,47 +303,25 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     oldFlip: number
   ): LuaMultiReturn<[string?, number?]> {
     const item = locate(object);
-    if (!item || item.arriving || item.parked || object.getLock() || motion.busy(object)) {
+    if (!item || unavailable(item, object)) {
       return $multi();
     }
-    Wait.frames(() => {
-      if (objects[item.key] === item && !object.isDestroyed() && !motion.busy(object)) {
-        home(item);
-      }
-    }, 16);
-    delete item.press;
+    release(item, object);
     const flipped = flip !== oldFlip;
-    if (s.busy || !kit.table.participating(color) || (spin === oldSpin && !flipped)) {
-      return $multi();
-    }
-    if (table.held()) {
-      message('Set all crests down first.');
+    if (!canRotate(s, color, spin === oldSpin && !flipped)) {
       return $multi();
     }
     const key = item.key;
-    const step = (flipped ? key === 'prev' : wrap(spin - oldSpin) > 180) ? -1 : 1;
+    const step = rotationStep(key, flipped, spin, oldSpin);
     if (key === 'supply' && flipped && s.failedExtra) {
       return $multi(key, 0);
     }
     if ((key === 'prev' || key === 'next') && s.pages.length === 1) {
-      const first = objects['crest:1'];
-      if (s.matches === 1 && s.pages[0][0].rows.length > 1 && crest(first)) {
-        if (flipped) {
-          change(s, first, s.pages[0][0].enabled, step);
-        } else {
-          turnVariant(s, first, step);
-        }
-      }
+      rotateArrow(s, flipped, step);
       return $multi();
     }
     if (crest(item)) {
-      if (flipped) {
-        change(s, item, !item.family.enabled, 0);
-      } else if (item.family.rows.length === 1) {
-        message('This faction has one variant.');
-      } else {
-        turnVariant(s, item, step);
-      }
+      rotateCrest(s, item, flipped, step);
       return $multi();
     }
     if (key === 'start' && flipped) {

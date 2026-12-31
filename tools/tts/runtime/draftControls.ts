@@ -9,6 +9,7 @@ import { vector } from './vector';
 
 const skinX = -10.8;
 const skinZ = 13.48;
+const arrowYaw: Partial<Record<keyof typeof controls, number>> = { prev: -90, next: 90 };
 const arrow = {
   symbol: 'generic/arrowhead-triangle',
   hint: 'Q goes back. E goes forward. Press F to follow the arrow.',
@@ -61,14 +62,7 @@ export function createDraftControls(
   function control(key: keyof typeof controls, title: string, x: number, z: number) {
     const { symbol, hint } = controls[key];
     const data = medal.mark('/vector/' + symbol + '.svg', 1.75, '#D5C49C');
-    put(
-      key,
-      { ...data, Nickname: title, Description: hint },
-      x,
-      layout.controlY,
-      z,
-      key === 'prev' ? -90 : key === 'next' ? 90 : 0
-    );
+    put(key, { ...data, Nickname: title, Description: hint }, x, layout.controlY, z, arrowYaw[key] ?? 0);
   }
 
   function action(key: string, title: string, caption: string, x: number, z: number, width: number) {
@@ -130,14 +124,7 @@ export function createDraftControls(
     }
   }
 
-  // Each miniature includes dozens of meshes. Keep the last few finishes and the loading coin.
-  function swapSample(old: Item | undefined, model?: Model, finish?: Skin) {
-    if (old && !old.object.isDestroyed()) {
-      delete objects.skin;
-      old.object.setGMNotes('dz:draft:storedMap');
-      motion.park(old.object);
-      samples.push(old);
-    }
+  function reuseSample(model?: Model, finish?: Skin) {
     for (let i = 0; i < samples.length; i++) {
       const sample = samples[i];
       if (sample.model === model && (!model || sample.skin === finish) && !sample.object.isDestroyed()) {
@@ -148,8 +135,22 @@ export function createDraftControls(
         motion.unpark(o, sample.p, vector(0, sample.yaw, 0));
         o.setLock(false);
         o.interactable = true;
-        return;
+        return true;
       }
+    }
+    return false;
+  }
+
+  /* Keep the last few finishes and the loading coin because each miniature has dozens of meshes. */
+  function swapSample(old: Item | undefined, model?: Model, finish?: Skin) {
+    if (old && !old.object.isDestroyed()) {
+      delete objects.skin;
+      old.object.setGMNotes('dz:draft:storedMap');
+      motion.park(old.object);
+      samples.push(old);
+    }
+    if (reuseSample(model, finish)) {
+      return;
     }
     if (samples.length > 4) {
       const retired = samples.shift();
@@ -184,6 +185,17 @@ export function createDraftControls(
     swapSample(old, model, s.skin);
   }
 
+  function placeArrow(item: Item, x: number, z: number) {
+    if (!item.parked && item.p[0] === x && item.p[2] === z) {
+      return;
+    }
+    item.p = vector(x, layout.controlY, z);
+    item.parked = false;
+    motion.unpark(item.object, item.p, vector(0, item.yaw, 0));
+    item.object.setLock(false);
+    item.object.interactable = true;
+  }
+
   function arrows({ arrowX, arrowZ }: Plan<Family>, single?: Family) {
     for (const key of ['prev', 'next']) {
       const item = objects[key];
@@ -193,14 +205,7 @@ export function createDraftControls(
         }
         item.parked = true;
       } else {
-        const x = key === 'prev' ? -arrowX : arrowX;
-        if (item.parked || item.p[0] !== x || item.p[2] !== arrowZ) {
-          item.p = vector(x, layout.controlY, arrowZ);
-          item.parked = false;
-          motion.unpark(item.object, item.p, vector(0, item.yaw, 0));
-          item.object.setLock(false);
-          item.object.interactable = true;
-        }
+        placeArrow(item, key === 'prev' ? -arrowX : arrowX, arrowZ);
         item.object.setName((key === 'prev' ? 'Previous ' : 'Next ') + (single ? 'variant' : 'page'));
       }
     }
@@ -225,17 +230,16 @@ export function createDraftControls(
     objects.detail.object.setPosition(vector(0, 0.55, single?.enabled ? layout.focusZ : -8.45));
   }
 
-  function update(s: Draft, plan: Plan<Family>) {
-    const { count, shown } = plan;
-    const searching = s.search !== '';
-    const single = s.matches === 1 && searching ? s.pages[0][0] : undefined;
-    arrows(plan, single);
+  function pageLabels(s: Draft, searching: boolean) {
     let page = s.pages.length > 1 ? `${s.page} / ${s.pages.length}` : '';
     if (s.matches === 0) {
       page = searching ? 'No matches' : 'No linked factions';
     }
     write('page', page);
     write('toggle', s.allFactions && !searching ? 'Show linked only' : 'Show all factions');
+  }
+
+  function title(s: Draft, single?: Family) {
     const heading = objects.ruleHeading;
     if (heading && heading.parked !== !!single) {
       heading.parked = !!single;
@@ -245,10 +249,20 @@ export function createDraftControls(
         motion.unpark(heading.object, heading.p, vector(0, 0, 0));
       }
     }
-    write(
-      'title',
-      single ? short(variant(single).name, 23) : heading !== undefined ? '' : short(s.rules.ruleset.name, 23)
-    );
+    if (single) {
+      write('title', short(variant(single).name, 23));
+      return;
+    }
+    write('title', heading !== undefined ? '' : short(s.rules.ruleset.name, 23));
+  }
+
+  function update(s: Draft, plan: Plan<Family>) {
+    const { count, shown } = plan;
+    const searching = s.search !== '';
+    const single = s.matches === 1 && searching ? s.pages[0][0] : undefined;
+    arrows(plan, single);
+    pageLabels(s, searching);
+    title(s, single);
     skin(s);
     if (objects.supply !== undefined) {
       const source = s.supplement?.ruleset.name;

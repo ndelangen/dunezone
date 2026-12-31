@@ -20,7 +20,7 @@ export function between(pair: Pair, a: number, b: number) {
   return (pair.from === a && pair.to === b) || (pair.to === a && pair.from === b);
 }
 
-// A faction has one physical stand. Moving it leaves incoming offers on the rim.
+/* A faction has one physical stand. Moving it leaves incoming offers on the rim. */
 export function withdraw(state: Alliances, seat: number) {
   const index = state.offers.findIndex((offer) => offer.from === seat);
   if (index >= 0) {
@@ -44,9 +44,7 @@ export function unite(state: Alliances, pair: Pair) {
   state.pairs.push(pair);
 }
 
-// Old saves can contain stale offer tiles. Prefer the hovering stand, then the last offer.
-export function restoreOffers(state: Alliances) {
-  const docks: Docks = {};
+function savedStands(state: Alliances) {
   const hovered: Record<number, Pair> = {};
   const occupied: Record<number, boolean> = {};
   for (const pair of state.pairs) {
@@ -58,13 +56,20 @@ export function restoreOffers(state: Alliances) {
       hovered[offer.from] = offer;
     }
   }
+  return { hovered, occupied };
+}
+
+/* Old saves can contain stale offer tiles. Prefer the hovering stand, then the last offer. */
+export function restoreOffers(state: Alliances) {
+  const docks: Docks = {};
+  const { hovered, occupied } = savedStands(state);
   for (let i = state.offers.length - 1; i >= 0; i--) {
     const offer = state.offers[i];
     const seat = offer.from;
     if (hovered[seat] === offer) {
       const old = leave(state, seat);
       if (old) {
-        // The first layout must send the former partner home.
+        /* The first layout must send the former partner home. */
         docks[old.from === seat ? old.to : old.from] = { partner: seat };
       }
     } else if (occupied[seat] || hovered[seat]) {
@@ -87,7 +92,8 @@ export function destinations(state: Alliances, rows: Rows) {
     docks[to] = { partner: from };
   }
   for (const offer of state.offers) {
-    (groups[offer.to] ??= []).push(offer);
+    groups[offer.to] ??= [];
+    groups[offer.to].push(offer);
   }
   for (const group of Object.values(groups)) {
     group.forEach((offer, i) => {

@@ -1,22 +1,30 @@
+import { usesOnly } from '../../../src/shared/ascii';
 import { tableFileAddress, TABLE_FILE_PREFIX } from '../../../src/shared/tableFilePath';
-import { isAssetName, meshGroup, usesOnly } from './meshPaths';
+import { isAssetName, meshGroup } from './meshPaths';
 
 type Manifest = Record<string, string>;
 export const site = 'https://dune.zone';
 export const api = site + '/api/tts/v1/';
-const models = ['decal', 'emblem', 'generic', 'icon', 'outline', 'troop', 'troop_modifier'];
+const models: Partial<Record<string, true>> = {
+  decal: true,
+  emblem: true,
+  generic: true,
+  icon: true,
+  outline: true,
+  troop: true,
+  troop_modifier: true,
+};
 
-// A catalogue can gain artwork and table sizes after players download their starter.
-function cataloguePath(path: string) {
-  const group = meshGroup(path);
-  if (group && models.includes(group)) {
-    return true;
-  }
+function predictionPath(path: string) {
   for (const prefix of ['/obj/prediction/emblem-', '/obj/prediction/generic-']) {
     if (path.startsWith(prefix) && path.endsWith('.png')) {
       return isAssetName(path.slice(prefix.length, -4));
     }
   }
+  return false;
+}
+
+function tablePath(path: string) {
   const table = '/obj/table/';
   if (path === table + 'rail.png') {
     return true;
@@ -26,6 +34,12 @@ function cataloguePath(path: string) {
     path.endsWith('.obj') &&
     usesOnly(path.slice(table.length, path.endsWith('-collider.obj') ? -13 : -4), '0123456789')
   );
+}
+
+/* A catalogue can gain artwork and table sizes after players download their starter. */
+function cataloguePath(path: string) {
+  const group = meshGroup(path);
+  return (group !== undefined && models[group] === true) || predictionPath(path) || tablePath(path);
 }
 
 export function barePath(url: string) {

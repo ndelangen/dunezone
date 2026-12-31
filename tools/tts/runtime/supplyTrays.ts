@@ -82,20 +82,42 @@ const oldWells: Legacy = {
   used: [19.92, -4.5],
 };
 
+function relocateQueued(old: Legacy, { GMNotes: tag, Transform: t }: GObjectData) {
+  const slot = slotOf(tag);
+  if (!t) {
+    return;
+  }
+  if (isWell(slot)) {
+    const from = old[slot];
+    if (from && near(t.posX, t.posZ, from[0], from[1])) {
+      t.posX = wells[slot].x;
+      t.posZ = wells[slot].z;
+    }
+  } else if (tag === 'dz:case' && near(t.posX, t.posZ, -19.92, -4.5)) {
+    t.posX = -inside;
+    t.posZ = 2 * row;
+  }
+}
+
+function relocatePile(piece: GObject, old: Legacy, moved: WellKey[], tag: string) {
+  const { x, y, z } = piece.getPosition();
+  if (isCardOrDeck(piece)) {
+    for (const key of moved) {
+      const from = old[key];
+      if (from && near(x, z, from[0], from[1])) {
+        piece.setPosition(vector(wells[key].x, y, wells[key].z));
+        return;
+      }
+    }
+  } else if (tag === 'dz:case' && near(x, z, -19.92, -4.5)) {
+    piece.setPosition(vector(-inside, y, 2 * row));
+  }
+}
+
 /* A save can contain a mix of queued, landing and settled decks. Only move piles whose old labels survived. */
 function relocate(old: Legacy, queue?: GObjectData[]) {
-  for (const { GMNotes: tag, Transform: t } of queue ?? []) {
-    const slot = slotOf(tag);
-    if (t && isWell(slot)) {
-      const from = old[slot];
-      if (from && near(t.posX, t.posZ, from[0], from[1])) {
-        t.posX = wells[slot].x;
-        t.posZ = wells[slot].z;
-      }
-    } else if (t && tag === 'dz:case' && near(t.posX, t.posZ, -19.92, -4.5)) {
-      t.posX = -inside;
-      t.posZ = 2 * row;
-    }
+  for (const data of queue ?? []) {
+    relocateQueued(old, data);
   }
   const moved = Object.keys(old) as WellKey[];
   for (const piece of getObjects()) {
@@ -104,18 +126,7 @@ function relocate(old: Legacy, queue?: GObjectData[]) {
       if (queue && (isCardOrDeck(piece) || tag === 'dz:case')) {
         resumeSpawn(piece);
       }
-      const { x, y, z } = piece.getPosition();
-      if (isCardOrDeck(piece)) {
-        for (const key of moved) {
-          const from = old[key];
-          if (from && near(x, z, from[0], from[1])) {
-            piece.setPosition(vector(wells[key].x, y, wells[key].z));
-            break;
-          }
-        }
-      } else if (tag === 'dz:case' && near(x, z, -19.92, -4.5)) {
-        piece.setPosition(vector(-inside, y, 2 * row));
-      }
+      relocatePile(piece, old, moved, tag);
     }
   }
 }
@@ -175,6 +186,31 @@ function place(piece: GObject, target: VectorTuple) {
 
 type Slides = Parameters<typeof reveal>[0];
 
+function showTray(
+  services: TrayServices,
+  piece: GObject,
+  id: string,
+  target: VectorTuple,
+  arriving: Slides,
+  animate?: boolean
+) {
+  /* A save can interrupt the slide before TTS assigns a GUID. */
+  if (piece.getGMNotes() !== standby + id && piece.memo !== 'dz:placing') {
+    return;
+  }
+  piece.setGMNotes(active + id);
+  if (!animate) {
+    place(piece, target);
+    return;
+  }
+  piece.memo = 'dz:placing';
+  piece.setLock(true);
+  services.onlyFor(piece);
+  const [x, , z] = target;
+  const delay = (2 - z / row) * 0.07 + (Math.abs(x) === outside ? 0.09 : 0);
+  arriving.push({ piece, target, delay, dx: x > 0 ? -0.65 : 0.65, dy: -0.055 });
+}
+
 export function prepareTrays(
   services: TrayServices,
   queue: GObjectData[] | undefined,
@@ -201,19 +237,7 @@ export function prepareTrays(
       services.onlyFor(piece);
       piece.setPosition(below);
     } else {
-      if (piece.getGMNotes() === standby + id || piece.memo === 'dz:placing') {
-        // A save can interrupt the slide before TTS assigns a GUID.
-        piece.setGMNotes(active + id);
-        if (animate) {
-          piece.memo = 'dz:placing';
-          piece.setLock(true);
-          services.onlyFor(piece);
-          const delay = (2 - z / row) * 0.07 + (Math.abs(x) === outside ? 0.09 : 0);
-          arriving.push({ piece, target, delay, dx: x > 0 ? -0.65 : 0.65, dy: -0.055 });
-        } else {
-          place(piece, target);
-        }
-      }
+      showTray(services, piece, id, target, arriving, animate);
       if (key === 'reserve') {
         reserve = piece;
       }

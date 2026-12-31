@@ -92,13 +92,25 @@ export function preferredSeats(
     owner[j] = 0;
     columnPrice[j] = 0;
   }
-  for (let seat = 1; seat <= matrix.length; seat++) {
+
+  function assignSeat(seat: number) {
     owner[0] = seat;
     rowPrice[seat] = 0;
     const seen: Record<number, boolean> = {};
     const slack: Record<number, number> = {};
-    let column = 0;
-    do {
+
+    function updatePrices(delta: number) {
+      for (let j = 0; j <= colors.length; j++) {
+        if (seen[j]) {
+          rowPrice[owner[j]] += delta;
+          columnPrice[j] -= delta;
+        } else {
+          slack[j] -= delta;
+        }
+      }
+    }
+
+    function extend(column: number) {
       seen[column] = true;
       const row = owner[column];
       let delta = Infinity;
@@ -116,21 +128,23 @@ export function preferredSeats(
           }
         }
       }
-      for (let j = 0; j <= colors.length; j++) {
-        if (seen[j]) {
-          rowPrice[owner[j]] += delta;
-          columnPrice[j] -= delta;
-        } else {
-          slack[j] -= delta;
-        }
-      }
-      column = next;
+      updatePrices(delta);
+      return next;
+    }
+
+    let column = 0;
+    do {
+      column = extend(column);
     } while (owner[column] !== 0);
     do {
       const previous = via[column];
       owner[column] = owner[previous];
       column = previous;
     } while (column !== 0);
+  }
+
+  for (let seat = 1; seat <= matrix.length; seat++) {
+    assignSeat(seat);
   }
   const result: PlayerSeatColor[] = [];
   for (let j = 1; j <= colors.length; j++) {
@@ -139,6 +153,22 @@ export function preferredSeats(
     }
   }
   return result;
+}
+
+function nextMove(current: Record<number, PlayerSeatColor>, target: readonly PlayerSeatColor[], taken: Flags) {
+  let first: number | undefined;
+  for (let seat = 1; seat <= target.length; seat++) {
+    const color = target[seat - 1];
+    if (current[seat] && current[seat] !== color) {
+      if (!taken[color]) {
+        return { seat, to: color };
+      }
+      first ??= seat;
+    }
+  }
+  if (first !== undefined) {
+    return { seat: first, to: undefined };
+  }
 }
 
 /* Move into vacant colors first. A cycle needs a spare player color, even for
@@ -161,30 +191,17 @@ export function schedule(
   }
   let spare: PlayerSeatColor | undefined;
   while (true) {
-    let first: number | undefined;
-    let seat: number | undefined;
-    for (let i = 1; i <= target.length; i++) {
-      const color = target[i - 1];
-      if (current[i] && current[i] !== color) {
-        first ??= i;
-        if (!taken[color]) {
-          seat = i;
-          break;
-        }
-      }
-    }
-    if (first === undefined) {
+    const move = nextMove(current, target, taken);
+    if (!move) {
       return { moves, spare };
     }
-    let to: PlayerSeatColor;
-    if (seat !== undefined) {
-      to = target[seat - 1];
-    } else {
+    const { seat } = move;
+    let to = move.to;
+    if (to === undefined) {
       spare = colors.find((color) => !taken[color]);
       if (!spare) {
         return;
       }
-      seat = first;
       to = spare;
     }
     const from = current[seat];

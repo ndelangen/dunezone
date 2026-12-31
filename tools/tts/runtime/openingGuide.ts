@@ -45,20 +45,10 @@ function resetControl(z: number, treachery: boolean, fate: boolean): Control {
   };
 }
 
-export function controls(s: Opening, traitors: boolean, reset: boolean, count: number) {
-  const z = count > 8 ? -5.95 : -4.8;
-  const manual = traitors && s.manualTraitors;
-  const treachery = !traitors && s.treachery !== 0;
-  const fate = !traitors && !!s.fate;
-  const actions: Control[] = [];
-  function add(key: Deal, x: number, title: string, hint: string, completed: string) {
-    const active = waiting(s, key);
-    actions.push({ key, x, z, title: active ? title : completed, hint, active });
-  }
-  if (reset) {
-    actions.push(resetControl(z - 2.85, treachery, fate));
-  }
-  if (traitors && !manual) {
+type AddDeal = (this: void, key: Deal, x: number, title: string, hint: string, completed: string) => void;
+
+function traitorControls(s: Opening, add: AddDeal) {
+  if (!s.manualTraitors) {
     const title = s.count === 1 ? 'Deal 1 traitor each' : `Deal ${s.count} traitors each`;
     add(
       'deal',
@@ -68,15 +58,18 @@ export function controls(s: Opening, traitors: boolean, reset: boolean, count: n
       'Traitors dealt'
     );
   }
-  if (traitors && s.skillBeside) {
+  if (s.skillBeside) {
     add(
       'skills',
-      manual ? 0 : paired,
+      s.manualTraitors ? 0 : paired,
       'Deal 2 skills each',
       'Deal two leader skills to each faction.',
       'Leader skills dealt'
     );
   }
+}
+
+function startingHandControls(treachery: boolean, fate: boolean, add: AddDeal) {
   if (treachery) {
     add(
       'treachery',
@@ -95,27 +88,52 @@ export function controls(s: Opening, traitors: boolean, reset: boolean, count: n
       'Fate cards dealt'
     );
   }
-  return { actions, crests: (traitors || treachery) && !manual };
+}
+
+export function controls(s: Opening, traitors: boolean, reset: boolean, count: number) {
+  const z = count > 8 ? -5.95 : -4.8;
+  const treachery = !traitors && s.treachery !== 0;
+  const fate = !traitors && !!s.fate;
+  const actions: Control[] = [];
+  const add: AddDeal = (key, x, title, hint, completed) => {
+    const active = waiting(s, key);
+    actions.push({ key, x, z, title: active ? title : completed, hint, active });
+  };
+  if (reset) {
+    actions.push(resetControl(z - 2.85, treachery, fate));
+  }
+  if (traitors) {
+    traitorControls(s, add);
+  } else {
+    startingHandControls(treachery, fate, add);
+  }
+  return { actions, crests: traitors ? !s.manualTraitors : treachery };
 }
 
 function factionText(text: string) {
   const lines: string[] = [];
   let line = '';
+  function appendWord(word: string) {
+    if (word === '') {
+      return true;
+    }
+    if (line.length + word.length + 1 > 48 && line !== '') {
+      lines.push(line);
+      line = '';
+    }
+    if (word.length > 48 || lines.length === 4) {
+      return false;
+    }
+    line = line === '' ? word : line + ' ' + word;
+    return true;
+  }
   let start = 0;
   for (let i = 0; i <= text.length; i++) {
     if (i === text.length || ' \t\r\n\v\f'.includes(text[i])) {
-      const word = text.slice(start, i);
-      start = i + 1;
-      if (word !== '') {
-        if (line.length + word.length + 1 > 48 && line !== '') {
-          lines.push(line);
-          line = '';
-        }
-        if (word.length > 48 || lines.length === 4) {
-          return 'Hover over the gold phase icon for instructions.';
-        }
-        line = line === '' ? word : line + ' ' + word;
+      if (!appendWord(text.slice(start, i))) {
+        return 'Hover over the gold phase icon for instructions.';
       }
+      start = i + 1;
     }
   }
   lines.push(line);

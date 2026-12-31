@@ -43,7 +43,7 @@ function owner(play: Pick<PlanPiecesPlay, 'plans'>, piece: GObject): LuaMultiRet
 
 function canPick(play: PlanPiecesPlay, owner: string, color?: string) {
   const dial = play.wheels?.[owner];
-  return owner === color && !(dial?.pledge || dial?.opening || dial?.seal);
+  return owner === color && !dial?.pledge && !dial?.opening && !dial?.seal;
 }
 
 function privateFor(zone: GObject | undefined, color: string): zone is GObject {
@@ -64,6 +64,17 @@ function stack(base: GObject, leaders: PlanPiece[]) {
   leaders.forEach((item, index) => {
     find(item.guid)?.setPosition(vector(p.x, p.y + 0.15 * (index + 1), p.z));
   });
+}
+
+/* Cards with equal priority keep their drop order in both fans. */
+function cardPosition(items: PlanPiece[], priority: number) {
+  for (let i = 0; i < items.length; i++) {
+    const other = items[i];
+    if (other.kind === 'card' && (other.priority ?? 3) > priority) {
+      return i;
+    }
+  }
+  return items.length;
 }
 
 export function createPlanPieces(services: Services) {
@@ -93,15 +104,8 @@ export function createPlanPieces(services: Services) {
         table.notify('Pick up one of the four cards before adding another.', color as PlayerSeatColor);
         return;
       }
-      // Equal priorities keep their drop order in both the private fan and the reveal.
       priority = pieces.battlePriority(piece);
-      for (let i = 0; i < items.length; i++) {
-        const other = items[i];
-        if (other.kind === 'card' && (other.priority ?? 3) > priority) {
-          at = i;
-          break;
-        }
-      }
+      at = cardPosition(items, priority);
     }
     items.splice(at, 0, {
       guid,
@@ -129,7 +133,7 @@ export function createPlanPieces(services: Services) {
     }
     const wheel = item.wheel === undefined ? undefined : find(item.wheel);
     const zone = plan.zoneOf(wheel);
-    if (wheel && zone && zone.getGUID() === item.zone && privateFor(zone, color)) {
+    if (wheel && zone?.getGUID() === item.zone && privateFor(zone, color)) {
       fan.layout(items, color, wheel, zone);
     }
   }
@@ -171,19 +175,22 @@ export function createPlanPieces(services: Services) {
     }
   }
 
-  function lift(play: PlanPiecesPlay, base: GObject, items: PlanPiece[], index: number) {
+  function liftPortraits(items: PlanPiece[], index: number) {
     const lifted: PlanPiece[] = [];
     for (let i = index - 1; i >= 0; i--) {
       const item = items[i];
-      if (item.kind === 'leader') {
-        const piece = find(item.guid);
-        if (piece && !hasHolder(piece.held_by_color) && !piece.getLock()) {
-          items.splice(i, 1);
-          lifted.push(item);
-          fan.lift(piece, item);
-        }
+      const piece = item.kind === 'leader' ? find(item.guid) : undefined;
+      if (piece && !hasHolder(piece.held_by_color) && !piece.getLock()) {
+        items.splice(i, 1);
+        lifted.push(item);
+        fan.lift(piece, item);
       }
     }
+    return lifted;
+  }
+
+  function lift(play: PlanPiecesPlay, base: GObject, items: PlanPiece[], index: number) {
+    const lifted = liftPortraits(items, index);
     if (lifted.length === 0) {
       return;
     }

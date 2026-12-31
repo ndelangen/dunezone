@@ -10,6 +10,7 @@ import * as motion from './motion';
 import { taggedSeat } from './ring';
 
 type Active = Play & { alliances: Alliances };
+type StandDrop = { object: GObject; p: Vector; scale: number; target?: number; contact?: GObject; plate?: number };
 
 function standSeat(piece: GObject) {
   return taggedSeat(piece.getGMNotes(), standTag);
@@ -24,11 +25,37 @@ function changed(old: Dock | undefined, dock: Dock) {
   );
 }
 
+/* An ambiguous or private target cancels the entire drop. */
+function recordTarget(hit: StandDrop, table: Kit['table'], piece: GObject, owner?: number, to?: number) {
+  const { p, object, scale } = hit;
+  const q = piece.getPosition();
+  const distance = (p.x - q.x) ** 2 + (p.z - q.z) ** 2;
+  const radius = to === undefined ? scale * 0.98 : piece.getScale().x;
+  const inRange = distance <= radius ** 2;
+  if (!inRange) {
+    return true;
+  }
+  if (owner !== undefined) {
+    if (hit.plate !== undefined || table.privateZone(piece) || table.privateZone(object)) {
+      return false;
+    }
+    hit.plate = owner;
+  } else if (to !== undefined) {
+    if (hasHolder(piece.held_by_color) || hit.target !== undefined || table.privateZone(piece)) {
+      return false;
+    }
+    hit.target = to;
+  } else if (Math.abs(p.y - q.y) <= 3 * scale) {
+    if (hit.contact) {
+      return false;
+    }
+    hit.contact = piece;
+  }
+  return true;
+}
+
 function targets(table: Kit['table'], object: GObject, from: number, scale: number) {
-  const p = object.getPosition();
-  let target: number | undefined;
-  let contact: GObject | undefined;
-  let plate: number | undefined;
+  const hit: StandDrop = { object, p: object.getPosition(), scale };
   const stands: Record<number, boolean> = {};
   for (const piece of getObjects()) {
     const tag = piece.getGMNotes();
@@ -38,32 +65,17 @@ function targets(table: Kit['table'], object: GObject, from: number, scale: numb
     if (stand !== undefined) {
       stands[stand] = true;
     }
-    if (to !== undefined || owner !== undefined || (stand !== undefined && stand !== from)) {
-      const q = piece.getPosition();
-      const distance = (p.x - q.x) ** 2 + (p.z - q.z) ** 2;
-      if (owner !== undefined && distance <= (scale * 0.98) ** 2) {
-        if (plate !== undefined || table.privateZone(piece) || table.privateZone(object)) {
-          return;
-        }
-        plate = owner;
-      } else if (stand !== undefined && distance <= (scale * 0.98) ** 2 && Math.abs(p.y - q.y) <= 3 * scale) {
-        if (contact) {
-          return;
-        }
-        contact = piece;
-      } else if (to !== undefined && distance <= piece.getScale().x ** 2) {
-        if (hasHolder(piece.held_by_color) || target !== undefined || table.privateZone(piece)) {
-          return;
-        }
-        target = to;
-      }
+    const candidate = to !== undefined || owner !== undefined || (stand !== undefined && stand !== from);
+    if (candidate && !recordTarget(hit, table, piece, owner, to)) {
+      return;
     }
   }
-  // An absent stand can be exchanged at its plate. A deleted stand cannot.
+  /* A stand away from home can be exchanged at its plate. A deleted stand cannot. */
+  const { plate, target } = hit;
   if ((plate !== undefined && !stands[plate]) || (target !== undefined && !stands[target])) {
     return;
   }
-  return { p, target, contact, plate };
+  return hit;
 }
 
 export function createAlliance(kit: Kit, ringTop: number) {
@@ -104,7 +116,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
     return !!play.alliances && !play.queue && table.stationsOpen(play);
   }
 
-  // The tag stays with the stand. Each plate accepts the stand that belongs there now.
+  /* The tag stays with the stand. Each plate accepts the stand that belongs there now. */
   function arrange(play: Play, focus?: number, moved = false) {
     if (!active(play) || (moved && play.alliances.offers.length === 0)) {
       return;
@@ -153,7 +165,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
     }
     moves.destroy(tag, guid);
     if (withdraw(play.alliances, seat) || leave(play.alliances, seat)) {
-      // TTS still lists the stand during destruction. Wait one frame unless a newer layout ran.
+      /* TTS still lists the stand during destruction. Wait one frame unless a newer layout ran. */
       const before = docks;
       Wait.frames(() => {
         if (docks === before) {
@@ -238,6 +250,56 @@ export function createAlliance(kit: Kit, ringTop: number) {
     }
   }
 
+  /* Returning to the original plate takes precedence over touching a visiting ally. */
+  function cancelAtHome(play: Active, from: number, dock: Dock | undefined, hit: StandDrop, below: boolean) {
+    const { p, target, contact, plate } = hit;
+    const homePlate = plate === from;
+    const onBoard = target === undefined && p.x ** 2 + p.z ** 2 <= 15.07 ** 2;
+    if (!homePlate && target !== from && !onBoard) {
+      return false;
+    }
+    const clear = homePlate || below || !contact;
+    if (dock?.partner !== undefined && (clear || standSeat(contact) === dock.partner)) {
+      leave(play.alliances, from);
+      printToAll(name(from) + ' and ' + name(dock.partner) + ' are no longer allies.');
+    } else if (dock?.hover && clear) {
+      withdraw(play.alliances, from);
+      printToAll(name(from) + ' and ' + name(dock.hover.offer.to) + ' have cancelled the offer.');
+    } else {
+      return false;
+    }
+    arrange(play, from);
+    return true;
+  }
+
+  function resolveDrop(play: Active, from: number, dock: Dock | undefined, hit: StandDrop) {
+    const { object, p, scale, target, contact, plate } = hit;
+    const below = target !== undefined && contact?.use_gravity === false && p.y <= contact.getPosition().y + 0.3;
+    if (cancelAtHome(play, from, dock, hit, below)) {
+      return;
+    }
+    /* Even when a visitor stands on the plate, an offer for its owner takes priority. */
+    if (plate !== undefined && plate !== from) {
+      const raised = contact && p.y > contact.getPosition().y + 0.9 * scale;
+      if (join(play, from, plate, raised)) {
+        return;
+      }
+    }
+    if (contact && !below && meet(play, object, contact)) {
+      return;
+    }
+    if (target !== undefined) {
+      if (!offer(play, from, target)) {
+        arrange(play, from);
+      }
+    } else if (dock?.hover) {
+      arrange(play, from);
+    } else {
+      moves.watchDrop(object);
+      moves.later(play, from, object);
+    }
+  }
+
   function drop(object: GObject, play: Play, color: PlayerColor) {
     const from = standSeat(object);
     if (from === undefined || !table.participating(color) || !active(play)) {
@@ -249,48 +311,10 @@ export function createAlliance(kit: Kit, ringTop: number) {
     }
     const scale = table.scale(play.count);
     const hit = targets(table, object, from, scale);
-    if (!hit) {
-      arrange(play, from);
-      return true;
-    }
-    const { p, target, contact, plate } = hit;
-    const homePlate = plate === from;
-    // Returning to the original plate takes precedence over touching a visiting ally.
-    const onBoard = target === undefined && p.x ** 2 + p.z ** 2 <= 15.07 ** 2;
-    const below = target !== undefined && contact?.use_gravity === false && p.y <= contact.getPosition().y + 0.3;
-    if (homePlate || target === from || onBoard) {
-      if (dock?.partner !== undefined && (homePlate || below || !contact || standSeat(contact) === dock.partner)) {
-        leave(play.alliances, from);
-        printToAll(name(from) + ' and ' + name(dock.partner) + ' are no longer allies.');
-        arrange(play, from);
-        return true;
-      }
-      if (dock?.hover && (homePlate || below || !contact)) {
-        withdraw(play.alliances, from);
-        printToAll(name(from) + ' and ' + name(dock.hover.offer.to) + ' have cancelled the offer.');
-        arrange(play, from);
-        return true;
-      }
-    }
-    // Even when a visitor stands on the plate, an offer for its owner takes priority.
-    if (plate !== undefined && !homePlate) {
-      const raised = contact && p.y > contact.getPosition().y + 0.9 * scale;
-      if (join(play, from, plate, raised)) {
-        return true;
-      }
-    }
-    if (contact && !below && meet(play, object, contact)) {
-      return true;
-    }
-    if (target !== undefined) {
-      if (!offer(play, from, target)) {
-        arrange(play, from);
-      }
-    } else if (dock?.hover) {
-      arrange(play, from);
+    if (hit) {
+      resolveDrop(play, from, dock, hit);
     } else {
-      moves.watchDrop(object);
-      moves.later(play, from, object);
+      arrange(play, from);
     }
     return true;
   }

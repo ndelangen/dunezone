@@ -5,21 +5,27 @@ export function isSeatColor(value: string | undefined): value is PlayerSeatColor
   return value !== undefined && colors.includes(value);
 }
 
+function asciiLetter(code: number) {
+  const upper = code >= 65 && code <= 90;
+  const lower = code >= 97 && code <= 122;
+  return upper || lower;
+}
+
 /* Mounts, wheels and dials store an alphabetic owner between colons. */
 export function tagOwner(tag: string, prefix: string) {
   if (!tag.startsWith(prefix)) {
     return;
   }
   const end = tag.indexOf(':', prefix.length);
-  if (end > prefix.length) {
-    for (let i = prefix.length; i < end; i++) {
-      const code = tag.charCodeAt(i);
-      if ((code < 65 || code > 90) && (code < 97 || code > 122)) {
-        return;
-      }
-    }
-    return tag.slice(prefix.length, end);
+  if (end <= prefix.length) {
+    return;
   }
+  for (let i = prefix.length; i < end; i++) {
+    if (!asciiLetter(tag.charCodeAt(i))) {
+      return;
+    }
+  }
+  return tag.slice(prefix.length, end);
 }
 
 /* Saved tables number seats from one. Stop at the first gap, as ipairs does. */

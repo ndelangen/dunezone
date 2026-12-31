@@ -112,8 +112,7 @@ export function createLettering({ letters, unicode, model, url, tint, board, onl
       const row = rows[i];
       let x = layout.x - (row.width * scale) / 2;
       const z = layout.z + ((rows.length - 1) / 2 - i) * 94 * scale;
-      for (let j = 0; j < row.text.length; j++) {
-        const ch = row.text[j];
+      for (const ch of row.text) {
         if (ch !== ' ') {
           children.push({
             Name: 'Custom_Model',
@@ -178,23 +177,40 @@ export function createLettering({ letters, unicode, model, url, tint, board, onl
 
   /* Fit missing blocks into the deal's wait. A reveal or reload supersedes pending placements. */
   let revision = 0;
-  function place(blocks: GObjectData[], frames: number, prepare: (piece: GObject) => void) {
+  function schedule(data: GObjectData, delay: number, current: number, prepare: (this: void, piece: GObject) => void) {
+    function spawn() {
+      if (revision === current) {
+        prepare(spawnObjectData({ data }));
+      }
+    }
+    if (delay === 0) {
+      spawn();
+    } else {
+      Wait.frames(spawn, delay);
+    }
+  }
+
+  function place(blocks: GObjectData[], frames: number, prepare: (this: void, piece: GObject) => void) {
     revision++;
     const current = revision;
     for (let i = 0; i < blocks.length; i++) {
       const data = blocks[i];
       const delay = Math.floor(i * Math.min(1, frames / blocks.length));
-      function spawn() {
-        if (revision === current) {
-          prepare(spawnObjectData({ data }));
-        }
-      }
-      if (delay === 0) {
-        spawn();
-      } else {
-        Wait.frames(spawn, delay);
-      }
+      schedule(data, delay, current, prepare);
     }
+  }
+
+  /* Every label contributes children, even after a previous label requested a refit. */
+  function addLabel(play: Play, i: number, children: GObjectData[], origin?: Point) {
+    const label = play.labels[i];
+    const height = 0.5 + (label.polar ? board.polarLettering : board.lettering);
+    const face = play.details?.[i];
+    const layout = compose(label, children, height, undefined, face, origin);
+    if (layout) {
+      return (layout.adjusted && !play.insetLabels) || (layout.tight && play.insetLabels !== 2);
+    }
+    children.push(native(label, height, face, origin));
+    return !!face?.band && play.insetLabels !== 2;
   }
 
   function start(play: Play, preload = false, frames = 0) {
@@ -240,20 +256,8 @@ export function createLettering({ letters, unicode, model, url, tint, board, onl
     }
 
     for (let i = 0; i < play.labels.length; i++) {
-      const label = play.labels[i];
-      const height = 0.5 + (label.polar ? board.polarLettering : board.lettering);
-      const face = play.details?.[i];
-      const origin = origins[i + 1];
-      const layout = compose(label, children, height, undefined, face, origin);
-      if (layout) {
-        if ((layout.adjusted && !play.insetLabels) || (layout.tight && play.insetLabels !== 2)) {
-          refit = true;
-        }
-      } else {
-        children.push(native(label, height, face, origin));
-        if (face?.band && play.insetLabels !== 2) {
-          refit = true;
-        }
+      if (addLabel(play, i, children, origins[i + 1])) {
+        refit = true;
       }
       if (children.length >= 50 || i === play.labels.length - 1) {
         add();

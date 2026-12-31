@@ -49,7 +49,7 @@ export type Sample = {
   ready: LuaMap<Skin, boolean>;
 };
 
-// The welcome screen already owns this object when the rules and draft arrive.
+/* The welcome screen already owns this object when the rules and draft arrive. */
 export type SetupState = Partial<Selection> &
   Fingerprint & {
     stage?: Stage;
@@ -88,7 +88,7 @@ export function indexFor(list: readonly { slug: string }[], slug: string) {
   }
 }
 
-// A trade can resume only when every seat still has a distinct published family.
+/* A trade can resume only when every seat still has a distinct published family. */
 export function restorePicks(
   rows: readonly Faction[],
   lookup: Selection['lookup'],
@@ -98,15 +98,21 @@ export function restorePicks(
   const picks: NonNullable<SetupState['picks']> = [];
   const guests: Partial<Record<number, boolean>> = {};
   const used = new Set<Family>();
-  for (const pick of saved) {
+  function restoreSeat(pick: SavedPick) {
+    if (!seats[pick.seat - 1]) {
+      return;
+    }
     for (const row of rows) {
-      const candidate = lookup[row.slug];
-      if (row.id === pick.id && candidate && seats[pick.seat - 1] && !used.has(candidate.family)) {
+      const candidate = row.id === pick.id ? lookup[row.slug] : undefined;
+      if (candidate && !used.has(candidate.family)) {
         picks[pick.seat - 1] = { ready: pick.ready, ...row };
         used.add(candidate.family);
         guests[pick.seat] = pick.guest;
       }
     }
+  }
+  for (const pick of saved) {
+    restoreSeat(pick);
   }
   for (let i = 0; i < seats.length; i++) {
     if (!picks[i]) {

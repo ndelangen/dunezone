@@ -113,7 +113,8 @@ export function createDraftSearch({ characters, short }: Letters, pageSize: numb
   }
 
   function searchIndex(family: Family) {
-    return (family.search ??= family.rows.map((row) => index(row)));
+    family.search ??= family.rows.map((row) => index(row));
+    return family.search;
   }
 
   function match(family: Family, term: string) {
@@ -133,21 +134,14 @@ export function createDraftSearch({ characters, short }: Letters, pageSize: numb
     return best;
   }
 
-  function paginate(s: Selection, query: string, page?: number) {
-    s.search = short(stripMarkup(query, ''), 64);
-    const term = words(s.search);
-    if (term === '') {
-      page ??= s.browsePage;
-      s.search = '';
-      delete s.browsePage;
-    }
+  function matchingFamilies(s: Selection, term: string) {
     const visible: Family[] = [];
     let linked = 0;
     for (const family of s.families) {
       delete family.page;
       delete family.slot;
       const target = s.allFactions || s.search !== '' || family.linked ? match(family, term) : undefined;
-      // Browsing another edition leaves the player's choice in the draw.
+      /* Browsing another edition leaves the player's choice in the draw. */
       family.target = target === family.index ? undefined : target;
       if (target !== undefined) {
         visible.push(family);
@@ -156,6 +150,18 @@ export function createDraftSearch({ characters, short }: Letters, pageSize: numb
         }
       }
     }
+    return { visible, linked };
+  }
+
+  function paginate(s: Selection, query: string, page?: number) {
+    s.search = short(stripMarkup(query, ''), 64);
+    const term = words(s.search);
+    if (term === '') {
+      page ??= s.browsePage;
+      s.search = '';
+      delete s.browsePage;
+    }
+    const { visible, linked } = matchingFamilies(s, term);
     s.pages = [];
     s.matches = visible.length;
     let offset = 0;
@@ -191,13 +197,13 @@ export function createDraftSearch({ characters, short }: Letters, pageSize: numb
   function caption(name: string, limit: number) {
     const plain = stripMarkup(name);
     let text = '';
-    for (let i = 0; i < plain.length; i++) {
-      if (' \t\n\v\f\r'.includes(plain[i])) {
+    for (const ch of plain) {
+      if (' \t\n\v\f\r'.includes(ch)) {
         if (!text.endsWith(' ')) {
           text += ' ';
         }
       } else {
-        text += plain[i];
+        text += ch;
       }
     }
     return short(text, limit, true);

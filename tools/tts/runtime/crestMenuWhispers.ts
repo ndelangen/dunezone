@@ -14,6 +14,7 @@ type Request = {
   recipient: number | string;
   started?: number;
 };
+type Sender = Pick<Player, 'color' | 'steam_id'>;
 
 const cancelPrefix = '!cancel';
 const whisperPrefix = '!whisper';
@@ -87,7 +88,15 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     );
   }
 
-  function deliver(sender: Pick<Player, 'color' | 'steam_id'>, cancel: boolean, text?: string) {
+  function staleRequest(request: Request, sender: Sender) {
+    return (
+      request.sender !== sender.steam_id ||
+      !present(request) ||
+      (request.started !== undefined && Time.time - request.started >= 120)
+    );
+  }
+
+  function deliver(sender: Sender, cancel: boolean, text?: string) {
     const { color } = sender;
     const request = requests.get(color);
     if (cancel) {
@@ -96,14 +105,7 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     }
     const from = seatOf(seats(), color);
     const to = request && seatOf(seats(), request.to);
-    if (
-      !request ||
-      from === undefined ||
-      to === undefined ||
-      request.sender !== sender.steam_id ||
-      !present(request) ||
-      (request.started !== undefined && Time.time - request.started >= 120)
-    ) {
+    if (!request || from === undefined || to === undefined || staleRequest(request, sender)) {
       requests.delete(color);
       return table.notify("Whisper not sent. Right-click a player's crest and choose Whisper again.", color);
     }
@@ -116,7 +118,7 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     table.notify('Whisper to ' + title(to) + '   /   ' + message, color);
   }
 
-  function chat(text: string, sender: Pick<Player, 'color' | 'steam_id'>) {
+  function chat(text: string, sender: Sender) {
     const command = privateCommand(text);
     if (!command) {
       return false;

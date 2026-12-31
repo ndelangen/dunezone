@@ -22,12 +22,12 @@ export type BuildState = SupplyState & {
   busy?: boolean | object;
   play?: undefined;
   board?: { id: string; slug: string; name: string };
-  skin?: Plan[4];
+  skin?: NonNullable<Plan[4]>;
   skinFingerprint?: string;
   catalogue: { phases: PhaseEntry[] };
   picks: ((Kit['variant'] & { id: string; ready?: boolean }) | undefined)[];
-  rules: { ruleset: { name: string }; battleDialing?: Plan[5] };
-  lookup?: Parameters<SessionModules['order']['prepare']>[1];
+  rules: { ruleset: { name: string }; battleDialing?: NonNullable<Plan[5]> };
+  lookup?: NonNullable<Parameters<SessionModules['order']['prepare']>[1]>;
   library?: Library;
 };
 
@@ -52,15 +52,19 @@ export function composePhases(standards: PhaseEntry[], kits: PhaseKit[]) {
   return phases;
 }
 
+type Supplies = {
+  shared: Parameters<SessionModules['kit']['discoveries']['plan']>[1];
+  spice: Plan[3];
+  issues: string[];
+};
+
 function prepareTable(
   modules: SessionModules,
   state: BuildState,
   seats: PlayerSeatColor[],
   board: BuildBoard,
   kits: Kit[],
-  shared: Parameters<SessionModules['kit']['discoveries']['plan']>[1],
-  spice: Plan[3],
-  issues: string[]
+  { shared, spice, issues }: Supplies
 ) {
   const {
     placement: { layout },
@@ -136,7 +140,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
     decks,
   } = modules;
   const { building, fail } = actions;
-  // Only the active attempt's callbacks run while setup still owns the session.
+  /* Only the active attempt's callbacks run while setup still owns the session. */
   const current = () => session.state as BuildState;
 
   function spawn(prepared: ReturnType<typeof prepareTable>, attempt: object) {
@@ -156,7 +160,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
         for (const issue of warnings) {
           printToAll(issue, [1, 0.72, 0.32] as const);
         }
-        // Give the phase track and revival stations a frame before setting out trays and private zones.
+        /* Give the phase track and revival stations a frame before setting out trays and private zones. */
         Wait.frames(() => {
           if (session.state.play === game) {
             actions.startStations(game);
@@ -173,36 +177,69 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
     }
   }
 
-  function build() {
-    const { board, picks } = current();
-    if (!board) {
-      return fail('No board. Flip Rulesets to choose another.');
-    }
+  function buildRequests(board: NonNullable<BuildState['board']>, picks: BuildState['picks']) {
     const requests: BuildRequest[] = [{ path: 'boards/' + board.slug, name: board.name }];
     for (let i = 0; i < session.seats.length; i++) {
       const item = picks[i];
       if (item) {
         if (!item.ready) {
-          return fail('Flip each seated crest to confirm.');
+          fail('Flip each seated crest to confirm.');
+          return;
         }
         requests.push({ path: 'factions/' + item.id, name: item.name });
       }
     }
     if (requests.length !== session.seats.length + 1) {
-      return fail('Redraft to fill every seat.');
+      fail('Redraft to fill every seat.');
+      return;
+    }
+    return requests;
+  }
+
+  function factionKits(data: Record<string, unknown>) {
+    const kits: Kit[] = [];
+    for (let i = 0; i < session.seats.length; i++) {
+      const variant = current().picks[i];
+      if (variant) {
+        const definition = data['factions/' + variant.id] as Kit['definition'];
+        kits.push({ seat: i + 1, variant, definition, extras: [] });
+      }
+    }
+    return kits;
+  }
+
+  function checkSkin(attempt: object, supplies: (this: void) => void) {
+    const { skin } = current();
+    if (!skin) {
+      return supplies();
+    }
+    setupProgress.stage('Checking board skin');
+    WebRequest.head(pieces.skin(skin), (request) => {
+      if (!building(attempt)) {
+        return;
+      }
+      if (request.is_error || request.response_code !== 200) {
+        printToAll('Skin unavailable. Using the classic board.');
+        current().skin = undefined;
+      }
+      actions.protect(supplies);
+    });
+  }
+
+  function build() {
+    const { board, picks } = current();
+    if (!board) {
+      return fail('No board. Flip Rulesets to choose another.');
+    }
+    const requests = buildRequests(board, picks);
+    if (!requests) {
+      return;
     }
     const attempt = {};
     current().busy = attempt;
     swapping.loading(true);
     actions.batch(requests, 'Loading factions and board', (data) => {
-      const kits: Kit[] = [];
-      for (let i = 0; i < session.seats.length; i++) {
-        const variant = current().picks[i];
-        if (variant) {
-          const definition = data['factions/' + variant.id] as Kit['definition'];
-          kits.push({ seat: i + 1, variant, definition, extras: [] });
-        }
-      }
+      const kits = factionKits(data);
       const map = data[requests[0].path] as BuildBoard;
       if (map.id !== board.id) {
         return fail('Board changed. Reload the catalogue.');
@@ -211,24 +248,10 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       function supplies() {
         loadSupplies(modules, current, actions, kits, (shared, spice, issues) => {
           setupProgress.stage('Preparing the table');
-          spawn(prepareTable(modules, current(), session.seats, map, kits, shared, spice, issues), attempt);
+          spawn(prepareTable(modules, current(), session.seats, map, kits, { shared, spice, issues }), attempt);
         });
       }
-      const { skin } = current();
-      if (!skin) {
-        return supplies();
-      }
-      setupProgress.stage('Checking board skin');
-      WebRequest.head(pieces.skin(skin), (request) => {
-        if (!building(attempt)) {
-          return;
-        }
-        if (request.is_error || request.response_code !== 200) {
-          printToAll('Skin unavailable. Using the classic board.');
-          current().skin = undefined;
-        }
-        actions.protect(supplies);
-      });
+      checkSkin(attempt, supplies);
     });
   }
   return { build };

@@ -16,13 +16,19 @@ type Services = {
   well: { bed: string; ink: string; inlay: string };
 };
 
+function pileSnap(tags: string[]) {
+  if (tags.length !== 1) {
+    return false;
+  }
+  const tag = tags[0].toLowerCase();
+  return tag === 'dz:snap:spice' || tag.startsWith('dz:payment:') || tag.startsWith('dz:snap:alliance:');
+}
+
 /* Allow one snap for the current pile alongside the player's own points. */
 function snap(plate: GObject, tag: string, yaw: number) {
   const points: SnapPoint<VectorInput>[] = [];
   for (const point of plate.getSnapPoints() ?? []) {
-    const tags = point.tags ?? [];
-    const old = tags.length === 1 ? tags[0].toLowerCase() : '';
-    if (old !== 'dz:snap:spice' && !old.startsWith('dz:payment:') && !old.startsWith('dz:snap:alliance:')) {
+    if (!pileSnap(point.tags ?? [])) {
       points.push(point);
     }
   }

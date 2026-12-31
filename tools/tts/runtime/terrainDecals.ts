@@ -4,6 +4,16 @@ import { vector } from './vector';
 
 export type Decal = { model: string; center: Mark; rotation: number; size: number; outline?: boolean };
 
+function hullExtent(hull: Mark[], dx: number, dz: number, d: number, c: number, s: number) {
+  const nx = (dx * c - dz * s) / d;
+  const nz = (dx * s + dz * c) / d;
+  let extent = 0;
+  for (const p of hull) {
+    extent = Math.max(extent, nx * p[0] + nz * p[1]);
+  }
+  return extent;
+}
+
 /* Keep the printed centre. Each inset edge limits the nearest side of the symbol,
  * even where a gap in the dashed stroke exposes the brown band. */
 export function fittedSize(face: Face, decal: Decal, footprints: Services['footprints']) {
@@ -32,12 +42,7 @@ export function fittedSize(face: Face, decal: Decal, footprints: Services['footp
         return 0;
       }
       if (d < size + margin) {
-        const nx = (dx * c - dz * s) / d;
-        const nz = (dx * s + dz * c) / d;
-        let extent = 0;
-        for (const p of hull) {
-          extent = Math.max(extent, nx * p[0] + nz * p[1]);
-        }
+        const extent = hullExtent(hull, dx, dz, d, c, s);
         if (extent > 0) {
           size = Math.min(size, ((d - margin) * 100_000) / extent);
         }
@@ -61,11 +66,33 @@ function outlineModel(model: string) {
   return '/obj/outline/' + model.slice(5, end) + '-' + model.slice(end + 1);
 }
 
-export function createDecals({ pieces, footprints }: Services) {
+function attachments(object: GObject) {
+  const attached: Partial<Record<string, number>> = {};
+  for (const piece of object.getAttachments() ?? []) {
+    if (piece.gm_notes !== undefined) {
+      attached[piece.gm_notes] = piece.index;
+    }
+  }
+  return attached;
+}
+
+function markObsolete(attached: ReturnType<typeof attachments>, obsolete: number[], key: string, ink: string) {
+  /* Old saves glued a larger copy behind the symbol. Keep the ink where it fits. */
+  const rim = attached[key + ':rim'];
+  const old = attached[key];
+  if (rim !== undefined) {
+    obsolete.push(rim);
+  }
+  if (ink !== key && old !== undefined) {
+    obsolete.push(old);
+  }
+}
+
+function createMount(pieces: Services['pieces']) {
   const pending = new Set<string>();
 
   /* Exported vectors share a 100-unit square and an origin at its corner. */
-  function mount(base: GObject, decal: Decal, key: string, size: number, outline: boolean) {
+  return function mount(base: GObject, decal: Decal, key: string, size: number, outline: boolean) {
     if (pending.has(key)) {
       return;
     }
@@ -118,6 +145,31 @@ export function createDecals({ pieces, footprints }: Services) {
       callback_function: fit,
     });
     piece.interactable = false;
+  };
+}
+
+export function createDecals({ pieces, footprints }: Services) {
+  const mount = createMount(pieces);
+
+  function prepareDecal(
+    object: GObject,
+    face: Face,
+    decal: Decal,
+    key: string,
+    attached: ReturnType<typeof attachments>,
+    obsolete: number[]
+  ) {
+    const size = fittedSize(face, decal, footprints);
+    const ink = size < decal.size ? key + ':fit' : key;
+    markObsolete(attached, obsolete, key, ink);
+    if (size > 0) {
+      if (decal.outline && attached[key + ':stroke'] === undefined) {
+        mount(object, decal, key + ':stroke', size, true);
+      }
+      if (attached[ink] === undefined) {
+        mount(object, decal, ink, size, false);
+      }
+    }
   }
 
   /* A save can include borders while reliefs are still downloading. Check attachments separately. */
@@ -127,35 +179,12 @@ export function createDecals({ pieces, footprints }: Services) {
     if (!face || face.decals.length === 0) {
       return;
     }
-    const attached: Partial<Record<string, number>> = {};
-    for (const piece of object.getAttachments() ?? []) {
-      if (piece.gm_notes !== undefined) {
-        attached[piece.gm_notes] = piece.index;
-      }
-    }
+    const attached = attachments(object);
     const obsolete: number[] = [];
     for (let i = 0; i < face.decals.length; i++) {
       const decal = face.decals[i];
       const key = `dz:decal:${index}:${i + 1}`;
-      const size = fittedSize(face, decal, footprints);
-      const ink = size < decal.size ? key + ':fit' : key;
-      /* Old saves glued a larger copy behind the symbol. Keep the ink where it fits. */
-      const rim = attached[key + ':rim'];
-      const old = attached[key];
-      if (rim !== undefined) {
-        obsolete.push(rim);
-      }
-      if (ink !== key && old !== undefined) {
-        obsolete.push(old);
-      }
-      if (size > 0) {
-        if (decal.outline && attached[key + ':stroke'] === undefined) {
-          mount(object, decal, key + ':stroke', size, true);
-        }
-        if (attached[ink] === undefined) {
-          mount(object, decal, ink, size, false);
-        }
-      }
+      prepareDecal(object, face, decal, key, attached, obsolete);
     }
     obsolete.sort((a, b) => b - a);
     for (const id of obsolete) {

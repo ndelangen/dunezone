@@ -186,34 +186,47 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     round.choices = undefined;
   }
 
-  function choose(player?: Pick<Player, 'color'>, id = '') {
-    const round = active;
-    if (!round?.choices || !player || !current(round) || round.play.opening.spinning) {
-      return;
-    }
+  function pendingChoice(choices: Choice[], player: Pick<Player, 'color'>, id: string) {
     const parts = id.split('_');
     if (parts.length !== 4 || parts[0] !== 'storm' || digits(parts[1]) !== version || parts[2] !== player.color) {
       return;
     }
-    const entry = round.choices.find((candidate) => candidate.color === player.color);
+    const entry = choices.find((candidate) => candidate.color === player.color);
     if (!entry || entry.value !== undefined || occupant(entry.color) !== entry.player) {
       return;
     }
-    const action = parts[3];
+    return { entry, action: parts[3] };
+  }
+
+  /* Confirm and random commit a number, including zero. Plus and minus only edit the draft. */
+  function applyChoice(entry: Choice, action: string) {
     if (action === 'plus' || action === 'minus') {
       const delta = action === 'plus' ? 1 : -1;
       entry.draft = Math.max(0, Math.min(20, entry.draft + delta));
       UI.setValue('stormValue_' + entry.color, String(entry.draft));
-      return;
+      return false;
     }
     if (action === 'random') {
       entry.value = random(0, 20);
     } else if (action === 'confirm') {
       entry.value = entry.draft;
     } else {
+      return false;
+    }
+    return true;
+  }
+
+  function choose(player?: Pick<Player, 'color'>, id = '') {
+    const round = active;
+    if (!round?.choices || !player || !current(round) || round.play.opening.spinning) {
       return;
     }
-    const both = round.choices.every((choice) => choice.value !== undefined);
+    const choice = pendingChoice(round.choices, player, id);
+    if (!choice || !applyChoice(choice.entry, choice.action)) {
+      return;
+    }
+    const { entry } = choice;
+    const both = round.choices.every((candidate) => candidate.value !== undefined);
     if (!prompt.dismiss('stormPad_' + entry.color, both)) {
       show(round);
     }

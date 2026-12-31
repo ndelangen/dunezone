@@ -84,6 +84,20 @@ export function clear() {
   UI.setXml('', []);
 }
 
+function fadeOut(id: string, last: boolean) {
+  const panels = current;
+  delete panels[id];
+  UI.setAttribute(id, 'animationDuration', bidPanel(id) ? '0.09' : '0.11');
+  UI.hide(id);
+  if (last) {
+    Wait.time(() => {
+      if (panels === current && mounted(id)) {
+        clear();
+      }
+    }, 0.15);
+  }
+}
+
 export function dismiss(id: string, last: boolean) {
   if (!owns(id)) {
     return false;
@@ -98,16 +112,6 @@ export function dismiss(id: string, last: boolean) {
     }
     return last;
   }
-  const panels = current;
-  delete panels[id];
-  UI.setAttribute(id, 'animationDuration', bidPanel(id) ? '0.09' : '0.11');
-  UI.hide(id);
-  if (last) {
-    Wait.time(() => {
-      if (panels === current && mounted(id)) {
-        clear();
-      }
-    }, 0.15);
-  }
+  fadeOut(id, last);
   return true;
 }

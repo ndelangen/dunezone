@@ -68,7 +68,7 @@ export function createSheets({ seats, table, resolve }: Services) {
 
   function reading(key: string) {
     const slot = open[key];
-    return slot && (!slot.page || !slot.page.isDestroyed());
+    return slot && !slot.page?.isDestroyed();
   }
 
   function close(key: string) {
@@ -87,7 +87,18 @@ export function createSheets({ seats, table, resolve }: Services) {
     return true;
   }
 
-  // A slot owns both the pending request and its eventual physical page.
+  function displayPage(key: string, slot: Slot, name: string, pose: Pose, url?: string) {
+    if (url && slot.id) {
+      slot.page = spawnSheet(pageData(sheetTag + key, name, url, pose), slot.id);
+    }
+    if (slot.page) {
+      protect(key, slot.page);
+    } else {
+      delete open[key];
+    }
+  }
+
+  /* A slot owns both the pending request and its eventual physical page. */
   function show(key: string, row: Variant, color: PlayerColor, pose: Pose, changed?: Changed) {
     if (reading(key) && open[key]?.id === row.id) {
       return;
@@ -100,13 +111,8 @@ export function createSheets({ seats, table, resolve }: Services) {
       if (open[key] !== slot) {
         return;
       }
-      if (url && slot.id) {
-        slot.page = spawnSheet(pageData(sheetTag + key, name, url, pose), slot.id);
-      }
-      if (slot.page) {
-        protect(key, slot.page);
-      } else {
-        delete open[key];
+      displayPage(key, slot, name, pose, url);
+      if (!slot.page) {
         table.notify('Could not load the faction sheet for ' + name + '. Try again later.', color);
       }
       changed?.(slot.page !== undefined);

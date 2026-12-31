@@ -116,7 +116,13 @@ function lotNumber(auction: Auction, step: number | undefined, guid: string) {
   }
 }
 
-function recordPeek(auction: Auction, audit: PeekAudit, object: Target, event: PeekEvent, seat: number | undefined) {
+function recordPeek(
+  { auction, step }: { auction: Auction; step?: number },
+  object: Target,
+  event: PeekEvent,
+  seat: number | undefined
+) {
+  const audit = currentAudit(auction, step);
   const guid = object.type === 'Card' ? guidOf(object) : undefined;
   if (guid) {
     event.card = guid;
@@ -156,8 +162,7 @@ export function observe(
     return false;
   }
   const { seat, actor, color } = reader(play, seats, player);
-  const audit = currentAudit(auction, phaseStep);
-  const event = recordPeek(auction, audit, object, { color, action: notice.action, slot }, seat);
+  const event = recordPeek({ auction, step: phaseStep }, object, { color, action: notice.action, slot }, seat);
   printToAll(`${actor} ${notice.verb} ${subject(event)}.`);
   return true;
 }
@@ -193,7 +198,7 @@ function startLot(auction: Auction, lot: string, previous: HistoryEntry | undefi
 }
 
 function attempt(auction: Auction, history: HistoryEntry[], lot: string, opened?: boolean) {
-  const previous = history[history.length - 1];
+  const previous = history.at(-1);
   if (auction.lotGuid !== lot) {
     startLot(auction, lot, previous);
   } else if (opened && previous?.opener !== undefined) {
@@ -239,8 +244,8 @@ export function sync(play: BidPlay, bid?: Bid, event?: BidEvent | false, opened?
     return;
   }
   const history = currentHistory(auction, phaseStep);
-  if (!bid || bid.lot === undefined) {
-    interrupt(history[history.length - 1]);
+  if (bid?.lot === undefined) {
+    interrupt(history.at(-1));
     return;
   }
   const entry = attempt(auction, history, bid.lot, opened);

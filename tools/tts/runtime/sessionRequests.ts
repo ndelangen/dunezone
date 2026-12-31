@@ -1,6 +1,6 @@
+import { isFileDigest } from '../../../src/shared/tableFilePath';
 import type { Draft } from './draftTable';
 import { api } from './files';
-import { usesOnly } from './meshPaths';
 import type { Get, Rules, SetupSession } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
 import type { BuildRequest } from './sessionSupplies';
@@ -23,7 +23,13 @@ function decode(text: string) {
       return page;
     }
   } catch {
-    // A cached first page can still open the table if a later page failed.
+    /* A cached first page can still open the table if a later page failed. */
+  }
+}
+
+function nextPage(page?: number, more?: number) {
+  if (page && typeof more === 'number' && more > page && more <= 32 && more % 1 === 0) {
+    return more;
   }
 }
 
@@ -33,11 +39,17 @@ export function createPageReader(
   session: SetupSession,
   protect: (this: void, callback: (this: void) => void) => void
 ) {
-  // The first page carries the publication. Later pages add file URLs only.
+  /*
+   * The first page carries the publication.
+   * Later pages add file URLs only.
+   */
   function get<T>(path: string, done: Delivered<T>, openDraft?: boolean, observe?: Observe) {
     const url = api + path + '.json';
     const owner = session.state;
-    // A book lookup can follow its reader into the draft or play. Setup responses belong to one table.
+    /*
+     * A book lookup can follow its reader into the draft or play.
+     * Setup responses belong to one table.
+     */
     const book = path.startsWith('rulebooks/');
     let first: (Page & T) | undefined;
     let delivered = false;
@@ -49,11 +61,51 @@ export function createPageReader(
         protect(() => draft.artworkLoaded(owner as Draft));
       }
     }
+    function failedPage(page: number | undefined, code: number): void {
+      if (first) {
+        return finish(200);
+      }
+      /*
+       * A cold publisher can exceed the TTS timeout.
+       * Retry the plain URL once.
+       */
+      if (page && (code < 400 || code === 408 || code >= 500)) {
+        return fetch();
+      }
+      return finish(code);
+    }
+
+    function receive(request: WebRequest, page?: number, snapshot?: string): void {
+      if ((!book && session.state !== owner) || (delivered && owner.rules !== first)) {
+        return;
+      }
+      const code = request.response_code ?? 0;
+      observe?.(undefined, code);
+      if (request.is_error || code !== 200) {
+        return failedPage(page, code);
+      }
+      const value = decode(request.text ?? '');
+      if (!value || (snapshot && value.fileSnapshot !== snapshot)) {
+        return finish(first ? 200 : 502);
+      }
+      first ??= value as Page & T;
+      files.include(value.files);
+      const more = nextPage(page, value.nextFilePage);
+      if (more !== undefined) {
+        if (page === 1 && openDraft && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {
+          owner.fetchingCrests = true;
+          finish(200);
+        }
+        return fetch(more);
+      }
+      finish(200);
+    }
+
     function fetch(page?: number) {
       let target = page ? url + '?files=' + page : url;
       const snapshot = first?.fileSnapshot;
       if (snapshot !== undefined) {
-        if (typeof snapshot !== 'string' || snapshot.length !== 64 || !usesOnly(snapshot, '0123456789abcdef')) {
+        if (!isFileDigest(snapshot)) {
           return finish(200);
         }
         target += '&snapshot=' + snapshot;
@@ -61,38 +113,9 @@ export function createPageReader(
       let answered = false;
       const pending = WebRequest.get(target, (request) => {
         answered = true;
-        if ((!book && session.state !== owner) || (delivered && owner.rules !== first)) {
-          return;
-        }
-        const code = request.response_code ?? 0;
-        observe?.(undefined, code);
-        if (request.is_error || code !== 200) {
-          if (first) {
-            return finish(200);
-          }
-          // A cold publisher can exceed the TTS timeout. Retry the plain URL once.
-          if (page && (code < 400 || code === 408 || code >= 500)) {
-            return fetch();
-          }
-          return finish(code);
-        }
-        const value = decode(request.text ?? '');
-        if (!value || (snapshot && value.fileSnapshot !== snapshot)) {
-          return finish(first ? 200 : 502);
-        }
-        first ??= value as Page & T;
-        files.include(value.files);
-        const more = value.nextFilePage;
-        if (page && typeof more === 'number' && more > page && more <= 32 && more % 1 === 0) {
-          if (page === 1 && openDraft && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {
-            owner.fetchingCrests = true;
-            finish(200);
-          }
-          return fetch(more);
-        }
-        finish(200);
+        receive(request, page, snapshot);
       });
-      // A synchronous reply may have already started a newer request.
+      /* A synchronous reply may have already started a newer request. */
       if (!answered) {
         observe?.(pending);
       }
@@ -135,8 +158,8 @@ export function createSessionRequests(
   function protect(callback: (this: void) => void) {
     try {
       callback();
-    } catch (problem) {
-      log(String(problem));
+    } catch (error_) {
+      log(String(error_));
       fail('Could not read the setup. Check the game log and try again.');
     }
   }

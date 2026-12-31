@@ -116,9 +116,11 @@ export function createTableHands(geometry: TableGeometry, seats: (this: void) =>
     }
   }
 
-  /* TTS requires a hand before a color switch. Check every affected hand before creating any. */
-  function prepareHands(target: readonly PlayerSeatColor[], spare?: PlayerSeatColor) {
-    const { managed, custom } = handZones();
+  function canSwitch(
+    target: readonly PlayerSeatColor[],
+    custom: ReturnType<typeof handZones>['custom'],
+    spare?: PlayerSeatColor
+  ) {
     const current = seats();
     function blocked(color: PlayerSeatColor) {
       return custom[color] || handHasItems(color);
@@ -128,7 +130,13 @@ export function createTableHands(geometry: TableGeometry, seats: (this: void) =>
         return false;
       }
     }
-    if (spare && blocked(spare)) {
+    return !spare || !blocked(spare);
+  }
+
+  /* TTS requires a hand before a color switch. Check every affected hand before creating any. */
+  function prepareHands(target: readonly PlayerSeatColor[], spare?: PlayerSeatColor) {
+    const { managed, custom } = handZones();
+    if (!canSwitch(target, custom, spare)) {
       return false;
     }
     for (const color of target) {
@@ -140,6 +148,21 @@ export function createTableHands(geometry: TableGeometry, seats: (this: void) =>
       spawnHand(spare, stagingZone(spare));
     }
     return true;
+  }
+
+  function retireHand(hand: GObject) {
+    if (hand.isDestroyed() || hand.getGMNotes() !== 'dz:hand') {
+      return;
+    }
+    const color = hand.getData().FogColor;
+    if (!isSeatColor(color) || handHasItems(color)) {
+      return;
+    }
+    if (Player[color].seated) {
+      moveHand(hand, stagingZone(color));
+    } else {
+      hand.destruct();
+    }
   }
 
   /* A failed switch can leave a player in the spare chair. Use the actual colors after the switch. */
@@ -161,15 +184,8 @@ export function createTableHands(geometry: TableGeometry, seats: (this: void) =>
       }
     }
     for (const hand of all) {
-      if (!kept.has(hand) && !hand.isDestroyed() && hand.getGMNotes() === 'dz:hand') {
-        const color = hand.getData().FogColor;
-        if (isSeatColor(color) && !handHasItems(color)) {
-          if (Player[color].seated) {
-            moveHand(hand, stagingZone(color));
-          } else {
-            hand.destruct();
-          }
-        }
+      if (!kept.has(hand)) {
+        retireHand(hand);
       }
     }
   }

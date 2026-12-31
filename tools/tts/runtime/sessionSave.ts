@@ -16,7 +16,7 @@ type Saved = (
   | (SavedSetup & { map?: undefined; queue?: GObjectData[]; later?: GObjectData[] })
   | (Play & {
       seats?: PlayerSeatColor[];
-      moving?: Parameters<typeof motion.restore>[0];
+      moving?: NonNullable<Parameters<typeof motion.restore>[0]>;
     })
 ) & {
   files?: Record<string, string>;
@@ -40,8 +40,49 @@ export function createSessionSave(
   } = modules;
   const { table, files, seating, pieces, sharedCase, sheets, discoveries } = kit;
 
+  function restorePlay(play: Extract<Saved, { map: string }>) {
+    motion.restore(play.moving);
+    sharedCase.restore(play.queue);
+    delete play.moving;
+    /*
+     * The registry now owns this field.
+     * Lua skips nil values when it merges the snapshot.
+     */
+    delete play.files;
+    /* TTS may run onUpdate during the restore, before the board and its stations exist. */
+    session.state = { play, restoring: true };
+    if (!table.stationsOpen(play)) {
+      layout.stations(play);
+    }
+    if (layout.beforeForces(play)) {
+      layout.cover(play);
+    }
+    modules.phase.resume(play);
+    discoveries.start(play, decks.stage(play) === 'all');
+    sheets.restore();
+    layout.restoreBase(play, () => {
+      deal.prepareMap(play);
+      deal.startStations(play);
+      deal.deal(play, true);
+    });
+  }
+
+  function clearSetup() {
+    draft.clear();
+    swap.clear();
+    /* A save can catch a map after its spawn but before the callback that starts play. */
+    for (const object of getObjects()) {
+      if (object.getGMNotes() === 'dz:map') {
+        object.destruct();
+      }
+    }
+  }
+
   function onLoad(saved: string) {
-    // Saved meshes regain native colliders. Retire the old callout before restoring any motion.
+    /*
+     * Saved meshes regain native colliders.
+     * Retire the old callout before restoring any motion.
+     */
     battle.rail.restore();
     moveClock.restore();
     swap.bind();
@@ -67,39 +108,10 @@ export function createSessionSave(
       setup.setSeats(initial.length, false, initial);
     }
     if (data?.map !== undefined) {
-      const play = data;
-      motion.restore(play.moving);
-      sharedCase.restore(play.queue);
-      delete play.moving;
-      // The registry now owns this field. Lua skips nil values when it merges the snapshot.
-      delete play.files;
-      // TTS may run onUpdate during the restore, before the board and its stations exist.
-      session.state = { play, restoring: true };
-      if (!table.stationsOpen(play)) {
-        layout.stations(play);
-      }
-      if (layout.beforeForces(play)) {
-        layout.cover(play);
-      }
-      modules.phase.resume(play);
-      discoveries.start(play, decks.stage(play) === 'all');
-      sheets.restore();
-      layout.restoreBase(play, () => {
-        deal.prepareMap(play);
-        deal.startStations(play);
-        deal.deal(play, true);
-      });
-      return;
+      return restorePlay(data);
     }
     if (data) {
-      draft.clear();
-      swap.clear();
-      // A save can catch a map after its spawn but before the callback that starts play.
-      for (const object of getObjects()) {
-        if (object.getGMNotes() === 'dz:map') {
-          object.destruct();
-        }
-      }
+      clearSetup();
     }
     setup.refresh(data);
   }
@@ -122,7 +134,10 @@ export function createSessionSave(
       swap.check(state);
     }
     const picks: NonNullable<SavedSetup['picks']> = [];
-    // The trade table can temporarily have an empty seat. Preserve later seat numbers.
+    /*
+     * The trade table can temporarily have an empty seat.
+     * Preserve later seat numbers.
+     */
     for (let i = 0; i < seats.length; i++) {
       const item = state.picks?.[i];
       if (item) {

@@ -7,7 +7,7 @@ import type { WheelFlips } from './wheelFlips';
 import { distanceSquared, leader, loose, onFan } from './wheelGeometry';
 import type { WheelPayment } from './wheelPayment';
 import { display, frozen, identify, pending } from './wheelState';
-import type { Paint, Piece, WheelPlay, WheelServices } from './wheelState';
+import type { Dial, Paint, Piece, WheelPlay, WheelServices } from './wheelState';
 import type { Station } from './wheelStation';
 
 export function createWheelDrop(
@@ -19,7 +19,7 @@ export function createWheelDrop(
   { increment }: WheelControls
 ) {
   function accept(container: GObject, object: GObject, play: WheelPlay) {
-    // Prevent TTS from combining overlapping cards into a deck.
+    /* Prevent TTS from combining overlapping cards into a deck. */
     const [disc] = forces.identify(object);
     if (disc || identify(object) || display(object) || identify(container)) {
       return false;
@@ -43,7 +43,53 @@ export function createWheelDrop(
     }
   }
 
-  function receive(object: GObject, wheel: GObject, play: WheelPlay, color: PlayerColor) {
+  function outsideWheel(object: GObject, wheel: GObject, piece: Piece['kind']) {
+    const p = object.getPosition();
+    const center = wheel.getPosition();
+    const scale = wheel.getScale().x;
+    return (
+      distanceSquared(p, center) > (2.25 * scale) ** 2 &&
+      (piece !== 'card' || !onFan(p.x - center.x, p.z - center.z, scale, wheel.getRotation().y))
+    );
+  }
+
+  function receiveRevealed(object: GObject, wheel: GObject, piece: Piece['kind'], play: WheelPlay, owner: string) {
+    if (piece === 'card') {
+      return;
+    }
+    if (piece === 'spice') {
+      payment.manual(play, owner);
+    }
+    const point = piece === 'leader' ? leader : loose;
+    motion.home(
+      object,
+      wheel.positionToWorld(vector(point.x, -0.34, point.z)),
+      piece === 'leader' ? [0, 180, object.is_face_down ? 180 : 0] : undefined
+    );
+    return true;
+  }
+
+  function fundDrop(play: WheelPlay, owner: string, wheel: GObject, dial?: Dial) {
+    spice.refund(play, owner);
+    const binding = play.dials?.[owner];
+    if (dial?.spice !== undefined && dial.spice > 0 && binding && play.wheels) {
+      const [funded] = spice.edit(play, owner, binding, dial, 0, dial.spice);
+      if (funded) {
+        play.wheels[owner] = funded;
+        paint(wheel, owner, funded, play);
+      }
+    }
+  }
+
+  function dropKind(object: GObject, owner: string, mode: string, dial?: Dial) {
+    const piece = kind(object, owner, mode);
+    if ((dial?.revealed || dial?.opening) && mode !== 'basic' && payments.isSpice(object)) {
+      return 'spice';
+    }
+    return piece;
+  }
+
+  function dropTarget(object: GObject, wheel: GObject, play: WheelPlay, color: PlayerColor) {
     const tag = identify(wheel) ?? display(wheel);
     if (!tag) {
       return;
@@ -53,22 +99,19 @@ export function createWheelDrop(
     if (!canHandle(wheel, owner, dial, color) || (dial?.station && wheel.getGUID() !== dial.floating)) {
       return;
     }
-    let piece = kind(object, owner, mode);
-    if ((dial?.revealed || dial?.opening) && mode !== 'basic' && payments.isSpice(object)) {
-      piece = 'spice';
-    }
-    if (!piece) {
+    const piece = dropKind(object, owner, mode, dial);
+    if (!piece || outsideWheel(object, wheel, piece)) {
       return;
     }
-    const p = object.getPosition();
-    const center = wheel.getPosition();
-    const scale = wheel.getScale().x;
-    if (
-      distanceSquared(p, center) > (2.25 * scale) ** 2 &&
-      (piece !== 'card' || !onFan(p.x - center.x, p.z - center.z, scale, wheel.getRotation().y))
-    ) {
+    return { owner, dial, piece };
+  }
+
+  function receive(object: GObject, wheel: GObject, play: WheelPlay, color: PlayerColor) {
+    const target = dropTarget(object, wheel, play, color);
+    if (!target) {
       return;
     }
+    const { owner, dial, piece } = target;
     if (dial?.opening) {
       if (piece === 'spice' && !dial.opening.home) {
         payment.manual(play, owner);
@@ -76,33 +119,13 @@ export function createWheelDrop(
       return;
     }
     if (dial?.revealed) {
-      if (piece === 'card') {
-        return;
-      }
-      if (piece === 'spice') {
-        payment.manual(play, owner);
-      }
-      const point = piece === 'leader' ? leader : loose;
-      motion.home(
-        object,
-        wheel.positionToWorld(vector(point.x, -0.34, point.z)),
-        piece === 'leader' ? [0, 180, object.is_face_down ? 180 : 0] : undefined
-      );
-      return true;
+      return receiveRevealed(object, wheel, piece, play, owner);
     }
     if (privateOwner(wheel) !== owner || frozen(dial) || !planPieces.add(play, owner, wheel, object, piece)) {
       return;
     }
     if (piece === 'spice') {
-      spice.refund(play, owner);
-      const binding = play.dials?.[owner];
-      if (dial?.spice !== undefined && dial.spice > 0 && binding && play.wheels) {
-        const [funded] = spice.edit(play, owner, binding, dial, 0, dial.spice);
-        if (funded) {
-          play.wheels[owner] = funded;
-          paint(wheel, owner, funded, play);
-        }
-      }
+      fundDrop(play, owner, wheel, dial);
     }
     plan.change(wheel, color);
     return true;
@@ -136,7 +159,7 @@ export function createWheelDrop(
     }
     const owner = identify(object)?.owner;
     if (owner) {
-      // Right a wheel knocked over in transit without exposing a hidden plan.
+      /* Right a wheel knocked over in transit without exposing a hidden plan. */
       const dial = play.wheels?.[owner];
       if (dial?.pledge || dial?.opening) {
         return true;

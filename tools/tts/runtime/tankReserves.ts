@@ -39,7 +39,7 @@ function validCount(amount: number) {
 }
 
 export function createReserves({ table, seats, planPieces, leaders, pieces }: Services, gold: ColorInput) {
-  // The placement guide includes only troops still in their reserve positions.
+  /* The placement guide includes only troops still in their reserve positions. */
   function atHome(play: Play, piece: GObject, seat: number) {
     const [index, kind] = identity(piece);
     if (index !== seat || kind === 'leader' || held(piece)) {
@@ -49,7 +49,8 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     return !!troop?.home && onPlate(piece, troop.home, troop.width ?? table.scale(play.count));
   }
 
-  // Native flips, splits and merges may finish after the event. Correct the heading without changing faces.
+  /* Native flips, splits and merges may finish after the event.
+     Correct the heading without changing faces. */
   function orient(piece: GObject, play?: Play) {
     if (!play || play.queue || piece.isDestroyed()) {
       return;
@@ -84,7 +85,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     piece.setRotation(rotation(play, seat));
   }
 
-  // Saves made before plates had a loose sample beside a finite case.
+  /* Saves made before plates had a loose sample beside a finite case. */
   function sampleSpot(bag: GObject, play: Play, seat: number, scale: number) {
     const a = ((seat - 1) * 2 * Math.PI) / play.count;
     const c = Math.cos(a);
@@ -97,7 +98,34 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     }
   }
 
-  // The sample counts toward the request. Typing six next to one sample withdraws five.
+  /* An empty spot returns undefined.
+     A blocked spot returns false so a draw cannot cover another piece. */
+  function caseSample(spot: VectorTuple, scale: number, tag: string): GObject | false | undefined {
+    let sample: GObject | undefined;
+    for (const other of getObjects()) {
+      const p = other.getPosition();
+      const distance = (p.x - spot[0]) ** 2 + (p.z - spot[2]) ** 2;
+      const nearby = distance < (1.05 * scale) ** 2;
+      if (nearby && !slotTag(other.getGMNotes(), planet)) {
+        if (
+          sample ||
+          distance > (0.5 * scale) ** 2 ||
+          other.getGMNotes() !== tag ||
+          held(other) ||
+          other.getLock() ||
+          table.inHandOrHidden(other) ||
+          other.getQuantity() > 1
+        ) {
+          return false;
+        }
+        sample = other;
+      }
+    }
+    return sample;
+  }
+
+  /* The sample counts toward the request.
+     Typing six next to one sample withdraws five. */
   function drawFromCase(
     bag: GObject,
     play: Play,
@@ -118,24 +146,9 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     if (!spot) {
       return stop("Set the case on the faction's public strip with room on its left.");
     }
-    let sample: GObject | undefined;
-    for (const other of getObjects()) {
-      const p = other.getPosition();
-      const distance = (p.x - spot[0]) ** 2 + (p.z - spot[2]) ** 2;
-      if (distance < (1.05 * scale) ** 2 && !slotTag(other.getGMNotes(), planet)) {
-        if (
-          sample ||
-          distance > (0.5 * scale) ** 2 ||
-          other.getGMNotes() !== tag ||
-          held(other) ||
-          other.getLock() ||
-          table.inHandOrHidden(other) ||
-          other.getQuantity() > 1
-        ) {
-          return stop('Clear the troop spot beside this case first.');
-        }
-        sample = other;
-      }
+    const sample = caseSample(spot, scale, tag);
+    if (sample === false) {
+      return stop('Clear the troop spot beside this case first.');
     }
     const needed = amount - (sample ? 1 : 0);
     const indices = pieces.looseTiles(bag, tag);
@@ -161,7 +174,8 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     return true;
   }
 
-  // A mid-flight save can leave separate piles on a plate. Count each one, including incoming flights.
+  /* A mid-flight save can leave separate piles on a plate.
+     Count each one, including incoming flights. */
   function stock(seat: number, kind: string, troop: Plate, except?: GObject) {
     const plate = reserve + seat + ':' + kind;
     const result: Supply = { count: 0, piles: [] };
@@ -184,10 +198,10 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     return result;
   }
 
-  // Fill the public strip from the reserves toward the left edge. Older saves keep their single spot.
-  function shipment(play: Play, seat: number, troop: Plate, row: Row) {
+  /* Fill the public strip from the reserves toward the left edge.
+     Older saves keep their single spot. */
+  function shipmentSpots(play: Play, seat: number, troop: Plate, row: Row, scale: number) {
     const candidates: Point[] = [];
-    const scale = table.scale(play.count);
     if (row.centered) {
       for (const x of [-3.44, -4.75, -6.06, -7.37]) {
         candidates.push(table.station(play.count, seat, x, table.shipmentDepth));
@@ -199,14 +213,24 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
       const d = 1.4 * scale;
       candidates.push({ x: troop.home[0] - d * Math.cos(a), z: troop.home[2] - d * Math.sin(a) });
     }
+    return candidates;
+  }
+
+  function shipmentGap(row: Row, piece: GObject, tag: string, scale: number) {
+    if (row.centered && (tag.startsWith(reserve) || tag.startsWith('dz:troop:'))) {
+      return 0.55 * scale + piece.getScale().x;
+    }
+    return 1.05 * scale;
+  }
+
+  function shipment(play: Play, seat: number, troop: Plate, row: Row) {
+    const scale = table.scale(play.count);
+    const candidates = shipmentSpots(play, seat, troop, row, scale);
     for (const piece of getObjects()) {
       const tag = piece.getGMNotes();
       if (!slotTag(tag, planet)) {
         const p = destination(piece);
-        const gap =
-          row.centered && (tag.startsWith(reserve) || tag.startsWith('dz:troop:'))
-            ? 0.55 * scale + piece.getScale().x
-            : 1.05 * scale;
+        const gap = shipmentGap(row, piece, tag, scale);
         for (let i = candidates.length - 1; i >= 0; i--) {
           if (p.x !== undefined && p.z !== undefined && nearPlate(p, candidates[i], gap)) {
             candidates.splice(i, 1);
@@ -220,23 +244,14 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     return candidates[0];
   }
 
-  function drawFromPlate(
-    piece: GObject,
-    play: Play,
-    seat: number,
-    kind: string,
-    troop: Plate,
-    row: Row,
-    amount: number,
-    stop: Stop
-  ) {
+  function drawFromPlate(piece: GObject, play: Play, kind: string, troop: Plate, row: Row, amount: number, stop: Stop) {
     if (held(piece)) {
       return true;
     }
     if (!validCount(amount)) {
       return stop(countHint);
     }
-    const supply = stock(seat, kind, troop);
+    const supply = stock(row.seat, kind, troop);
     if (!supply) {
       return stop(clearPlate);
     }
@@ -252,16 +267,20 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
       piles[at] = piles[0];
       piles[0] = piece;
     }
-    const spot = shipment(play, seat, troop, row);
+    const spot = shipment(play, row.seat, troop, row);
     if (!spot) {
       return stop('Clear a space to the left of the reserves first.');
     }
-    const scale = table.scale(play.count);
+    return movePiles(piles, spot, table.scale(play.count), amount, stop);
+  }
+
+  function movePiles(piles: GObject[], spot: Point, scale: number, amount: number, stop: Stop) {
     const turn = vector(0, 180, piles[0].is_face_down ? 180 : 0);
     let moved = 0;
     for (const pile of piles) {
       const count = quantity(pile);
-      // Move whole piles intact. Taking the last tile would reuse a handle TTS already replaced.
+      /* Move whole piles intact.
+         Taking the last tile would reuse a handle TTS already replaced. */
       if (count <= amount - moved) {
         troopSize(pile, scale);
         motion.home(pile, [spot.x, 0.65 + 0.13 * moved, spot.z], turn);
@@ -316,7 +335,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     if (!troop || !row || !hasPlate(troop)) {
       return plate && drawFromCase(piece, play, seat, troop, 'dz:troop:' + notes.slice(reserve.length), amount, stop);
     }
-    return drawFromPlate(piece, play, seat, kind, troop, row, amount, stop);
+    return drawFromPlate(piece, play, kind, troop, row, amount, stop);
   }
 
   function toPlate(piece: GObject, play: Play, seat: number, kind: string, troop: Plate, color?: PlayerColor) {
@@ -337,21 +356,11 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     return true;
   }
 
-  // Only troops dropped onto the crest travel. Casualties next to a reserve stay put.
-  function returnTroops(piece: GObject, play: Play, color: PlayerColor, seat: number, kind: string) {
-    if (
-      !seats()[seat - 1] ||
-      !table.participating(color) ||
-      held(piece) ||
-      piece.getLock() ||
-      table.inHandOrHidden(piece)
-    ) {
-      return;
-    }
-    const { troop } = troopType(play, seat, kind);
-    if (!troop) {
-      return;
-    }
+  function unavailable(piece: GObject) {
+    return held(piece) || table.inHandOrHidden(piece);
+  }
+
+  function returnTargets(seat: number, kind: string) {
     const faction = 'dz:faction:' + seat;
     const tag = reserve + seat + ':' + kind;
     let crest: GObject | undefined;
@@ -365,9 +374,47 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
         bag = item;
       }
     }
-    if (!crest || held(crest) || table.inHandOrHidden(crest) || (bag && (held(bag) || table.inHandOrHidden(bag)))) {
+    if (!crest || unavailable(crest) || (bag && unavailable(bag))) {
       return;
     }
+    return { crest, bag };
+  }
+
+  function returnToBag(piece: GObject, bag: GObject, play: Play, seat: number) {
+    pieces.deposit(piece, bag, (tile) => {
+      if (unavailable(bag) || table.inHandOrHidden(tile)) {
+        return false;
+      }
+      prepare(tile, play, seat);
+    });
+    bag.highlightOn(gold, 1);
+  }
+
+  function canReturn(piece: GObject, color: PlayerColor, seat: number) {
+    return (
+      !!seats()[seat - 1] &&
+      table.participating(color) &&
+      !held(piece) &&
+      !piece.getLock() &&
+      !table.inHandOrHidden(piece)
+    );
+  }
+
+  /* Only troops dropped onto the crest travel.
+     Casualties next to a reserve stay put. */
+  function returnTroops(piece: GObject, play: Play, color: PlayerColor, seat: number, kind: string) {
+    if (!canReturn(piece, color, seat)) {
+      return;
+    }
+    const { troop } = troopType(play, seat, kind);
+    if (!troop) {
+      return;
+    }
+    const targets = returnTargets(seat, kind);
+    if (!targets) {
+      return;
+    }
+    const { crest, bag } = targets;
     const p = piece.getPosition();
     const q = crest.getPosition();
     if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 > crest.getScale().x ** 2 || !matching(piece, seat, kind)) {
@@ -376,14 +423,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     if (hasPlate(troop)) {
       toPlate(piece, play, seat, kind, troop, color);
     } else if (bag) {
-      const target = bag;
-      pieces.deposit(piece, bag, (tile) => {
-        if (held(target) || table.inHandOrHidden(target) || table.inHandOrHidden(tile)) {
-          return false;
-        }
-        prepare(tile, play, seat);
-      });
-      bag.highlightOn(gold, 1);
+      returnToBag(piece, bag, play, seat);
     } else if (troop.home) {
       prepare(piece, play, seat);
       motion.home(piece, troop.home);

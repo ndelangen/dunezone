@@ -51,6 +51,13 @@ function heading(play: PhasePlay) {
   return play.suddenDeath ? 'Sudden death' : 'Turn ' + (1 + Math.floor((play.phaseStep ?? 0) / play.phases.length));
 }
 
+function victoryLabel(result: NonNullable<PhasePlay['result']>) {
+  if (result.kind === 'alliance') {
+    return 'Alliance victory';
+  }
+  return result.kind === 'faction' ? 'Victory' : 'No winner';
+}
+
 export function createPhase(services: Services) {
   const { order, table, seats, arrange, request } = services;
   const coins = createCoins(services);
@@ -109,8 +116,7 @@ export function createPhase(services: Services) {
       return;
     }
     if (play.result) {
-      name =
-        play.result.kind === 'alliance' ? 'Alliance victory' : play.result.kind === 'faction' ? 'Victory' : 'No winner';
+      name = victoryLabel(play.result);
       coin.setDescription('Flip the wreath to resume play.');
     } else {
       controls(coin, play, help);
@@ -132,18 +138,18 @@ export function createPhase(services: Services) {
     }
     const { first, count, current } = view(play);
     const opening = setup(play);
-    if (opening) {
-      if (first !== page.first || count !== page.count || page.steps !== opening.ordered) {
-        return start(play);
-      }
-      setupTitle(play);
-      for (let i = 1; i <= count; i++) {
-        coins.showSetup(parts[String(i)], opening, i, current);
-      }
-    } else {
+    if (!opening) {
       for (let i = 1; i <= count; i++) {
         showPhase(play, parts[String(i)], play.phases[first + i - 1], i === current);
       }
+      return;
+    }
+    if (first !== page.first || count !== page.count || page.steps !== opening.ordered) {
+      return start(play);
+    }
+    setupTitle(play);
+    for (let i = 1; i <= count; i++) {
+      coins.showSetup(parts[String(i)], opening, i, current);
     }
   }
 
@@ -176,7 +182,7 @@ export function createPhase(services: Services) {
     table.notify(`Revival is still open for ${names.join(', ')}. Repeat the same move to advance anyway.`, color);
   }
 
-  function proceed(play: PhasePlay, color: PlayerColor, target: number, canAdvance: CanAdvance) {
+  function allowed(play: PhasePlay, color: PlayerColor, target: number, canAdvance: CanAdvance) {
     if (play.battle) {
       table.notify('Finish the battle first.', color);
       return false;
@@ -189,15 +195,11 @@ export function createPhase(services: Services) {
       table.notify('This is the first phase of turn 1.', color);
       return false;
     }
-    if (!canAdvance(play, color)) {
-      return false;
-    }
-    const pending = play.turns?.revival ? order.revivalPending(play) : undefined;
-    if (pending ? pending.length === 0 : order.ready(play)) {
-      override = undefined;
-      return true;
-    }
-    // A skip needs the same player to repeat the same move.
+    return canAdvance(play, color);
+  }
+
+  /* A skip needs the same player to repeat the same move. */
+  function confirmSkip(play: PhasePlay, color: PlayerColor, target: number) {
     const player = services.occupant(color);
     if (
       override &&
@@ -216,6 +218,21 @@ export function createPhase(services: Services) {
         override = undefined;
       }
     }, 240);
+    return false;
+  }
+
+  function proceed(play: PhasePlay, color: PlayerColor, target: number, canAdvance: CanAdvance) {
+    if (!allowed(play, color, target, canAdvance)) {
+      return false;
+    }
+    const pending = play.turns?.revival ? order.revivalPending(play) : undefined;
+    if (pending ? pending.length === 0 : order.ready(play)) {
+      override = undefined;
+      return true;
+    }
+    if (confirmSkip(play, color, target)) {
+      return true;
+    }
     if (pending) {
       remind(pending, color);
     } else {

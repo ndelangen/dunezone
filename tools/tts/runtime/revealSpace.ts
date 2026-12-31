@@ -121,6 +121,15 @@ function measure(piece: GObject, add: AddBox) {
 }
 
 /* Reserve the beacon and result controls once, regardless of how many objects draw them. */
+function reserveControls(add: AddBox, battle?: Battle) {
+  if (battle?.point) {
+    add(battle.point.x, battle.point.z, 1, 1);
+  }
+  if (battle?.center) {
+    add(battle.center.x, battle.center.z - 3.13, 2.26, 0.45);
+  }
+}
+
 function obstacles(radius: number, current: Record<string, boolean>, battle?: Battle) {
   const boxes: Box[] = [];
   const add: AddBox = (x, z, w, d) => {
@@ -128,12 +137,7 @@ function obstacles(radius: number, current: Record<string, boolean>, battle?: Ba
       boxes.push(boxAt(x, z, w, d));
     }
   };
-  if (battle?.point) {
-    add(battle.point.x, battle.point.z, 1, 1);
-  }
-  if (battle?.center) {
-    add(battle.center.x, battle.center.z - 3.13, 2.26, 0.45);
-  }
+  reserveControls(add, battle);
   for (const piece of getObjects()) {
     if (!current[piece.getGUID()]) {
       measure(piece, add);

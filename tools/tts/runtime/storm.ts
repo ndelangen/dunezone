@@ -54,7 +54,10 @@ function heading(sector: number) {
 
 function wrapSector(sector: number) {
   const remainder = sector % count;
-  return remainder < 0 ? remainder + count : remainder === 0 ? 0 : remainder;
+  if (remainder < 0) {
+    return remainder + count;
+  }
+  return remainder === 0 ? 0 : remainder;
 }
 
 function lock(marker: GObject, locked: boolean) {
@@ -64,6 +67,10 @@ function lock(marker: GObject, locked: boolean) {
 
 function findMarker(play: StormMotion) {
   return play.stormGuid === undefined ? undefined : getObjectFromGUID(play.stormGuid);
+}
+
+function validSpin(total: number) {
+  return typeof total === 'number' && total >= 0 && total <= 40 && total % 1 === 0;
 }
 
 export function createStorm({ top, frame, version, art, ring, distance, url, lettering, pieces }: Services) {
@@ -305,21 +312,18 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
     }
   }
 
+  function wedgeReady(play: StormMotion) {
+    return (
+      wedge && !wedge.isDestroyed() && !wedge.spawning && !wedge.loading_custom && wedge.getGUID() === play.wedgeGuid
+    );
+  }
+
   function spin(play: StormMotion, total: number, done: Done) {
-    if (typeof total !== 'number' || total < 0 || total > 40 || total % 1 !== 0 || !done || play?.opening?.spinning) {
+    if (!validSpin(total) || !done || play?.opening?.spinning) {
       return false;
     }
     const marker = restingMarker(play, true);
-    if (
-      !marker ||
-      marker.spawning ||
-      marker.loading_custom ||
-      !wedge ||
-      wedge.isDestroyed() ||
-      wedge.spawning ||
-      wedge.loading_custom ||
-      wedge.getGUID() !== play.wedgeGuid
-    ) {
+    if (!marker || marker.spawning || marker.loading_custom || !wedgeReady(play)) {
       return false;
     }
     lock(marker, true);

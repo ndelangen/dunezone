@@ -21,17 +21,7 @@ export function createWheelPayment({ seats, table, spice, payments }: WheelServi
     dial.payment = { wheel: wheel.getGUID(), step: play.phaseStep, status: 'open' };
   }
 
-  function settle(token: GObject, play: WheelPlay, actor: PlayerColor) {
-    const seat = payments.battleSeat(token, actor);
-    if (seat === undefined) {
-      return;
-    }
-    const color = seats()[seat - 1];
-    const dial = play.wheels?.[color];
-    const payment = dial?.payment;
-    if (!dial?.revealed || !payment || payment.step !== play.phaseStep || !payments.inBattle(play)) {
-      return;
-    }
+  function paymentWheel(token: GObject, color: string, payment: Payment) {
     const wheel = getObjectFromGUID(payment.wheel);
     if (
       !wheel ||
@@ -45,6 +35,33 @@ export function createWheelPayment({ seats, table, spice, payments }: WheelServi
     if (distanceSquared(token.getPosition(), wheel.getPosition()) > (1.72 * wheel.getScale().x) ** 2) {
       return;
     }
+    return wheel;
+  }
+
+  function battlePayment(token: GObject, play: WheelPlay, actor: PlayerColor) {
+    const seat = payments.battleSeat(token, actor);
+    if (seat === undefined) {
+      return;
+    }
+    const color = seats()[seat - 1];
+    const dial = play.wheels?.[color];
+    const payment = dial?.payment;
+    if (!dial?.revealed || !payment || payment.step !== play.phaseStep || !payments.inBattle(play)) {
+      return;
+    }
+    const wheel = paymentWheel(token, color, payment);
+    if (!wheel) {
+      return;
+    }
+    return { seat, color, dial, payment, wheel };
+  }
+
+  function settle(token: GObject, play: WheelPlay, actor: PlayerColor) {
+    const target = battlePayment(token, play, actor);
+    if (!target) {
+      return;
+    }
+    const { seat, color, dial, payment, wheel } = target;
     payments.home(token, play, seat);
     if (payment.status !== 'open') {
       return true;

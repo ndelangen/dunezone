@@ -86,10 +86,12 @@ function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: num
 /** Batches of 1, 2, 4 and the remainder can represent every count up to the total. */
 function supportBatches(remaining: number) {
   const batches: number[] = [];
-  for (let size = 1; remaining > 0; size *= 2) {
+  let size = 1;
+  while (remaining > 0) {
     const quantity = Math.min(size, remaining);
     batches.push(quantity);
     remaining -= quantity;
+    size *= 2;
   }
   return batches;
 }

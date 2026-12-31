@@ -102,22 +102,26 @@ export function createInlay({ seats, table, pieces, version }: Services) {
     }
   }
 
+  function reuse(seat: number, tag?: string, color?: string) {
+    const old = current[seat];
+    if (old && !old.isDestroyed()) {
+      if (old.getGMNotes() === tag) {
+        old.interactable = false;
+        old.setColorTint(felt(color));
+        return true;
+      }
+      old.destruct();
+    }
+    delete current[seat];
+    return false;
+  }
+
   function set(seat: number, row?: Emblem) {
     const colors = seats();
     const count = colors.length;
     const path = colors[seat - 1] && emblem(row);
     const tag = path && prefix + seat + ':' + count + ':' + path + version;
-    const old = current[seat];
-    if (old && !old.isDestroyed()) {
-      if (old.getGMNotes() === tag) {
-        old.interactable = false;
-        old.setColorTint(felt(row?.color));
-        return;
-      }
-      old.destruct();
-    }
-    delete current[seat];
-    if (!path) {
+    if (reuse(seat, tag, row?.color) || !path) {
       return;
     }
     /* The ten-unit relief starts at its lower left. Keep its face between the felt and the privacy zone. */

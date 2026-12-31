@@ -19,7 +19,7 @@ export function createWheelFlips(
   { room, canHandle, privateOwner }: Station,
   { commit }: WheelReveal
 ) {
-  // Native requests and rotation events for different players can arrive interleaved.
+  /* Native requests and rotation events for different players can arrive interleaved. */
   const flips: Partial<Record<string, Flip>> = {};
 
   function together(seal: Seal) {
@@ -50,7 +50,10 @@ export function createWheelFlips(
     printToAll(owner + ' withdrew. Both plans stay hidden.');
   }
 
-  // A lone wheel can reveal. A player between two opponents must pick one first.
+  /*
+   * A lone wheel can reveal.
+   * A player between two opponents must pick one first.
+   */
   function neighbor(object: GObject, owner: string, play: WheelPlay) {
     let candidate: GObject | undefined;
     for (const other of getObjects()) {
@@ -68,6 +71,41 @@ export function createWheelFlips(
     return { other: candidate };
   }
 
+  type Waiting = NonNullable<ReturnType<typeof pending>>;
+
+  function validSeal(play: WheelPlay, { first, seal, dial }: Waiting) {
+    if (together(seal) && planPieces.signature(play, first, true) === seal.inventory) {
+      return true;
+    }
+    withdraw(play, first, dial, true);
+    return false;
+  }
+
+  /*
+   * An absent opponent permits a solo flip.
+   * Return false to reject a broken pairing.
+   */
+  function partner(object: GObject, owner: PlayerColor, play: WheelPlay): GObject | false | undefined {
+    const waiting = pending(play, owner);
+    if (!waiting) {
+      const match = neighbor(object, owner, play);
+      if (match.ambiguous) {
+        table.notify('Set just the two opposing wheels side by side.', owner);
+        return false;
+      }
+      return match.other;
+    }
+    if (!validSeal(play, waiting)) {
+      return false;
+    }
+    const { seal } = waiting;
+    const other = getObjectFromGUID(seal.wheel);
+    if (seal.other !== object.getGUID() || !other || hasHolder(other.held_by_color)) {
+      return false;
+    }
+    return other;
+  }
+
   function request(object: GObject, owner: PlayerColor, play: WheelPlay) {
     flips[owner] = undefined;
     if (play.battle) {
@@ -77,25 +115,9 @@ export function createWheelFlips(
       table.notify('Set the wheel down outside the shield before flipping it.', owner);
       return false;
     }
-    const waiting = pending(play, owner);
-    let other: GObject | undefined;
-    if (waiting) {
-      const { first, seal, dial } = waiting;
-      if (!together(seal) || planPieces.signature(play, first, true) !== seal.inventory) {
-        withdraw(play, first, dial, true);
-        return false;
-      }
-      other = getObjectFromGUID(seal.wheel);
-      if (seal.other !== object.getGUID() || !other || hasHolder(other.held_by_color)) {
-        return false;
-      }
-    } else {
-      const match = neighbor(object, owner, play);
-      if (match.ambiguous) {
-        table.notify('Set just the two opposing wheels side by side.', owner);
-        return false;
-      }
-      other = match.other;
+    const other = partner(object, owner, play);
+    if (other === false) {
+      return false;
     }
     if (!room(object) || (other && !room(other))) {
       table.notify('Move the battle closer to the map so both plans stay in view.', owner);
@@ -107,6 +129,66 @@ export function createWheelFlips(
     }
     flips[owner] = { wheel: object.getGUID(), other: other?.getGUID(), inventory };
     return true;
+  }
+
+  function cancel(object: GObject) {
+    motion.home(object, undefined, [0, object.getRotation().y, 0]);
+  }
+
+  function sealedWheel(play: WheelPlay, waiting: Waiting, requested: Flip) {
+    const { seal } = waiting;
+    if (seal.wheel !== requested.other || seal.other !== requested.wheel || !validSeal(play, waiting)) {
+      return;
+    }
+    const sealed = getObjectFromGUID(seal.wheel);
+    if (!sealed || hasHolder(sealed.held_by_color)) {
+      return;
+    }
+    return sealed;
+  }
+
+  function openOrSeal(object: GObject, owner: string, play: WheelPlay, dial: Dial, requested: Flip) {
+    const waiting = pending(play, owner);
+    if (waiting) {
+      const sealed = sealedWheel(play, waiting, requested);
+      if (!sealed) {
+        return cancel(object);
+      }
+      commit(sealed, waiting.first, waiting.dial, play, object);
+      return commit(object, owner, dial, play, sealed);
+    }
+    const { other, ambiguous } = neighbor(object, owner, play);
+    if (ambiguous || requested.other !== other?.getGUID()) {
+      return cancel(object);
+    }
+    if (!other) {
+      return commit(object, owner, dial, play);
+    }
+    planPieces.lock(play, owner, true);
+    const opponent = identify(other)!.owner;
+    dial.seal = { wheel: requested.wheel, other: other.getGUID(), inventory: requested.inventory, opponent };
+    play.wheels![owner] = dial;
+    paint(object, owner, dial);
+    printToAll(
+      owner + ' sealed a plan. ' + opponent + ' can flip to reveal both. Flip the sealed wheel again to withdraw.'
+    );
+  }
+
+  function consumeRequest(object: GObject, owner: string, play: WheelPlay) {
+    const requested = flips[owner];
+    flips[owner] = undefined;
+    if (
+      play.battle ||
+      !requested ||
+      requested.wheel !== object.getGUID() ||
+      privateOwner(object) ||
+      hasHolder(object.held_by_color) ||
+      !room(object) ||
+      requested.inventory !== planPieces.signature(play, owner)
+    ) {
+      return;
+    }
+    return requested;
   }
 
   function rotate(object: GObject, flip: number, oldFlip: number, play: WheelPlay, color: PlayerColor) {
@@ -127,54 +209,11 @@ export function createWheelFlips(
     if (dial.seal) {
       return withdraw(play, owner, dial, false);
     }
-    const requested = flips[owner];
-    flips[owner] = undefined;
-    function cancel() {
-      motion.home(object, undefined, [0, object.getRotation().y, 0]);
+    const requested = consumeRequest(object, owner, play);
+    if (!requested) {
+      return cancel(object);
     }
-    if (
-      play.battle ||
-      !requested ||
-      requested.wheel !== object.getGUID() ||
-      privateOwner(object) ||
-      hasHolder(object.held_by_color) ||
-      !room(object) ||
-      requested.inventory !== planPieces.signature(play, owner)
-    ) {
-      return cancel();
-    }
-    const waiting = pending(play, owner);
-    if (waiting) {
-      const { first, seal } = waiting;
-      if (seal.wheel !== requested.other || seal.other !== requested.wheel) {
-        return cancel();
-      }
-      if (!together(seal) || planPieces.signature(play, first, true) !== seal.inventory) {
-        withdraw(play, first, waiting.dial, true);
-        return cancel();
-      }
-      const sealed = getObjectFromGUID(seal.wheel);
-      if (!sealed || hasHolder(sealed.held_by_color)) {
-        return cancel();
-      }
-      commit(sealed, first, waiting.dial, play, object);
-      return commit(object, owner, dial, play, sealed);
-    }
-    const { other, ambiguous } = neighbor(object, owner, play);
-    if (ambiguous || requested.other !== other?.getGUID()) {
-      return cancel();
-    }
-    if (!other) {
-      return commit(object, owner, dial, play);
-    }
-    planPieces.lock(play, owner, true);
-    const opponent = identify(other)!.owner;
-    dial.seal = { wheel: requested.wheel, other: other.getGUID(), inventory: requested.inventory, opponent };
-    play.wheels[owner] = dial;
-    paint(object, owner, dial);
-    printToAll(
-      owner + ' sealed a plan. ' + opponent + ' can flip to reveal both. Flip the sealed wheel again to withdraw.'
-    );
+    return openOrSeal(object, owner, play, dial, requested);
   }
 
   return { request, rotate, together, withdraw };

@@ -48,7 +48,7 @@ export function createCardEvents(
     }
   }
 
-  // Crossing from a private hand to a battle plan must not free a hand slot during the drag.
+  /* Crossing from a private hand to a battle plan must not free a hand slot during the drag. */
   function liftCard(play: DeckPlay, object: GObject, owner: PlayerSeatColor) {
     if (!bidding(play) || object.type !== 'Card' || !counts(object.getGMNotes())) {
       return;
@@ -106,6 +106,36 @@ export function createCardEvents(
     return true;
   }
 
+  function refreshAfterDrop(play: DeckPlay, object: GObject, slot: ReturnType<typeof wellAt>) {
+    const { auction } = play;
+    if (!automated(play)) {
+      return;
+    }
+    if (slot === 'current' || auction.prepared !== undefined) {
+      Wait.frames(() => {
+        if (automated(play)) {
+          update(play);
+        }
+      }, 8);
+      return;
+    }
+    if (object.getGUID() !== auction.current) {
+      return;
+    }
+    const id = transfer.token();
+    auction.current = undefined;
+    Wait.frames(() => {
+      if (id !== transfer.token() || !automated(play) || auction.award) {
+        return;
+      }
+      const slots = piles();
+      if (!slots.conflicts.waiting && !slots.current && !slot) {
+        offer(play, slots.waiting);
+      }
+      update(play);
+    }, 10);
+  }
+
   function drop(object: GObject, play: DeckPlay) {
     const { auction, bidder } = play;
     if (!auction) {
@@ -123,7 +153,7 @@ export function createCardEvents(
     const p = object.getPosition();
     let slot = wellAt(p);
     if (automated(play) && bidder?.unsold && bidder.lot === object.getGUID()) {
-      // Returning an inspected card after the last pass never buys the next lot.
+      /* Returning an inspected card after the last pass never buys the next lot. */
       if (piles(object.getGUID()).current) {
         update(play);
         return;
@@ -135,29 +165,7 @@ export function createCardEvents(
       object.setPosition(vector(w.x, p.y, w.z));
       object.setRotation(vector(0, 180, object.is_face_down ? 180 : 0));
     }
-    if (!automated(play)) {
-      return;
-    }
-    if (slot === 'current' || auction.prepared !== undefined) {
-      Wait.frames(() => {
-        if (automated(play)) {
-          update(play);
-        }
-      }, 8);
-    } else if (object.getGUID() === auction.current) {
-      const id = transfer.token();
-      auction.current = undefined;
-      Wait.frames(() => {
-        if (id !== transfer.token() || !automated(play) || auction.award) {
-          return;
-        }
-        const slots = piles();
-        if (!slots.conflicts.waiting && !slots.current && !slot) {
-          offer(play, slots.waiting);
-        }
-        update(play);
-      }, 10);
-    }
+    refreshAfterDrop(play, object, slot);
   }
 
   function restore(play: DeckPlay) {

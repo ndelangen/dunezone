@@ -82,34 +82,55 @@ function spawnTable(count: number, signature: string, url: FurnitureServices['ur
   });
 }
 
+function restoreSurface(piece: GObject, playing: boolean) {
+  piece.interactable = false;
+  piece.setColorTint(finish);
+  if (!playing) {
+    piece.setVectorLines([]);
+  }
+}
+
+function existingTable(layout: string, signature: string, playing: boolean) {
+  let current: GObject | undefined;
+  let support: GObject | undefined;
+  let sameLayout = false;
+  for (const piece of getObjects()) {
+    const tag = piece.getGMNotes() ?? '';
+    if (tag === 'dz:table:support' && !support) {
+      support = piece;
+    } else if (tag === signature && !current && !piece.isDestroyed()) {
+      restoreSurface(piece, playing);
+      current = piece;
+    } else if (tag === 'dz:table' || tag.startsWith('dz:table:') || (tag === 'dz:private' && !playing)) {
+      /* A new mesh revision can use the same seats and hand positions. */
+      if (tag.startsWith(layout + '?')) {
+        sameLayout = true;
+      }
+      piece.destruct();
+    }
+  }
+  return { current, support, sameLayout };
+}
+
 export function createTableFurniture(geometry: TableGeometry, { url, version }: FurnitureServices) {
   let surface: GObject | undefined;
+
+  function upgradePrivacy(piece: GObject, pose: GObjectData['Transform'], count: number, seat: number) {
+    if (
+      matches(pose, geometry.privatePose(count, seat, 16)) ||
+      matches(pose, geometry.zone(count, seat, 0, 16, 11.4, 5.75, 10.48))
+    ) {
+      /* Grow before moving the centre so every hidden piece stays covered. */
+      const next = geometry.privatePose(count, seat);
+      piece.setScale(vector(next.scaleX, next.scaleY, next.scaleZ));
+      piece.setPosition(vector(next.posX, next.posY, next.posZ));
+    }
+  }
 
   function furniture(count: number, playing: boolean) {
     const layout = 'dz:table:3:' + count;
     const signature = layout + version;
-    let current: GObject | undefined;
-    let support: GObject | undefined;
-    let sameLayout = false;
-    for (const piece of getObjects()) {
-      const tag = piece.getGMNotes() ?? '';
-      if (tag === 'dz:table:support' && !support) {
-        support = piece;
-      } else if (tag === signature && !current && !piece.isDestroyed()) {
-        piece.interactable = false;
-        piece.setColorTint(finish);
-        if (!playing) {
-          piece.setVectorLines([]);
-        }
-        current = piece;
-      } else if (tag === 'dz:table' || tag.startsWith('dz:table:') || (tag === 'dz:private' && !playing)) {
-        // A new mesh revision can use the same seats and hand positions.
-        if (tag.startsWith(layout + '?')) {
-          sameLayout = true;
-        }
-        piece.destruct();
-      }
-    }
+    const { current, support, sameLayout } = existingTable(layout, signature, playing);
     if (current && !current.spawning && !current.loading_custom) {
       support?.destruct();
       surface = current;
@@ -145,16 +166,7 @@ export function createTableFurniture(geometry: TableGeometry, { url, version }: 
       if (piece.getGMNotes() === 'dz:private') {
         const { FogColor: color, Transform: pose } = piece.getData();
         if (color && missing[color]) {
-          const seat = missing[color];
-          if (
-            matches(pose, geometry.privatePose(count, seat, 16)) ||
-            matches(pose, geometry.zone(count, seat, 0, 16, 11.4, 5.75, 10.48))
-          ) {
-            // Grow before moving the centre so every hidden piece stays covered.
-            const next = geometry.privatePose(count, seat);
-            piece.setScale(vector(next.scaleX, next.scaleY, next.scaleZ));
-            piece.setPosition(vector(next.posX, next.posY, next.posZ));
-          }
+          upgradePrivacy(piece, pose, count, missing[color]);
           delete missing[color];
         } else {
           piece.destruct();

@@ -45,9 +45,19 @@ export function bySeat({ picks, offers }: SwapState) {
   return rows;
 }
 
-// Two offers can nearly fill the mat. At sixteen seats, all fifteen fit in three rows.
+/*
+ * Two offers can nearly fill the mat.
+ * At sixteen seats, all fifteen fit in three rows.
+ */
+function offerDiameter(count: number) {
+  if (count <= 2) {
+    return 3.08;
+  }
+  return count <= 4 ? 2.32 : 1.72;
+}
+
 export function offerSlot(index: number, count: number) {
-  const diameter = count <= 2 ? 3.08 : count <= 4 ? 2.32 : 1.72;
+  const diameter = offerDiameter(count);
   const pitch = diameter + 0.4;
   const row = Math.floor(index / 5);
   const columns = Math.min(count - row * 5, 5);
@@ -55,22 +65,26 @@ export function offerSlot(index: number, count: number) {
   return { side, depth: 7.92 + diameter / 2 + row * pitch, diameter };
 }
 
-export function short(name: string, limit: number) {
-  const plain = stripMarkup(name);
+function collapseSpaces(plain: string) {
   let text = '';
-  for (let i = 0; i < plain.length; i++) {
-    if (' \t\r\n\v\f'.includes(plain[i])) {
+  for (const char of plain) {
+    if (' \t\r\n\v\f'.includes(char)) {
       if (!text.endsWith(' ')) {
         text += ' ';
       }
     } else {
-      text += plain[i];
+      text += char;
     }
   }
+  return text;
+}
+
+export function short(name: string, limit: number) {
+  const text = collapseSpaces(stripMarkup(name));
   if (text.length <= limit) {
     return text;
   }
-  // The original label drops the trailing UTF-8 sequence at the cut, even if complete.
+  /* The original label drops the trailing UTF-8 sequence at the cut, even if complete. */
   let end = limit - 1;
   while (end > 0 && text.charCodeAt(end - 1) >= 128 && text.charCodeAt(end - 1) <= 191) {
     end--;

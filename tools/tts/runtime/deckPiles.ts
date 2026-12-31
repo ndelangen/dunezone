@@ -20,7 +20,7 @@ export function inspected(piece?: GObject) {
   return hasHolder(piece?.held_by_color);
 }
 
-// A merge or the last draw can give the same physical pile a new GUID.
+/* A merge or the last draw can give the same physical pile a new GUID. */
 export function createPiles(placed: () => boolean) {
   function wellAt(p: { x: number; z: number }) {
     if (placed()) {
@@ -46,7 +46,7 @@ export function createPiles(placed: () => boolean) {
   return { wellAt, piles };
 }
 
-// A stack retains its name when someone adds a traitor. Check every member.
+/* A stack retains its name when someone adds a traitor. Check every member. */
 export function canDraw(pile?: GObject, discard = false): pile is GObject {
   if (!pile || pile.isDestroyed() || (!discard && !pile.is_face_down) || pile.getLock() || inspected(pile)) {
     return false;
@@ -73,7 +73,7 @@ export function recordPile(piece?: GObject) {
   return piece && { guid: piece.getGUID(), cards: cardsIn(piece) };
 }
 
-// Saved piles follow native takeObject order. The end index is exclusive.
+/* Saved piles follow native takeObject order. The end index is exclusive. */
 export function inOrder(piece: GObject | undefined, order: Card[], start = 0, end = order.length) {
   const cards = cardsIn(piece);
   if (cards.length !== end - start) {
@@ -87,20 +87,36 @@ export function inOrder(piece: GObject | undefined, order: Card[], start = 0, en
   });
 }
 
-// A shuffle can assign new GUIDs to previously anonymous copies of a face.
-// Keep face and GUID counts separate, even when a GUID looks like a card number.
+/* Keep face and GUID counts separate, even when a GUID looks like a card number. */
+function savedKey(entry: Card) {
+  if (entry.guid !== undefined && entry.guid !== '') {
+    return entry.guid;
+  }
+  if (entry.id !== undefined) {
+    return ':' + entry.id;
+  }
+}
+
+function savedCounts(before: Card[]) {
+  const seen: Partial<Record<string, number>> = {};
+  for (const entry of before) {
+    const id = savedKey(entry);
+    if (id === undefined) {
+      return;
+    }
+    seen[id] = (seen[id] ?? 0) + 1;
+  }
+  return seen;
+}
+
+/* A shuffle can assign new GUIDs to previously anonymous copies of a face. */
 export function sameCards(cards: Card[], before: Card[]) {
   if (cards.length !== before.length) {
     return false;
   }
-  const seen: Partial<Record<string, number>> = {};
-  for (const entry of before) {
-    const id =
-      entry.guid !== undefined && entry.guid !== '' ? entry.guid : entry.id !== undefined ? ':' + entry.id : undefined;
-    if (id === undefined) {
-      return false;
-    }
-    seen[id] = (seen[id] ?? 0) + 1;
+  const seen = savedCounts(before);
+  if (!seen) {
+    return false;
   }
   for (const entry of cards) {
     const id = entry.guid !== undefined && seen[entry.guid] !== undefined ? entry.guid : ':' + entry.id;
@@ -124,7 +140,7 @@ export function checkPiles(order: Order | undefined, slots: Slots, removed?: Lot
   );
 }
 
-// putObject picks the end by height. A loose card can only receive another loose card.
+/* putObject picks the end by height. A loose card can only receive another loose card. */
 export function merge(top: GObject, bottom: GObject) {
   return bottom.type === 'Card' && top.type === 'Deck' ? top.putObject(bottom) : bottom.putObject(top);
 }

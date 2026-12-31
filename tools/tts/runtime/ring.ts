@@ -122,6 +122,14 @@ function blocks(piece: GObject, target: VectorTuple) {
   return dx ** 2 + dz ** 2 < half ** 2;
 }
 
+function canSwap(piece: GObject) {
+  return !piece.getLock() && !motion.busy(piece) && !hasHolder(piece.held_by_color);
+}
+
+function blocksLanding(piece: GObject, target: VectorTuple, origin?: VectorTuple) {
+  return blocks(piece, target) || (origin && blocks(piece, origin));
+}
+
 /* Both landing spots must be clear. The storm marker can share a sector with a crest. */
 function clearance(
   token: GObject,
@@ -133,15 +141,11 @@ function clearance(
   let swap: Swap | undefined;
   for (const piece of getObjects()) {
     if (other !== undefined && taggedSeat(piece.getGMNotes()) === other) {
-      if (swap || piece.getLock() || motion.busy(piece) || hasHolder(piece.held_by_color)) {
+      if (swap || !canSwap(piece)) {
         return;
       }
       swap = { seat: other, token: piece };
-    } else if (
-      piece !== token &&
-      piece.getGUID() !== storm &&
-      (blocks(piece, target) || (origin && blocks(piece, origin)))
-    ) {
+    } else if (piece !== token && piece.getGUID() !== storm && blocksLanding(piece, target, origin)) {
       return;
     }
   }
@@ -196,7 +200,10 @@ export function createRing(services: Services) {
     const sector = play.ring?.[seat - 1];
     if (sector === undefined) {
       const p = table.station(play.count, seat, 4.67, 7.6);
-      const turn = down === undefined ? undefined : vector(0, token.getRotation().y, down ? 180 : 0);
+      let turn: VectorTuple | undefined;
+      if (down !== undefined) {
+        turn = vector(0, token.getRotation().y, down ? 180 : 0);
+      }
       return motion.home(token, vector(p.x, 0.74, p.z), turn, undefined, canRelease);
     }
     down ??= faceDown(play, seat, token.is_face_down);
@@ -227,13 +234,13 @@ export function createRing(services: Services) {
     play.ring = ring;
   }
 
-  function start(play: Play) {
+  function prepareRing(count: number) {
     const tokens: Tokens = {};
     const ring: number[] = [];
     let frame: GObject | undefined;
-    const revision = services.version + ':clear:' + play.count;
-    for (let seat = 1; seat <= play.count; seat++) {
-      ring.push(initial(seat, play.count));
+    const revision = services.version + ':clear:' + count;
+    for (let seat = 1; seat <= count; seat++) {
+      ring.push(initial(seat, count));
     }
     for (const piece of getObjects()) {
       const tag = piece.getGMNotes();
@@ -252,6 +259,11 @@ export function createRing(services: Services) {
     frame ??= spawnRim(ring, services, snap);
     frame.memo = revision;
     frame.interactable = false;
+    return { ring, frame, tokens };
+  }
+
+  function start(play: Play) {
+    const { ring, frame, tokens } = prepareRing(play.count);
     restore(play, ring, tokens);
     const ready = waitForSupport(frame, top);
     function land(seat: number, token: GObject) {
@@ -279,7 +291,7 @@ export function createRing(services: Services) {
   function drop(token: GObject, play: Play, color: PlayerColor): LuaMultiReturn<[boolean?, boolean?]> {
     const seat = taggedSeat(token.getGMNotes());
     const { ring } = play;
-    if (seat === undefined || !ring || ring[seat - 1] === undefined) {
+    if (seat === undefined || ring?.[seat - 1] === undefined) {
       return $multi();
     }
     const p = token.getPosition();

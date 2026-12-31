@@ -77,51 +77,71 @@ function supplyError(faces: Face[], counts: number[], index: number) {
   }
 }
 
-export function edit(binding: Binding, dial: Dial, id: number, amount?: number, step = 0, flip?: boolean): Edit {
-  const { faces, mode } = binding;
-  const counts = faces.map((_, i) => dial.counts?.[i] ?? 0);
-  const copySupport = () => faces.map((_, i) => dial.supported?.[i] ?? 0);
-  let manual = dial.manual ? copySupport() : undefined;
-  let spend = dial.spice ?? 0;
-  const index = id - 1;
-  if (id === 0) {
-    manual = undefined;
-    if (flip) {
-      if (mode === 'gf92') {
-        spend = 0;
-      }
-    } else if (amount !== undefined) {
-      spend = amount;
-    } else {
-      const options = choices(mode, faces, numbered(counts));
-      if (options.length === 0) {
-        return $multi(undefined, 'Choose fewer troops.');
-      }
-      let current = 0;
-      for (let i = 0; i < options.length; i++) {
-        if (options[i] <= spend) {
-          current = i;
-        }
-      }
-      spend = options[Math.max(0, Math.min(options.length - 1, current + step))];
+type Change = { amount?: number; step: number; flip?: boolean };
+
+function editSpice({ mode, faces }: Binding, counts: number[], spend: number, { flip, amount, step }: Change) {
+  if (flip) {
+    return mode === 'gf92' ? 0 : spend;
+  }
+  if (amount !== undefined) {
+    return amount;
+  }
+  const options = choices(mode, faces, numbered(counts));
+  if (options.length === 0) {
+    return;
+  }
+  let current = 0;
+  for (let i = 0; i < options.length; i++) {
+    if (options[i] <= spend) {
+      current = i;
     }
-  } else if (!faces[index]) {
-    return $multi(undefined, 'That face cannot fight.');
-  } else if (flip && adjustable(binding, faces[index])) {
-    manual ??= copySupport();
+  }
+  return options[Math.max(0, Math.min(options.length - 1, current + step))];
+}
+
+function editTroop(binding: Binding, dial: Dial, counts: number[], index: number, { flip, amount, step }: Change) {
+  const { faces } = binding;
+  if (!faces[index]) {
+    return 'That face cannot fight.';
+  }
+  const cycleSupport = flip && adjustable(binding, faces[index]);
+  const manual = dial.manual || cycleSupport ? faces.map((_, i) => dial.supported?.[i] ?? 0) : undefined;
+  if (cycleSupport && manual) {
     manual[index] = (manual[index] + 1) % (counts[index] + 1);
   } else {
     counts[index] = flip ? 0 : (amount ?? Math.max(0, counts[index] + step));
     const error = supplyError(faces, counts, index);
     if (error) {
-      return $multi(undefined, error);
+      return error;
     }
     if (manual) {
       manual[index] = Math.min(manual[index], counts[index]);
     }
   }
   if (manual && binding.spiceDisc === false && !counts.some((n) => n > 0)) {
-    manual = undefined;
+    return;
+  }
+  return manual;
+}
+
+export function edit(binding: Binding, dial: Dial, id: number, amount?: number, step = 0, flip?: boolean): Edit {
+  const { faces, mode } = binding;
+  const counts = faces.map((_, i) => dial.counts?.[i] ?? 0);
+  const change = { amount, step, flip };
+  let spend = dial.spice ?? 0;
+  let manual: number[] | undefined;
+  if (id === 0) {
+    const cost = editSpice(binding, counts, spend, change);
+    if (cost === undefined) {
+      return $multi(undefined, 'Choose fewer troops.');
+    }
+    spend = cost;
+  } else {
+    const support = editTroop(binding, dial, counts, id - 1, change);
+    if (typeof support === 'string') {
+      return $multi(undefined, support);
+    }
+    manual = support;
   }
   const result = calculate(mode, faces, numbered(counts), spend, manual && numbered(manual), id !== 0);
   if (typeof result === 'string') {
@@ -148,17 +168,21 @@ export function strength(n: number) {
   return (n < 0 ? '-' : '') + (whole > 0 ? String(whole) : '') + '½';
 }
 
+function listTroops(labels: string[], binding: Binding, dial: Declaration) {
+  for (let i = 0; i < dial.counts.length; i++) {
+    const count = dial.counts[i];
+    if (count > 0) {
+      const supported = support(binding, dial, i + 1);
+      const suffix = supported === undefined ? '' : ' (' + supported + ' supported)';
+      labels.push(count + ' ' + faceName(binding.faces[i]) + suffix);
+    }
+  }
+}
+
 export function summary(binding: Binding, dial: Declaration | { value: number; counts?: undefined }) {
   const labels = [names[binding.mode] + '   /   Strength ' + strength(dial.value)];
   if (dial.counts) {
-    for (let i = 0; i < dial.counts.length; i++) {
-      const count = dial.counts[i];
-      if (count > 0) {
-        const supported = support(binding, dial, i + 1);
-        const suffix = supported === undefined ? '' : ' (' + supported + ' supported)';
-        labels.push(count + ' ' + faceName(binding.faces[i]) + suffix);
-      }
-    }
+    listTroops(labels, binding, dial);
     if (binding.mode !== 'basic') {
       labels.push(dial.spice + ' spice');
     }

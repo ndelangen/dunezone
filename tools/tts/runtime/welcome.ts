@@ -22,6 +22,23 @@ const browse = 'Turn to show all rulebooks   ·   Flip to play';
 const parchment = '#DACDAF';
 const prefix = 'dz:welcome:';
 
+function put(data: GObjectData, tag = 'desk') {
+  const fixed = tag === 'desk';
+  data.GMNotes = prefix + tag;
+  data.Hands = false;
+  data.Sticky = false;
+  data.Grid = false;
+  data.Snap = false;
+  data.Locked = fixed || data.Locked === true;
+  data.DragSelectable = false;
+  data.Tooltip = !fixed;
+  const object = spawnObjectData({ data });
+  if (fixed) {
+    object.interactable = false;
+  }
+  return object;
+}
+
 export function createWelcome({ pieces, table, files, flat, lettering }: Services, defaults: readonly string[]) {
   const { tint, model } = pieces;
   let entries: Partial<Record<string, Entry>> = {};
@@ -32,23 +49,6 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   let scope: GObject | undefined;
   let bannerZ = 6.9;
   let pages = 1;
-
-  function put(data: GObjectData, tag = 'desk') {
-    const fixed = tag === 'desk';
-    data.GMNotes = prefix + tag;
-    data.Hands = false;
-    data.Sticky = false;
-    data.Grid = false;
-    data.Snap = false;
-    data.Locked = fixed || data.Locked === true;
-    data.DragSelectable = false;
-    data.Tooltip = !fixed;
-    const object = spawnObjectData({ data });
-    if (fixed) {
-      object.interactable = false;
-    }
-    return object;
-  }
 
   function text(title: string, size: number, x: number, y: number, z: number, ink = parchment) {
     return {
@@ -195,14 +195,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     pieces.relief(object, symbol, 1.27, 0.165, tint('#261811'), step * 90);
   }
 
-  function loading(label?: string) {
-    if (heading && !heading.isDestroyed()) {
-      heading.TextTool?.setValue(label ?? (active?.catalogue ? 'Choose a ruleset' : 'Rulesets unavailable'));
-    }
-    const enabled = label === undefined;
-    if (enabled && active && !active.catalogue && !entries[prefix + 'coin:0']) {
-      coin('Flip to reload the catalogue', 0, -1.7, 0);
-    }
+  function enableChoices(enabled: boolean) {
     for (const item of Object.values(entries)) {
       if (item && !item.object.isDestroyed()) {
         item.object.interactable = enabled;
@@ -211,6 +204,17 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     if (scope && !scope.isDestroyed()) {
       scope.interactable = enabled;
     }
+  }
+
+  function loading(label?: string) {
+    if (heading && !heading.isDestroyed()) {
+      heading.TextTool?.setValue(label ?? (active?.catalogue ? 'Choose a ruleset' : 'Rulesets unavailable'));
+    }
+    const enabled = label === undefined;
+    if (enabled && active && !active.catalogue && !entries[prefix + 'coin:0']) {
+      coin('Flip to reload the catalogue', 0, -1.7, 0);
+    }
+    enableChoices(enabled);
   }
 
   function downloading() {
@@ -326,6 +330,17 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
   }
 
+  function restore(item: Entry) {
+    if (!('index' in item)) {
+      coin(item.title, item.x, item.z, item.step);
+      return;
+    }
+    if (!item.label.isDestroyed()) {
+      item.label.destruct();
+    }
+    ruleset(item.rule, item.index, item.x, item.z);
+  }
+
   function destroy(state: WelcomeState, object: GObject) {
     if (active !== state) {
       return;
@@ -349,14 +364,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       if (active !== state || entries !== previous) {
         return;
       }
-      if ('index' in item) {
-        if (!item.label.isDestroyed()) {
-          item.label.destruct();
-        }
-        ruleset(item.rule, item.index, item.x, item.z);
-      } else {
-        coin(item.title, item.x, item.z, item.step);
-      }
+      restore(item);
     }, 1);
   }
 

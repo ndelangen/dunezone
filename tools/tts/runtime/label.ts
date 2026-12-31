@@ -25,14 +25,18 @@ export function cleanName(text: string, spacing: 'collapse' | 'preserve') {
     .join(' ');
 }
 
+function inRange(code: number, min: number, max: number) {
+  return code >= min && code <= max;
+}
+
 /* Lua scans bytes. Restrict case folding and punctuation to ASCII to keep UTF-8 names intact. */
 function separator(code: number) {
   return (
-    (code >= 9 && code <= 13) ||
-    (code >= 32 && code <= 47) ||
-    (code >= 58 && code <= 64) ||
-    (code >= 91 && code <= 96) ||
-    (code >= 123 && code <= 126)
+    inRange(code, 9, 13) ||
+    inRange(code, 32, 47) ||
+    inRange(code, 58, 64) ||
+    inRange(code, 91, 96) ||
+    inRange(code, 123, 126)
   );
 }
 

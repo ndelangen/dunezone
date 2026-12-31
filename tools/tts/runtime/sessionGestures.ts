@@ -4,7 +4,7 @@ import type { EventPlay, EventSession } from './sessionEvents';
 import type { SessionModules } from './sessionModules';
 import type { SetupEvents } from './sessionSetupEvents';
 
-// Preserve the full event arguments for handlers that currently ignore the trailing values.
+/* Preserve the full event arguments for handlers that currently ignore the trailing values. */
 type GestureModules = SessionModules & {
   returns: { drop: (this: void, play: EventPlay, object: GObject, color: PlayerColor) => boolean | undefined };
   revival: { drop: (this: void, object: GObject, play: EventPlay, color: PlayerColor) => boolean | undefined };
@@ -44,7 +44,10 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
   const { forces, ring, spots, storm, table } = modules.kit;
   const { alliance, equipment, fan, payments, plan, planPieces, tanks, wheel } = modules.stations;
 
-  // TTS can drag several pieces at once. Veto a pickup before it moves a fixed control.
+  /*
+   * TTS can drag several pieces at once.
+   * Veto a pickup before it moves a fixed control.
+   */
   function fixedControl(play: EventPlay, object: GObject) {
     const [force] = forces.identify(object);
     if (force || object.getGMNotes().startsWith('dz:wheel:')) {
@@ -57,41 +60,46 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     return stepOf(play.opening) && object.getGMNotes() === 'dz:setup:coin';
   }
 
+  function pressControl(play: EventPlay, object: GObject, player: Player) {
+    const [key, seat] = openingRail.action(object);
+    if (key && seat === undefined) {
+      opening.press(play, object, player.color);
+      return true;
+    }
+    if (revival.isTile(object)) {
+      revival.click(object, player.color, play);
+      return true;
+    }
+    const [force] = forces.identify(object);
+    if (force) {
+      if (!motion.busy(object)) {
+        wheel.increment(object, player.color, play);
+      }
+      return true;
+    }
+    return plan.press(object, player.color) || battle.press(play, object, player.color);
+  }
+
+  function canPickSetup(player: Player, targets: GObject[]) {
+    for (const object of targets) {
+      if (setup.control(object, player.color, targets.length === 1)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function onPlayerAction(player: Player, action: PlayerAction, targets: GObject[]) {
     if (action !== Player.Action.PickUp) {
       return true;
     }
     const { play } = session.state;
     if (!play) {
-      for (const object of targets) {
-        if (setup.control(object, player.color, targets.length === 1)) {
-          return false;
-        }
-      }
-      return true;
+      return canPickSetup(player, targets);
     }
-    // A group drag must never activate a control or change a private plan.
-    if (targets.length === 1 && !play.queue) {
-      const object = targets[0];
-      const [key, seat] = openingRail.action(object);
-      if (key && seat === undefined) {
-        opening.press(play, object, player.color);
-        return false;
-      }
-      if (revival.isTile(object)) {
-        revival.click(object, player.color, play);
-        return false;
-      }
-      const [force] = forces.identify(object);
-      if (force) {
-        if (!motion.busy(object)) {
-          wheel.increment(object, player.color, play);
-        }
-        return false;
-      }
-      if (plan.press(object, player.color) || battle.press(play, object, player.color)) {
-        return false;
-      }
+    /* A group drag must never activate a control or change a private plan. */
+    if (targets.length === 1 && !play.queue && pressControl(play, targets[0], player)) {
+      return false;
     }
     for (const object of targets) {
       const [owner] = planPieces.owner(play, object);
@@ -122,7 +130,10 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
       returns.pick(play, object, color);
       placement.snaps.bind(object);
       tanks.pick(object, play);
-      // Forced pickups can bypass the veto. TTS runs the normal drop handler on release.
+      /*
+       * Forced pickups can bypass the veto.
+       * TTS runs the normal drop handler on release.
+       */
       if (fixedControl(play, object)) {
         plan.hide(object);
         object.drop?.();
@@ -207,6 +218,36 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     );
   }
 
+  function dropControl(play: EventPlay, object: GObject, color: PlayerColor) {
+    return (
+      openingRail.drop(object) ||
+      returns.drop(play, object, color) ||
+      battle.drop(object, play, color) ||
+      prediction.drop(object, play) ||
+      alliance.drop(object, play, color) ||
+      result.drop(object, play, color) ||
+      revival.drop(object, play, color) ||
+      order.drop(object, play)
+    );
+  }
+
+  function dropPaymentOrCrest(play: EventPlay, object: GObject, color: PlayerColor) {
+    const [payer, handled] = payments.drop(object, play, color);
+    if (!handled) {
+      const [moved, swapped] = ring.drop(object, play, color);
+      if (moved) {
+        storm.refresh(play);
+        firstStorm.changed(play);
+        order.reorder(play, swapped);
+        alliance.reorder(play);
+      }
+    }
+    if (payer) {
+      wheel.manual(play, payer);
+      decks.manualPayment(play, payer);
+    }
+  }
+
   function onObjectDrop(color: PlayerColor, object: GObject) {
     spots.changed(object);
     bids.needle.stack(object);
@@ -225,17 +266,7 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     if (!play) {
       return setup.drop(color, object);
     }
-    if (
-      play.queue ||
-      openingRail.drop(object) ||
-      returns.drop(play, object, color) ||
-      battle.drop(object, play, color) ||
-      prediction.drop(object, play) ||
-      alliance.drop(object, play, color) ||
-      result.drop(object, play, color) ||
-      revival.drop(object, play, color) ||
-      order.drop(object, play)
-    ) {
+    if (play.queue || dropControl(play, object, color)) {
       return;
     }
     if (table.stationsOpen(play)) {
@@ -256,19 +287,18 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
       return;
     }
     tanks.orient(object, play);
-    const [payer, handled] = payments.drop(object, play, color);
-    if (!handled) {
-      const [moved, swapped] = ring.drop(object, play, color);
-      if (moved) {
-        storm.refresh(play);
-        firstStorm.changed(play);
-        order.reorder(play, swapped);
-        alliance.reorder(play);
+    dropPaymentOrCrest(play, object, color);
+  }
+
+  function refreshResult(play: EventPlay) {
+    phase.refresh(play);
+    if (play.suddenDeath) {
+      const current = phase.at(play)!;
+      if (current.id === 'revival') {
+        revival.phase(play);
+      } else if (current.id === 'battle') {
+        battle.start(play);
       }
-    }
-    if (payer) {
-      wheel.manual(play, payer);
-      decks.manualPayment(play, payer);
     }
   }
 
@@ -294,15 +324,7 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     const previous = play.result;
     if (result.rotate(object, flip, oldFlip, play, color)) {
       if (previous !== play.result) {
-        phase.refresh(play);
-        if (play.suddenDeath) {
-          const current = phase.at(play)!;
-          if (current.id === 'revival') {
-            revival.phase(play);
-          } else if (current.id === 'battle') {
-            battle.start(play);
-          }
-        }
+        refreshResult(play);
       }
       return;
     }

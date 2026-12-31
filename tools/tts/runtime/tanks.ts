@@ -27,6 +27,25 @@ export function createTanks(services: Services) {
     return session.deferred === play;
   }
 
+  function arrangeGroups(
+    play: Play,
+    edge: number | undefined,
+    bays: Session['bays'],
+    settled: Parameters<typeof arrange>[4]
+  ) {
+    for (const group of Object.values(occupants(play, edge, tracking(session, play)))) {
+      const bay = bays[group.row.seat];
+      if (!group.moving && !bay?.busy) {
+        if (revival(session, play) && bay) {
+          selectTroop(bay.row, group, 0);
+        }
+        if (!play.manualTanks) {
+          arrange(services, play, group, bay, settled);
+        }
+      }
+    }
+  }
+
   function layout(play: Play, edge?: number, retries = 0) {
     if (hidden(play) || queued || (play.manualTanks && !revival(session, play))) {
       return;
@@ -37,7 +56,8 @@ export function createTanks(services: Services) {
       if (session.bays !== bays) {
         return;
       }
-      // Physics can keep nudging a tile off a blocked spot. Retry twice, then wait for a change.
+      /* Physics can keep nudging a tile off a blocked spot.
+         Retry twice, then wait for a change. */
       if (merged) {
         layout(play);
       } else if (retries < 2) {
@@ -55,17 +75,7 @@ export function createTanks(services: Services) {
           sizes[id] = undefined;
         }
       }
-      for (const group of Object.values(occupants(play, edge, tracking(session, play)))) {
-        const bay = bays[group.row.seat];
-        if (!group.moving && !bay?.busy) {
-          if (revival(session, play) && bay) {
-            selectTroop(bay.row, group, 0);
-          }
-          if (!play.manualTanks) {
-            arrange(services, play, group, bay, settled);
-          }
-        }
-      }
+      arrangeGroups(play, edge, bays, settled);
       if (tracking(session, play)) {
         hooks.onChanged?.(play);
       }
@@ -171,7 +181,8 @@ export function createTanks(services: Services) {
     if (seat === undefined || kind === 'leader' || !inside(vats, piece)) {
       return;
     }
-    // TTS reports the target before the tile turns. Keep other drops from merging with the old face.
+    /* TTS reports the target before the tile turns.
+       Keep other drops from merging with the old face. */
     const id = piece.getGUID();
     let checks = 30;
     function settled() {

@@ -5,34 +5,36 @@ export function singleLine(name: string, pdf = false) {
   const clean = stripMarkup(name, pdf ? '' : undefined);
   let title = '';
   let gap = false;
-  for (let i = 0; i < clean.length; i++) {
-    if (' \t\r\n\v\f'.includes(clean[i])) {
+  for (const char of clean) {
+    if (' \t\r\n\v\f'.includes(char)) {
       if (!gap) {
         title += ' ';
       }
       gap = true;
     } else {
-      title += clean[i];
+      title += char;
       gap = false;
     }
   }
   return title;
 }
 
-// Preserve the saved table's byte cutoff. Drop the last UTF-8 sequence before appending the ellipsis.
+/* The old table drops the last multibyte sequence before the ellipsis, even when it fits exactly. */
+function byteCutoff(name: string, end: number) {
+  for (let pos = end - 1; pos >= 0; pos--) {
+    const byte = name.charCodeAt(pos);
+    if (byte < 128 || byte > 191) {
+      return byte >= 194 && byte <= 244 ? pos : end;
+    }
+  }
+  return end;
+}
+
 export function abridge(name: string, limit: number) {
   if (name.length <= limit) {
     return name;
   }
-  let end = limit - 1;
-  let pos = end - 1;
-  while (pos >= 0 && name.charCodeAt(pos) >= 128 && name.charCodeAt(pos) <= 191) {
-    pos--;
-  }
-  if (pos >= 0 && name.charCodeAt(pos) >= 194 && name.charCodeAt(pos) <= 244) {
-    end = pos;
-  }
-  return name.slice(0, end) + '…';
+  return name.slice(0, byteCutoff(name, limit - 1)) + '…';
 }
 
 export function coverLabel(name: string) {

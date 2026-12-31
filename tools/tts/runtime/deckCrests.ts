@@ -9,6 +9,28 @@ import { vector } from './vector';
 type Ring = Pick<ReturnType<typeof createRing>, 'rotation' | 'snap' | 'depth'>;
 type Flip = { down: boolean };
 
+function tryRotate(object: GObject, flip: number, oldFlip: number, play: DeckPlay, color: PlayerColor) {
+  const seat = taggedSeat(object.getGMNotes());
+  if (flip !== oldFlip && seat !== undefined && play.auction?.fullCrests?.[String(seat)] === object.getGUID()) {
+    printToColor('This crest turns back when the faction has room for a card.', color);
+    return false;
+  }
+  return true;
+}
+
+function recordFlip(auction: DeckPlay['auction'], key: string, id: string, full?: boolean) {
+  auction.fullCrests ??= {};
+  const automaticFlips = auction.fullCrests;
+  if (full) {
+    automaticFlips[key] = id;
+  } else {
+    delete automaticFlips[key];
+    if (Object.keys(automaticFlips).length === 0) {
+      auction.fullCrests = undefined;
+    }
+  }
+}
+
 export function createDeckCrests({ seats, bidding, hand, update }: Table, ring: Ring) {
   const flips: Partial<Record<string, Flip>> = {};
   const waiting: Partial<Record<string, boolean>> = {};
@@ -31,7 +53,26 @@ export function createDeckCrests({ seats, bidding, hand, update }: Table, ring: 
     Wait.frames(retry, 3);
   }
 
-  // A full hand turns the crest over. Only undo a flip the auction made.
+  function flipCrest(play: DeckPlay, seat: number, crest: GObject, id: string, full?: boolean) {
+    const sector = play.ring?.[seat - 1];
+    let position: VectorTuple | undefined;
+    if (sector !== undefined) {
+      [position] = ring.snap(sector);
+      if (full) {
+        position[1] += ring.depth;
+      }
+    }
+    const change = { down: full === true };
+    flips[id] = change;
+    home(crest, position, vector(0, ring.rotation(play, seat), full ? 180 : 0), () => {
+      if (flips[id] === change) {
+        delete flips[id];
+      }
+    });
+    return change.down;
+  }
+
+  /* A full hand turns the crest over. Only undo a flip the auction made. */
   function sittingOut(play: DeckPlay, key: string, crest?: GObject, full?: boolean) {
     if (!crest) {
       return false;
@@ -53,32 +94,8 @@ export function createDeckCrests({ seats, bidding, hand, update }: Table, ring: 
       retryAfterLanding(play, crest, id);
       return full === true;
     }
-    const automaticFlips = (auction.fullCrests ??= {});
-    if (full) {
-      automaticFlips[key] = id;
-    } else {
-      delete automaticFlips[key];
-      if (Object.keys(automaticFlips).length === 0) {
-        auction.fullCrests = undefined;
-      }
-    }
-    const seat = Number(key);
-    const sector = play.ring?.[seat - 1];
-    let position: VectorTuple | undefined;
-    if (sector !== undefined) {
-      [position] = ring.snap(sector);
-      if (full) {
-        position[1] += ring.depth;
-      }
-    }
-    const change = { down: full === true };
-    flips[id] = change;
-    home(crest, position, vector(0, ring.rotation(play, seat), full ? 180 : 0), () => {
-      if (flips[id] === change) {
-        delete flips[id];
-      }
-    });
-    return change.down;
+    recordFlip(auction, key, id, full);
+    return flipCrest(play, Number(key), crest, id, full);
   }
 
   function participants(play: DeckPlay) {
@@ -93,7 +110,8 @@ export function createDeckCrests({ seats, bidding, hand, update }: Table, ring: 
       if (seat !== undefined) {
         const key = String(seat);
         if (!play.tanks || stations[key]) {
-          (stations[key] ??= {}).faction = piece;
+          stations[key] ??= {};
+          stations[key].faction = piece;
         }
       }
     }
@@ -119,21 +137,12 @@ export function createDeckCrests({ seats, bidding, hand, update }: Table, ring: 
     return { active: keys.length > 0 ? active : play.roster.length, bidders, stations };
   }
 
-  function tryRotate(object: GObject, flip: number, oldFlip: number, play: DeckPlay, color: PlayerColor) {
-    const seat = taggedSeat(object.getGMNotes());
-    if (flip !== oldFlip && seat !== undefined && play.auction?.fullCrests?.[String(seat)] === object.getGUID()) {
-      printToColor('This crest turns back when the faction has room for a card.', color);
-      return false;
-    }
-    return true;
-  }
-
   function rotate(object: GObject, flip: number, oldFlip: number, play: DeckPlay) {
     if (taggedSeat(object.getGMNotes()) === undefined) {
       return;
     }
     if (flip !== oldFlip && bidding(play)) {
-      // The requested face is available before the crest finishes turning.
+      /* The requested face is available before the crest finishes turning. */
       const id = object.getGUID();
       const change = { down: ((flip % 360) + 360) % 360 === 180 };
       flips[id] = change;

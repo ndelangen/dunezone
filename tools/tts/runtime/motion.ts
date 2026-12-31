@@ -127,6 +127,16 @@ function active(piece: GObject, id: Key, move: Destination) {
   return true;
 }
 
+function startGlide(piece: GObject, move: Destination) {
+  if (move.rotation) {
+    piece.setRotationSmooth(move.rotation, false, true);
+  }
+  if (move.position) {
+    piece.setPositionSmooth(move.position, false, true);
+  }
+  return Time?.time !== undefined && piece.isSmoothMoving !== undefined ? Time.time + 4 : undefined;
+}
+
 export function home(
   piece: GObject,
   position?: Point,
@@ -139,13 +149,7 @@ export function home(
     return;
   }
   const { move, id } = flight;
-  if (move.rotation) {
-    piece.setRotationSmooth(move.rotation, false, true);
-  }
-  if (move.position) {
-    piece.setPositionSmooth(move.position, false, true);
-  }
-  const deadline = Time?.time !== undefined && piece.isSmoothMoving !== undefined ? Time.time + 4 : undefined;
+  const deadline = startGlide(piece, move);
   function finish() {
     if (!active(piece, id, move)) {
       return;

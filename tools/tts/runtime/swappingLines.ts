@@ -20,6 +20,27 @@ type Ruler = {
 };
 type Rulers = Record<number, Ruler>;
 
+/* Stop the brass lines before the nearest offer or caption. */
+function routeDepth(count: number) {
+  if (count === 0) {
+    return 5.57;
+  }
+  const slot = offerSlot(count - 1, count);
+  return slot.depth + slot.diameter / 2 + 0.36;
+}
+
+function mutualOffer(state: SwapState, batch: Rulers, now: number) {
+  for (const ruler of Object.values(batch)) {
+    const { seat, target } = ruler;
+    if (target !== undefined && target !== seat) {
+      const other = batch[target];
+      if (other?.target === seat && now - Math.max(ruler.since, other.since) >= 0.6) {
+        return proposal(state, seat, target);
+      }
+    }
+  }
+}
+
 export function createTradeLines(
   { seats, table, seating }: Services,
   board: Board,
@@ -59,29 +80,30 @@ export function createTradeLines(
     draw();
   }
 
-  // Stop the brass lines before the nearest offer or caption.
   function routes(rows?: ReturnType<typeof bySeat>) {
     const lines: VectorLineParameter[] = [];
     const colors = seats();
     const scale = table.scale(colors.length);
+    function addRoute(seat: number) {
+      const row = rows?.[seat - 1];
+      const count = row?.incoming.length ?? 0;
+      const depth = routeDepth(count);
+      function stroke(side: number, thickness: number, color: ColorTuple) {
+        const a = position(seat, ring + 2.75, 1.024, side);
+        const b = position(seat, table.radius(colors.length) - depth * scale, 1.024, side);
+        lines.push({ points: [a, b], color, thickness });
+      }
+      if (count > 0 || (row && row.outgoing.length > 0)) {
+        const tint = stringColorToRGB(colors[seat - 1]);
+        stroke(0, 0.22, [0.13 + tint.r * 0.58, 0.13 + tint.g * 0.58, 0.13 + tint.b * 0.58]);
+      }
+      for (const side of [-0.16, 0.16]) {
+        stroke(side, 0.06, [0.47, 0.38, 0.24]);
+      }
+    }
     for (let seat = 1; seat <= colors.length; seat++) {
       if (stage.objects['rim:' + seat].revealed) {
-        const row = rows?.[seat - 1];
-        const count = row?.incoming.length ?? 0;
-        const slot = count > 0 ? offerSlot(count - 1, count) : undefined;
-        const depth = slot ? slot.depth + slot.diameter / 2 + 0.36 : 5.57;
-        function stroke(side: number, thickness: number, color: ColorTuple) {
-          const a = position(seat, ring + 2.75, 1.024, side);
-          const b = position(seat, table.radius(colors.length) - depth * scale, 1.024, side);
-          lines.push({ points: [a, b], color, thickness });
-        }
-        if (count > 0 || (row && row.outgoing.length > 0)) {
-          const tint = stringColorToRGB(colors[seat - 1]);
-          stroke(0, 0.22, [0.13 + tint.r * 0.58, 0.13 + tint.g * 0.58, 0.13 + tint.b * 0.58]);
-        }
-        for (const side of [-0.16, 0.16]) {
-          stroke(side, 0.06, [0.47, 0.38, 0.24]);
-        }
+        addRoute(seat);
       }
     }
     stage.objects.lines.routes = lines;
@@ -122,20 +144,8 @@ export function createTradeLines(
     return true;
   }
 
-  function measure(state: SwapState, batch: Rulers) {
-    if (rulers !== batch || Object.keys(batch).length === 0) {
-      return;
-    }
-    if (stage.active !== state || state.busy || seating.busy() || stage.dealing) {
-      return cancel();
-    }
-    check(state);
-    if (rulers !== batch) {
-      return;
-    }
-    const now = Time.time;
+  function samplePointers(state: SwapState, batch: Rulers, now: number) {
     let changed = false;
-    // Sample both pointers before testing a pair. Passing over a crest leaves no offer behind.
     for (const ruler of Object.values(batch)) {
       const player = tablePlayer(ruler.player);
       if (!player?.seated || !canMeasure(state, ruler.seat) || now - ruler.started > 12) {
@@ -145,17 +155,32 @@ export function createTradeLines(
         changed = aim(ruler, player.getPointerPosition(), now) || changed;
       }
     }
-    for (const ruler of Object.values(batch)) {
-      const { seat, target } = ruler;
-      if (target !== undefined && target !== seat) {
-        const other = batch[target];
-        if (other?.target === seat && now - Math.max(ruler.since, other.since) >= 0.6) {
-          accept(state, proposal(state, seat, target));
-          if (seating.busy()) {
-            return cancel();
-          }
-          break;
-        }
+    return changed;
+  }
+
+  function canTrade(state: SwapState) {
+    return stage.active === state && !state.busy && !seating.busy() && !stage.dealing;
+  }
+
+  function measure(state: SwapState, batch: Rulers) {
+    if (rulers !== batch || Object.keys(batch).length === 0) {
+      return;
+    }
+    if (!canTrade(state)) {
+      return cancel();
+    }
+    check(state);
+    if (rulers !== batch) {
+      return;
+    }
+    /* Sample both pointers before testing a pair so passing over a crest leaves no offer behind. */
+    const now = Time.time;
+    const changed = samplePointers(state, batch, now);
+    const offer = mutualOffer(state, batch, now);
+    if (offer) {
+      accept(state, offer);
+      if (seating.busy()) {
+        return cancel();
       }
     }
     if (changed) {

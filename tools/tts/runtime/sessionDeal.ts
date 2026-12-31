@@ -19,8 +19,10 @@ export type DealPlay = PiecePlay &
   Parameters<Kit['storm']['refresh']>[0] &
   Parameters<Stations['tanks']['start']>[0] & { library?: Library };
 
-// Each large deck or case gets its own frame. TTS saves a model as soon as it spawns,
-// so only pieces that have yet to spawn can stay in the queue.
+/*
+ * Each large deck or case gets its own frame.
+ * TTS saves a model as soon as it spawns, so only pieces that have yet to spawn can stay in the queue.
+ */
 export function dealFrame(queue: GObjectData[], loading: number, place: (this: void, data: GObjectData) => boolean) {
   const budget = Math.min(4, 16 - loading);
   for (let i = 0; i < budget; i++) {
@@ -135,7 +137,7 @@ export function createSessionDeal(
         layout.cover(play);
       }
       ring.start(play);
-      // A queued case can still carry an older table's position.
+      /* A queued case can still carry an older table's position. */
       sharedCase.dock(!decks.placed());
     }
     play.queue = undefined;
@@ -161,32 +163,36 @@ export function createSessionDeal(
     session.state.restoring = undefined;
   }
 
+  function resumePieces() {
+    /*
+     * A reload loses the callbacks.
+     * Include models still downloading in the same budget.
+     */
+    const restored: GObject[] = [];
+    for (const piece of getObjects()) {
+      const owner = table.dealOwner(piece.getGMNotes());
+      if (owner) {
+        table.shieldDeal(piece, owner, true);
+      }
+      motion.resumeSpawn(piece);
+      const tag = piece.getGMNotes() ?? '';
+      if (tag.startsWith('dz:') && (piece.spawning || piece.loading_custom)) {
+        restored.push(piece);
+      }
+    }
+    return restored;
+  }
+
   function deal(play: DealPlay, resuming?: boolean, nextStep?: Callback) {
     const queue: GObjectData[] = play.queue ?? [];
     const pending = new LuaMap<GObjectData, GObject>();
     const place = (data: GObjectData) => placePiece(data, play, pending);
-    // A reload loses the callbacks. Include models still downloading in the same budget.
-    const restored: GObject[] = [];
-    if (resuming && play.queue) {
-      for (const piece of getObjects()) {
-        const owner = table.dealOwner(piece.getGMNotes());
-        if (owner) {
-          table.shieldDeal(piece, owner, true);
-        }
-        motion.resumeSpawn(piece);
-        const tag = piece.getGMNotes() ?? '';
-        if (tag.startsWith('dz:') && (piece.spawning || piece.loading_custom)) {
-          restored.push(piece);
-        }
-      }
-    }
+    const restored = resuming && play.queue ? resumePieces() : [];
     const total = queue.length + restored.length;
     let previous = 0;
     let idle = 0;
-    function step() {
-      if (session.state.play !== play) {
-        return;
-      }
+
+    function countLoading(): LuaMultiReturn<[number, GObject | undefined]> {
       for (let i = restored.length - 1; i >= 0; i--) {
         const piece = restored[i];
         if (piece.isDestroyed() || !(piece.spawning || piece.loading_custom)) {
@@ -203,26 +209,38 @@ export function createSessionDeal(
           loading++;
         }
       }
+      return $multi(loading, waiting);
+    }
+
+    function settle() {
+      if (total > 0) {
+        setupProgress.stage('Setting out pieces', total, total);
+      }
+      /* Spread the name plates across the existing settling time. */
+      const settleFrames = 15;
+      if (layout.beforeForces(play)) {
+        layout.preload(play, settleFrames);
+      }
+      return Wait.frames(() => {
+        if (session.state.play !== play) {
+          return;
+        }
+        if (nextStep) {
+          play.queue = undefined;
+          play.assembling = undefined;
+          return nextStep();
+        }
+        finishDeal(play, resuming);
+      }, settleFrames);
+    }
+
+    function step() {
+      if (session.state.play !== play) {
+        return;
+      }
+      const [loading, waiting] = countLoading();
       if (queue.length === 0 && loading === 0) {
-        if (total > 0) {
-          setupProgress.stage('Setting out pieces', total, total);
-        }
-        // Spread the name plates across the existing settling time.
-        const settleFrames = 15;
-        if (layout.beforeForces(play)) {
-          layout.preload(play, settleFrames);
-        }
-        return Wait.frames(() => {
-          if (session.state.play !== play) {
-            return;
-          }
-          if (nextStep) {
-            play.queue = undefined;
-            play.assembling = undefined;
-            return nextStep();
-          }
-          finishDeal(play, resuming);
-        }, settleFrames);
+        return settle();
       }
       const remaining = queue.length + loading;
       if (remaining !== previous) {
@@ -245,7 +263,7 @@ export function createSessionDeal(
     step();
   }
 
-  // Opening transitions share the loader but keep existing menus and player state.
+  /* Opening transitions share the loader but keep existing menus and player state. */
   function loadStep(play: DealPlay, done: Callback) {
     if (!play.later) {
       return done();

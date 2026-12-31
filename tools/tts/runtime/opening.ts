@@ -74,7 +74,12 @@ const skipHint = 'Rotate the gold phase icon to skip this step.';
 const continueHint = 'Flip (F) or rotate right (E) on the gold phase icon to continue.';
 const readyHint = 'Flip your crest above the phase track when ready.';
 const coin = 'dz:setup:coin';
-const retired = ['dz:setup:slot', 'dz:setup:label', 'dz:setup:title', 'dz:setup:hint'];
+const retired: Partial<Record<string, true>> = {
+  'dz:setup:slot': true,
+  'dz:setup:label': true,
+  'dz:setup:title': true,
+  'dz:setup:hint': true,
+};
 
 function needsReady(step: Step) {
   return step.ready && step.kind !== 'prediction';
@@ -122,7 +127,7 @@ export function createOpening(services: Services) {
 
   function pose(play: Play) {
     const spot = stepOf(play.opening) && phase.setupSpot(play);
-    if (spot && spot[0] !== undefined && spot[1] !== undefined && spot[2] !== undefined) {
+    if (spot?.[0] !== undefined && spot[1] !== undefined && spot[2] !== undefined) {
       return { position: spot, yaw: 0 };
     }
     return { position: vector(-axis, 0.58, axis), yaw: -45 };
@@ -192,7 +197,40 @@ export function createOpening(services: Services) {
     });
   }
 
-  // A context menu can outlive the step that opened it. Route valid clicks through the same gesture checks.
+  /* A context menu can outlive its step. Check each gesture again when the player clicks. */
+  function gesture(
+    play: Play,
+    piece: GObject,
+    valid: (this: void) => boolean,
+    label: string | undefined,
+    skip: boolean
+  ) {
+    if (label === undefined) {
+      return;
+    }
+    piece.addContextMenuItem(label, (color) => {
+      if (valid() && tablePlayer(color)) {
+        rotate(piece, !skip, false, play, color, skip ? 15 : 0, 0);
+      }
+    });
+  }
+
+  function setupMenu(play: Play, piece: GObject, step: Step | undefined, valid: (this: void) => boolean) {
+    if (step?.kind === 'prediction') {
+      piece.addContextMenuItem('Show prediction', (color) => {
+        if (medal === piece && stepOf(play.opening) === step && table.participating(color)) {
+          prediction.phase(play, true);
+        }
+      });
+    } else if (step?.kind === 'traitors' && play.opening && cards.canReset(play.opening)) {
+      piece.addContextMenuItem('Reset traitor deck', (color) => {
+        if (valid() && !play.queue && !busy && !decks.dealing()) {
+          cardAction(play, 'reset', undefined, color);
+        }
+      });
+    }
+  }
+
   function present(
     play: Play,
     piece: GObject | undefined,
@@ -216,33 +254,11 @@ export function createOpening(services: Services) {
       return stormMenu(play, piece, step);
     }
 
-    function valid(target: GObject) {
-      return medal === target && !target.isDestroyed() && stepOf(play.opening) === step && play.phaseStep === current;
-    }
-    function action(target: GObject, label: string | undefined, skip: boolean) {
-      if (label !== undefined) {
-        target.addContextMenuItem(label, (color) => {
-          if (valid(target) && tablePlayer(color)) {
-            rotate(target, !skip, false, play, color, skip ? 15 : 0, 0);
-          }
-        });
-      }
-    }
-    action(piece, flip, false);
-    action(piece, turn, true);
-    if (step?.kind === 'prediction') {
-      piece.addContextMenuItem('Show prediction', (color) => {
-        if (medal === piece && stepOf(play.opening) === step && table.participating(color)) {
-          prediction.phase(play, true);
-        }
-      });
-    } else if (step?.kind === 'traitors' && play.opening && cards.canReset(play.opening)) {
-      piece.addContextMenuItem('Reset traitor deck', (color) => {
-        if (valid(piece) && !play.queue && !busy && !decks.dealing()) {
-          cardAction(play, 'reset', undefined, color);
-        }
-      });
-    }
+    const valid = () =>
+      medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step && play.phaseStep === current;
+    gesture(play, piece, valid, flip, false);
+    gesture(play, piece, valid, turn, true);
+    setupMenu(play, piece, step, valid);
   }
 
   function showWeather(play: Play) {
@@ -261,16 +277,20 @@ export function createOpening(services: Services) {
     }
   }
 
+  function stageCards(play: Play, step?: Step) {
+    if (step?.kind === 'traitors' && hasOpening(play)) {
+      services.extras.reveal(play);
+      cards.stage(play);
+    } else if (step?.kind === 'treachery' && hasOpening(play) && play.opening.fate) {
+      services.extras.reveal(play, true);
+    }
+  }
+
   function show(play: Play) {
     prediction.phase(play);
     const { opening } = play;
     const step = stepOf(opening);
-    if (step?.kind === 'traitors' && hasOpening(play)) {
-      services.extras.reveal(play);
-      cards.stage(play);
-    } else if (step?.kind === 'treachery' && hasOpening(play) && opening?.fate) {
-      services.extras.reveal(play, true);
-    }
+    stageCards(play, step);
     if (step && opening) {
       services.order.setup(play, needsReady(step) ? step : undefined, opening.index);
     }
@@ -328,7 +348,7 @@ export function createOpening(services: Services) {
       // A legacy coin can have the correct icon at the wrong scale.
       if (tag === coin && wanted && !medal && piece.memo === edition) {
         medal = piece;
-      } else if (tag === coin || retired.includes(tag)) {
+      } else if (tag === coin || retired[tag] === true) {
         piece.destruct();
       }
     }

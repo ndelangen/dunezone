@@ -4,12 +4,12 @@ import { cleanName } from './label';
 type Phase = { id: string; label?: string; before?: string };
 type PaymentAuction = Auction & { prepared?: number; standalone?: { step: number } };
 type PaymentBid = Bid & { manualStep?: number };
-type Lot = { actor: number; number: number; kind: 'Card' | 'Lot'; history?: Auction['history'] };
+type Lot = { actor: number; number: number; kind: 'Card' | 'Lot'; history?: NonNullable<Auction['history']> };
 
 export type PaymentPlay = BidPlay & {
   auction?: PaymentAuction;
   bidder?: PaymentBid;
-  order?: BidPlay['tanks'];
+  order?: NonNullable<BidPlay['tanks']>;
   opening?: { steps?: { title?: string }[]; index: number };
   turns?: { movement?: boolean; done: number[]; sequence: number[] };
   phases?: Phase[];
@@ -40,10 +40,7 @@ function lotKind(phase: Phase, auction: PaymentAuction, bid: PaymentBid, step?: 
   if (bid.manualStep === undefined) {
     return bidding ? 'Card' : undefined;
   }
-  if (bid.manualStep !== step) {
-    return;
-  }
-  if (bidding || auction.standalone?.step === step) {
+  if (bid.manualStep === step && (bidding || auction.standalone?.step === step)) {
     return 'Lot';
   }
 }
@@ -112,18 +109,15 @@ function activeColor() {
 }
 
 function movingSeat(turns: NonNullable<PaymentPlay['turns']>, order: PaymentPlay['order']) {
-  for (const id of turns.sequence) {
-    if (!turns.done.includes(id)) {
-      return order?.[id - 1]?.seat;
-    }
-  }
+  const next = turns.sequence.find((id) => !turns.done.includes(id));
+  return next === undefined ? undefined : order?.[next - 1]?.seat;
 }
 
 /* A restart keeps its public card number. The attempt and event counts
    distinguish later payments even when the same bidder acts again. */
 function bidTurn(item: Lot) {
   const { actor, number, history = [] } = item;
-  const event = history[history.length - 1]?.events?.length ?? 0;
+  const event = history.at(-1)?.events?.length ?? 0;
   return { number, attempt: history.length, event, actor };
 }
 

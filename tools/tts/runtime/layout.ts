@@ -157,32 +157,61 @@ export function createLayout(services: Services) {
     return $multi(ready.concat(preload), preload.length > 0);
   }
 
+  function stowQueuedStations(play: Play) {
+    for (const data of play.queue ?? []) {
+      if (station(data.GMNotes) && data.Transform.posY >= 0) {
+        data.Transform.posY -= 5;
+      }
+    }
+  }
+
+  function stageStation(piece: GObject, closed: boolean) {
+    const role = station(piece.getGMNotes());
+    if (!role) {
+      return;
+    }
+    if (closed) {
+      motion.stow(piece);
+    } else if (motion.stowed(piece)) {
+      motion.unstow(piece, role === 'token');
+      /* TTS ignores native fog on an inert mount. */
+      if (role === 'mount') {
+        table.onlyFor(piece, tagOwner(piece.getGMNotes(), mount));
+      }
+    }
+  }
+
   function stations(play: Play) {
     const closed = !table.stationsOpen(play);
     if (closed) {
-      for (const data of play.queue ?? []) {
-        if (station(data.GMNotes) && data.Transform.posY >= 0) {
-          data.Transform.posY -= 5;
-        }
-      }
+      stowQueuedStations(play);
     }
     const pieces = getObjects();
     for (const piece of pieces) {
-      const role = station(piece.getGMNotes());
-      if (role) {
-        if (closed) {
-          motion.stow(piece);
-        } else if (motion.stowed(piece)) {
-          motion.unstow(piece, role === 'token');
-          // TTS ignores native fog on an inert mount.
-          if (role === 'mount') {
-            table.onlyFor(piece, tagOwner(piece.getGMNotes(), mount));
-          }
-        }
-      }
+      stageStation(piece, closed);
     }
     if (!closed && !play.queue) {
       alliance.restoreWells(play, pieces, place);
+    }
+  }
+
+  function coverPiece(play: Play, piece: GObject) {
+    const tag = piece.getGMNotes() ?? '';
+    if (tag === 'dz:map' || isTerrain(tag)) {
+      const p = piece.getPosition();
+      table.onlyFor(piece);
+      if (p.y >= 0) {
+        piece.setPosition(vector(p.x, p.y - 5, p.z));
+      }
+      piece.setVectorLines([]);
+    } else if (reserveTag(tag)) {
+      motion.stow(piece);
+    } else if (isLettering(tag)) {
+      piece.interactable = false;
+      piece.setPosition(motion.below);
+      table.onlyFor(piece);
+    } else if (tag === 'dz:storm' || (play.stormGuid && piece.getGUID() === play.stormGuid)) {
+      piece.destruct();
     }
   }
 
@@ -195,23 +224,7 @@ export function createLayout(services: Services) {
       }
     }
     for (const piece of getObjects()) {
-      const tag = piece.getGMNotes() ?? '';
-      if (tag === 'dz:map' || isTerrain(tag)) {
-        const p = piece.getPosition();
-        table.onlyFor(piece);
-        if (p.y >= 0) {
-          piece.setPosition(vector(p.x, p.y - 5, p.z));
-        }
-        piece.setVectorLines([]);
-      } else if (reserveTag(tag)) {
-        motion.stow(piece);
-      } else if (isLettering(tag)) {
-        piece.interactable = false;
-        piece.setPosition(motion.below);
-        table.onlyFor(piece);
-      } else if (tag === 'dz:storm' || (play.stormGuid && piece.getGUID() === play.stormGuid)) {
-        piece.destruct();
-      }
+      coverPiece(play, piece);
     }
     play.stormGuid = undefined;
     play.wedgeGuid = undefined;
@@ -318,7 +331,10 @@ export function createLayout(services: Services) {
     names.sort((a, b) => {
       const left = a.getGMNotes();
       const right = b.getGMNotes();
-      return left === right ? 0 : left < right ? -1 : 1;
+      if (left === right) {
+        return 0;
+      }
+      return left < right ? -1 : 1;
     });
     function timeout() {
       displayed = undefined;

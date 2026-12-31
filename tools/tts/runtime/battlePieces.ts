@@ -22,10 +22,17 @@ type Item = {
 const prefix = 'dz:battle:';
 export const ground = '#211C16';
 
+function colliderMesh(part: Part, pointer: boolean) {
+  if (pointer) {
+    return 'point-collider';
+  }
+  return part === 'claim' ? 'claim-collider' : undefined;
+}
+
 export function model(pieces: Pieces, part: Part, tint: string) {
   const pointer = part === 'pointer-left' || part === 'pointer-right';
   const mesh = pieces.model('/obj/battle/' + part + '.obj');
-  const collider = pointer ? 'point-collider' : part === 'claim' ? 'claim-collider' : undefined;
+  const collider = colliderMesh(part, pointer);
   const color = pieces.tint(tint);
   if (pointer || part === 'panel') {
     color.a = 0.86;
@@ -138,7 +145,7 @@ export function createBattlePieces(pieces: Pieces) {
   ) {
     const prev = items[key];
     const pos = vector(battle.center.x + x, y, battle.center.z + z);
-    if (prev && prev.kind === kind && prev.active === active && !prev.object.isDestroyed()) {
+    if (prev?.kind === kind && prev.active === active && !prev.object.isDestroyed()) {
       move(prev, pos, active);
       return prev;
     }

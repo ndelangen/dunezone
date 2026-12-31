@@ -86,6 +86,30 @@ function restoreShield(piece: GObject) {
   return piece;
 }
 
+function updateShield(
+  shield: GObject | undefined,
+  down: boolean | undefined,
+  invisibleTo: PlayerColor[],
+  toggle: Toggle
+) {
+  if (!shield || shield.isDestroyed()) {
+    return;
+  }
+  /* Lower only the shield. The faction sheet drop target stays in place. */
+  const p = shield.getPosition();
+  shield.setLock(true);
+  if (down && p.y >= 0) {
+    shield.setPosition(vector(p.x, -12, p.z));
+  } else if (!down && p.y < 0) {
+    shield.setPosition(vector(p.x, 0.51, p.z));
+  }
+  shield.interactable = !down;
+  shield.setInvisibleTo(invisibleTo);
+  shield.clearContextMenu();
+  shield.addContextMenuItem(down ? 'Show this shield' : 'Hide this shield', toggle);
+  return down ? 'Raise this shield' : 'Lower this shield';
+}
+
 export function createShield({ api, seats, table, sheets, resolve }: Services) {
   function plan(result: GObjectData[], { definition, variant, seat }: Kit, place: Place) {
     const { id } = variant;
@@ -157,22 +181,7 @@ export function createShield({ api, seats, table, sheets, resolve }: Services) {
             refresh();
           }
         };
-        let label: string | undefined;
-        if (shield && !shield.isDestroyed()) {
-          // Leave the faction sheet drop target in place when lowering the shield.
-          const p = shield.getPosition();
-          shield.setLock(true);
-          if (down && p.y >= 0) {
-            shield.setPosition(vector(p.x, -12, p.z));
-          } else if (!down && p.y < 0) {
-            shield.setPosition(vector(p.x, 0.51, p.z));
-          }
-          shield.interactable = !down;
-          shield.setInvisibleTo(down ? everyone : viewers);
-          shield.clearContextMenu();
-          shield.addContextMenuItem(down ? 'Show this shield' : 'Hide this shield', toggle);
-          label = down ? 'Raise this shield' : 'Lower this shield';
-        }
+        const label = updateShield(shield, down, down ? everyone : viewers, toggle);
         bindSeat(seat, 'Toggle shields for me', toggleView, label, toggle);
       }
     }

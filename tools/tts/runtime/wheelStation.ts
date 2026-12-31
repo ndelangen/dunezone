@@ -12,7 +12,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     return table.privateZone(wheel)?.getData().FogColor;
   }
 
-  // A restored wheel can report no zones on its first frame.
+  /* A restored wheel can report no zones on its first frame. */
   function privateDraft(wheel: GObject, owner: string) {
     if (privateOwner(wheel) === owner) {
       return true;
@@ -20,8 +20,8 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     if (!wheel.getLock()) {
       return false;
     }
-    const colors = seats();
-    const index = colors.findIndex((color) => color === owner);
+    const colors: readonly string[] = seats();
+    const index = colors.indexOf(owner);
     if (index < 0) {
       return false;
     }
@@ -49,7 +49,10 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     });
   }
 
-  // TTS omits non-interactable wheels from getZones. Recheck the original shield and exclude overlapping fog.
+  /*
+   * TTS omits non-interactable wheels from getZones.
+   * Recheck the original shield and exclude overlapping fog.
+   */
   function privateStation(wheel: GObject, owner: string, savedZone?: string) {
     if (wheel.isDestroyed() || hasHolder(wheel.held_by_color)) {
       return;
@@ -60,7 +63,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     if (fallback) {
       zone = getObjectFromGUID(savedZone);
     }
-    if (!zone || zone.getGMNotes() !== 'dz:private' || (savedZone !== undefined && zone.getGUID() !== savedZone)) {
+    if (zone?.getGMNotes() !== 'dz:private' || (savedZone !== undefined && zone.getGUID() !== savedZone)) {
       return;
     }
     const data = zone.getData();
@@ -111,6 +114,25 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     }
   }
 
+  function readyStation(play: WheelPlay, owner: string) {
+    let wheel: GObject | undefined;
+    for (const piece of getObjects()) {
+      if (identify(piece)?.owner === owner) {
+        if (wheel) {
+          return;
+        }
+        wheel = piece;
+      }
+    }
+    const zone = wheel && privateStation(wheel, owner);
+    const inventory = planPieces.signature(play, owner);
+    /* An empty signature represents a legal plan without physical pieces. */
+    if (!wheel || zone === undefined || inventory === undefined || !wheel.getLock() || wheel.interactable === false) {
+      return;
+    }
+    return { wheel, zone, inventory };
+  }
+
   function ready(play: WheelPlay, owner: string | undefined, value: boolean) {
     if (!owner) {
       return false;
@@ -130,24 +152,11 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     if (frozen(dial) || pending(play, owner)) {
       return false;
     }
-    let wheel: GObject | undefined;
-    for (const piece of getObjects()) {
-      if (identify(piece)?.owner === owner) {
-        if (wheel) {
-          return false;
-        }
-        wheel = piece;
-      }
-    }
-    const zone = wheel && privateStation(wheel, owner);
-    const inventory = planPieces.signature(play, owner);
-    // An empty signature represents a legal plan without physical pieces.
-    if (!wheel || zone === undefined || inventory === undefined || !wheel.getLock() || wheel.interactable === false) {
+    const station = readyStation(play, owner);
+    if (!station || !spice.fund(play, owner, dial)) {
       return false;
     }
-    if (!spice.fund(play, owner, dial)) {
-      return false;
-    }
+    const { wheel, zone, inventory } = station;
     const { x, y, z } = wheel.getPosition();
     const pledged: Dial = dial ?? { value: 0 };
     pledged.pledge = {
@@ -200,7 +209,10 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     return inRoom(wheel.getPosition(), table.publicRadius(seats().length), wheel.getScale().x);
   }
 
-  // Helpers may withdraw a public seal or handle a revealed wheel. The owner opens a private draft.
+  /*
+   * Helpers may withdraw a public seal or handle a revealed wheel.
+   * The owner opens a private draft.
+   */
   function canHandle(wheel: GObject, owner: string, dial: Dial | undefined, actor: PlayerColor) {
     if (actor === owner) {
       return true;

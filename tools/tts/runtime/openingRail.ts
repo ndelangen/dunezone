@@ -41,6 +41,13 @@ function summary(dealt: number, kept: number) {
   return `${Math.max(0, dealt - kept)} returned\n${kept} kept`;
 }
 
+function controlWidth(reset: boolean, x: number) {
+  if (reset) {
+    return 6.4;
+  }
+  return x === 0 ? 10.8 : 8;
+}
+
 /* Only the printed crests need transparent click targets. */
 function bind(piece: GObject, name: string, description: string, active: boolean) {
   piece.setName(name);
@@ -169,7 +176,7 @@ export function createOpeningRail({ seats, letters, table, tint, crest, cards, f
       return;
     }
     const reset = key === 'reset';
-    const width = reset ? 6.4 : x === 0 ? 10.8 : 8;
+    const width = controlWidth(reset, x);
     const tile = place(key, flat.shape(x, z, width, !reset), x, flat.y, z, false);
     tilePositions[key] = vector(x, flat.y, z);
     tile.setName(title);
@@ -278,14 +285,7 @@ export function createOpeningRail({ seats, letters, table, tint, crest, cards, f
     }
   }
 
-  function show(play: OpeningPlay, step?: Step) {
-    watching = undefined;
-    pending = undefined;
-    guide(play, step);
-    const s = play.opening;
-    const traitors = step?.kind === 'traitors';
-    const dealing = traitors || step?.kind === 'treachery';
-    const panel = dealing && s ? controls(s, traitors, cards.canReset(s), play.order?.length ?? 0) : undefined;
+  function retireUnused(panel?: ReturnType<typeof controls>) {
     for (const key in objects) {
       const seat = panel?.crests && (taggedSeat(key, 'seat') !== undefined || report(key));
       const keep = panel?.actions.some((item) => key === item.key || key === item.key + ':label');
@@ -293,7 +293,21 @@ export function createOpeningRail({ seats, letters, table, tint, crest, cards, f
         retire(key);
       }
     }
-    if (!panel || !s || !play.order || play.order.length === 0) {
+  }
+
+  function show(play: OpeningPlay, step?: Step) {
+    watching = undefined;
+    pending = undefined;
+    guide(play, step);
+    const s = play.opening;
+    const traitors = step?.kind === 'traitors';
+    if (!s || (!traitors && step?.kind !== 'treachery')) {
+      retireUnused();
+      return;
+    }
+    const panel = controls(s, traitors, cards.canReset(s), play.order?.length ?? 0);
+    retireUnused(panel);
+    if (!play.order || play.order.length === 0) {
       return;
     }
     if (panel.crests) {

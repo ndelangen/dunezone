@@ -1,6 +1,6 @@
+import { letters, usesOnly } from '../../../src/shared/ascii';
 import { stormCards } from '../../../src/shared/play/stormCards';
 import { invalidAsset } from './files';
-import { letters, usesOnly } from './meshPaths';
 import type { SessionModules } from './sessionModules';
 
 type Shared = Parameters<SessionModules['kit']['discoveries']['collect']>[0];
@@ -52,7 +52,7 @@ export function chooseStorm(slots: Slot[], data: Partial<Record<string, Candidat
     if (entry.slot === 'storm' || entry.slot === 'custom') {
       const storm = allStorm(data[assetPath(entry.asset)]);
       if (entry.slot === 'storm') {
-        // Leave incomplete publications to the normal card checks.
+        /* Leave incomplete publications to the normal card checks. */
         if (storm !== false) {
           return entry;
         }
@@ -63,6 +63,83 @@ export function chooseStorm(slots: Slot[], data: Partial<Record<string, Candidat
     }
   }
   return custom;
+}
+
+type AddSupply = (this: void, requests: BuildRequest[], asset: Asset, fallback?: boolean) => BuildRequest;
+
+function requestSupplies({ slots, defaultStorm }: SupplyState['rules'], kits: SupplyKit[], add: AddSupply) {
+  const requests: BuildRequest[] = [];
+  let fate: string | undefined;
+  let candidate = false;
+  for (const entry of slots) {
+    if (entry.slot === 'storm' || entry.slot === 'custom') {
+      candidate = true;
+    }
+    const item = add(requests, entry.asset);
+    if (entry.slot === 'fate') {
+      fate = item.path;
+    }
+  }
+  if (defaultStorm && !candidate) {
+    add(requests, defaultStorm, true);
+  }
+  const spice = add(requests, { type: 'token-disc', slug: 'spice' });
+  spice.allowMissing = false;
+  for (const kit of kits) {
+    for (const extra of kit.definition.data.extras) {
+      add(requests, extra);
+    }
+  }
+  return { requests, defaultStorm, fate, spice };
+}
+
+function placeSupplies(
+  slots: Slot[],
+  data: Partial<Record<string, Supply>>,
+  issues: string[],
+  fate: string | undefined,
+  shared: Shared,
+  kits: SupplyKit[],
+  take: (this: void, asset: Asset, slot: string | undefined, destination: Shared, edge?: string) => void
+) {
+  const storm = chooseStorm(slots, data, issues);
+  const stormPath = storm && assetPath(storm.asset);
+  for (const entry of slots) {
+    const path = assetPath(entry.asset);
+    const duplicate = entry.slot === 'custom' && (path === fate || path === stormPath);
+    if (entry === storm) {
+      take(entry.asset, 'storm', shared);
+    } else if (entry.slot !== 'storm' && !duplicate) {
+      take(entry.asset, entry.slot, shared);
+    }
+  }
+  for (const kit of kits) {
+    for (const extra of kit.definition.data.extras) {
+      take(extra, undefined, kit.extras, kit.definition.data.themeColor);
+    }
+  }
+  return storm;
+}
+
+function missingDecks(
+  current: (this: void) => SupplyState,
+  filled: Record<string, boolean>,
+  fallback: Asset | undefined,
+  add: AddSupply
+) {
+  const extraRequests: BuildRequest[] = [];
+  if (fallback) {
+    add(extraRequests, fallback, true);
+  }
+  const borrowed: Slot[] = [];
+  for (const entry of current().supplement?.slots ?? []) {
+    const { slot } = entry;
+    if ((slot === 'spice' || slot === 'treachery') && !filled[slot]) {
+      borrowed.push(entry);
+      add(extraRequests, entry.asset);
+    }
+  }
+  return { extraRequests, borrowed };
 }
 
 export function loadSupplies(
@@ -88,30 +165,7 @@ export function loadSupplies(
     return item;
   }
 
-  const requests: BuildRequest[] = [];
-  const { slots, defaultStorm } = current().rules;
-  let fate: string | undefined;
-  let candidate = false;
-  for (const entry of slots) {
-    if (entry.slot === 'storm' || entry.slot === 'custom') {
-      candidate = true;
-    }
-    const item = add(requests, entry.asset);
-    if (entry.slot === 'fate') {
-      fate = item.path;
-    }
-  }
-  if (defaultStorm && !candidate) {
-    add(requests, defaultStorm, true);
-  }
-  const spice = add(requests, { type: 'token-disc', slug: 'spice' });
-  spice.allowMissing = false;
-  for (const kit of kits) {
-    for (const extra of kit.definition.data.extras) {
-      add(requests, extra);
-    }
-  }
-
+  const { requests, defaultStorm, fate, spice } = requestSupplies(current().rules, kits, add);
   batch(requests, 'Loading decks', (values) => {
     const data = values as Partial<Record<string, Supply>>;
     const shared: Shared = [];
@@ -163,43 +217,20 @@ export function loadSupplies(
       }
     }
 
-    const rules = current().rules;
-    const storm = chooseStorm(rules.slots, data, issues);
-    const stormPath = storm && assetPath(storm.asset);
-    for (const entry of rules.slots) {
-      const path = assetPath(entry.asset);
-      const duplicate = entry.slot === 'custom' && (path === fate || path === stormPath);
-      if (entry === storm) {
-        take(entry.asset, 'storm', shared);
-      } else if (entry.slot !== 'storm' && !duplicate) {
-        take(entry.asset, entry.slot, shared);
-      }
-    }
-    for (const kit of kits) {
-      for (const extra of kit.definition.data.extras) {
-        take(extra, undefined, kit.extras, kit.definition.data.themeColor);
-      }
-    }
+    const storm = placeSupplies(current().rules.slots, data, issues, fate, shared, kits, take);
 
-    // Only borrow core decks that the chosen ruleset could not supply.
-    const extraRequests: BuildRequest[] = [];
-    if (defaultStorm && !storm) {
-      add(extraRequests, defaultStorm, true);
-    }
-    const borrowed: Slot[] = [];
-    for (const entry of current().supplement?.slots ?? []) {
-      const { slot } = entry;
-      if ((slot === 'spice' || slot === 'treachery') && !filled[slot]) {
-        borrowed.push(entry);
-        add(extraRequests, entry.asset);
-      }
-    }
+    /* Only borrow core decks that the chosen ruleset could not supply. */
+    const fallback = !storm ? defaultStorm : undefined;
+    const { extraRequests, borrowed } = missingDecks(current, filled, fallback, add);
 
     function finish(extra: Record<string, unknown>) {
       Object.assign(data, extra);
-      // A missing stock deck is optional. A failed publication chosen by a player blocks setup.
-      if (defaultStorm && !storm) {
-        place(defaultStorm, 'storm', shared);
+      /*
+       * A missing stock deck is optional.
+       * A failed publication chosen by a player blocks setup.
+       */
+      if (fallback) {
+        place(fallback, 'storm', shared);
       }
       for (const entry of borrowed) {
         take(entry.asset, entry.slot, shared);

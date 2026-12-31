@@ -134,7 +134,7 @@ export function createKit(services: Services) {
     return printed;
   }
 
-  function roster(definition: Definition, warn: Warn, seat: number, place: Place) {
+  function printRoster(definition: Definition, warn: Warn, seat: number) {
     const tiles: GObjectData[] = [];
     const cards: Card[] = [];
     for (const leader of definition.data.leaders) {
@@ -153,6 +153,11 @@ export function createKit(services: Services) {
         warn('Missing traitor artwork for ' + leader.name);
       }
     }
+    return { tiles, cards };
+  }
+
+  function roster(definition: Definition, warn: Warn, seat: number, place: Place) {
+    const { tiles, cards } = printRoster(definition, warn, seat);
     tiles.forEach((tile, i) => {
       const [x, z, radius] = leaders.slot(i + 1, tiles.length);
       tile.Transform.scaleX = radius;

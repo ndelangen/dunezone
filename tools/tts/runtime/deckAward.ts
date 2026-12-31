@@ -3,14 +3,34 @@ import type { Award, DeckPlay, Table } from './deckState';
 import { zoneCount } from './hands';
 import { bonusCopies } from './treachery';
 
+type Slots = ReturnType<Table['piles']>;
+
+function confirmBonus(play: DeckPlay, award: Award, slots: Slots) {
+  const { order } = play.auction;
+  const draw = slots.treachery;
+  const cards = order?.treachery?.cards;
+  if (
+    order &&
+    cards &&
+    !slots.conflicts.treachery &&
+    (!draw || (publicDraw(draw) && draw.resting !== false)) &&
+    inOrder(draw, cards, 1) &&
+    award.before &&
+    Object.keys(bonusCopies(award.owner, cards[0])).some((guid) => !award.before?.[guid])
+  ) {
+    order.treachery = recordPile(draw);
+    return true;
+  }
+  return false;
+}
+
 export function createAward(
   { piles, transfer, automated, bids, hand, seats, notify, update }: Table,
   offer: (play: DeckPlay, pile?: GObject) => void
 ) {
-  type Slots = ReturnType<typeof piles>;
   function canBonus(play: DeckPlay, owner: PlayerSeatColor, slots: Slots, count: number, needed: number) {
     const draw = slots.treachery;
-    // A native deck can deal even when use_hands is false. A single card cannot.
+    /* A native deck can deal even when use_hands is false. A single card cannot. */
     return (
       !!draw &&
       draw.resting !== false &&
@@ -23,17 +43,52 @@ export function createAward(
     );
   }
 
-  // Save the request before calling deal. If a reload interrupts delivery, only poll for the receipt.
+  function offerNext(play: DeckPlay, award: Award, slots: Slots, settling?: boolean) {
+    const pile = slots.waiting;
+    if (
+      !slots.current &&
+      !slots.conflicts.waiting &&
+      pile &&
+      !settling &&
+      pile.getGUID() === award.waiting &&
+      pile.getQuantity() === award.size &&
+      canDraw(pile)
+    ) {
+      offer(play, pile);
+    } else if (award.waiting) {
+      printToAll('Check the set-aside cards. Once the bidding space clears, offer the next card from the centre dial.');
+    }
+  }
+
+  function finishAward(
+    play: DeckPlay,
+    award: Award,
+    slots: Slots | undefined,
+    sameAuction: boolean,
+    settling?: boolean
+  ) {
+    const { auction } = play;
+    transfer.finish();
+    auction.award = undefined;
+    if (!slots) {
+      printToAll("Check the winner's hand before offering the next card.");
+    } else if (sameAuction) {
+      auction.current = undefined;
+      offerNext(play, award, slots, settling);
+    }
+    update(play);
+  }
+
+  /* Save the request before calling deal. If a reload interrupts delivery, only poll for the receipt. */
   function awaitHand(play: DeckPlay, award: Award) {
     let tries = 0;
     function later() {
       Wait.frames(check, 6);
     }
     function bonus(slots: Slots, count: number, settled: boolean) {
-      const { order } = play.auction;
-      const draw = slots.treachery;
-      const cards = order?.treachery?.cards;
       if (award.bonus === 'requested') {
+        const draw = slots.treachery;
+        const cards = play.auction.order?.treachery?.cards;
         if (settled && draw && cards && canBonus(play, award.owner, slots, count, 1)) {
           award.before = bonusCopies(award.owner, cards[0]);
           award.bonus = 'sent';
@@ -43,29 +98,21 @@ export function createAward(
           return false;
         }
         notify('Check your hand and the draw pile. No bonus card was dealt.', award.owner);
-      } else if (
-        order &&
-        cards &&
-        !slots.conflicts.treachery &&
-        (!draw || (publicDraw(draw) && draw.resting !== false)) &&
-        inOrder(draw, cards, 1) &&
-        award.before &&
-        Object.keys(bonusCopies(award.owner, cards[0])).some((guid) => !award.before?.[guid])
-      ) {
-        order.treachery = recordPile(draw);
-      } else {
-        if (tries < 20) {
-          later();
-        } else {
-          transfer.finish();
-          play.auction.award = undefined;
-          play.auction.current = undefined;
-          printToAll('Check the bonus card and draw pile. Choose Manual under Options on the centre dial.');
-          update(play);
-        }
-        return false;
+        return true;
       }
-      return true;
+      if (confirmBonus(play, award, slots)) {
+        return true;
+      }
+      if (tries < 20) {
+        later();
+      } else {
+        transfer.finish();
+        play.auction.award = undefined;
+        play.auction.current = undefined;
+        printToAll('Check the bonus card and draw pile. Choose Manual under Options on the centre dial.');
+        update(play);
+      }
+      return false;
     }
     function check() {
       const { auction } = play;
@@ -75,7 +122,7 @@ export function createAward(
       const [count, received] = hand.held(award.owner, award.lot, play);
       const slots = received ? piles() : undefined;
       const pile = slots?.waiting;
-      // The hand can contain the card while the lot is still visibly departing.
+      /* The hand can contain the card while the lot is still visibly departing. */
       const departing = slots?.current?.getGUID() === award.lot;
       const settling = pile && pile.getGUID() === award.waiting && pile.resting === false;
       tries++;
@@ -86,29 +133,7 @@ export function createAward(
       if (slots && award.bonus && sameAuction && !bonus(slots, count, !departing && !settling)) {
         return;
       }
-      transfer.finish();
-      auction.award = undefined;
-      if (!slots) {
-        printToAll("Check the winner's hand before offering the next card.");
-      } else if (sameAuction) {
-        auction.current = undefined;
-        if (
-          !slots.current &&
-          !slots.conflicts.waiting &&
-          pile &&
-          !settling &&
-          pile.getGUID() === award.waiting &&
-          pile.getQuantity() === award.size &&
-          canDraw(pile)
-        ) {
-          offer(play, pile);
-        } else if (award.waiting) {
-          printToAll(
-            'Check the set-aside cards. Once the bidding space clears, offer the next card from the centre dial.'
-          );
-        }
-      }
-      update(play);
+      finishAward(play, award, slots, sameAuction, settling);
     }
     later();
   }

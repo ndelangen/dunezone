@@ -49,6 +49,17 @@ function changeColor(from: PlayerSeatColor, to: PlayerSeatColor) {
   }
 }
 
+function roster(current: readonly PlayerSeatColor[]) {
+  const players: Occupant[] = [];
+  const hosts: Record<number, boolean | undefined> = {};
+  for (let seat = 1; seat <= current.length; seat++) {
+    const color = current[seat - 1];
+    players.push(occupant(color));
+    hosts[seat] = Player[color].host;
+  }
+  return { players, hosts };
+}
+
 export function createSeating({ seats, table, tint }: Services) {
   let changing: Changes | undefined;
   let lateMove: Pending | undefined;
@@ -132,17 +143,11 @@ export function createSeating({ seats, table, tint }: Services) {
     const current = seats();
     const colors = seatColors.filter((color) => current.includes(color) || !occupant(color));
     const target = preferredSeats(current, picks, colors, { tint, rgb: stringColorToRGB });
-    const players: Occupant[] = [];
-    const hosts: Record<number, boolean | undefined> = {};
-    for (let seat = 1; seat <= current.length; seat++) {
-      const color = current[seat - 1];
-      players.push(occupant(color));
-      hosts[seat] = Player[color].host;
-    }
+    const occupants = roster(current);
     if (current.every((color, i) => color === target[i])) {
       return done();
     }
-    const plan = schedule(current, target, colors, players);
+    const plan = schedule(current, target, colors, occupants.players);
     if (!plan) {
       printToAll('All 16 colors are occupied. Everyone keeps their seat color.');
       return done();
@@ -153,6 +158,15 @@ export function createSeating({ seats, table, tint }: Services) {
       return done();
     }
 
+    switchColors(target, moves, occupants, done);
+  }
+
+  function switchColors(
+    target: PlayerSeatColor[],
+    moves: NonNullable<ReturnType<typeof schedule>>['moves'],
+    { players, hosts }: ReturnType<typeof roster>,
+    done: (this: void) => void
+  ) {
     const request: Changes = { expected: {}, unexpected: {} };
     changing = request;
 
@@ -185,27 +199,45 @@ export function createSeating({ seats, table, tint }: Services) {
       }, 2);
     }
 
-    function step(index: number, undo: boolean): void {
+    function advance(index: number): void {
       if (changing !== request) {
         return;
       }
       const move = moves[index];
-      function refused() {
-        if (undo) {
-          finish(false);
-        } else {
-          step(index - 1, true);
-        }
-      }
+      const refused = () => rollback(index - 1);
       if (!move) {
-        if (!undo && !target.every((color, i) => present(i, color))) {
+        if (!target.every((color, i) => present(i, color))) {
           return refused();
         }
-        return finish(!undo);
+        return finish(true);
       }
-      const i = move.seat - 1;
-      const from = undo ? move.to : move.from;
-      const to = undo ? move.from : move.to;
+      attempt(move.seat - 1, move.from, move.to, () => advance(index + 1), refused);
+    }
+
+    function rollback(index: number): void {
+      if (changing !== request) {
+        return;
+      }
+      const move = moves[index];
+      if (!move) {
+        return finish(false);
+      }
+      attempt(
+        move.seat - 1,
+        move.to,
+        move.from,
+        () => rollback(index - 1),
+        () => finish(false)
+      );
+    }
+
+    function attempt(
+      i: number,
+      from: PlayerSeatColor,
+      to: PlayerSeatColor,
+      confirmed: (this: void) => void,
+      refused: (this: void) => void
+    ) {
       function handsBusy() {
         return table.handHasItems(from) || table.handHasItems(to);
       }
@@ -237,18 +269,19 @@ export function createSeating({ seats, table, tint }: Services) {
       request.expected[to] = true;
       const accepted = changeColor(from, to);
 
+      function waiting() {
+        const arriving = occupant(to);
+        /* TTS can report the departure one frame before the arrival. */
+        if (!arriving && !occupant(from)) {
+          return true;
+        }
+        return present(i, from) && (!arriving || arriving === players[i]);
+      }
+
       function timeout() {
         /* Never roll anyone back into a pending destination. Release the table
            with verified colors and let only the same identified player arrive. */
         request.sync = undefined;
-        function waiting() {
-          const arriving = occupant(to);
-          /* TTS can report the departure one frame before the arrival. */
-          if (!arriving && !occupant(from)) {
-            return true;
-          }
-          return present(i, from) && (!arriving || arriving === players[i]);
-        }
         if (waiting()) {
           lateMove = {
             from,
@@ -271,7 +304,7 @@ export function createSeating({ seats, table, tint }: Services) {
         }
         request.sync?.();
         if (!request.sync) {
-          return step(index + (undo ? -1 : 1), undo);
+          return confirmed();
         }
         if (blocked) {
           request.sync = undefined;
@@ -302,7 +335,7 @@ export function createSeating({ seats, table, tint }: Services) {
     Wait.frames(() => {
       if (changing === request) {
         if (seats().every((color, i) => present(i, color))) {
-          step(0, false);
+          advance(0);
         } else {
           finish(false);
         }

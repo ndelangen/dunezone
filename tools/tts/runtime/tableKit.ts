@@ -47,15 +47,14 @@ type Options = {
   random: Parameters<typeof createPieces>[1];
 } & Pick<Parameters<typeof createLettering>[0], 'letters' | 'unicode'>;
 
-// Every object on this table reads the same live seat list, file map and sheet counter.
-export function createTableKit(options: Options) {
-  const { seats, sizes, version, radius, top, frame, rim, well, pad, random, letters, unicode, footprints } = options;
+function createBoard(options: Options) {
+  const { seats, sizes, version, radius, top, rim, well, pad, random } = options;
   const files = createFiles(options.files);
-  const { url, resolve, matches } = files;
+  const { url, matches } = files;
   const table = createTabletop({ seats, sizes, ringRadius: radius, version, url });
   const { onlyFor } = table;
   const pieces = createPieces(files, random);
-  const { tint, model, board } = pieces;
+  const { tint, model } = pieces;
   const ring = createRing({ table, sizes, radius, top, version, tints: rim, model, tint });
   const order = createTurnOrder(ring);
   const seating = createSeating({ table, seats, tint });
@@ -71,6 +70,17 @@ export function createTableKit(options: Options) {
   const vats = createVats({ pad, version, model, url, onlyFor, inlay });
   const discoveries = createDiscoveries({ pieces, medal, vats, matches, random });
   const rack = createRack(medal.crest);
+  return { seats, files, table, pieces, ring, order, seating, inlay, planets, medal, vats, discoveries, rack };
+}
+
+/* Every object on this table reads the same live seat list, file map and sheet counter. */
+export function createTableKit(options: Options) {
+  const { top, frame, version, letters, unicode, footprints } = options;
+  const base = createBoard(options);
+  const { seats, files, table, pieces, ring, order, medal, vats } = base;
+  const { resolve, url, matches } = files;
+  const { onlyFor } = table;
+  const { model, tint, board } = pieces;
   const sheets = createSheets({ seats, table, resolve });
   const shield = createShield({ api, seats, table, sheets, resolve });
   const terrain = createTerrain({ pieces, footprints });
@@ -99,25 +109,13 @@ export function createTableKit(options: Options) {
     onlyFor,
   });
   return {
-    seats,
+    ...base,
     forces,
     flat,
     spots,
     label,
     delivery,
     sharedCase,
-    files,
-    table,
-    pieces,
-    ring,
-    order,
-    seating,
-    inlay,
-    planets,
-    medal,
-    vats,
-    discoveries,
-    rack,
     sheets,
     shield,
     terrain,

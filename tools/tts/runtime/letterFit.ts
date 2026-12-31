@@ -86,22 +86,21 @@ function normalize(name: string) {
   const upper = name.toUpperCase().split('’').join("'");
   let text = '';
   let gap = false;
-  for (let i = 0; i < upper.length; i++) {
-    if (' \t\r\n\v\f'.includes(upper[i])) {
+  for (const char of upper) {
+    if (' \t\r\n\v\f'.includes(char)) {
       if (!gap) {
         text += ' ';
       }
       gap = true;
     } else {
-      text += upper[i];
+      text += char;
       gap = false;
     }
   }
   return text;
 }
 
-/* Try the fewest rows first. Among equal spans keep the first break, as on saved boards. */
-function wrap(text: string, letters: Widths, limit: number) {
+function measure(text: string, letters: Widths) {
   const advances = [0];
   const spaces: number[] = [];
   for (let i = 0; i < text.length; i++) {
@@ -117,6 +116,16 @@ function wrap(text: string, letters: Widths, limit: number) {
   function row(start: number, end: number) {
     return { text: text.slice(start, end), width: advances[end] - advances[start] - tracking };
   }
+  return { spaces, row };
+}
+
+/* Try the fewest rows first. Among equal spans keep the first break, as on saved boards. */
+function wrap(text: string, letters: Widths, limit: number) {
+  const measured = measure(text, letters);
+  if (!measured) {
+    return;
+  }
+  const { spaces, row } = measured;
   let rows = [row(0, text.length)];
   let width = rows[0].width;
   function consider(candidate: typeof rows) {
@@ -135,15 +144,34 @@ function wrap(text: string, letters: Widths, limit: number) {
     }
   }
   if (width > limit) {
-    for (const at of spaces) {
-      for (const second of spaces) {
-        if (second > at) {
-          consider([row(0, at), row(at + 1, second), row(second + 1, text.length)]);
-        }
+    for (let i = 0; i < spaces.length; i++) {
+      const at = spaces[i];
+      for (let j = i + 1; j < spaces.length; j++) {
+        const second = spaces[j];
+        consider([row(0, at), row(at + 1, second), row(second + 1, text.length)]);
       }
     }
   }
   return { rows, width };
+}
+
+function clipSegment(a: Path[number], b: Path[number], low: number, high: number) {
+  if (a[1] > b[1]) {
+    [a, b] = [b, a];
+  }
+  if (b[1] >= low && a[1] <= high) {
+    let u = a[0];
+    let v = b[0];
+    if (b[1] > a[1]) {
+      const slope = (v - u) / (b[1] - a[1]);
+      u += slope * Math.max(0, low - a[1]);
+      v -= slope * Math.max(0, b[1] - high);
+    }
+    if (u > v) {
+      [u, v] = [v, u];
+    }
+    return { u, v };
+  }
 }
 
 /* Clip each inset segment to the height of the lettering. Dashed strokes count as continuous. */
@@ -154,22 +182,9 @@ function opening(tracks: Path[], x: number, z: number, halfWidth: number, halfHe
   const high = z + halfHeight + margin;
   for (const path of tracks) {
     for (let i = 1; i < path.length; i++) {
-      let a = path[i - 1];
-      let b = path[i];
-      if (a[1] > b[1]) {
-        [a, b] = [b, a];
-      }
-      if (b[1] >= low && a[1] <= high) {
-        let u = a[0];
-        let v = b[0];
-        if (b[1] > a[1]) {
-          const slope = (v - u) / (b[1] - a[1]);
-          u += slope * Math.max(0, low - a[1]);
-          v -= slope * Math.max(0, b[1] - high);
-        }
-        if (u > v) {
-          [u, v] = [v, u];
-        }
+      const segment = clipSegment(path[i - 1], path[i], low, high);
+      if (segment) {
+        const { u, v } = segment;
         if (v < x) {
           left = Math.max(left, v + margin);
         } else if (u > x) {
@@ -203,26 +218,29 @@ function fit(
   const edge = (face.inset?.width ?? 0.07) / 2;
   const height = native ? 76 * lines : 42 + (lines - 1) * 47;
   const half = (width * scale) / 2;
+  const tracks = face.band.tracks;
+  const originX = origin.x;
+  const localZ = z - origin.z;
+  function trySize(size: number, margin: number) {
+    const dz = height * (scale - size);
+    for (const shift of lines === 1 ? [0] : [0, dz, -dz]) {
+      const { space, middle } = opening(tracks, x - originX, localZ + shift, half, height * size, margin);
+      const slack = (space - width * size) / 2;
+      if (slack >= -0.000001 && (!native || size >= boardScale / 23)) {
+        const center = originX + middle;
+        return { x: Math.max(center - slack, Math.min(x, center + slack)), z: z + shift };
+      }
+    }
+  }
+
   /* Some openings are narrower than a single 2% step. Drop the padding before giving up. */
   for (let step = 0; step < 64; step++) {
     const tight = step >= 50;
     const margin = edge + (tight ? 0.001 : 0.04);
     const size = scale * (tight ? 0.5 ** (step - 50) : 1 - 0.02 * step);
-    const dz = height * (scale - size);
-    for (const shift of lines === 1 ? [0] : [0, dz, -dz]) {
-      const { space, middle } = opening(
-        face.band.tracks,
-        x - origin.x,
-        z - origin.z + shift,
-        half,
-        height * size,
-        margin
-      );
-      const slack = (space - width * size) / 2;
-      if (slack >= -0.000001 && (!native || size >= boardScale / 23)) {
-        const center = origin.x + middle;
-        return { x: Math.max(center - slack, Math.min(x, center + slack)), z: z + shift, size, tight };
-      }
+    const position = trySize(size, margin);
+    if (position) {
+      return { x: position.x, z: position.z, size, tight };
     }
   }
   return { x, z, size: 0, tight: true };

@@ -77,6 +77,28 @@ function dispense(bank: GObject, amount: number, at: Target) {
   }
 }
 
+function markerTerritories(token: Token, blow: Blow): (string | false)[] {
+  if (token.territory !== undefined) {
+    return [token.territory];
+  }
+  return blow.replaceSpice ? blow.territories : [false];
+}
+
+type Placement = {
+  play: WeatherMap;
+  board: ReturnType<typeof layout>;
+  blow: Blow;
+  native: boolean;
+  drop?: Point;
+};
+
+function markerTarget({ play, board, blow, native, drop }: Placement, token: Token, radius: number, first: boolean) {
+  const keys = markerTerritories(token, blow);
+  const points = native && token.spot ? [token.spot] : undefined;
+  const selected = blow.replaceSpice && first ? drop : undefined;
+  return target(play, board, keys, points, selected, undefined, radius);
+}
+
 export function createPlacement({ pieces, discoveries, terrain, isSpice }: PlacementServices) {
   const suggested = pieces.tint('#64E6DB');
   const alternative = pieces.tint('#FFF8DD');
@@ -109,22 +131,27 @@ export function createPlacement({ pieces, discoveries, terrain, isSpice }: Place
     return { kind: token.kind, piece, radius };
   }
 
+  function spiceTarget({ play, board, blow, native, drop }: Placement, showChoices?: boolean) {
+    const guide = (tile: GObject, first: boolean) => terrain.guide(tile, play, first ? suggested : alternative, 7);
+    return target(
+      play,
+      board,
+      blow.territories,
+      native ? blow.spots : undefined,
+      drop,
+      showChoices ? guide : undefined
+    );
+  }
+
   /* Reserve the whole card before drawing. A discovery can land in a different territory from its spice. */
   function placement(play: WeatherMap, blow: Blow, drop?: Point, showChoices?: boolean): Plan | string {
     const board = layout(isSpice);
     const reserved: Record<string, number> = {};
     const plan: Plan = { markers: [] };
     const native = blow.boardId !== undefined && blow.boardId === play.boardId;
+    const context = { play, board, blow, native, drop };
     if (!blow.replaceSpice) {
-      const guide = (tile: GObject, first: boolean) => terrain.guide(tile, play, first ? suggested : alternative, 7);
-      plan.spice = target(
-        play,
-        board,
-        blow.territories,
-        native ? blow.spots : undefined,
-        drop,
-        showChoices ? guide : undefined
-      );
+      plan.spice = spiceTarget(context, showChoices);
       if (!plan.spice) {
         return 'No room for spice in that territory.';
       }
@@ -135,11 +162,7 @@ export function createPlacement({ pieces, discoveries, terrain, isSpice }: Place
       if (typeof marker === 'string') {
         return marker;
       }
-      const keys: (string | false)[] =
-        token.territory !== undefined ? [token.territory] : blow.replaceSpice ? blow.territories : [false];
-      const points = native && token.spot ? [token.spot] : undefined;
-      const selected = blow.replaceSpice && plan.markers.length === 0 ? drop : undefined;
-      const at = target(play, board, keys, points, selected, undefined, marker.radius);
+      const at = markerTarget(context, token, marker.radius, plan.markers.length === 0);
       if (!at) {
         return 'No clear spot for the token.';
       }

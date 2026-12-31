@@ -13,14 +13,14 @@ export type Reserves = Record<number, { centered?: boolean }>;
 export const standTag = 'dz:alliance:';
 export const plateTag = 'dz:alliancePlate:';
 export const snapTag = 'dz:snap:alliance:';
-// Facing the shield from the board, negative X is on the right.
+/* Facing the shield from the board, negative X is on the right. */
 export const cardX = -5.4;
 const labelX = cardX - 1.48;
 const foot = 0.54;
 const instructions =
   'Drop on a faction crest to offer an alliance. Drop on their stand or alliance plate to ally. Drop on the map or your own crest to leave.';
 
-// The plate and foot each extend 0.125 units from their centre.
+/* The plate and foot each extend 0.125 units from their centre. */
 export function standHeight(scale: number) {
   return 0.51 + 0.125 * (0.32 + foot) * scale;
 }
@@ -42,7 +42,7 @@ function tokenId(path = '') {
   }
 }
 
-// A loose card in an old save may be across the table from its owner.
+/* A loose card in an old save may be across the table from its owner. */
 export function cardOwner(path: string, rows: Rows) {
   const parts = path.split('/');
   const n = parts.length;
@@ -78,7 +78,7 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
     return data;
   }
 
-  // At scale 0.9 the card is 2.75623 inches tall. Seat it just inside the groove, facing the table.
+  /* At scale 0.9 the card is 2.75623 inches tall. Seat it just inside the groove, facing the table. */
   function stand(card: GObjectData, token: string | undefined, name: string) {
     card.Transform = {
       posX: 0,
@@ -172,7 +172,43 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
     }
   }
 
-  // An old shipment can occupy the new well. Only move stands still in the original lane.
+  /* An old shipment can occupy the new well. Only move stands still in the original lane. */
+  function restoreMissingWell(
+    count: number,
+    seat: number,
+    piece: GObject,
+    label: GObject | undefined,
+    objects: GObject[],
+    scale: number,
+    put: Place
+  ) {
+    const target = table.station(count, seat, cardX, cardZ);
+    for (const other of objects) {
+      const p = other.getPosition();
+      if (other !== piece && (p.x - target.x) ** 2 + (p.z - target.z) ** 2 < (1.22 * scale) ** 2) {
+        return;
+      }
+    }
+    function align(item: GObject | undefined, x: number, height: number) {
+      if (!item || hasHolder(item.held_by_color)) {
+        return;
+      }
+      const old = table.station(count, seat, x, 6.75);
+      const p = item.getPosition();
+      if ((p.x - old.x) ** 2 + (p.z - old.z) ** 2 <= 0.05 ** 2) {
+        const q = table.station(count, seat, x, cardZ);
+        item.setPosition(vector(q.x, height, q.z));
+      }
+    }
+    align(piece, cardX, piece.getData().CustomMesh ? standHeight(scale) : 0.74);
+    align(label, labelX, 0.51);
+    const plan: GObjectData[] = [];
+    put(plan, well(seat), cardX, cardZ, seat - 1);
+    const plate = spawnObjectData({ data: plan[0] });
+    plate.interactable = false;
+    return plate;
+  }
+
   function restoreWells(
     count: number,
     reserves: Reserves,
@@ -182,48 +218,28 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
   ) {
     const tags = byTag(objects);
     const scale = table.scale(count);
-    function clear(seat: number, piece: GObject) {
-      const target = table.station(count, seat, cardX, cardZ);
-      for (const other of objects) {
-        const p = other.getPosition();
-        if (other !== piece && (p.x - target.x) ** 2 + (p.z - target.z) ** 2 < (1.22 * scale) ** 2) {
-          return false;
-        }
-      }
-      return true;
-    }
-    function align(seat: number, piece: GObject | undefined, x: number, height: number) {
-      if (!piece || hasHolder(piece.held_by_color)) {
+    function restoreStand(seat: number) {
+      const piece = tags[standTag + seat];
+      if (!piece) {
         return;
       }
-      const old = table.station(count, seat, x, 6.75);
-      const p = piece.getPosition();
-      if ((p.x - old.x) ** 2 + (p.z - old.z) ** 2 <= 0.05 ** 2) {
-        const q = table.station(count, seat, x, cardZ);
-        piece.setPosition(vector(q.x, height, q.z));
+      let plate: GObject | undefined = tags[plateTag + seat];
+      if (reserves[seat].centered && piece.type !== 'Card' && !plate) {
+        plate = restoreMissingWell(count, seat, piece, tags['dz:offerLabel:' + seat], objects, scale, put);
       }
+      piece.setDescription(instructions);
+      if (!plate || piece.type === 'Card') {
+        return;
+      }
+      const tag = snapTag + seat;
+      if (!piece.hasTag(tag)) {
+        piece.addTag(tag);
+      }
+      piece.use_snap_points = true;
+      ready(seat, piece);
     }
     for (const key in reserves) {
-      const seat = Number(key);
-      const piece = tags[standTag + seat];
-      let plate = tags[plateTag + seat];
-      if (reserves[seat].centered && piece && piece.type !== 'Card' && !plate && clear(seat, piece)) {
-        align(seat, piece, cardX, piece.getData().CustomMesh ? standHeight(scale) : 0.74);
-        align(seat, tags['dz:offerLabel:' + seat], labelX, 0.51);
-        const plan: GObjectData[] = [];
-        put(plan, well(seat), cardX, cardZ, seat - 1);
-        plate = spawnObjectData({ data: plan[0] });
-        plate.interactable = false;
-      }
-      piece?.setDescription(instructions);
-      if (plate && piece && piece.type !== 'Card') {
-        const tag = snapTag + seat;
-        if (!piece.hasTag(tag)) {
-          piece.addTag(tag);
-        }
-        piece.use_snap_points = true;
-        ready(seat, piece);
-      }
+      restoreStand(Number(key));
     }
   }
 

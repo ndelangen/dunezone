@@ -203,9 +203,7 @@ export function createBidJournal({ participating }: Services) {
     }
   }
 
-  function draw(redraw = false) {
-    const ids: string[] = [];
-    const panels: Panels = {};
+  function addHistories(ids: string[], panels: Panels) {
     const colors = Object.keys(viewers) as PlayerColor[];
     if (active && colors.length > 0) {
       const log = history(active);
@@ -220,10 +218,9 @@ export function createBidJournal({ participating }: Services) {
         }
       }
     }
-    if (payment) {
-      ids.push('bidPayment');
-      panels.bidPayment = payment.xml;
-    }
+  }
+
+  function addOptions(ids: string[], panels: Panels) {
     for (const color of Object.keys(settings) as PlayerColor[]) {
       const view = settings[color];
       if (view?.valid(active)) {
@@ -233,6 +230,17 @@ export function createBidJournal({ participating }: Services) {
         delete settings[color];
       }
     }
+  }
+
+  function draw(redraw = false) {
+    const ids: string[] = [];
+    const panels: Panels = {};
+    addHistories(ids, panels);
+    if (payment) {
+      ids.push('bidPayment');
+      panels.bidPayment = payment.xml;
+    }
+    addOptions(ids, panels);
     const content = ids.map((id) => panels[id]).join('');
     const dismissed = !redraw && dismissClosed(mounted, panels, ids);
     mounted = panels;

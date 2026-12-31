@@ -25,7 +25,7 @@ function spawn(data: GObjectData, spawned: (this: void, piece: GObject) => void)
   try {
     return spawnObjectData({ data, callback_function: spawned });
   } catch {
-    // Leave the failed piece at the front of the saved queue.
+    /* Leave the failed piece at the front of the saved queue. */
     return;
   }
 }
@@ -36,7 +36,7 @@ export function createSessionPieces(modules: SessionModules, session: { state: {
   const { layout } = modules.placement;
   const { decks } = modules;
 
-  // TTS saves the lock but resets interaction when loading a table.
+  /* TTS saves the lock but resets interaction when loading a table. */
   function scenery(piece: GObject) {
     const tag = piece.getGMNotes() ?? '';
     const owner = tagOwner(tag, 'dz:mount:');
@@ -54,7 +54,7 @@ export function createSessionPieces(modules: SessionModules, session: { state: {
     }
   }
 
-  function placePiece(data: GObjectData, play: PiecePlay, pending: LuaMap<GObjectData, GObject>) {
+  function preparePiece(data: GObjectData, play: PiecePlay) {
     const crest = ring.stage(data, play.count);
     const t = data.Transform;
     const destination = vector(t.posX, t.posY, t.posZ);
@@ -72,73 +72,95 @@ export function createSessionPieces(modules: SessionModules, session: { state: {
     const fixed = locked && fixture(tag);
     const territory = taggedSeat(tag, terrainTag);
     const face = territory === undefined ? undefined : play.details?.[territory - 1];
-    // Load models beyond the rim so they cannot flash through the felt on the host's screen.
+    /* Load models beyond the rim so they cannot flash through the felt on the host's screen. */
     if (owner || covered || hidden || fixed || (face?.landing && layout.beforeForces(play))) {
       [t.posX, t.posY, t.posZ] = motion.below;
     } else if (loose) {
       t.posY += 1.5;
     }
     data.Locked = true;
+    return { transform: t, destination, covered, hidden, locked, isWheel, loose, owner, fixed };
+  }
 
-    // A synchronous spawn callback can finish before spawnObjectData returns its object.
+  function waitForFixture(object: GObject, play: PiecePlay, landed: (this: void, piece: GObject) => void) {
+    function reveal() {
+      if (session.state.play === play && !object.isDestroyed()) {
+        motion.unstow(object, true);
+      }
+      landed(object);
+    }
+    /* TTS can call back before the shield texture starts downloading or appears on screen. */
+    Wait.frames(() => {
+      motion.loaded([object], () => {
+        Wait.frames(reveal, 2);
+      });
+    }, 2);
+  }
+
+  function landPiece(
+    object: GObject,
+    data: GObjectData,
+    play: PiecePlay,
+    placement: ReturnType<typeof preparePiece>,
+    finish: (this: void) => void
+  ) {
+    const { destination, covered, hidden, locked, isWheel, loose, owner } = placement;
+    if (object.isDestroyed() || session.state.play !== play) {
+      finish();
+      return;
+    }
+    function ready() {
+      if (isWheel) {
+        wheel.pin(object, play);
+      }
+      if (owner) {
+        table.shieldDeal(object, owner, true);
+      }
+      finish();
+    }
+    if (loose) {
+      if (owner) {
+        table.shieldDeal(object, owner);
+        object.setPosition(vector(destination[0], destination[1] + 1.5, destination[2]));
+      }
+      motion.home(object, destination, undefined, ready);
+    } else {
+      payments.bind(object, play);
+      /* Custom meshes can reset their visibility as they finish loading. */
+      if (!layout.beforeForces(play)) {
+        terrain.paint(object, play);
+      } else if (taggedSeat(data.GMNotes, terrainTag) !== undefined) {
+        table.onlyFor(object);
+      }
+      if (covered || hidden) {
+        motion.stow(object, locked === true, destination);
+      }
+      ready();
+    }
+  }
+
+  function placePiece(data: GObjectData, play: PiecePlay, pending: LuaMap<GObjectData, GObject>) {
+    const placement = preparePiece(data, play);
+    const { transform, destination, covered, hidden, locked, loose, owner, fixed } = placement;
+
+    /* A synchronous spawn callback can finish before spawnObjectData returns its object. */
     let finished = false;
     function finish() {
       finished = true;
       pending.delete(data);
     }
     function landed(object: GObject) {
-      if (object.isDestroyed() || session.state.play !== play) {
-        finish();
-        return;
-      }
-      function ready() {
-        if (isWheel) {
-          wheel.pin(object, play);
-        }
-        if (owner) {
-          table.shieldDeal(object, owner, true);
-        }
-        finish();
-      }
-      if (loose) {
-        if (owner) {
-          table.shieldDeal(object, owner);
-          object.setPosition(vector(destination[0], destination[1] + 1.5, destination[2]));
-        }
-        motion.home(object, destination, undefined, ready);
-      } else {
-        payments.bind(object, play);
-        // Custom meshes can reset their visibility as they finish loading.
-        if (!layout.beforeForces(play)) {
-          terrain.paint(object, play);
-        } else if (taggedSeat(data.GMNotes, terrainTag) !== undefined) {
-          table.onlyFor(object);
-        }
-        if (covered || hidden) {
-          motion.stow(object, locked === true, destination);
-        }
-        ready();
-      }
+      landPiece(object, data, play, placement, finish);
     }
     function spawned(object: GObject) {
       if (!fixed) {
         return landed(object);
       }
-      // TTS can call back before the shield texture starts downloading or appears on screen.
-      Wait.frames(() => {
-        motion.loaded([object], () => {
-          Wait.frames(() => {
-            if (session.state.play === play && !object.isDestroyed()) {
-              motion.unstow(object, true);
-            }
-            landed(object);
-          }, 2);
-        });
-      }, 2);
+      waitForFixture(object, play, landed);
     }
     const piece = spawn(data, spawned);
     if (!piece) {
-      [t.posX, t.posY, t.posZ] = destination;
+      [transform.posX, transform.posY, transform.posZ] = destination;
       data.Locked = locked;
       return false;
     }

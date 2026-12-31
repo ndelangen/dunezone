@@ -125,6 +125,24 @@ function panel(color: PlayerColor, auction: BidSettings, controls: Control[][], 
   return { id, xml: finish(xml), actions };
 }
 
+/* Timeouts, payments and hand changes can advance the lot behind the panel. */
+function unchangedSettings(play: ModeratorPlay, auction: BidSettings, bid?: CurrentBid) {
+  const { current, prepared, count, fewer, untimed } = auction;
+  const turn = bid?.turn;
+  const amount = bid?.amount;
+  const paused = bid?.paused;
+  return () =>
+    auction.current === current &&
+    auction.prepared === prepared &&
+    play.bidder === bid &&
+    auction.count === count &&
+    auction.fewer === fewer &&
+    auction.untimed === untimed &&
+    bid?.turn === turn &&
+    bid?.amount === amount &&
+    bid?.paused === paused;
+}
+
 export function createBidModerator({ journal, duration }: Services) {
   let serial = 0;
 
@@ -137,26 +155,14 @@ export function createBidModerator({ journal, duration }: Services) {
     const correct = correcting(play);
     const view = panel(color, auction, corrections(correct ? bid : undefined), duration, ++serial);
 
-    // Timeouts, payments and hand changes can advance the lot behind the panel.
-    const { current, prepared, count, fewer, untimed } = auction;
-    const turn = bid?.turn;
-    const amount = bid?.amount;
-    const paused = bid?.paused;
+    const unchanged = unchangedSettings(play, auction, bid);
     function valid(active?: JournalPlay) {
       return (
         active === play &&
         !play.queue &&
         play.phaseStep === phaseStep &&
         play.auction === auction &&
-        auction.current === current &&
-        auction.prepared === prepared &&
-        play.bidder === bid &&
-        auction.count === count &&
-        auction.fewer === fewer &&
-        auction.untimed === untimed &&
-        bid?.turn === turn &&
-        bid?.amount === amount &&
-        bid?.paused === paused &&
+        unchanged() &&
         journal.viewer(color) === owner &&
         (!correct || correcting(play))
       );

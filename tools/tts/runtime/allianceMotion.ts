@@ -17,7 +17,7 @@ function floating(piece: GObject, hover: boolean) {
   }
 }
 
-// The first row fits two turning stands between adjacent crests. Each outer row fits three.
+/* The first row fits two turning stands between adjacent crests. Each outer row fits three. */
 export function hoverPosition(
   { index, count }: Hover,
   center: { x: number; z: number },
@@ -39,7 +39,7 @@ export function hoverPosition(
 function rotate(spin: Spin, delta: number) {
   const { piece, position: q } = spin;
   const p = piece.getPosition();
-  // Native drops and late collider loads can restore gravity after landing.
+  /* Native drops and late collider loads can restore gravity after landing. */
   if (piece.use_gravity) {
     floating(piece, true);
   }
@@ -52,6 +52,21 @@ function rotate(spin: Spin, delta: number) {
 
 function aligned(angle: number) {
   return Math.abs(shortestTurn(0, angle)) < 1;
+}
+
+function offerExpired(offer: Pair, delta: number) {
+  offer.remaining = (offer.remaining ?? 60) - delta;
+  return offer.remaining <= 0.00001;
+}
+
+function atHome(piece: GObject, q: { x: number; z: number }, y: number, heading: number) {
+  const p = piece.getPosition();
+  const r = piece.getRotation();
+  if (motion.busy(piece)) {
+    return false;
+  }
+  const inPlace = (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 0.04 ** 2 && Math.abs(p.y - y) < 0.04;
+  return inPlace && aligned(r.x ?? 0) && aligned(r.y - heading) && aligned(r.z);
 }
 
 export function createStandMotion({ table, ring }: Kit, top: number, arrange: Arrange) {
@@ -80,7 +95,7 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
     }
   }
 
-  // A dropped stand can touch another base just after release. Ignore later bumps.
+  /* A dropped stand can touch another base just after release. Ignore later bumps. */
   function watchDrop(piece: GObject) {
     if (!piece.registerCollisions) {
       return;
@@ -128,24 +143,14 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
 
   function returnStand(play: Play, seat: number, piece: GObject) {
     move(piece, false);
-    // Flat cards from older saves keep their original landing spot.
+    /* Flat cards from older saves keep their original landing spot. */
     const old = piece.type === 'Card' || !reserves[seat]?.centered;
     const q = table.station(play.count, seat, old ? 7.05 : cardX, old ? 7.6 : table.reserveDepth);
     const y = old || !piece.getData().CustomMesh ? 0.74 : standHeight(table.scale(play.count));
     const heading = (old ? 180 : 0) - ((seat - 1) * 360) / play.count;
-    const p = piece.getPosition();
-    const r = piece.getRotation();
-    if (
-      !motion.busy(piece) &&
-      (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 0.04 ** 2 &&
-      Math.abs(p.y - y) < 0.04 &&
-      aligned(r.x ?? 0) &&
-      aligned(r.y - heading) &&
-      aligned(r.z)
-    ) {
-      return;
+    if (!atHome(piece, q, y, heading)) {
+      motion.home(piece, vector(q.x, y, q.z), vector(0, heading, 0));
     }
-    motion.home(piece, vector(q.x, y, q.z), vector(0, heading, 0));
   }
 
   function hoverStand(play: Play, piece: GObject, hover: Hover, crest?: GObject) {
@@ -172,7 +177,7 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
     });
   }
 
-  // Count only time spent hovering. Automatic reflow and save/load preserve time left.
+  /* Count only time spent hovering. Automatic reflow and save/load preserve time left. */
   function tick(play: Play, delta?: number) {
     if (delta === undefined || !play.alliances) {
       return;
@@ -183,15 +188,12 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
       const { piece, offer } = spin;
       if (piece.isDestroyed() || hasHolder(piece.held_by_color) || motion.busy(piece)) {
         delete spinning[tag];
+      } else if (offerExpired(offer, delta)) {
+        delete spinning[tag];
+        withdraw(play.alliances, offer.from);
+        expired = true;
       } else {
-        offer.remaining = (offer.remaining ?? 60) - delta;
-        if (offer.remaining <= 0.00001) {
-          delete spinning[tag];
-          withdraw(play.alliances, offer.from);
-          expired = true;
-        } else {
-          rotate(spin, delta);
-        }
+        rotate(spin, delta);
       }
     }
     if (expired) {

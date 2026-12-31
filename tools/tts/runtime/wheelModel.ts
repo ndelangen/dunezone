@@ -69,7 +69,7 @@ export function createWheelModel({ seats, table, pieces, files }: WheelServices)
     wheel.Description = instructions;
     wheel.Locked = true;
     wheel.DragSelectable = false;
-    // The original Dreamrules dial spans just over two leader tokens.
+    /* The original Dreamrules dial spans just over two leader tokens. */
     Object.assign(wheel.Transform, { scaleX: 0.907, scaleY: 0.907, scaleZ: 0.907 });
     place(objects, wheel, table.wheelX(colors.length), table.wheelZ, seat - 1);
   };
@@ -88,17 +88,8 @@ export function createWheelModel({ seats, table, pieces, files }: WheelServices)
     }
   }
 
-  // Load a separate public face under the table. Copy only fixed artwork, never private UI or attachments.
-  function displayFace(owner: string, spot: Opening) {
-    const existing = getObjects().find((piece) => display(piece)?.owner === owner);
-    if (existing) {
-      return existing;
-    }
-    const wheel = getObjectFromGUID(spot.wheel);
-    const tag = wheel && identify(wheel);
-    if (!wheel || !tag || tag.owner !== owner) {
-      return;
-    }
+  /* Copy only fixed artwork, never private UI or attachments. */
+  function copyArtwork(wheel: GObject) {
     const data: Layer & { ChildObjects?: Layer[] } = wheel.getData();
     const mesh = data.CustomMesh;
     const face = part('face', mesh?.DiffuseURL ?? files.url(root + 'face.png'));
@@ -112,6 +103,21 @@ export function createWheelModel({ seats, table, pieces, files }: WheelServices)
         face.ChildObjects.push(layer(name, child.GMNotes, child.ColorDiffuse, child.CustomMesh?.DiffuseURL));
       }
     }
+    return face;
+  }
+
+  /* Load a separate public face under the table. */
+  function displayFace(owner: string, spot: Opening) {
+    const existing = getObjects().find((piece) => display(piece)?.owner === owner);
+    if (existing) {
+      return existing;
+    }
+    const wheel = getObjectFromGUID(spot.wheel);
+    const tag = wheel && identify(wheel);
+    if (!wheel || tag?.owner !== owner) {
+      return;
+    }
+    const face = copyArtwork(wheel);
     face.GMNotes = 'dz:reveal:' + owner + ':' + tag.mode;
     face.Locked = true;
     face.DragSelectable = false;

@@ -1,6 +1,6 @@
+import { usesOnly } from '../../../src/shared/ascii';
 import { api, barePath } from './files';
 import { hasHolder, tagOwner } from './hands';
-import { usesOnly } from './meshPaths';
 import { busy } from './motion';
 import { taggedSeat } from './ring';
 import type { Occupant } from './seatPlan';
@@ -84,6 +84,15 @@ export function overlapsFog(savedZone: string, p: Vector, covers: Kit['table']['
   return false;
 }
 
+function clearSavedLabels() {
+  for (const object of getObjects()) {
+    const tag = object.getGMNotes() ?? '';
+    if (tag.startsWith('dz:wheel:') || tag.startsWith('dz:dial:')) {
+      object.UI.setXml('');
+    }
+  }
+}
+
 export function createPlan({ seats, table: { covers }, pieces, seating, forces }: Services) {
   let play: PlanPlay = {};
   let rows: Partial<Record<string, Row>> = {};
@@ -125,7 +134,8 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
   }
 
   function rowFor(owner: string): Row {
-    return (rows[owner] ??= { owner, ink: '' });
+    rows[owner] ??= { owner, ink: '' };
+    return rows[owner];
   }
 
   function troop(owner: string, index: number, x: number, y: number) {
@@ -150,21 +160,22 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     return seating.occupant(owner as PlayerSeatColor);
   }
 
+  function privateWheel(wheel: GObject, owner: string) {
+    const zone = zoneOf(wheel);
+    if (!zone || wheel.is_face_down || !covers(zone, wheel.getPosition(), 0)) {
+      return false;
+    }
+    const data = zone.getData();
+    return data.Name === 'FogOfWarTrigger' && data.FogColor === owner && !data.FogReverseHiding;
+  }
+
   function claim(row: Row) {
     const { battle } = play;
     const { owner, wheel, actor } = row;
     if (battle?.stage !== 'preparing' || row.public || row.paused || !actor || actor !== occupantOf(owner)) {
       return;
     }
-    if (!wheel || frozen(play.wheels?.[owner])) {
-      return;
-    }
-    const zone = zoneOf(wheel);
-    if (!zone || wheel.is_face_down || !covers(zone, wheel.getPosition(), 0)) {
-      return;
-    }
-    const data = zone.getData();
-    if (data.Name !== 'FogOfWarTrigger' || data.FogColor !== owner || data.FogReverseHiding) {
+    if (!wheel || frozen(play.wheels?.[owner]) || !privateWheel(wheel, owner)) {
       return;
     }
     for (const side of Object.values(battle.sides)) {
@@ -225,18 +236,13 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
   function start(game: PlanPlay) {
     play = game;
     rows = {};
-    // The player behind a saved shield may have changed. Wait for input before showing a private dial.
+    /* The player behind a saved shield may have changed. Wait for input before showing a private dial. */
     for (const [owner, dial] of Object.entries(game.wheels ?? {})) {
       if (dial && !dial.revealed) {
         rowFor(owner).paused = true;
       }
     }
-    for (const object of getObjects()) {
-      const tag = object.getGMNotes() ?? '';
-      if (tag.startsWith('dz:wheel:') || tag.startsWith('dz:dial:')) {
-        object.UI.setXml('');
-      }
-    }
+    clearSavedLabels();
   }
 
   function paint(wheel: GObject, owner: string, dial: PlanDial | undefined, ink: string) {
@@ -267,20 +273,24 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     }
   }
 
+  function pause(row: Row) {
+    const { owner, wheel } = row;
+    const dial = play.wheels?.[owner];
+    if (dial && !dial.revealed) {
+      row.paused = true;
+      if (!row.public && wheel && !wheel.isDestroyed()) {
+        wheel.UI.setXml('');
+      }
+    }
+    stop(row);
+  }
+
   function seatChange(color?: PlayerColor) {
     for (const row of Object.values(rows)) {
       if (row) {
-        const { owner, wheel } = row;
-        const occupant = occupantOf(owner);
-        if (color === owner || row.author !== occupant || (row.actor && row.actor !== occupant)) {
-          const dial = play.wheels?.[owner];
-          if (dial && !dial.revealed) {
-            row.paused = true;
-            if (!row.public && wheel && !wheel.isDestroyed()) {
-              wheel.UI.setXml('');
-            }
-          }
-          stop(row);
+        const occupant = occupantOf(row.owner);
+        if (color === row.owner || row.author !== occupant || (row.actor && row.actor !== occupant)) {
+          pause(row);
         }
       }
     }

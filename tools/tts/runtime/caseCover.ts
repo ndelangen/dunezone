@@ -11,13 +11,13 @@ export function size(data: GObjectData) {
   if (!cards) {
     return 1;
   }
-  return cards.length - (cards[cards.length - 1]?.GMNotes === cover ? 1 : 0);
+  return cards.length - (cards.at(-1)?.GMNotes === cover ? 1 : 0);
 }
 
 /* TTS can store the sheet on the card or on its parent, with a number or a string for the key. */
 export function backOf(data: GObjectData) {
   const cards = data.ContainedObjects;
-  const last = cards?.[cards.length - 1] ?? data;
+  const last = cards?.at(-1) ?? data;
   if (last.CardID === undefined) {
     return;
   }
@@ -42,13 +42,27 @@ export function doubleBack(back: string, nextDeckId: NextDeckId) {
   } satisfies GObjectData;
 }
 
+/* Keep the original card and its sheet table intact when it travels as a deck of two. */
+function singleCardDeck(data: GObjectData): GObjectData {
+  return {
+    Name: 'Deck',
+    Nickname: data.Nickname,
+    GMNotes: data.GMNotes,
+    Transform: data.Transform,
+    HideWhenFaceDown: true,
+    DeckIDs: data.CardID === undefined ? [] : [data.CardID],
+    CustomDeck: { ...data.CustomDeck },
+    ContainedObjects: [data],
+  };
+}
+
 function wrap(data: GObjectData, nextDeckId: NextDeckId) {
   const single = data.Name === 'CardCustom' || data.Name === 'Card';
   if (!single && data.Name !== 'Deck' && data.Name !== 'DeckCustom') {
     return;
   }
   const contents = data.ContainedObjects;
-  if (contents?.[contents.length - 1]?.GMNotes === cover) {
+  if (contents?.at(-1)?.GMNotes === cover) {
     return;
   }
   const sheet = backOf(data);
@@ -56,25 +70,16 @@ function wrap(data: GObjectData, nextDeckId: NextDeckId) {
     return;
   }
 
-  /* Keep the original card and its sheet table intact when it travels as a deck of two. */
   const guard = doubleBack(sheet.back, nextDeckId);
-  if (single) {
-    data = {
-      Name: 'Deck',
-      Nickname: data.Nickname,
-      GMNotes: data.GMNotes,
-      Transform: data.Transform,
-      HideWhenFaceDown: true,
-      DeckIDs: data.CardID === undefined ? [] : [data.CardID],
-      CustomDeck: { ...data.CustomDeck },
-      ContainedObjects: [data],
-    };
-  }
-  data.Transform.rotZ = 180;
-  Object.assign((data.CustomDeck ??= {}), guard.CustomDeck);
-  (data.DeckIDs ??= []).push(guard.CardID);
-  (data.ContainedObjects ??= []).push(guard);
-  return data;
+  const deck = single ? singleCardDeck(data) : data;
+  deck.Transform.rotZ = 180;
+  deck.CustomDeck ??= {};
+  Object.assign(deck.CustomDeck, guard.CustomDeck);
+  deck.DeckIDs ??= [];
+  deck.DeckIDs.push(guard.CardID);
+  deck.ContainedObjects ??= [];
+  deck.ContainedObjects.push(guard);
+  return deck;
 }
 
 export function prepare(bag: GObjectData, nextDeckId: NextDeckId) {
@@ -95,7 +100,7 @@ export function protectedDeck(piece: GObject) {
     return false;
   }
   const list = deckMembers(piece);
-  if (list.length < 2 || list[list.length - 1].gm_notes !== cover) {
+  if (list.length < 2 || list.at(-1)!.gm_notes !== cover) {
     return false;
   }
   const sheet = backOf(piece.getData());

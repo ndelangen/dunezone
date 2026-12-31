@@ -38,13 +38,16 @@ function sort(group: Group) {
       }
       const first = a.getGUID();
       const second = b.getGUID();
-      return first < second ? -1 : first === second ? 0 : 1;
+      if (first === second) {
+        return 0;
+      }
+      return first < second ? -1 : 1;
     });
   }
 }
 
 export function createTracking({ table, vats }: Services, session: Session, { layout, manual }: Events) {
-  // A pickup changes the physical position before it changes the player's claim.
+  /* A pickup changes the physical position before it changes the player's claim. */
   function casualties(play: Play) {
     const roster: Record<number, Row> = {};
     const available: Record<number, boolean> = {};
@@ -64,10 +67,37 @@ export function createTracking({ table, vats }: Services, session: Session, { la
     return available;
   }
 
-  // TTS can retire both GUIDs when tiles merge. Rebuild occupied columns once per batch.
+  function recordPiece(
+    group: Group,
+    piece: GObject,
+    kind: string,
+    edge: number | undefined,
+    present?: Record<string, Source>
+  ) {
+    const id = piece.getGUID();
+    const source = session.sources[id];
+    const here = inside(vats, piece, edge) && !table.inHandOrHidden(piece);
+    if (present && source && (source.picked || held(piece) || moving(piece))) {
+      present[id] = source;
+    }
+    if (!here || held(piece) || !valid(piece, group.row, kind)) {
+      return;
+    }
+    if (present) {
+      present[id] ??= origin(piece, group.row.seat, kind);
+    }
+    if (session.flipping[id] || busy(piece)) {
+      group.moving = true;
+    } else if (!piece.getLock()) {
+      add(group, piece, kind);
+    }
+  }
+
+  /* TTS can retire both GUIDs when tiles merge.
+     Rebuild occupied columns once per batch. */
   function occupants(play: Play, edge?: number, observe?: boolean) {
     const groups: Record<number, Group> = {};
-    const present: Record<string, Source> = {};
+    const present: Record<string, Source> | undefined = observe ? {} : undefined;
     const rows = play.tanks ?? [];
     rows.forEach((row, i) => {
       groups[row.seat] = { angle: middle(vats, i, rows.length), leaders: [], troops: {}, kinds: [], row };
@@ -75,26 +105,10 @@ export function createTracking({ table, vats }: Services, session: Session, { la
     for (const piece of getObjects()) {
       const [seat, kind] = identity(piece);
       if (seat !== undefined && groups[seat]) {
-        const group = groups[seat];
-        const id = piece.getGUID();
-        const source = session.sources[id];
-        const here = inside(vats, piece, edge) && !table.inHandOrHidden(piece);
-        if (observe && source && (source.picked || held(piece) || moving(piece))) {
-          present[id] = source;
-        }
-        if (here && !held(piece) && valid(piece, group.row, kind)) {
-          if (observe) {
-            present[id] ??= origin(piece, seat, kind);
-          }
-          if (session.flipping[id] || busy(piece)) {
-            group.moving = true;
-          } else if (!piece.getLock()) {
-            add(group, piece, kind);
-          }
-        }
+        recordPiece(groups[seat], piece, kind, edge, present);
       }
     }
-    if (observe) {
+    if (present) {
       session.sources = present;
     }
     for (const group of Object.values(groups)) {
@@ -103,7 +117,22 @@ export function createTracking({ table, vats }: Services, session: Session, { la
     return groups;
   }
 
-  // A native split can skip pickup and container events. Match only a nearby stack that lost enough tiles.
+  function lostTiles(rest: GObject, source: Source, amount: number) {
+    return (
+      (source.picked || held(rest) || inside(vats, rest)) &&
+      matching(rest, source.seat, source.kind) &&
+      source.count - quantity(rest) >= amount
+    );
+  }
+
+  function nearby(piece: GObject, p: Vector, rest: GObject) {
+    const q = rest.getPosition();
+    const reach = piece.getScale().x + rest.getScale().x + 0.45;
+    return p.x !== undefined && p.z !== undefined && q.x !== undefined && q.z !== undefined && nearPlate(p, q, reach);
+  }
+
+  /* A native split can skip pickup and container events.
+     Match only a nearby stack that lost enough tiles. */
   function splitSource(piece: GObject, seat: number, kind: string) {
     if (kind === 'leader' || session.outside[piece.getGUID()]) {
       return;
@@ -111,28 +140,13 @@ export function createTracking({ table, vats }: Services, session: Session, { la
     const amount = quantity(piece);
     const p = piece.getPosition();
     for (const [id, source] of Object.entries(session.sources)) {
-      if (source && source.seat === seat && source.kind === kind && source.count > amount) {
+      const candidate = source?.seat === seat && source.kind === kind && source.count > amount;
+      if (candidate) {
         const rest = getObjectFromGUID(String(id));
-        if (
-          rest &&
-          rest !== piece &&
-          (source.picked || held(rest) || inside(vats, rest)) &&
-          matching(rest, seat, kind) &&
-          source.count - quantity(rest) >= amount
-        ) {
-          const q = rest.getPosition();
-          const reach = piece.getScale().x + rest.getScale().x + 0.45;
-          if (
-            p.x !== undefined &&
-            p.z !== undefined &&
-            q.x !== undefined &&
-            q.z !== undefined &&
-            nearPlate(p, q, reach)
-          ) {
-            const guess = origin(piece, seat, kind);
-            guess.parent = source;
-            return guess;
-          }
+        if (rest && rest !== piece && lostTiles(rest, source, amount) && nearby(piece, p, rest)) {
+          const guess = origin(piece, seat, kind);
+          guess.parent = source;
+          return guess;
         }
       }
     }
@@ -173,7 +187,8 @@ export function createTracking({ table, vats }: Services, session: Session, { la
     source.picked = true;
     session.sources[id] = source;
     session.fromTanks[id] = true;
-    // A tile split from a held pile may spawn without a drop event. Confirm where it landed.
+    /* A tile split from a held pile may spawn without a drop event.
+       Confirm where it landed. */
     function confirm() {
       if (session.sources[id] !== source || !tracking(session, play)) {
         return;
@@ -242,34 +257,31 @@ export function createTracking({ table, vats }: Services, session: Session, { la
   }
 
   function leave(container: GObject, piece: GObject, play: Play) {
-    if (tracking(session, play)) {
-      const [seat, kind] = identity(piece);
-      if (seat !== undefined && kind !== 'leader' && matching(piece, seat, kind)) {
-        const id = piece.getGUID();
-        const source = session.sources[container.getGUID()];
-        const carried = source && source.seat === seat && source.kind === kind && (source.picked || held(container));
-        if (
-          matching(container, seat, kind) &&
-          (carried || (inside(vats, container) && !table.inHandOrHidden(container)))
-        ) {
-          session.outside[id] = undefined;
-          detached(piece, play, origin(piece, seat, kind));
-          if (source) {
-            source.count = quantity(container);
-          }
-        } else {
-          // A known reserve or bag overrides a tentative split match, including pending checks.
-          session.outside[id] = true;
-          session.sources[id] = undefined;
-          session.fromTanks[id] = undefined;
-          if (inside(vats, piece)) {
-            layout(play);
-          }
-          return;
-        }
-      }
+    if (!tracking(session, play)) {
+      return change(piece, play);
     }
-    change(piece, play);
+    const [seat, kind] = identity(piece);
+    if (seat === undefined || kind === 'leader' || !matching(piece, seat, kind)) {
+      return change(piece, play);
+    }
+    const id = piece.getGUID();
+    const source = session.sources[container.getGUID()];
+    const carried = source?.seat === seat && source.kind === kind && (source.picked || held(container));
+    if (matching(container, seat, kind) && (carried || (inside(vats, container) && !table.inHandOrHidden(container)))) {
+      session.outside[id] = undefined;
+      detached(piece, play, origin(piece, seat, kind));
+      if (source) {
+        source.count = quantity(container);
+      }
+      return change(piece, play);
+    }
+    /* A known reserve or bag overrides a tentative split match, including pending checks. */
+    session.outside[id] = true;
+    session.sources[id] = undefined;
+    session.fromTanks[id] = undefined;
+    if (inside(vats, piece)) {
+      layout(play);
+    }
   }
 
   function pick(piece: GObject, play: Play) {

@@ -50,7 +50,8 @@ function grid(count: number) {
 
 function tooltip(row: BidRow, station: Station & { held: number }) {
   const count = station.limit !== undefined ? `${station.held}/${station.limit}` : String(station.held);
-  const status = station.full ? '   Full' : station.down ? '   Sitting out' : '';
+  const availability = station.down ? '   Sitting out' : '';
+  const status = station.full ? '   Full' : availability;
   return `raycastTarget="true" tooltip="${bidHint(row.name)}   ${count}${status}" tooltipPosition="Above" tooltipBorderColor="#B99157" tooltipBackgroundColor="#211C18" tooltipTextColor="#FFE1A8"`;
 }
 
@@ -110,11 +111,7 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
     function text(
       id: string,
       value: string,
-      x: number,
-      y: number,
-      width: number,
-      height: number,
-      size: number,
+      [x, y, width, height, size]: [x: number, y: number, width: number, height: number, size: number],
       color: string,
       action: string,
       kind?: BidKind
@@ -146,16 +143,12 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
           `<Image image="${face}" position="${crest.toFixed(2)} ${y.toFixed(2)} -109" width="${diameter}" height="${diameter}" color="${dim ? '#B0B0B0AA' : '#FFFFFF'}" ${hint}/>`
         );
       } else {
-        text(`bidMark${row.seat}`, initials(row.name), crest, y, diameter, diameter, diameter * 0.48, ink, hint);
+        text(`bidMark${row.seat}`, initials(row.name), [crest, y, diameter, diameter, diameter * 0.48], ink, hint);
       }
       text(
         `bidHeld${row.seat}`,
         String(station.held),
-        number,
-        y,
-        Math.floor(diameter * 0.59),
-        diameter,
-        diameter * 0.86,
+        [number, y, Math.floor(diameter * 0.59), diameter, diameter * 0.86],
         ink,
         hint,
         'price'
@@ -169,11 +162,7 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
     text(
       'bidHistoryOpen',
       'History',
-      centre,
-      -113,
-      184,
-      52,
-      29,
+      [centre, -113, 184, 52, 29],
       '#FFD285',
       'raycastTarget="true" onClick="Global/bidHistory"',
       'action'
@@ -181,27 +170,28 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
     return xml.join('');
   }
 
+  function clearCounts(anchor: Display) {
+    if (markup !== '') {
+      anchor.UI.setXml('');
+    }
+    markup = '';
+  }
+
   function update(
     anchor: Display,
     play: CountPlay,
-    stations: Stations | false | undefined,
-    hideCounts: boolean,
-    images?: CustomAsset[],
-    faces?: Faces,
-    key?: string
+    tray?: { stations: Stations; images: CustomAsset[]; faces: Faces; key: string }
   ) {
     if (anchor !== previous) {
       previous = anchor;
       catalogue = undefined;
       markup = undefined;
     }
-    if (!stations || !play.tanks || play.tanks.length === 0 || hideCounts || !images || !faces) {
-      if (markup !== '') {
-        anchor.UI.setXml('');
-      }
-      markup = '';
+    if (!tray || !play.tanks || play.tanks.length === 0) {
+      clearCounts(anchor);
       return;
     }
+    const { stations, images, faces, key } = tray;
     const xml = render(play, stations, faces);
     if (catalogue !== key) {
       anchor.UI.setXml(xml, type.tray(images));
@@ -221,13 +211,13 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
     if (!stations) {
       crests = {};
       if (anchor && !anchor.isDestroyed()) {
-        update(anchor, play, stations, hideCounts);
+        update(anchor, play);
       }
       return $multi(undefined, undefined, undefined);
     }
     const [images, faces, key] = assets(stations);
     if (anchor && !anchor.isDestroyed()) {
-      update(anchor, play, stations, hideCounts, images, faces, key);
+      update(anchor, play, hideCounts ? undefined : { stations, images, faces, key });
     }
     return $multi(images, faces, key);
   }

@@ -24,18 +24,21 @@ function includeFate(data: GObjectData, piles: GObjectData[]) {
   }
 }
 
+function center(s: Opening, role?: string) {
+  if (role === fate) {
+    return dealSpot(s, s.treachery === 0 ? 0 : 1.38);
+  }
+  if (role === skills) {
+    return dealSpot(s, 1.38);
+  }
+  return dealSpot(s, s.skillBeside ? -1.38 : 0);
+}
+
 export function createSources(
   { api, pieces, extras, shared }: Sources,
   count: (piece: GObject, role: string) => number
 ) {
   const prefix = api + 'images/';
-
-  function center(s: Opening, role?: string) {
-    if (role === fate) {
-      return dealSpot(s, s.treachery === 0 ? 0 : 1.38);
-    }
-    return dealSpot(s, role === skills ? 1.38 : s.skillBeside ? -1.38 : 0);
-  }
 
   function publication(url?: string) {
     if (typeof url === 'string' && url.startsWith(prefix)) {
@@ -44,23 +47,31 @@ export function createSources(
     }
   }
 
+  function originalPrint(card: GObjectData, pile: GObjectData): Print | undefined {
+    const sheet = card.CardID === undefined ? undefined : sheetById(card, card.CardID, pile.CustomDeck);
+    const [face, reverse] = pieces.cardFaces(card, sheet);
+    const front = publication(face);
+    const back = publication(reverse);
+    if (!front || !back) {
+      return;
+    }
+    const print: Print = { front, back };
+    const battlePriority = pieces.battlePriority({ memo: card.Memo });
+    if (battlePriority < 3) {
+      print.asset = { data: { battlePriority } };
+    }
+    return print;
+  }
+
   /* Keep the original prints and battle ranks. Never save GUIDs, hands or the shuffle order. */
   function snapshot(piles: GObjectData[], role: string, expected?: number) {
     const source: Print[] = [];
     for (const pile of piles) {
       for (const card of pile.ContainedObjects ?? [pile]) {
         if (card.GMNotes === role && !card.ContainedObjects) {
-          const sheet = card.CardID === undefined ? undefined : sheetById(card, card.CardID, pile.CustomDeck);
-          const [face, reverse] = pieces.cardFaces(card, sheet);
-          const front = publication(face);
-          const back = publication(reverse);
-          if (!front || !back) {
+          const print = originalPrint(card, pile);
+          if (!print) {
             return;
-          }
-          const print: Print = { front, back };
-          const battlePriority = pieces.battlePriority({ memo: card.Memo });
-          if (battlePriority < 3) {
-            print.asset = { data: { battlePriority } };
           }
           source.push(print);
         }

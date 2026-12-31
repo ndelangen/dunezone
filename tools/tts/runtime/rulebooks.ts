@@ -50,31 +50,42 @@ function pdf(piece: GObject) {
   return data.CustomPDF;
 }
 
-// Remove lamps from earlier saves. Keep at most one copy of each open PDF per seat.
+function obsoleteFixture(tag: string) {
+  return (
+    (tag.startsWith(oldLamp) && containsOnly(tag.slice(oldLamp.length), letters)) ||
+    tag.startsWith('dz:binding:') ||
+    tag.startsWith('dz:booknav:')
+  );
+}
+
+/* Keep the first copy of each open PDF per seat. */
+function keepPage(
+  pages: Partial<Record<number, Pages>>,
+  seats: readonly PlayerSeatColor[],
+  tag: string,
+  piece: GObject
+) {
+  const key = readerKey(tag, '0123456789');
+  const seat = key === undefined ? undefined : Number(key);
+  const url = pdf(piece)?.PDFUrl;
+  if (seat === undefined || !seats[seat - 1] || url === undefined) {
+    return piece.destruct();
+  }
+  const copies = (pages[seat] ??= {});
+  if (copies[url]) {
+    return piece.destruct();
+  }
+  copies[url] = piece;
+}
+
 function savedPages(seats: readonly PlayerSeatColor[]) {
   const pages: Partial<Record<number, Pages>> = {};
   for (const piece of getObjects()) {
     const tag = piece.getGMNotes() ?? '';
-    if (
-      (tag.startsWith(oldLamp) && containsOnly(tag.slice(oldLamp.length), letters)) ||
-      tag.startsWith('dz:binding:') ||
-      tag.startsWith('dz:booknav:')
-    ) {
+    if (obsoleteFixture(tag)) {
       piece.destruct();
     } else if (tag.startsWith(prefix)) {
-      const key = readerKey(tag, '0123456789');
-      const seat = key === undefined ? undefined : Number(key);
-      const url = pdf(piece)?.PDFUrl;
-      if (seat !== undefined && seats[seat - 1] && url !== undefined) {
-        const copies = (pages[seat] ??= {});
-        if (copies[url]) {
-          piece.destruct();
-        } else {
-          copies[url] = piece;
-        }
-      } else {
-        piece.destruct();
-      }
+      keepPage(pages, seats, tag, piece);
     }
   }
   return pages;
@@ -237,6 +248,27 @@ export function createRulebooks(
     page.setDescription(instruction ?? guideHint);
   }
 
+  function showEditions(reader: Reader, rule: Library, color: PlayerColor, books?: Edition[]) {
+    if (reader.request !== rule.slug || readers[reader.key] !== reader) {
+      return;
+    }
+    reader.request = undefined;
+    if (books && books.length > 0) {
+      if (reader.stage === 'welcome') {
+        welcome.reading(rule.name);
+      }
+      return openBooks(reader, rule, books);
+    }
+    if (reader.stage !== 'welcome') {
+      guide(reader);
+      if (reader.guide) {
+        reader.guide = 'fallback';
+      }
+    }
+    const message = books ? 'No rulebook PDF is published for ' : 'Could not load the rulebooks for ';
+    return table.notify(message + rule.name + '. Visit ' + site + '/rulesets/' + rule.slug, color);
+  }
+
   function read(reader: Reader, rule: Library, switchFromGuide: boolean, color: PlayerColor, get: FetchBooks) {
     if (
       (rule.slug !== undefined && (reader.slug === rule.slug || reader.request === rule.slug)) ||
@@ -249,26 +281,7 @@ export function createRulebooks(
     }
     close(reader);
     reader.request = rule.slug;
-    catalogue.editions(rule, reader.key, get, (books) => {
-      if (reader.request !== rule.slug || readers[reader.key] !== reader) {
-        return;
-      }
-      reader.request = undefined;
-      if (!books || books.length === 0) {
-        if (reader.stage !== 'welcome') {
-          guide(reader);
-          if (reader.guide) {
-            reader.guide = 'fallback';
-          }
-        }
-        const message = books ? 'No rulebook PDF is published for ' : 'Could not load the rulebooks for ';
-        return table.notify(message + rule.name + '. Visit ' + site + '/rulesets/' + rule.slug, color);
-      }
-      if (reader.stage === 'welcome') {
-        welcome.reading(rule.name);
-      }
-      openBooks(reader, rule, books);
-    });
+    catalogue.editions(rule, reader.key, get, (books) => showEditions(reader, rule, color, books));
   }
 
   function preview(object: GObject, request: Preview, color: PlayerColor, get: FetchBooks) {

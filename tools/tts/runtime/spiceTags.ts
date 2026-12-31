@@ -9,8 +9,7 @@ export function digits(value: string) {
     return;
   }
   for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code < 48 || code > 57) {
+    if (!'0123456789'.includes(value[i])) {
       return;
     }
   }

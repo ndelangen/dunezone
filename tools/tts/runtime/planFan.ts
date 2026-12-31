@@ -135,7 +135,10 @@ export function createPlanFan({ table, plan, fan }: FanServices) {
       const target = location(wheel, kind, ++index[kind], counts[kind]);
       const piece = find(guid);
       const margin = (target.size ?? 0.4) * (kind === 'card' ? 1.86 : 1);
-      if (!piece || hasHolder(piece.held_by_color) || !plan.covers(zone, target, margin)) {
+      if (!piece || hasHolder(piece.held_by_color)) {
+        return false;
+      }
+      if (!plan.covers(zone, target, margin)) {
         return false;
       }
       slots.push({ piece, target });

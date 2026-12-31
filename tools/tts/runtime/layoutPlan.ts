@@ -78,6 +78,33 @@ function near(piece: GObject, point: Point) {
   return (p.x - point.x) ** 2 + (p.z - point.z) ** 2 < 0.01;
 }
 
+/* A save can contain the new model before TTS registers its GUID. */
+function waitForBase(
+  piece: GObject,
+  pending: string,
+  finish: (this: void, base: GObject) => void,
+  ready: (this: void) => void
+) {
+  function registered() {
+    if (piece.isDestroyed()) {
+      return false;
+    }
+    const id = piece.getGUID();
+    return id !== undefined && id !== '' && getObjectFromGUID(id)?.getGMNotes() === pending;
+  }
+  Wait.condition(
+    () => finish(piece),
+    registered,
+    60,
+    () => {
+      if (!piece.isDestroyed()) {
+        piece.destruct();
+      }
+      ready();
+    }
+  );
+}
+
 export function createLayoutPlan({
   seats,
   table,
@@ -208,25 +235,7 @@ export function createLayoutPlan({
     };
     for (const piece of getObjects()) {
       if (piece.getGMNotes() === pending) {
-        // A save can contain the new model before TTS registers its GUID.
-        function registered() {
-          if (piece.isDestroyed()) {
-            return false;
-          }
-          const id = piece.getGUID();
-          return id !== undefined && id !== '' && getObjectFromGUID(id)?.getGMNotes() === pending;
-        }
-        Wait.condition(
-          () => finish(piece),
-          registered,
-          60,
-          () => {
-            if (!piece.isDestroyed()) {
-              piece.destruct();
-            }
-            ready();
-          }
-        );
+        waitForBase(piece, pending, finish, ready);
         return;
       }
     }

@@ -122,19 +122,19 @@ function deferred(piece: GObject) {
   }
 }
 
+function find(id: string, item: StoredItem) {
+  const piece = motion.find(id);
+  if (!piece || piece.isDestroyed()) {
+    return;
+  }
+  if (!item.marker || piece.memo === item.marker) {
+    return piece;
+  }
+}
+
 export function createRevealFan(services: FanServices) {
   const { outline, forget, touch, start, mark } = createOutlines(services);
   const waiting = new WeakMap<GObject, string>();
-
-  function find(id: string, item: StoredItem) {
-    const piece = motion.find(id);
-    if (!piece || piece.isDestroyed()) {
-      return;
-    }
-    if (!item.marker || piece.memo === item.marker) {
-      return piece;
-    }
-  }
 
   function loading(spot: RevealSpot) {
     const fan = spot.fan ?? {};

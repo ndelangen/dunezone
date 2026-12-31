@@ -66,6 +66,23 @@ export const symbols: Partial<Record<string, Slot>> = {
   '/vector/emblem/guild.svg': slots[2],
 };
 
+function isDraw(member: Supply, slot: string) {
+  const kind = member.asset.type;
+  return kind === tech || (slot === 'discovery' && kind === disc);
+}
+
+/* Only the back and the largest radius go into the save. An ambiguous emblem stays unavailable to cards. */
+function indexCases(draws: Draws) {
+  const cases: Cases = {};
+  for (let i = 0; i < draws.length; i++) {
+    const group = draws[i];
+    for (const key of Object.keys(group.keys)) {
+      cases[key] = cases[key] === undefined ? { tag: 'dz:draw:discovery:' + (i + 1), radius: group.radius } : false;
+    }
+  }
+  return cases;
+}
+
 export function createCases({ pieces, medal, vats, random }: CaseServices) {
   /* A gear carries the same print on both sides. A token with two prints keeps its reversible tile. */
   function gear(token: GObjectData, member: Supply, image: Tile['CustomImage']) {
@@ -126,18 +143,20 @@ export function createCases({ pieces, medal, vats, random }: CaseServices) {
 
   /* Pieces.asset validated the members and expanded their counts. Repack a mixed bundle around its first remaining print. */
   function collect(shared: Supplies, piece: GObjectData, supply: Supply, slot: string) {
-    const bundle = supply.asset.type === 'bundle';
-    if (!bundle && piece.Name !== 'Custom_Tile') {
-      return false;
+    if (supply.asset.type !== 'bundle') {
+      if (piece.Name !== 'Custom_Tile' || !isDraw(supply, slot)) {
+        return false;
+      }
+      add(shared, piece as Tile, supply);
+      return true;
     }
     const rest: GObjectData[] = [];
     let index = 0;
-    for (const member of bundle ? supply.members! : [supply]) {
-      const kind = member.asset.type;
-      const draw = kind === tech || (slot === 'discovery' && kind === disc);
-      const count = bundle ? (member.count ?? 1) : 1;
+    for (const member of supply.members!) {
+      const draw = isDraw(member, slot);
+      const count = member.count ?? 1;
       for (let i = 0; i < count; i++) {
-        const token = bundle ? piece.ContainedObjects![index] : piece;
+        const token = piece.ContainedObjects![index];
         index++;
         if (draw) {
           add(shared, token as Tile, member);
@@ -209,14 +228,7 @@ export function createCases({ pieces, medal, vats, random }: CaseServices) {
     if (tech) {
       place(result, drawCase(tech, 0), 0, count);
     }
-    /* Only the back and the largest radius go into the save. An ambiguous emblem stays unavailable to cards. */
-    const cases: Cases = {};
-    for (let i = 0; i < draws.length; i++) {
-      const group = draws[i];
-      for (const key of Object.keys(group.keys)) {
-        cases[key] = cases[key] === undefined ? { tag: 'dz:draw:discovery:' + (i + 1), radius: group.radius } : false;
-      }
-    }
+    const cases = indexCases(draws);
     for (let i = 0; i < draws.length; i++) {
       const group = draws[i];
       const keys = Object.keys(group.keys);

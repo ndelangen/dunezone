@@ -47,11 +47,17 @@ type Hooks = {
   beginPlay: OpeningOptions['phase']['beginPlay'];
 };
 
-export function createSessionModules(options: Options, session: { seats: PlayerSeatColor[] }, hooks: Hooks) {
-  const { sceneryVersion, ringRadius, ringTop, rimTints, wellTints, bankX, bankZ, setupAxis } = options;
-  // Look up each roll at the time of the draw. Lua distinguishes one argument from two.
-  const random = (count: number) => options.math.random(count);
-  const kit = createTableKit({
+type Kit = ReturnType<typeof createTableKit>;
+type Stations = ReturnType<typeof createTableStations>;
+type Placement = ReturnType<typeof createPlacement>;
+
+function sessionKit(
+  options: Options,
+  session: { seats: PlayerSeatColor[] },
+  random: (this: void, count: number) => number
+) {
+  const { sceneryVersion, ringRadius, ringTop, rimTints, wellTints } = options;
+  return createTableKit({
     seats: () => session.seats,
     files: options.tableFiles,
     sizes: options.tableSizes,
@@ -70,30 +76,16 @@ export function createSessionModules(options: Options, session: { seats: PlayerS
     random,
     frame: options.boardFrameSize,
   });
-  const {
-    seats,
-    table,
-    pieces,
-    terrain,
-    discoveries,
-    order: turnOrder,
-    files,
-    storm,
-    ring,
-    sharedCase,
-    lettering,
-    seating,
-    medal,
-    flat,
-  } = kit;
+}
+
+function sessionDecks(options: Options, kit: Kit, stations: Stations) {
+  const { rimTints, wellTints, bankX, bankZ } = options;
+  const { seats, table, pieces, terrain, discoveries, order: turnOrder, files, storm, ring, sharedCase } = kit;
   const { model, tint } = pieces;
   const { url } = files;
   const { onlyFor, notify, participating, seatYaw } = table;
   const { snap, initial } = ring;
-  const { occupant } = seating;
-  const { crest } = medal;
-  const stations = createTableStations(kit, options);
-  const { payments, planPieces, equipment, alliance, wheel, tanks, plan, spice } = stations;
+  const { payments, planPieces } = stations;
   const weather = createWeather({ pieces, terrain, discoveries, isSpice: payments.isSpice });
   const setupProgress = createSetupProgress();
   const bids = createAuction({
@@ -127,7 +119,10 @@ export function createSessionModules(options: Options, session: { seats: PlayerS
       pick: planPieces.pick,
       canPick: planPieces.canPick,
       owner: (play, piece) => {
-        // The plan returns a seat colour and its card index. Hand transfers only use the colour.
+        /*
+         * The plan returns a seat colour and its card index.
+         * Hand transfers only use the colour.
+         */
         const [owner] = planPieces.owner(play, piece);
         return owner as PlayerSeatColor | undefined;
       },
@@ -142,8 +137,19 @@ export function createSessionModules(options: Options, session: { seats: PlayerS
     url,
     onlyFor,
   });
-  const placement = createPlacement(kit, equipment, { alliance, decks, wheel, tanks });
-  const { layout, snaps } = placement;
+  return { weather, setupProgress, bids, extras, decks };
+}
+
+function sessionPhases(options: Options, kit: Kit, stations: Stations, placement: Placement, hooks: Hooks) {
+  const { ringRadius, ringTop, setupAxis } = options;
+  const { seats, table, pieces, terrain, order: turnOrder, ring, lettering, seating, medal } = kit;
+  const { tint } = pieces;
+  const { onlyFor } = table;
+  const { snap } = ring;
+  const { occupant } = seating;
+  const { crest } = medal;
+  const { payments, wheel, tanks, plan, spice } = stations;
+  const { layout } = placement;
   const moveClock = createMoveClock({
     seats,
     radius: ringRadius,
@@ -203,6 +209,23 @@ export function createSessionModules(options: Options, session: { seats: PlayerS
     beacon,
     seconds: options.battleSeconds,
   });
+  return { moveClock, order, crestMenu, result, phase, revival, beacon, battle };
+}
+
+function sessionOpening(
+  options: Options,
+  kit: Kit,
+  { layout, snaps }: Placement,
+  { extras, setupProgress, decks }: ReturnType<typeof sessionDecks>,
+  { order, phase }: ReturnType<typeof sessionPhases>,
+  hooks: Hooks
+) {
+  const { sceneryVersion, ringRadius, setupAxis } = options;
+  const { seats, table, pieces, terrain, storm, ring, sharedCase, lettering, seating, medal, flat } = kit;
+  const { tint } = pieces;
+  const { snap, initial } = ring;
+  const { occupant } = seating;
+  const { crest } = medal;
   const prediction = createPrediction(kit, options.setupTargets);
   const firstStorm = createFirstStorm({
     seats,
@@ -246,6 +269,32 @@ export function createSessionModules(options: Options, session: { seats: PlayerS
     terrain,
     loadStep: hooks.loadStep,
   });
+  return { prediction, firstStorm, returns, openingCards, openingRail, opening };
+}
+
+export function createSessionModules(options: Options, session: { seats: PlayerSeatColor[] }, hooks: Hooks) {
+  /*
+   * Look up each roll at the time of the draw.
+   * Lua distinguishes one argument from two.
+   */
+  const random = (count: number) => options.math.random(count);
+  const kit = sessionKit(options, session, random);
+  const { tint } = kit.pieces;
+  const stations = createTableStations(kit, options);
+  const { equipment, alliance, wheel, tanks } = stations;
+  const deckModules = sessionDecks(options, kit, stations);
+  const { weather, setupProgress, bids, extras, decks } = deckModules;
+  const placement = createPlacement(kit, equipment, { alliance, decks, wheel, tanks });
+  const phaseModules = sessionPhases(options, kit, stations, placement, hooks);
+  const { moveClock, order, crestMenu, result, phase, revival, beacon, battle } = phaseModules;
+  const { prediction, firstStorm, returns, openingCards, openingRail, opening } = sessionOpening(
+    options,
+    kit,
+    placement,
+    deckModules,
+    phaseModules,
+    hooks
+  );
   const welcome = createWelcome(kit, options.defaultCovers);
   const draftLayout = createDraftLayout(tint);
   const draft = createDraft(kit, draftLayout, random);

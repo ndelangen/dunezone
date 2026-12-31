@@ -37,18 +37,15 @@ export function createBidHandoff(seats: (this: void) => readonly PlayerSeatColor
     }
   }
 
-  // Resolve retries against the live lot. A delayed handoff must never steal the next turn.
-  function handoff(play: BidTable, busy?: boolean, elapsed?: number) {
-    if (elapsed !== undefined) {
-      if (retry <= 0) {
-        return;
-      }
-      retry -= elapsed;
-      if (retry > 0) {
-        return;
-      }
+  function retryDue(elapsed: number) {
+    if (retry <= 0) {
+      return false;
     }
-    retry = 0;
+    retry -= elapsed;
+    return retry <= 0;
+  }
+
+  function liveSeat(play: BidTable, busy?: boolean) {
     const { auction, bidder } = play;
     const seat = bidder?.turn ?? bidder?.high;
     if (
@@ -61,6 +58,19 @@ export function createBidHandoff(seats: (this: void) => readonly PlayerSeatColor
       play.queue ||
       !Turns?.enable
     ) {
+      return;
+    }
+    return seat;
+  }
+
+  /* A delayed handoff must use the current turn. */
+  function handoff(play: BidTable, busy?: boolean, elapsed?: number) {
+    if (elapsed !== undefined && !retryDue(elapsed)) {
+      return;
+    }
+    retry = 0;
+    const seat = liveSeat(play, busy);
+    if (!seat) {
       return;
     }
     const desired = seats()[seat - 1];

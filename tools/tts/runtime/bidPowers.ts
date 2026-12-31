@@ -75,36 +75,40 @@ function bonus(play: Play, bid?: Bid) {
   );
 }
 
+function sentNotices(auction: Assets, phaseStep: number | undefined, lot: string) {
+  if (!auction.notice || auction.notice.step !== phaseStep || auction.notice.lot !== lot) {
+    auction.notice = { step: phaseStep, lot, sent: {} };
+  }
+  return auction.notice.sent;
+}
+
 export function createBidPowers({ seats, notify }: Services) {
+  function remind(sent: Notice['sent'], seat: number, kind: string, message: string) {
+    const color = seats()[seat - 1];
+    const key = kind + seat;
+    if (!sent[key] && color && Player[color]?.seated) {
+      sent[key] = true;
+      notify(message, color);
+    }
+  }
+
   function hint(play: Play, bid?: Bid) {
     const { auction, phaseStep } = play;
     if (!bid?.lot || bid.lot !== auction.current || bid.unsold || auction.award) {
       return;
     }
     const options = optionsFor(play);
-    if (!auction.notice || auction.notice.step !== phaseStep || auction.notice.lot !== bid.lot) {
-      auction.notice = { step: phaseStep, lot: bid.lot, sent: {} };
-    }
-    const { sent } = auction.notice;
-
-    function remind(seat: number, kind: string, message: string) {
-      const color = seats()[seat - 1];
-      const key = kind + seat;
-      if (!sent[key] && color && Player[color]?.seated) {
-        sent[key] = true;
-        notify(message, color);
-      }
-    }
-
+    const sent = sentNotices(auction, phaseStep, bid.lot);
     if (bid.turn) {
       const seen = names(play, bid.lot);
       for (const seat of options.peek) {
         if (!seen.includes(seat)) {
-          remind(seat, 'peek', 'A new card is up for bid. Peek now if your rules allow it.');
+          remind(sent, seat, 'peek', 'A new card is up for bid. Peek now if your rules allow it.');
         }
       }
     } else if (bid.high && options.bonus[String(bid.high)]) {
       remind(
+        sent,
         bid.high,
         'bonus',
         'If offered, choose Take + bonus while your ability is active. Take alone skips the bonus.'

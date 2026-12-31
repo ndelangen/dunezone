@@ -46,7 +46,17 @@ function shuffle(cards: GObjectData[], draw: Draw) {
   }
 }
 
-// The sheet counter belongs to one table. TTS merges custom sheets by numeric ID.
+/* Hidden faces keep their identity in the memo. The card's name and tooltip stay blank. */
+function cardMemo(card: PrintedCard, sheet: Sheet, front: string, back: string) {
+  const priority = card.asset?.data?.battlePriority;
+  const rank = priority === 1 || priority === 2 ? priority : 3;
+  if (sheet.FaceURL !== front || sheet.BackURL !== back) {
+    return printTag + rank + '\n' + front + '\n' + back;
+  }
+  return rank === 3 ? undefined : 'dz:battle:' + rank;
+}
+
+/* The sheet counter belongs to one table. TTS merges custom sheets by numeric ID. */
 export function createCardPrinter(files: Files, draw: Draw) {
   let counter = 100;
   function nextDeckId() {
@@ -103,15 +113,8 @@ export function createCardPrinter(files: Files, draw: Draw) {
       const id = String(index);
       indices[pair] = index;
       const sheet = (sheets[id] ??= cardSheet(files.resolve(front), files.resolve(back)));
-      // Hidden faces keep their identity in the memo. The card's name and tooltip stay blank.
-      const priority = card.asset?.data?.battlePriority;
-      const rank = priority === 1 || priority === 2 ? priority : 3;
-      let memo = rank === 3 ? undefined : 'dz:battle:' + rank;
-      if (sheet.FaceURL !== front || sheet.BackURL !== back) {
-        memo = printTag + rank + '\n' + pair;
-      }
       return {
-        Memo: memo,
+        Memo: cardMemo(card, sheet, front, back),
         Name: 'CardCustom',
         Transform: transform(0.9),
         CardID: index * 100,

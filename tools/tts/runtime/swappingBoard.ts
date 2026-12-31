@@ -46,6 +46,37 @@ export function home(item: Item) {
   }
 }
 
+function prepare(key: string, data: Unplaced, p: VectorTuple, angle: number, { from, concealed }: Options) {
+  /* Dark glass shows pieces parked directly below the play area. */
+  const start = concealed ? motion.below : (from ?? p);
+  place(data, start[0], start[1], start[2], angle);
+  if (concealed || from) {
+    data.Locked = true;
+  }
+  data.GMNotes = prefix + key;
+  data.Hands = false;
+  data.Sticky = false;
+  data.Snap = false;
+  data.Grid = false;
+  data.DragSelectable = false;
+  return data;
+}
+
+function hitRadius(kind: string, exact: boolean) {
+  if (kind === 'target:') {
+    return exact ? 1.56 : 2.18;
+  }
+  return exact ? 2.05 : 3.2;
+}
+
+function clear() {
+  for (const object of getObjects()) {
+    if (object.getGMNotes()?.startsWith(prefix)) {
+      object.destruct();
+    }
+  }
+}
+
 export function createSwapBoard({ seats, pieces, seating, lettering }: Services) {
   const stage: { active?: SwapState; objects: Record<string, Item>; dealing: boolean; repair: boolean } = {
     objects: {},
@@ -70,25 +101,9 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
     return seating.busy() || Object.values(stage.objects).some(({ object }) => !object.isDestroyed() && held(object));
   }
 
-  function put(
-    key: string,
-    data: Unplaced,
-    p: VectorTuple,
-    angle = 0,
-    { from, concealed, claim, id }: Options = {}
-  ): Item {
-    // Dark glass shows pieces parked directly below the play area.
-    const start = concealed ? motion.below : (from ?? p);
-    place(data, start[0], start[1], start[2], angle);
-    if (concealed || from) {
-      data.Locked = true;
-    }
-    data.GMNotes = prefix + key;
-    data.Hands = false;
-    data.Sticky = false;
-    data.Snap = false;
-    data.Grid = false;
-    data.DragSelectable = false;
+  function put(key: string, piece: Unplaced, p: VectorTuple, angle = 0, options: Options = {}): Item {
+    const { from, claim, id } = options;
+    const data = prepare(key, piece, p, angle, options);
     function spawned() {
       if (stage.objects[key] === item) {
         item.spawning = false;
@@ -164,7 +179,7 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
     for (let seat = 1; seat <= seats().length; seat++) {
       for (const kind of ['target:', 'crest:']) {
         const q = stage.objects[kind + seat]?.p;
-        const radius = kind === 'target:' ? (exact ? 1.56 : 2.18) : exact ? 2.05 : 3.2;
+        const radius = hitRadius(kind, exact);
         if (q && (p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 < radius ** 2) {
           return { seat, p: q, radius };
         }
@@ -181,14 +196,6 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
     right.object.setGMNotes(prefix + right.key);
     home(left);
     home(right);
-  }
-
-  function clear() {
-    for (const object of getObjects()) {
-      if (object.getGMNotes()?.startsWith(prefix)) {
-        object.destruct();
-      }
-    }
   }
 
   return {

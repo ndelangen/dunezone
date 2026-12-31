@@ -33,28 +33,35 @@ export function createWheel(services: WheelServices) {
     }
   }
 
+  function settleWheel(play: WheelPlay, owner: string, dial?: Dial) {
+    if (!dial?.floating || dial.battle !== play.battle?.id) {
+      return;
+    }
+    if (dial.station) {
+      resetStation(play, owner, dial);
+      return;
+    }
+    /* Older saves moved the real wheel onto the board. */
+    const object = getObjectFromGUID(dial.floating);
+    dial.floating = undefined;
+    if (object && identify(object)) {
+      object.setLock(false);
+    }
+  }
+
   function settleBattle(play: WheelPlay) {
     fan.clear();
     const wheels = play.wheels ?? {};
     for (const owner in wheels) {
-      const dial = wheels[owner];
-      if (dial?.floating && dial.battle === play.battle?.id) {
-        if (dial.station) {
-          resetStation(play, owner, dial);
-        } else {
-          // Older saves moved the real wheel onto the board.
-          const object = getObjectFromGUID(dial.floating);
-          dial.floating = undefined;
-          if (object && identify(object)) {
-            object.setLock(false);
-          }
-        }
-      }
+      settleWheel(play, owner, wheels[owner]);
     }
   }
 
   function restoreDial(play: WheelPlay, owner: string, dial: Dial) {
-    // A public flip has already drawn the pieces. Finish the turn without publishing twice.
+    /*
+     * A public flip has already drawn the pieces.
+     * Finish the turn without publishing twice.
+     */
     if (dial.turn) {
       reveal.finishTurn(motion.find(dial.turn.wheel), dial);
     }
@@ -72,9 +79,49 @@ export function createWheel(services: WheelServices) {
     if (dial.seal && !flips.together(dial.seal)) {
       flips.withdraw(play, owner, dial, true);
     }
-    // A reload loses native bag callbacks. Never retry a transfer.
+    /*
+     * A reload loses native bag callbacks.
+     * Never retry a transfer.
+     */
     if (dial.payment?.status === 'sending') {
       dial.payment.status = 'check';
+    }
+  }
+
+  function restoreFace(play: WheelPlay, object: GObject, owner: string) {
+    const dial = play.wheels?.[owner];
+    if (dial?.station && dial.floating === object.getGUID()) {
+      object.setLock(true);
+      object.interactable = true;
+      paint(object, owner, dial, play);
+    } else if (!(dial?.opening && dial.opening.home)) {
+      object.destruct();
+    }
+  }
+
+  function restoreWheel(play: WheelPlay, object: GObject, owner: string) {
+    let dial = play.wheels?.[owner];
+    if (dial && play.wheels) {
+      dial = spice.restore(play, owner, dial, station.privateDraft(object, owner));
+      play.wheels[owner] = dial;
+    }
+    if (dial?.station || !(dial?.revealed || dial?.seal)) {
+      controls.pin(object, play);
+    }
+    if (!dial) {
+      return;
+    }
+    if (dial.station) {
+      station.hold(object, owner);
+      plan.paint(object, owner, dial, '');
+      return;
+    }
+    if (dial.pledge?.wheel === object.getGUID() || (dial.opening && dial.opening.closed)) {
+      station.hold(object, owner);
+    }
+    paint(object, owner, dial, play);
+    if (dial.revealed || dial.opening) {
+      reveal.reveal(object, owner, dial, play);
     }
   }
 
@@ -86,35 +133,10 @@ export function createWheel(services: WheelServices) {
     if (!owner) {
       return;
     }
-    let dial = play.wheels?.[owner];
     if (face) {
-      if (dial?.station && dial.floating === object.getGUID()) {
-        object.setLock(true);
-        object.interactable = true;
-        paint(object, owner, dial, play);
-      } else if (!(dial?.opening && dial.opening.home)) {
-        object.destruct();
-      }
-      return;
-    }
-    if (dial && play.wheels) {
-      dial = spice.restore(play, owner, dial, station.privateDraft(object, owner));
-      play.wheels[owner] = dial;
-    }
-    if (!((dial?.revealed || dial?.seal) && !dial.station)) {
-      controls.pin(object, play);
-    }
-    if (dial?.station) {
-      station.hold(object, owner);
-      plan.paint(object, owner, dial, '');
-    } else if (dial) {
-      if (dial.pledge?.wheel === object.getGUID() || (dial.opening && dial.opening.closed)) {
-        station.hold(object, owner);
-      }
-      paint(object, owner, dial, play);
-      if (dial.revealed || dial.opening) {
-        reveal.reveal(object, owner, dial, play);
-      }
+      restoreFace(play, object, owner);
+    } else {
+      restoreWheel(play, object, owner);
     }
   }
 

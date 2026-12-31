@@ -68,19 +68,20 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
         hand.total++;
       }
     }
-    if (play) {
-      for (const item of planPieces.list(play, color)) {
-        if (item.kind === 'card') {
-          privateCard(item.guid);
-        }
+    if (!play) {
+      return [hand.total, hand.found];
+    }
+    for (const item of planPieces.list(play, color)) {
+      if (item.kind === 'card') {
+        privateCard(item.guid);
       }
-      for (const guid in carried) {
-        if (carried[guid] === color) {
-          if (hasHolder(getObjectFromGUID(guid)?.held_by_color) || play.handDrops?.[guid] === color) {
-            privateCard(guid);
-          } else {
-            delete carried[guid];
-          }
+    }
+    for (const guid in carried) {
+      if (carried[guid] === color) {
+        if (hasHolder(getObjectFromGUID(guid)?.held_by_color) || play.handDrops?.[guid] === color) {
+          privateCard(guid);
+        } else {
+          delete carried[guid];
         }
       }
     }
@@ -188,15 +189,8 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
     return true;
   }
 
-  function handDrop(piece: GObject, play: Play, color?: PlayerColor) {
-    if (piece.isDestroyed() || piece.type !== 'Card' || !counts(piece.getGMNotes()) || !color) {
-      return false;
-    }
-    const guid = piece.getGUID();
-    if (play.handDrops?.[guid]) {
-      return true;
-    }
-    if (
+  function blocked(piece: GObject, play: Play, guid: string, color: PlayerColor) {
+    return (
       play.queue ||
       guid === undefined ||
       guid === '' ||
@@ -208,12 +202,13 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
       !table.participating(color) ||
       planPieces.owner(play, piece) ||
       play.auction?.award?.lot === guid
-    ) {
-      return false;
-    }
+    );
+  }
+
+  function dropRecipient(piece: GObject, guid: string) {
     const owner = handDropOwner(piece);
     if (!owner) {
-      return false;
+      return;
     }
     let recipient: PlayerSeatColor | undefined;
     for (const seat of seats()) {
@@ -221,13 +216,28 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
         recipient = seat;
       }
       if (nativeHand(seat, guid).found) {
-        return false;
+        return;
       }
     }
     if (!recipient || zoneCount(recipient) === 0 || piece.getZones().some((zone) => isHand(zone))) {
+      return;
+    }
+    return recipient;
+  }
+
+  function handDrop(piece: GObject, play: Play, color?: PlayerColor) {
+    if (piece.isDestroyed() || piece.type !== 'Card' || !counts(piece.getGMNotes()) || !color) {
       return false;
     }
-    if (!sendToHand(piece, play, recipient)) {
+    const guid = piece.getGUID();
+    if (play.handDrops?.[guid]) {
+      return true;
+    }
+    if (blocked(piece, play, guid, color)) {
+      return false;
+    }
+    const recipient = dropRecipient(piece, guid);
+    if (!recipient || !sendToHand(piece, play, recipient)) {
       return false;
     }
     if (play.auction?.current === guid) {

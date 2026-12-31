@@ -75,6 +75,12 @@ function surface(pieces: Pieces, side: SideKey) {
   return spawnObjectData({ data });
 }
 
+function pointingAt(scene: Scene | undefined, tip: Position): scene is Scene {
+  return (
+    scene?.tip.x === tip.x && scene.tip.z === tip.z && !scene.faces[0].isDestroyed() && !scene.faces[1].isDestroyed()
+  );
+}
+
 export function createStrike(pieces: Pieces) {
   let current: Scene | undefined;
   let restored = false;
@@ -138,28 +144,26 @@ export function createStrike(pieces: Pieces) {
     });
   }
 
+  function reposition(scene: Scene, x: number, z: number, tip: Position) {
+    if (scene.x === x && scene.z === z) {
+      return;
+    }
+    if (!scene.root) {
+      scene.x = x;
+      scene.z = z;
+      return;
+    }
+    const root = scene.root;
+    current = { x, z, tip, root, faces: scene.faces };
+    return move(current, root);
+  }
+
   function show({ point, center, above = center.z > point.z }: Pick<Battle, 'point' | 'center' | 'above'>) {
     const x = center.x;
     const z = center.z + (above ? -3.576 : 2.688);
     const tip = { x: point.x, z: point.z };
-    if (
-      current &&
-      current.tip.x === point.x &&
-      current.tip.z === point.z &&
-      !current.faces[0].isDestroyed() &&
-      !current.faces[1].isDestroyed()
-    ) {
-      if (current.x === x && current.z === z) {
-        return;
-      }
-      if (!current.root) {
-        current.x = x;
-        current.z = z;
-        return;
-      }
-      const root = current.root;
-      current = { x, z, tip, root, faces: current.faces };
-      return move(current, root);
+    if (pointingAt(current, tip)) {
+      return reposition(current, x, z, tip);
     }
     clear();
     const scene: Scene = { x, z, tip, faces: [surface(pieces, 'left'), surface(pieces, 'right')] };

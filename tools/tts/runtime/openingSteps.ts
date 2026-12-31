@@ -65,23 +65,33 @@ function declarations(kit: Kit, extras: Extras, priority: number) {
   }
 }
 
+function openingRole(piece: GObjectData) {
+  const role = piece.GMNotes;
+  if ((role === traitors || role === treachery) && (piece.Name === 'Deck' || piece.Name === 'CardCustom')) {
+    return role;
+  }
+}
+
 /* Only the hidden tag follows a card when TTS merges piles or replaces the last card's GUID. */
 function markCards(opening: Opening, plan: GObjectData[], pieces: Preparation['pieces']) {
   let previousBack: string | undefined;
+  function countTraitor(card: GObjectData) {
+    const [, back] = pieces.cardFaces(card, Object.values(card.CustomDeck ?? {})[0]);
+    if (previousBack !== undefined && previousBack !== back) {
+      opening.manualTraitors = true;
+    }
+    previousBack = back;
+    opening.traitors++;
+  }
   for (const piece of plan) {
-    const role = piece.GMNotes;
-    if ((role === traitors || role === treachery) && (piece.Name === 'Deck' || piece.Name === 'CardCustom')) {
+    const role = openingRole(piece);
+    if (role) {
       for (const card of piece.ContainedObjects ?? [piece]) {
         card.GMNotes = role;
-        if (role === traitors) {
-          const [, back] = pieces.cardFaces(card, Object.values(card.CustomDeck ?? {})[0]);
-          if (previousBack !== undefined && previousBack !== back) {
-            opening.manualTraitors = true;
-          }
-          previousBack = back;
-          opening.traitors++;
-        } else {
+        if (role === treachery) {
           opening.treachery++;
+        } else {
+          countTraitor(card);
         }
       }
     }
@@ -112,15 +122,19 @@ function compose(opening: Opening, extras: Extras, wanted: number, symbols: Rule
       text: treacheryHelp,
     });
   }
-  steps.push(...extras.forces);
-  steps.push({
-    kind: 'forces',
-    title: 'Place troops',
-    symbol: symbols.forces,
-    text: 'Turn your crest to find your reserves and any territories named in your starting instructions. Type a number on a reserve stack to draw troops.',
-    ready: true,
-  });
-  steps.push({ kind: 'storm', title: stormLabel, symbol: symbols.storm, text: stormHelp });
+  for (const step of extras.forces) {
+    steps.push(step);
+  }
+  steps.push(
+    {
+      kind: 'forces',
+      title: 'Place troops',
+      symbol: symbols.forces,
+      text: 'Turn your crest to find your reserves and any territories named in your starting instructions. Type a number on a reserve stack to draw troops.',
+      ready: true,
+    },
+    { kind: 'storm', title: stormLabel, symbol: symbols.storm, text: stormHelp }
+  );
 }
 
 export function prepare({ rules, pieces, cards }: Preparation, kits: Kit[], plan: GObjectData[], issues: string[]) {
@@ -157,15 +171,12 @@ export function prepare({ rules, pieces, cards }: Preparation, kits: Kit[], plan
   return opening;
 }
 
-/* Older saves split the deal and returns. Fold them together and keep the active instruction and votes. */
-function upgrade(opening: Opening, turns?: { step: string | number }) {
-  let current = stepOf(opening);
-  const previous = opening.index;
+function combineTraitorSteps(legacy: Step[]) {
   const steps: Step[] = [];
   let selection: Step | undefined;
   let first: number | undefined;
   let deal: number | undefined;
-  for (const step of opening.steps) {
+  for (const step of legacy) {
     if (step.kind === 'traitors') {
       selection = step;
       step.ready = undefined;
@@ -178,6 +189,14 @@ function upgrade(opening: Opening, turns?: { step: string | number }) {
       steps.push(step);
     }
   }
+  return { steps, selection, first, deal };
+}
+
+/* Older saves split the deal and returns. Fold them together and keep the active instruction and votes. */
+function upgrade(opening: Opening, turns?: { step: string | number }) {
+  let current = stepOf(opening);
+  const previous = opening.index;
+  const { steps, selection, first, deal } = combineTraitorSteps(opening.steps);
   if (current?.kind === 'returns') {
     current = selection;
     opening.dealt = { traitors: {}, treachery: {} };
@@ -208,17 +227,13 @@ export type SetupTable = {
 };
 export type OrderSteps = Arrange;
 
-export function order(play: SetupTable, sort: OrderSteps) {
-  const { opening } = play;
-  if (!opening?.steps) {
-    return;
-  }
-  if (!opening.cardsFirst) {
-    upgrade(opening, play.turns);
-  }
-  // Reload the declaring seat's public emblem even if the steps are already ordered.
+function startingHandHelp(opening: Opening) {
+  return (opening.fate ? 'Deal one Fate card per faction. ' : '') + (opening.treachery === 0 ? '' : treacheryHelp);
+}
+
+function refreshInstructions(opening: Opening, inlays: SetupTable['inlays']) {
   const emblems: Partial<Record<number, string>> = {};
-  for (const mark of play.inlays ?? []) {
+  for (const mark of inlays ?? []) {
     emblems[mark.seat] = mark.emblemObj;
   }
   for (const step of opening.steps) {
@@ -230,10 +245,21 @@ export function order(play: SetupTable, sort: OrderSteps) {
     } else if (step.kind === 'traitors' && !opening.manualTraitors) {
       step.text = traitorHelp;
     } else if (step.kind === 'treachery') {
-      step.text =
-        (opening.fate ? 'Deal one Fate card per faction. ' : '') + (opening.treachery === 0 ? '' : treacheryHelp);
+      step.text = startingHandHelp(opening);
     }
   }
+}
+
+export function order(play: SetupTable, sort: OrderSteps) {
+  const { opening } = play;
+  if (!opening?.steps) {
+    return;
+  }
+  if (!opening.cardsFirst) {
+    upgrade(opening, play.turns);
+  }
+  /* Reload the declaring seat's public emblem even if the steps are already ordered. */
+  refreshInstructions(opening, play.inlays);
   if (!opening.ordered) {
     // Only declarations have a before field. These carry the ordering keys allocated above.
     sort(opening.steps as Parameters<Arrange>[0], play.storm!, play.count);

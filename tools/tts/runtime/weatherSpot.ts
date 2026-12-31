@@ -22,6 +22,17 @@ export function loose(piece: GObject) {
   return !piece.getLock() && !hasHolder(piece.held_by_color);
 }
 
+function recordPiece(board: Board, piece: GObject, tag: string, token: boolean) {
+  if (token && loose(piece)) {
+    board.spice.push(piece);
+  }
+  const marker = tag.startsWith('dz:discovery:') || tag.startsWith('dz:blow:');
+  if (token || marker || !piece.getLock()) {
+    const { x, z } = piece.getPosition();
+    board.occupied.push({ x, z, radius: marker ? piece.getScale().x : 0.7 });
+  }
+}
+
 export function layout(isSpice: (this: void, piece: GObject) => boolean) {
   const board: Board = { tiles: {}, occupied: [], spice: [] };
   for (const piece of getObjects()) {
@@ -30,15 +41,7 @@ export function layout(isSpice: (this: void, piece: GObject) => boolean) {
     if (index !== undefined) {
       board.tiles[index] = piece;
     } else if (tag !== 'dz:setup:coin' && !tag.startsWith('dz:phase:')) {
-      const token = isSpice(piece);
-      if (token && loose(piece)) {
-        board.spice.push(piece);
-      }
-      const marker = tag.startsWith('dz:discovery:') || tag.startsWith('dz:blow:');
-      if (token || marker || !piece.getLock()) {
-        const { x, z } = piece.getPosition();
-        board.occupied.push({ x, z, radius: marker ? piece.getScale().x : 0.7 });
-      }
+      recordPiece(board, piece, tag, isSpice(piece));
     }
   }
   return board;
@@ -79,6 +82,41 @@ function nearLabel(label: Label, clear: Clear) {
   }
 }
 
+type Inside = (this: void, point: Point) => boolean;
+
+function printedMarks(points: Mark[], inside: Inside) {
+  const marks: Point[] = [];
+  for (const [x, y] of points) {
+    /* The deck uses a 488-unit drawing. TTS measures 30 units across and reverses Z. */
+    const mark = { x: (x * 30) / 488 - 15, z: 15 - (y * 30) / 488 };
+    if (inside(mark)) {
+      marks.push(mark);
+    }
+  }
+  return marks;
+}
+
+function existingSpice(board: Board, inside: Inside) {
+  for (const pile of board.spice) {
+    const p = pile.getPosition();
+    if (inside(p)) {
+      return { x: p.x, z: p.z, pile };
+    }
+  }
+}
+
+function clearSpot(board: Board, rings: Mark[][], origin: Point, x: number, z: number, inset: number) {
+  if (!contains(rings, [x - origin.x, z - origin.z], inset)) {
+    return false;
+  }
+  for (const p of board.occupied) {
+    if ((p.x - x) ** 2 + (p.z - z) ** 2 < (inset + p.radius) ** 2) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function spot(
   board: Board,
   origin: Point,
@@ -92,48 +130,25 @@ function spot(
   if (drop && !inside(drop)) {
     return;
   }
-  const marks: Point[] = [];
-  if (points) {
-    for (const [x, y] of points) {
-      /* The deck uses a 488-unit drawing. TTS measures 30 units across and reverses Z. */
-      const mark = { x: (x * 30) / 488 - 15, z: 15 - (y * 30) / 488 };
-      if (inside(mark)) {
-        marks.push(mark);
-      }
-    }
-    if (marks.length === 0) {
-      return;
-    }
+  const marks = points ? printedMarks(points, inside) : undefined;
+  if (marks && marks.length === 0) {
+    return;
   }
   if (radius === undefined) {
-    for (const pile of board.spice) {
-      const p = pile.getPosition();
-      if (inside(p)) {
-        return { x: p.x, z: p.z, pile };
-      }
+    const pile = existingSpice(board, inside);
+    if (pile) {
+      return pile;
     }
   }
-  function clear(x: number, z: number) {
-    const inset = radius ?? spiceRadius;
-    if (!contains(rings, [x - origin.x, z - origin.z], inset)) {
-      return false;
-    }
-    for (const p of board.occupied) {
-      if ((p.x - x) ** 2 + (p.z - z) ** 2 < (inset + p.radius) ** 2) {
-        return false;
-      }
-    }
-    return true;
+  const clear = (x: number, z: number) => clearSpot(board, rings, origin, x, z, radius ?? spiceRadius);
+  if (!marks) {
+    return nearLabel(label, clear);
   }
-  if (points) {
-    for (const p of marks) {
-      if (clear(p.x, p.z)) {
-        return p;
-      }
-    }
-    return radius !== undefined ? nearMark(marks[0], clear) : undefined;
+  const exact = marks.find((p) => clear(p.x, p.z));
+  if (exact || radius === undefined) {
+    return exact;
   }
-  return nearLabel(label, clear);
+  return nearMark(marks[0], clear);
 }
 
 /* Try every marked territory before looking for room near the first named label. */
@@ -149,40 +164,54 @@ export function target(
   const labels = play.labels ?? [];
   let first: Target | undefined;
   const marked: Record<number, boolean> = {};
-  for (let pass = points && points.length > 0 ? 1 : 2; pass <= 2; pass++) {
-    for (const key of keys) {
-      let id = 0;
-      for (const label of labels) {
-        id++;
-        const tile = board.tiles[id];
-        const detail = play.details?.[id - 1];
-        if ((label.key === key || (key === false && pass === 1)) && !marked[id] && tile && detail) {
-          const at = spot(
-            board,
-            tile.getPosition(),
-            detail.boundaries,
-            label,
-            pass === 1 ? points : undefined,
-            drop,
-            radius
-          );
-          if (at) {
-            first ??= {
-              tile,
-              name: stripMarkup(label.name, ''),
-              x: at.x,
-              z: at.z,
-              pile: at.pile,
-              radius: radius ?? spiceRadius,
-            };
-            if (!guide) {
-              return first;
-            }
-            marked[id] = true;
-            guide(tile, first.tile === tile);
-          }
-        }
+  function tryLabel(i: number, key: string | false, marks?: Mark[]) {
+    const label = labels[i];
+    const id = i + 1;
+    const tile = board.tiles[id];
+    const detail = play.details?.[i];
+    if (label.key !== key && !(key === false && marks)) {
+      return false;
+    }
+    if (marked[id] || !tile || !detail) {
+      return false;
+    }
+    const at = spot(board, tile.getPosition(), detail.boundaries, label, marks, drop, radius);
+    if (!at) {
+      return false;
+    }
+    first ??= {
+      tile,
+      name: stripMarkup(label.name, ''),
+      x: at.x,
+      z: at.z,
+      pile: at.pile,
+      radius: radius ?? spiceRadius,
+    };
+    if (!guide) {
+      return true;
+    }
+    marked[id] = true;
+    guide(tile, first.tile === tile);
+    return false;
+  }
+  function search(key: string | false, marks?: Mark[]) {
+    for (let i = 0; i < labels.length; i++) {
+      if (tryLabel(i, key, marks)) {
+        return true;
       }
+    }
+    return false;
+  }
+  if (points && points.length > 0) {
+    for (const key of keys) {
+      if (search(key, points)) {
+        return first;
+      }
+    }
+  }
+  for (const key of keys) {
+    if (search(key)) {
+      return first;
     }
   }
   return first;

@@ -9,6 +9,11 @@ import type { Station } from './wheelStation';
 
 export type WheelControls = ReturnType<typeof createWheelControls>;
 
+function spinStep(delta: number, mode?: string) {
+  const step = mode === 'advanced' ? 0.5 : 1;
+  return wrap(delta) > 180 ? -step : step;
+}
+
 export function createWheelControls(
   { plan, forces, spice, table }: WheelServices,
   paint: Paint,
@@ -45,33 +50,30 @@ export function createWheelControls(
     if (frozen(old)) {
       return true;
     }
-    for (const wheel of getObjects()) {
-      if (identify(wheel)?.owner === owner) {
-        let dial: Dial | undefined;
-        let error: string | undefined;
-        if (privateDraft(wheel, owner)) {
-          const [edited, reason] = spice.edit(play, owner, binding, old, index, amount, step, flip);
-          dial = edited;
-          error = typeof reason === 'string' ? reason : undefined;
-        } else {
-          const [edited, reason] = forces.edit(binding, old, index, amount, step, flip);
-          dial = edited;
-          error = typeof reason === 'string' ? reason : undefined;
-          if (dial) {
-            spice.refund(play, owner);
-          }
-        }
-        if (!dial) {
-          if (error) {
-            table.notify(error, color);
-          }
-          return true;
-        }
-        play.wheels[owner] = dial;
-        paint(wheel, owner, dial, play);
-        plan.change(wheel, owner);
-        return true;
+    const wheel = getObjects().find((piece) => identify(piece)?.owner === owner);
+    if (!wheel) {
+      return true;
+    }
+    let dial: Dial | undefined;
+    let error: unknown;
+    if (privateDraft(wheel, owner)) {
+      const [edited, reason] = spice.edit(play, owner, binding, old, index, amount, step, flip);
+      dial = edited;
+      error = reason;
+    } else {
+      const [edited, reason] = forces.edit(binding, old, index, amount, step, flip);
+      dial = edited;
+      error = reason;
+      if (dial) {
+        spice.refund(play, owner);
       }
+    }
+    if (dial) {
+      play.wheels[owner] = dial;
+      paint(wheel, owner, dial, play);
+      plan.change(wheel, owner);
+    } else if (typeof error === 'string' && error) {
+      table.notify(error, color);
     }
     return true;
   }
@@ -94,7 +96,7 @@ export function createWheelControls(
     return true;
   }
 
-  // A spin changes the private dial without turning the crest in view of the table.
+  /* A spin changes the private dial without turning the crest in view of the table. */
   function tryRotate(
     object: GObject,
     flip: number,
@@ -109,8 +111,7 @@ export function createWheelControls(
     }
     const tag = identify(object);
     if (!tag) {
-      const step = wrap(spin - oldSpin) > 180 ? -1 : 1;
-      return !commit(object, color, play, undefined, step, flip !== oldFlip);
+      return !commit(object, color, play, undefined, spinStep(spin - oldSpin), flip !== oldFlip);
     }
     const { owner, mode } = tag;
     const dial = play.wheels?.[owner];
@@ -127,13 +128,15 @@ export function createWheelControls(
       return request(object, owner as PlayerSeatColor, play);
     }
     if (spin !== oldSpin) {
-      const step = mode === 'advanced' ? 0.5 : 1;
-      set(object, play, owner, mode, (dial?.value ?? 0) + (wrap(spin - oldSpin) > 180 ? -step : step));
+      set(object, play, owner, mode, (dial?.value ?? 0) + spinStep(spin - oldSpin, mode));
     }
     return false;
   }
 
-  // Locked wheels cannot rotate natively. Keep fractional changes in their context menus.
+  /*
+   * Locked wheels cannot rotate natively.
+   * Keep fractional changes in their context menus.
+   */
   function pin(wheel: GObject, play: WheelPlay) {
     const tag = identify(wheel);
     if (!tag) {

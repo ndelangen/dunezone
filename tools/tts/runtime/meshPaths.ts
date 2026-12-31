@@ -1,14 +1,6 @@
-export const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-export const assetChars = letters + '0123456789_-';
+import { letters, usesOnly } from '../../../src/shared/ascii';
 
-export function usesOnly(value: string, characters: string) {
-  for (let i = 0; i < value.length; i++) {
-    if (!characters.includes(value[i])) {
-      return false;
-    }
-  }
-  return value.length > 0;
-}
+export const assetChars = letters + '0123456789_-';
 
 export function isAssetName(name: string) {
   return usesOnly(name, assetChars);

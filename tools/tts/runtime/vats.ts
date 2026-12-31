@@ -85,7 +85,27 @@ export function createVats<P extends Pad>({ pad, version, model, url, onlyFor, i
     place(piece, vector(0, -0.5, 0), stage, 0);
   }
 
-  /* A faction without an emblem still needs a drop point for casualties. */
+  function symbolBlock(
+    seat: number,
+    yaw: number,
+    key: string,
+    art: ReturnType<typeof inlay.model>,
+    existing?: GObject
+  ) {
+    if (existing && existing.memo === key) {
+      existing.setRotation(vector(0, yaw, 0));
+      return existing;
+    }
+    existing?.destruct();
+    /* A faction without an emblem still needs a drop point for casualties. */
+    if (art) {
+      art.Transform.posY = 0.998;
+    }
+    const piece = block('dz:tanks:' + seat, yaw, art ? [art] : []);
+    piece.memo = key;
+    return piece;
+  }
+
   function symbol(
     play: { inlays?: Mark[] },
     row: { seat: number },
@@ -100,22 +120,10 @@ export function createVats<P extends Pad>({ pad, version, model, url, onlyFor, i
     const mark = play.inlays?.find((item) => item.seat === row.seat);
     const art = mark && inlay.model(mark, size);
     const key = 'dz:vats:' + count + ':' + size.toFixed(3) + ':' + (art?.CustomMesh.MeshURL ?? 'blank');
-    if (existing && existing.memo !== key) {
-      existing.destruct();
-      existing = undefined;
-    }
-    if (existing) {
-      existing.setRotation(vector(0, yaw, 0));
-    } else {
-      if (art) {
-        art.Transform.posY = 0.998;
-      }
-      existing = block('dz:tanks:' + row.seat, yaw, art ? [art] : []);
-      existing.memo = key;
-    }
+    const piece = symbolBlock(row.seat, yaw, key, art, existing);
     /* Sweep left to right in the same time at every table size. */
-    place(existing, vector(x, -0.5, z), stage, 0.25 + (0.13 * angle) / pad.halfAngle);
-    return existing;
+    place(piece, vector(x, -0.5, z), stage, 0.25 + (0.13 * angle) / pad.halfAngle);
+    return piece;
   }
 
   function start(existing: { rim?: GObject; label?: GObject }, stage?: Stage) {

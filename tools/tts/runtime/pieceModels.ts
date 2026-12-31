@@ -1,7 +1,9 @@
+import { usesOnly } from '../../../src/shared/ascii';
 import { gameAssetColors, rendererColors } from '../../../src/shared/play/assetColors';
+import { isFileDigest } from '../../../src/shared/tableFilePath';
 import { api, invalidAsset } from './files';
 import type { Files } from './files';
-import { isMeshPath, usesOnly, vectorMesh } from './meshPaths';
+import { isMeshPath, vectorMesh } from './meshPaths';
 import { tint } from './pieceTint';
 import { printUrl, transform } from './prints';
 import { vector } from './vector';
@@ -39,6 +41,23 @@ function boardModel(path: string, painted: boolean) {
   return api + (painted ? path.slice(0, -4) + '-skin.obj' : path);
 }
 
+/* Clear outdated attachments up to the first match unless the caller keeps the whole set. */
+function reuseRelief(base: GObject, path: string, keepAttachments: boolean) {
+  for (const old of base.getAttachments() ?? []) {
+    if (old.gm_notes === path) {
+      return true;
+    }
+    if (!keepAttachments) {
+      base.removeAttachment(old.index).destruct();
+    }
+  }
+  return false;
+}
+
+function staged(piece: GObject) {
+  return piece.getLock() && Math.abs(piece.getPosition().y + 2) < 0.001;
+}
+
 export function createModels(files: Files) {
   const pending: Partial<Record<string, (this: void, piece: GObject) => void>> = {};
   function model(path: string) {
@@ -57,8 +76,7 @@ export function createModels(files: Files) {
     if (
       !path.startsWith('skins/') ||
       sections.length !== 3 ||
-      sections[0].length !== 64 ||
-      !usesOnly(sections[0], hex) ||
+      !isFileDigest(sections[0]) ||
       !['gf9', 'fancy', 'treachery'].includes(sections[1]) ||
       sections[2] !== 'png'
     ) {
@@ -95,17 +113,25 @@ export function createModels(files: Files) {
     });
   }
 
-  // An attachment callback is lost on reload. Only remove our locked models at their staging height.
+  /* Reloading loses attachment callbacks. Only remove our locked models at their staging height. */
+  function isUnattached(piece: GObject) {
+    const tag = piece.getGMNotes() ?? '';
+    const decal = tag.startsWith('dz:decal:');
+    const readout = tag.startsWith('dz:readout:');
+    if (!decal && !readout && !isMeshPath(tag)) {
+      return false;
+    }
+    if (!staged(piece)) {
+      return false;
+    }
+    const mesh: Mesh | undefined = piece.getData().CustomMesh;
+    return readout || (mesh && (decal || files.matches(mesh.MeshURL, tag)));
+  }
+
   function clearUnattached() {
     for (const piece of getObjects()) {
-      const tag = piece.getGMNotes() ?? '';
-      const decal = tag.startsWith('dz:decal:');
-      const readout = tag.startsWith('dz:readout:');
-      if ((decal || readout || isMeshPath(tag)) && piece.getLock() && Math.abs(piece.getPosition().y + 2) < 0.001) {
-        const mesh: Mesh | undefined = piece.getData().CustomMesh;
-        if (readout || (mesh && (decal || files.matches(mesh.MeshURL, tag)))) {
-          piece.destruct();
-        }
+      if (isUnattached(piece)) {
+        piece.destruct();
       }
     }
   }
@@ -124,13 +150,8 @@ export function createModels(files: Files) {
     if (!keepAttachments) {
       delete pending[id];
     }
-    for (const old of base.getAttachments() ?? []) {
-      if (old.gm_notes === path) {
-        return;
-      }
-      if (!keepAttachments) {
-        base.removeAttachment(old.index).destruct();
-      }
+    if (reuseRelief(base, path, keepAttachments)) {
+      return;
     }
     const url = model(path);
     function fit(piece: GObject) {

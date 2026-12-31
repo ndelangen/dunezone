@@ -44,21 +44,21 @@ function isScenery(notes: string) {
 }
 
 /* Expand the piece by each panel strip to get the forbidden panel centres. */
-function reserve(blocked: Box[], point: Point, width: number, depth: number) {
+function reserve(blocked: Box[], point: Point, halfSize: Point) {
   for (const strip of strips) {
-    const half = width + strip.half;
+    const half = halfSize.x + strip.half;
     blocked.push({
       left: point.x - half,
       right: point.x + half,
-      low: point.z - depth - strip.high,
-      high: point.z + depth - strip.low,
+      low: point.z - halfSize.z - strip.high,
+      high: point.z + halfSize.z - strip.low,
     });
   }
 }
 
 function reserveBounds(blocked: Box[], piece: GObject, pivot: Point) {
   const box = piece.getBounds?.() ?? piece.getBoundsNormalized();
-  reserve(blocked, box.center ?? pivot, box.size.x / 2 + 0.08, box.size.z / 2 + 0.08);
+  reserve(blocked, box.center ?? pivot, { x: box.size.x / 2 + 0.08, z: box.size.z / 2 + 0.08 });
 }
 
 function reservePiece(blocked: Box[], piece: GObject) {
@@ -76,7 +76,7 @@ function obstacles(pin?: Point) {
   const blocked: Box[] = [];
   /* All beacon layers project onto this one spot. */
   if (pin) {
-    reserve(blocked, pin, markerHalf, markerHalf);
+    reserve(blocked, pin, { x: markerHalf, z: markerHalf });
   }
   for (const piece of getObjects()) {
     reservePiece(blocked, piece);
@@ -106,7 +106,7 @@ function closerGap(left: number, right: number, target: number, best?: number) {
   return best === undefined || Math.abs(x - target) < Math.abs(best - target) ? x : best;
 }
 
-function nearest(blocked: Box[], target: number, z: number) {
+function nearest(blocked: Box[], { x: target, z }: Point) {
   const limit = rowLimit(z);
   if (limit === undefined) {
     return;
@@ -159,7 +159,7 @@ function consider(area: Search, result: Result, depth?: number) {
     return;
   }
   const z = depth * area.side;
-  const x = nearest(area.blocked, area.pin.x, z);
+  const x = nearest(area.blocked, { x: area.pin.x, z });
   if (x === undefined) {
     return;
   }
@@ -212,7 +212,7 @@ export function clear(play: Play, center?: Point) {
   if (point && pointerReach(center, point, above) < markerHalf - tolerance) {
     return false;
   }
-  const x = nearest(obstacles(point), center.x, center.z);
+  const x = nearest(obstacles(point), center);
   /* Older saves can round a position on the edge of a gap. */
   return x !== undefined && Math.abs(x - center.x) < tolerance;
 }

@@ -70,8 +70,8 @@ function skillPath(path: string) {
     return false;
   }
   const id = parts[n - 2];
-  for (let i = 0; i < id.length; i++) {
-    if (!'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'.includes(id[i])) {
+  for (const character of id) {
+    if (!'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'.includes(character)) {
       return false;
     }
   }
@@ -118,14 +118,21 @@ export function createExtras(bag: Pick<ReturnType<typeof createSharedCase>, 'fin
     return true;
   }
 
+  function setupRole(card: GObjectData, parent?: Sheets): keyof typeof titles | undefined {
+    const tag = card.GMNotes;
+    if (tag === traitor || tag === fate) {
+      return tag;
+    }
+    return skillCard(card, parent) ? skill : undefined;
+  }
+
   /* Only setup combines piles. Players can store any other decks together. */
   function deposit(data: GObjectData): Inspection {
     let role: keyof typeof titles | undefined;
     let n = 0;
     const cards = data.ContainedObjects ?? [data];
     for (const card of cards) {
-      const tag = card.GMNotes;
-      const kind = tag === traitor || tag === fate ? tag : skillCard(card, data.CustomDeck) ? skill : undefined;
+      const kind = setupRole(card, data.CustomDeck);
       if (kind) {
         if (role && kind !== role) {
           return $multi(false);
@@ -145,6 +152,25 @@ export function createExtras(bag: Pick<ReturnType<typeof createSharedCase>, 'fin
 
   function matches(data: GObjectData, role: string) {
     return role === skill ? isSkill(data, true) : data.GMNotes === role;
+  }
+
+  function stackPiles(piles: GObject[], role: typeof fate | typeof skill, x: number, z: number) {
+    if (!piles.every((piece) => matches(piece.getData(), role))) {
+      return;
+    }
+    const grouped = piles.length === 1 ? piles : group(piles);
+    if (grouped?.length !== 1) {
+      printToAll('Stack the cards face down and shuffle them.');
+      return;
+    }
+    const deck = grouped[0];
+    deck.setRotation(vector(0, 180, 180));
+    deck.setPosition(vector(x, 0.57 + halfCard * Math.max(1, deck.getQuantity()), z));
+    if (piles.length > 1) {
+      deck.setGMNotes(role);
+      deck.setName(titles[role]);
+      deck.shuffle();
+    }
   }
 
   function reveal(play: { opening: Opening }, isFate?: boolean) {
@@ -171,22 +197,7 @@ export function createExtras(bag: Pick<ReturnType<typeof createSharedCase>, 'fin
       if (!piles || piles.length === 0 || (s.steps && s.steps[s.index - 1]?.kind !== phase)) {
         return;
       }
-      if (!piles.every((piece) => matches(piece.getData(), role))) {
-        return;
-      }
-      const grouped = piles.length === 1 ? piles : group(piles);
-      if (!grouped || grouped.length !== 1) {
-        printToAll('Stack the cards face down and shuffle them.');
-        return;
-      }
-      const deck = grouped[0];
-      deck.setRotation(vector(0, 180, 180));
-      deck.setPosition(vector(x, 0.57 + halfCard * Math.max(1, deck.getQuantity()), z));
-      if (piles.length > 1) {
-        deck.setGMNotes(role);
-        deck.setName(titles[role]);
-        deck.shuffle();
-      }
+      stackPiles(piles, role, x, z);
     }
     const resume = s.skillsJoining;
     pending = s;

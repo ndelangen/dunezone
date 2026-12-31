@@ -50,6 +50,12 @@ type Tile = Point & {
   rim?: Mark[][];
 };
 
+function onTile(tile: Tile, face: Face, point: Point) {
+  const x = point.x - tile.x;
+  const z = point.z - tile.z;
+  return x >= tile.left && x <= tile.right && z >= tile.bottom && z <= tile.top && contains(face.boundaries, [x, z]);
+}
+
 /* Weld the same territory meshes to a disc players can turn in their hands. */
 function sampleDisc(pieces: Pieces, board: Board & { details: Face[] }, skin?: Skin) {
   const parts = pieces.landscape(board, skin);
@@ -142,19 +148,8 @@ export function createTerrain(services: Services) {
     indexBoard(play);
     for (let i = 0; i < play.details.length; i++) {
       const tile = tiles[i + 1];
-      if (tile && play.labels[i]) {
-        const x = point.x - tile.x;
-        const z = point.z - tile.z;
-        if (
-          x >= tile.left &&
-          x <= tile.right &&
-          z >= tile.bottom &&
-          z <= tile.top &&
-          contains(play.details[i].boundaries, [x, z]) &&
-          !tile.piece.isDestroyed()
-        ) {
-          return { index: i + 1, name: play.labels[i].name };
-        }
+      if (tile && play.labels[i] && onTile(tile, play.details[i], point) && !tile.piece.isDestroyed()) {
+        return { index: i + 1, name: play.labels[i].name };
       }
     }
   }

@@ -50,7 +50,7 @@ export function createDecks(services: Services) {
     return play.auction.count !== 0 && bidding(play);
   }
 
-  // Native events can arrive during an auction. Their callbacks all refresh the same live table.
+  /* Native events can arrive during an auction. Their callbacks all refresh the same live table. */
   const update: Update = (play, action, color, value) => round.update(play, action, color, value);
   const hand = createHandDrop<DeckPlay>({
     seats,
@@ -108,9 +108,34 @@ export function createDecks(services: Services) {
     });
   }
 
+  function resumeFlight(
+    play: DeckPlay,
+    auction: DeckPlay['auction'],
+    flight: NonNullable<DeckPlay['auction']['flight']>
+  ) {
+    const slots = piles();
+    auction.flight = undefined;
+    if (
+      play.queue ||
+      !automated(play) ||
+      closed(play) ||
+      flight.step !== play.phaseStep ||
+      !checkPiles(flight, slots)
+    ) {
+      return transfer.stop();
+    }
+    if (flight.current) {
+      auction.order = flight;
+      auction.current = flight.current.guid;
+    } else {
+      offer(play, slots.waiting);
+    }
+  }
+
   function start(play: DeckPlay) {
     events.restore(play);
-    const auction = (play.auction ??= {});
+    play.auction ??= {};
+    const { auction } = play;
     if (auction.count === 0) {
       auction.award = undefined;
     }
@@ -128,24 +153,7 @@ export function createDecks(services: Services) {
     } else if (auction.split) {
       resumeSplit(play, auction.split);
     } else if (auction.flight) {
-      const flight = auction.flight;
-      const slots = piles();
-      auction.flight = undefined;
-      if (
-        play.queue ||
-        !automated(play) ||
-        closed(play) ||
-        flight.step !== play.phaseStep ||
-        !checkPiles(flight, slots)
-      ) {
-        return transfer.stop();
-      }
-      if (flight.current) {
-        auction.order = flight;
-        auction.current = flight.current.guid;
-      } else {
-        offer(play, slots.waiting);
-      }
+      resumeFlight(play, auction, auction.flight);
     }
   }
 

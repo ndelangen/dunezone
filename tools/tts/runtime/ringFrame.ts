@@ -1,10 +1,20 @@
 import { TABLE_SECTOR_COUNT } from '../../../src/shared/play/turnOrder';
+import { transform } from './tableGeometry';
 
 export type FrameServices = {
   top: number;
   tints: { body: string; bevel: string; brass: string; seat: string };
   tint: (this: void, hex: string) => ColorLettersGuaranteed;
   model: (this: void, path: string) => string;
+};
+
+type PartOptions = {
+  support?: boolean;
+  x?: number;
+  y?: number;
+  z?: number;
+  width?: number;
+  height?: number;
 };
 
 const locked = {
@@ -28,12 +38,7 @@ export function spawnRim(
     name: string,
     yaw: number,
     color: string,
-    support = false,
-    x = 0,
-    y = 1,
-    z = 0,
-    width = 0.01,
-    height = 0.01
+    { support = false, x = 0, y = 1, z = 0, width = 0.01, height = 0.01 }: PartOptions = {}
   ) {
     parts.push({
       ...locked,
@@ -48,29 +53,19 @@ export function spawnRim(
         CastShadows: false,
         CustomShader: { SpecularIntensity: 0, SpecularSharpness: 2, FresnelStrength: 0 },
       },
-      Transform: {
-        posX: x,
-        posY: y,
-        posZ: z,
-        rotX: 0,
-        rotY: yaw,
-        rotZ: 0,
-        scaleX: width,
-        scaleY: height,
-        scaleZ: width,
-      },
+      Transform: transform(x, y, z, yaw, width, height, width),
     });
   }
   for (let sector = 0; sector < TABLE_SECTOR_COUNT; sector++) {
     const [point, yaw] = snap(sector);
     const station = homes.includes(sector);
     const base = station ? 'station-' : 'plain-';
-    part(base + 'body', yaw, tints.body, true);
+    part(base + 'body', yaw, tints.body, { support: true });
     part(base + 'bevel', yaw, tints.bevel);
     part(base + 'brass', yaw, tints.brass);
     if (station) {
       part('station-seat', yaw, tints.seat);
-      part('compass', yaw, '#211C16', false, point[0], top + 0.477, point[2], 0.46, 0.22);
+      part('compass', yaw, '#211C16', { x: point[0], y: top + 0.477, z: point[2], width: 0.46, height: 0.22 });
     }
   }
   /* Hide the parent block under the translucent felt. */
@@ -81,9 +76,21 @@ export function spawnRim(
       GMNotes: 'dz:inlay:rim',
       ChildObjects: parts,
       ColorDiffuse: { r: 0, g: 0, b: 0, a: 0 },
-      Transform: { posX: 0, posY: -0.5, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 },
+      Transform: transform(0, -0.5, 0, 0, 1, 1, 1),
     },
   });
+}
+
+function loaded(piece: GObject) {
+  return !piece.spawning && !piece.loading_custom;
+}
+
+function supportsCrests(frame: GObject, top: number) {
+  if (!loaded(frame)) {
+    return false;
+  }
+  const bounds = frame.getBoundsNormalized();
+  return bounds.center.y + bounds.size.y / 2 >= top - 0.001;
 }
 
 /* The child colliders can arrive after the parent block. */
@@ -94,11 +101,10 @@ export function waitForSupport(frame: GObject, top: number) {
     if (frame.isDestroyed()) {
       return true;
     }
-    if (!supported && !frame.spawning && !frame.loading_custom) {
-      const bounds = frame.getBoundsNormalized();
-      supported = bounds.center.y + bounds.size.y / 2 >= top - 0.001;
+    if (!supported) {
+      supported = supportsCrests(frame, top);
     }
-    if (supported && !token.spawning && !token.loading_custom) {
+    if (supported && loaded(token)) {
       return true;
     }
     if (expires === undefined || Time.time < expires) {

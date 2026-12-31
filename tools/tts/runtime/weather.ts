@@ -50,7 +50,10 @@ export type WeatherPlay = WeatherMap & {
 };
 
 function discardKey(s: Reveal): Discard {
-  return s.storm ? 'used' : s.second ? 'second' : 'first';
+  if (s.storm) {
+    return 'used';
+  }
+  return s.second ? 'second' : 'first';
 }
 
 /* Only the three discard trays can hold unfinished reveals. Resume each on its original turn and phase. */
@@ -122,7 +125,7 @@ function unchanged(s: Reveal, discard?: GObject) {
     return same(discard.getGMNotes(), discard.getGUID());
   }
   const cards = deckMembers(discard);
-  const last = cards[cards.length - 1];
+  const last = cards.at(-1)!;
   return same(cards[0].gm_notes, cards[0].guid) || same(last.gm_notes, last.guid);
 }
 
@@ -152,6 +155,34 @@ function spiceSource(s: Reveal, slots: Slots) {
   return 'spice';
 }
 
+function drawKey(s: Reveal, slots: Slots): Slot | undefined {
+  if (s.storm) {
+    return 'storm';
+  }
+  return s.blow ? 'spice' : spiceSource(s, slots);
+}
+
+function checkPiles(s: Reveal, slots: Slots) {
+  const key = drawKey(s, slots);
+  if (!key) {
+    return;
+  }
+  const role = s.storm ? storm : spice;
+  const targetKey = discardKey(s);
+  const conflicts = slots.conflicts ?? {};
+  const source = slots[key];
+  const discard = slots[targetKey];
+  if (conflicts[key] || conflicts[targetKey] || (!s.storm && !source && (conflicts.first || conflicts.second))) {
+    printToAll('Stack the cards in each slot before flipping again.');
+    return;
+  }
+  if (discard && !matches(discard, role, false)) {
+    printToAll('Leave only face-up cards of this deck in the discard slot.');
+    return;
+  }
+  return { source, discard, targetKey, role };
+}
+
 function cardEffect(note: string) {
   const separator = note.indexOf('|');
   const raw = separator < 0 ? '' : note.slice(separator + 1);
@@ -172,6 +203,13 @@ function isBlow(effect: ReturnType<typeof cardEffect>): effect is Blow {
     typeof effect.territories === 'object' &&
     effect.territories !== null
   );
+}
+
+function markerName(kind: string) {
+  if (kind === 'discovery') {
+    return 'discovery';
+  }
+  return kind === 'mine' ? 'spice mine' : 'token';
 }
 
 export function createWeather(services: Services) {
@@ -225,6 +263,35 @@ export function createWeather(services: Services) {
     }
   }
 
+  function placementTitle(play: WeatherPlay, blow: Blow, resumed: boolean): LuaMultiReturn<[string, string, string?]> {
+    const plan = placement(play, blow, undefined, resumed);
+    if (typeof plan === 'string') {
+      return $multi('Check placement', plan + '\nTurn to skip');
+    }
+    const name = (plan.spice ?? plan.markers[0].at).name;
+    let hint = name.length <= 19 ? 'Flip for ' + name : 'Flip to place';
+    const items: string[] = [];
+    const places: string[] = [];
+    if (plan.spice) {
+      items.push(blow.amount + ' spice');
+      places.push(items[0] + ' in ' + name);
+    }
+    for (const { marker, at } of plan.markers) {
+      const item = markerName(marker.kind);
+      items.push(item);
+      places.push((marker.kind === 'discovery' ? 'a face-down discovery' : 'a ' + item) + ' in ' + at.name);
+    }
+    const heading = items.length > 2 ? 'Place pieces' : 'Place ' + items.join(' + ');
+    let description = 'Flip to place ' + places.join(' and ') + '.';
+    if (plan.spice && blow.territories.length > 1) {
+      description += '\nDrop on a named territory to choose where the spice goes.';
+      hint += '\nDrop to choose';
+    } else {
+      hint += '\nTurn to skip';
+    }
+    return $multi(heading, hint, description + '\nTurn to skip placement.');
+  }
+
   function title(play: WeatherPlay): LuaMultiReturn<[string, string, string?]> {
     const { s, resumed } = state(play, drawing);
     if (s.recycle) {
@@ -243,32 +310,7 @@ export function createWeather(services: Services) {
     if (!s.blow) {
       return $multi('Spice blow   /   ' + (s.second ? 'B' : 'A'), 'Flip to reveal a card\nTurn to change piles');
     }
-    const plan = placement(play, s.blow, undefined, resumed);
-    if (typeof plan === 'string') {
-      return $multi('Check placement', plan + '\nTurn to skip');
-    }
-    const name = (plan.spice ?? plan.markers[0].at).name;
-    let hint = name.length <= 19 ? 'Flip for ' + name : 'Flip to place';
-    const items: string[] = [];
-    const places: string[] = [];
-    if (plan.spice) {
-      items.push(s.blow.amount + ' spice');
-      places.push(items[0] + ' in ' + name);
-    }
-    for (const { marker, at } of plan.markers) {
-      const item = marker.kind === 'discovery' ? 'discovery' : marker.kind === 'mine' ? 'spice mine' : 'token';
-      items.push(item);
-      places.push((marker.kind === 'discovery' ? 'a face-down discovery' : 'a ' + item) + ' in ' + at.name);
-    }
-    const heading = items.length > 2 ? 'Place pieces' : 'Place ' + items.join(' + ');
-    let description = 'Flip to place ' + places.join(' and ') + '.';
-    if (plan.spice && s.blow.territories.length > 1) {
-      description += '\nDrop on a named territory to choose where the spice goes.';
-      hint += '\nDrop to choose';
-    } else {
-      hint += '\nTurn to skip';
-    }
-    return $multi(heading, hint, description + '\nTurn to skip placement.');
+    return placementTitle(play, s.blow, resumed);
   }
 
   function release() {
@@ -282,7 +324,7 @@ export function createWeather(services: Services) {
       stack.setRotation(vector(0, 180, 180));
     }
     const merged = stacks.length === 1 ? stacks : group(stacks);
-    if (!merged || merged.length !== 1) {
+    if (merged?.length !== 1) {
       printToAll('Stack the cards by hand and shuffle the deck.');
       return;
     }
@@ -387,6 +429,66 @@ export function createWeather(services: Services) {
     s.second = false;
   }
 
+  function returnStormCard(
+    play: WeatherPlay,
+    s: Reveal,
+    discard: GObject,
+    source: GObject | undefined,
+    position: Position
+  ) {
+    if (!s.returning) {
+      s.size = quantity(discard);
+      s.returning = true;
+      s.note = undefined;
+      s.guid = undefined;
+      return;
+    }
+    shuffle(source ? [discard, source] : [discard], position('storm'));
+    if (play.weatherPending) {
+      play.weatherPending.used = undefined;
+    }
+    s.move = undefined;
+    s.returning = undefined;
+  }
+
+  /* Returning a storm card still needs the draw pile. Other reveals finish here. */
+  function resolveReveal<T extends WeatherPlay>(
+    play: T,
+    s: Reveal,
+    discard: GObject | undefined,
+    advanceStorm: Advance<T> | undefined,
+    drop?: Point
+  ) {
+    if (!(s.move || s.returning || s.blow)) {
+      return false;
+    }
+    if (!unchanged(s, discard)) {
+      terrain.clearGuides(play);
+      s.move = undefined;
+      s.returning = undefined;
+      s.blow = undefined;
+      printToAll('The discard changed. Resolve this card by hand.');
+      return true;
+    }
+    if (s.blow) {
+      if (place(play, s.blow, drop)) {
+        s.blow = undefined;
+        s.second = !s.second;
+      }
+      return true;
+    }
+    if (!s.returning && s.move) {
+      if (advanceStorm?.(play, s.move)) {
+        s.move = undefined;
+        s.returning = true;
+      } else {
+        printToAll('Set down the storm marker before moving it.');
+      }
+      return true;
+    }
+    return false;
+  }
+
   /* Changing phase alone never spends spice or moves the storm. Each effect takes its own flip. */
   function flip<T extends WeatherPlay>(
     play: T,
@@ -400,48 +502,13 @@ export function createWeather(services: Services) {
       return;
     }
     const { s } = state(play, drawing);
-    const key = s.storm ? 'storm' : s.blow ? 'spice' : spiceSource(s, slots);
-    if (!key) {
+    const piles = checkPiles(s, slots);
+    if (!piles) {
       return;
     }
-    const role = s.storm ? storm : spice;
-    const targetKey = discardKey(s);
-    const conflicts = slots.conflicts ?? {};
-    const source = slots[key];
-    const discard = slots[targetKey];
-    if (conflicts[key] || conflicts[targetKey] || (!s.storm && !source && (conflicts.first || conflicts.second))) {
-      printToAll('Stack the cards in each slot before flipping again.');
+    const { source, discard, targetKey, role } = piles;
+    if (resolveReveal(play, s, discard, advanceStorm, drop)) {
       return;
-    }
-    if (discard && !matches(discard, role, false)) {
-      printToAll('Leave only face-up cards of this deck in the discard slot.');
-      return;
-    }
-    if (s.move || s.returning || s.blow) {
-      if (!unchanged(s, discard)) {
-        terrain.clearGuides(play);
-        s.move = undefined;
-        s.returning = undefined;
-        s.blow = undefined;
-        printToAll('The discard changed. Resolve this card by hand.');
-        return;
-      }
-      if (s.blow) {
-        if (place(play, s.blow, drop)) {
-          s.blow = undefined;
-          s.second = !s.second;
-        }
-        return;
-      }
-      if (!s.returning && s.move) {
-        if (advanceStorm?.(play, s.move)) {
-          s.move = undefined;
-          s.returning = true;
-        } else {
-          printToAll('Set down the storm marker before moving it.');
-        }
-        return;
-      }
     }
     if (source && !matches(source, role, true)) {
       printToAll('Place the matching draw deck face down in its slot.');
@@ -451,19 +518,7 @@ export function createWeather(services: Services) {
       s.recycle = undefined;
       printToAll('The draw deck is back. Flip again to reveal a card.');
     } else if (s.storm && discard) {
-      if (!s.returning) {
-        s.size = quantity(discard);
-        s.returning = true;
-        s.note = undefined;
-        s.guid = undefined;
-        return;
-      }
-      shuffle(source ? [discard, source] : [discard], position('storm'));
-      if (play.weatherPending) {
-        play.weatherPending.used = undefined;
-      }
-      s.move = undefined;
-      s.returning = undefined;
+      returnStormCard(play, s, discard, source, position);
     } else if (!source) {
       recycle(play, s, slots, position);
     } else {

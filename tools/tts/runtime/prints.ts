@@ -1,6 +1,7 @@
+import { usesOnly } from '../../../src/shared/ascii';
 import { api, barePath, site, invalidAsset } from './files';
 import type { Files } from './files';
-import { assetChars, isAssetName, usesOnly } from './meshPaths';
+import { assetChars, isAssetName } from './meshPaths';
 
 // Change only the last extension. The print ID and cache key may themselves include dots.
 function extension(path: string, before: string, after: string) {
@@ -17,17 +18,21 @@ function png(url: string) {
   return extension(file, '.jpg', '.png') + url.slice(file.length);
 }
 
+function publishedFile(file: string) {
+  if (!file.startsWith('/published/') || !file.endsWith('.jpg') || file.includes('..')) {
+    return false;
+  }
+  const parts = file.slice('/published/'.length, -4).split('/');
+  return parts.length === 3 && isAssetName(parts[0]) && usesOnly(parts[1], assetChars + '.') && isAssetName(parts[2]);
+}
+
 function published(path: string) {
   const file = barePath(path);
   const query = path.slice(file.length);
   if (query !== '' && (!query.startsWith('?v=') || !usesOnly(query.slice(3), assetChars + '.~%'))) {
     return false;
   }
-  if (!file.startsWith('/published/') || !file.endsWith('.jpg') || file.includes('..')) {
-    return false;
-  }
-  const parts = file.slice('/published/'.length, -4).split('/');
-  return parts.length === 3 && isAssetName(parts[0]) && usesOnly(parts[1], assetChars + '.') && isAssetName(parts[2]);
+  return publishedFile(file);
 }
 
 // Keep the logical URL to distinguish prints that happen to have identical artwork.

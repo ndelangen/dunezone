@@ -1,4 +1,4 @@
-import { usesOnly } from './meshPaths';
+import { usesOnly } from '../../../src/shared/ascii';
 import * as motion from './motion';
 import type { EventSession } from './sessionEvents';
 import type { SessionModules } from './sessionModules';
@@ -23,6 +23,24 @@ export function createSessionObjects(modules: SessionModules, session: EventSess
     }
   }
 
+  function canStore(object: GObject) {
+    const tag = object.getGMNotes();
+    if (tag.startsWith('dz:beacon') || tag.startsWith('dz:battle:') || tag.startsWith('dz:revival:')) {
+      return false;
+    }
+    const [index] = prediction.identify(object);
+    if (
+      index !== undefined ||
+      tag.startsWith('dz:order:') ||
+      tag.startsWith('dz:faction:') ||
+      tag.startsWith('dz:result:') ||
+      tag.startsWith('dz:alliance:')
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   function tryObjectEnterContainer(container: GObject, object: GObject) {
     if (sharedCase.moving(container)) {
       return false;
@@ -31,29 +49,16 @@ export function createSessionObjects(modules: SessionModules, session: EventSess
     if (containerIndex !== undefined) {
       return false;
     }
-    if (session.state.play) {
-      const tag = object.getGMNotes();
-      if (tag.startsWith('dz:beacon') || tag.startsWith('dz:battle:') || tag.startsWith('dz:revival:')) {
-        return false;
-      }
-      const [index] = prediction.identify(object);
-      if (
-        index !== undefined ||
-        tag.startsWith('dz:order:') ||
-        tag.startsWith('dz:faction:') ||
-        tag.startsWith('dz:result:') ||
-        tag.startsWith('dz:alliance:')
-      ) {
-        return false;
-      }
-      return (
-        discoveries.accept(container, object) &&
-        payments.accept(container, object) &&
-        wheel.accept(container, object, session.state.play) &&
-        sharedCase.accept(container, object, extras.deposit)
-      );
+    if (!session.state.play) {
+      return true;
     }
-    return true;
+    return (
+      canStore(object) &&
+      discoveries.accept(container, object) &&
+      payments.accept(container, object) &&
+      wheel.accept(container, object, session.state.play) &&
+      sharedCase.accept(container, object, extras.deposit)
+    );
   }
 
   function onObjectCollisionEnter(object: GObject, collision: TTSCollisionInfo) {

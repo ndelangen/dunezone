@@ -152,19 +152,26 @@ export function createMoveClock(services: Services) {
     dial.invalidate();
   }
 
+  function activeTimer(play: ClockPlay, step: number | undefined, color: PlayerColor) {
+    if (!clock?.turns.movement || play.turns !== clock.turns) {
+      return;
+    }
+    if (step === play.phaseStep && !play.queue && table.participating(color)) {
+      return clock;
+    }
+  }
+
   function controls<T extends ClockPlay>(play: T, coin: GObject, refresh: (this: void, play: T) => void) {
     const step = play.phaseStep;
     function change(color: PlayerColor, reset: boolean) {
-      if (!clock || !clock.turns.movement || play.turns !== clock.turns) {
+      const current = activeTimer(play, step, color);
+      if (!current) {
         return;
       }
-      if (step !== play.phaseStep || play.queue || !table.participating(color)) {
-        return;
-      }
-      adjust(play, clock, reset);
+      adjust(play, current, reset);
       refresh(play);
     }
-    const stopped = play.turns && play.turns.step === step && play.turns.paused;
+    const stopped = play.turns?.step === step && play.turns?.paused;
     coin.addContextMenuItem(stopped ? 'Resume timer' : 'Pause timer', (color) => change(color, false));
     coin.addContextMenuItem('Reset timer', (color) => change(color, true));
   }

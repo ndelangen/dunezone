@@ -30,6 +30,7 @@ type Services = {
   };
 };
 
+type Drag = { carrier: PlayerColor; target: GObject; dashes: GObject };
 type Scene = {
   home: Point;
   hover?: Hover;
@@ -37,7 +38,7 @@ type Scene = {
   start?: number;
   projection?: GObject;
   scan?: GObject;
-  drag?: { carrier: PlayerColor; target: GObject; dashes: GObject };
+  drag?: Drag;
 };
 type Landing = { iris: GObject; target: GObject };
 const radiansPerDegree = Math.PI / 180;
@@ -212,6 +213,40 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
     return point;
   }
 
+  function animateTarget(scene: Scene, drag: Drag, time: number) {
+    if (drag.dashes.isDestroyed() || drag.target.isDestroyed()) {
+      return false;
+    }
+    const { x, y, z } = aim(scene, drag.carrier);
+    const center = vector(x, y, z);
+    drag.target.setPosition(center);
+    drag.dashes.setPosition(center);
+    const pulse = 1.02 + 0.02 * Math.sin(time * (2 * Math.PI) * 1.1);
+    drag.target.setScale(vector(pulse, 1, pulse));
+    drag.dashes.setRotation(vector(0, ((time * 0.4) / radiansPerDegree) % 360, 0));
+    return true;
+  }
+
+  function animateScan({ scan, projection, home, disc }: Scene, time: number) {
+    if (!scan || scan.isDestroyed()) {
+      return false;
+    }
+    const height = 1.52 + 0.05 * Math.sin(time * 1.6);
+    disc.setPosition(vector(home.x, home.y + height, home.z));
+    const rotation = vector(0, ((time * 0.25) / radiansPerDegree) % 360, 0);
+    disc.setRotation(rotation);
+    const length = height - 0.15;
+    if (projection && !projection.isDestroyed()) {
+      projection.setScale(vector(1, length, 1));
+      projection.setRotation(rotation);
+    }
+    const travel = (time * 0.7) % 1;
+    const radius = 0.45 + 0.36 * travel;
+    scan.setPosition(vector(home.x, home.y + 0.07 + length * (1 - travel), home.z));
+    scan.setScale(vector(radius, 1, radius));
+    return true;
+  }
+
   function animate(scene: Scene) {
     if (active !== scene || scene.start === undefined) {
       return;
@@ -220,36 +255,11 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
       return hide();
     }
     const time = (Time?.time ?? 0) - scene.start;
-    const { drag, scan, projection, home } = scene;
+    const { drag } = scene;
     const carrier = drag?.carrier;
-    if (drag) {
-      if (drag.dashes.isDestroyed() || drag.target.isDestroyed()) {
-        return hide();
-      }
-      const { x, y, z } = aim(scene, drag.carrier);
-      const center = vector(x, y, z);
-      drag.target.setPosition(center);
-      drag.dashes.setPosition(center);
-      const pulse = 1.02 + 0.02 * Math.sin(time * (2 * Math.PI) * 1.1);
-      drag.target.setScale(vector(pulse, 1, pulse));
-      drag.dashes.setRotation(vector(0, ((time * 0.4) / radiansPerDegree) % 360, 0));
-    } else {
-      if (!scan || scan.isDestroyed()) {
-        return hide();
-      }
-      const height = 1.52 + 0.05 * Math.sin(time * 1.6);
-      scene.disc.setPosition(vector(home.x, home.y + height, home.z));
-      const rotation = vector(0, ((time * 0.25) / radiansPerDegree) % 360, 0);
-      scene.disc.setRotation(rotation);
-      const length = height - 0.15;
-      if (projection && !projection.isDestroyed()) {
-        projection.setScale(vector(1, length, 1));
-        projection.setRotation(rotation);
-      }
-      const travel = (time * 0.7) % 1;
-      const radius = 0.45 + 0.36 * travel;
-      scan.setPosition(vector(home.x, home.y + 0.07 + length * (1 - travel), home.z));
-      scan.setScale(vector(radius, 1, radius));
+    const visible = drag ? animateTarget(scene, drag, time) : animateScan(scene, time);
+    if (!visible) {
+      return hide();
     }
     if (Time?.time !== undefined) {
       Wait.frames(
@@ -322,12 +332,14 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
     oldFlip: number
   ) {
     const scene = handle(object);
-    if (scene && !scene.drag) {
-      const [, coin] = phase.currentSpot(play);
-      if (coin && !coin.isDestroyed()) {
-        phase.turn(coin, play, color, spin, flip, oldSpin, oldFlip);
-      }
+    if (!scene || scene.drag) {
+      return;
     }
+    const [, coin] = phase.currentSpot(play);
+    if (!coin || coin.isDestroyed()) {
+      return;
+    }
+    phase.turn(coin, play, color, spin, flip, oldSpin, oldFlip);
   }
 
   function pick(object: GObject, color: PlayerColor) {

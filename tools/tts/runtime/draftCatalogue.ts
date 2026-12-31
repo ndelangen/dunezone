@@ -35,7 +35,10 @@ function preferred(a: DraftRow, b: DraftRow) {
   if (a.name !== b.name) {
     return a.name < b.name ? -1 : 1;
   }
-  return a.slug === b.slug ? 0 : a.slug < b.slug ? -1 : 1;
+  if (a.slug === b.slug) {
+    return 0;
+  }
+  return a.slug < b.slug ? -1 : 1;
 }
 
 function groupFamilies<T extends DraftRow>(rows: readonly T[]) {
@@ -77,6 +80,26 @@ function groupFamilies<T extends DraftRow>(rows: readonly T[]) {
   return families;
 }
 
+function restoreFamily<T extends DraftRow>(
+  family: Family<T>,
+  choices: ByKey<Choice>,
+  lookup: ByKey<{ family: Family<T>; index: number }>
+) {
+  family.rows.sort((a, b) => preferred(a, b));
+  let restored: Choice | undefined;
+  for (let i = 0; i < family.rows.length; i++) {
+    const row = family.rows[i];
+    /* Old saves can select several copies. Keep an enabled pick, preferring a linked edition. */
+    const choice = choices[row.id];
+    if (choice && (!restored || (choice.enabled && !restored.enabled))) {
+      restored = choice;
+      family.index = i + 1;
+    }
+    lookup[row.slug] = { family, index: i + 1 };
+  }
+  family.enabled = restored?.enabled ?? false;
+}
+
 export function draftCatalogue<T extends DraftRow>(rows: readonly T[], saved?: { draft?: Choice[] }) {
   const choices: ByKey<Choice> = {};
   for (const choice of saved?.draft ?? []) {
@@ -85,19 +108,7 @@ export function draftCatalogue<T extends DraftRow>(rows: readonly T[], saved?: {
   const families = groupFamilies(rows.filter((row): row is T & { token: string } => !!row.published && !!row.token));
   const lookup: ByKey<{ family: Family<T & { token: string }>; index: number }> = {};
   for (const family of families) {
-    family.rows.sort((a, b) => preferred(a, b));
-    let restored: Choice | undefined;
-    for (let i = 0; i < family.rows.length; i++) {
-      const row = family.rows[i];
-      /* Old saves can select several copies. Keep an enabled pick, preferring a linked edition. */
-      const choice = choices[row.id];
-      if (choice && (!restored || (choice.enabled && !restored.enabled))) {
-        restored = choice;
-        family.index = i + 1;
-      }
-      lookup[row.slug] = { family, index: i + 1 };
-    }
-    family.enabled = restored?.enabled ?? false;
+    restoreFamily(family, choices, lookup);
   }
   families.sort((a, b) => preferred(a.rows[0], b.rows[0]));
   return { families, lookup };

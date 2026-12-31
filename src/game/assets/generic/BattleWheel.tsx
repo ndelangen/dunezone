@@ -1,5 +1,6 @@
 import { battleCardOffset } from '@shared/play/battleFan';
 import clsx from 'clsx';
+import { isValidElement } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { Token } from '../faction/token/Token';
@@ -102,6 +103,11 @@ export function BattleWheel(props: Props) {
   );
 }
 
+/* Play supplies keyed pieces. Unkeyed artwork belongs to the slot where it was drawn. */
+function cardKey(card: ReactNode, slot: number) {
+  return isValidElement(card) && card.key !== null ? 'card:' + card.key : 'slot:' + slot;
+}
+
 function RevealedWheel({
   background,
   strength,
@@ -117,7 +123,11 @@ function RevealedWheel({
     <>
       <div className={styles.cards}>
         {cards.map((card, index) => (
-          <div key={index} className={styles.card} style={{ transform: battleCardTransform(index, cards.length) }}>
+          <div
+            key={cardKey(card, index)}
+            className={styles.card}
+            style={{ transform: battleCardTransform(index, cards.length) }}
+          >
             {card}
           </div>
         ))}

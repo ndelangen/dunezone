@@ -93,16 +93,21 @@ export function createEditions() {
     onPublished = undefined;
   }
 
-  // All readers share one request. A started table keeps the editions its players consulted.
+  /* A started table keeps the editions its players consulted. */
+  function publish(rule: Library, books: Edition[]) {
+    rule.books = books;
+    if (shelf === rule && onPublished) {
+      const present = onPublished;
+      onPublished = undefined;
+      present(books);
+    }
+  }
+
+  /* All readers of the same ruleset share one request. */
   function editions(rule: Library, key: string, get: FetchBooks, done?: Deliver) {
     function deliver(books?: Edition[]) {
       if (books && books.length > 0) {
-        rule.books = books;
-        if (shelf === rule && onPublished) {
-          const present = onPublished;
-          onPublished = undefined;
-          present(books);
-        }
+        publish(rule, books);
       }
       done?.(books);
     }
@@ -113,6 +118,10 @@ export function createEditions() {
     if (!validSlug(slug)) {
       return deliver();
     }
+    requestBooks(slug, key, get, deliver);
+  }
+
+  function requestBooks(slug: string, key: string, get: FetchBooks, deliver: Deliver) {
     const loading = pending[slug];
     if (loading) {
       loading[key] = deliver;

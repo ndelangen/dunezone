@@ -1,6 +1,6 @@
+import { isFileDigest } from '../../../src/shared/tableFilePath';
 import { api } from './files';
 import type { Files } from './files';
-import { usesOnly } from './meshPaths';
 import type { Library } from './rulebooksEditions';
 
 export type Ruleset = Library & { slug: string; ready?: boolean; cover?: string };
@@ -23,25 +23,30 @@ export function coverUrl(
   const prefix = '/user-images/';
   if (path.startsWith(prefix) && path.endsWith('.jpg')) {
     const digest = path.slice(prefix.length, -4);
-    if (digest.length === 64 && usesOnly(digest, '0123456789abcdef')) {
+    if (isFileDigest(digest)) {
       return files.resolve(api + 'covers/' + digest + '.jpg');
     }
   }
   return files.url(defaults[(index - 1) % 2]);
 }
 
-export function catalogueLayout(state: WelcomeState) {
-  // Draft saves and supplements still refer to the unfiltered catalogue's one-based indices.
-  const rules = state.catalogue?.rulesets ?? [];
+/* Draft saves and supplements use the original one-based catalogue indices. */
+function visibleRulesets(rules: readonly Ruleset[], allRulesets?: boolean) {
   const visible: number[] = [];
   let canExpand = false;
   for (let i = 0; i < rules.length; i++) {
     const ready = rules[i].ready === true;
     canExpand ||= !ready;
-    if (ready || state.allRulesets) {
+    if (ready || allRulesets) {
       visible.push(i + 1);
     }
   }
+  return { visible, canExpand };
+}
+
+export function catalogueLayout(state: WelcomeState) {
+  const rules = state.catalogue?.rulesets ?? [];
+  const { visible, canExpand } = visibleRulesets(rules, state.allRulesets);
   const pages = Math.max(1, Math.ceil(visible.length / capacity));
   const page = Math.max(1, Math.min(pages, state.page ?? 1));
   const first = (page - 1) * capacity;

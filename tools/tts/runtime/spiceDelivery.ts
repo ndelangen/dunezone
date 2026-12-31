@@ -43,6 +43,46 @@ export function settleReceipts(batch: Batch, count: number, unsettled: boolean) 
   }
 }
 
+function free(piece: GObject) {
+  return !piece.isDestroyed() && !piece.getLock() && !motion.busy(piece) && !hasHolder(piece.held_by_color);
+}
+
+function recipientCase(seat: number) {
+  let purse: GObject | undefined;
+  for (const piece of getObjects()) {
+    if (piece.getGMNotes() === `dz:purse:${seat}`) {
+      if (purse || motion.busy(piece) || hasHolder(piece.held_by_color)) {
+        return "Check the recipient's spice case. The spice is still on the table.";
+      }
+      purse = piece;
+    }
+  }
+  return purse ?? "The recipient's spice case is missing.";
+}
+
+/* Native stacks change GUID as they form. Find every surviving tile by receipt. */
+function landed(target: Plan) {
+  const survivors: GObject[] = [];
+  const piles: GObject[] = [];
+  let count = 0;
+  function countPile(piece: GObject) {
+    survivors.push(piece);
+    if (!motion.busy(piece) && !nearPlate(piece.getPosition(), target)) {
+      return;
+    }
+    piles.push(piece);
+    if (free(piece)) {
+      count += quantity(piece);
+    }
+  }
+  for (const piece of getObjects()) {
+    if (piece.memo === target.memo && piece.getGMNotes() === 'dz:spice') {
+      countPile(piece);
+    }
+  }
+  return { survivors, piles, count };
+}
+
 export function createSpiceDelivery({ spots, label, table, deposit }: Services) {
   const pending: Partial<Record<string, Batch>> = {};
 
@@ -58,23 +98,6 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     coin.setName('Spice');
     coin.setDescription('');
     coin.clearContextMenu();
-  }
-
-  function free(piece: GObject) {
-    return !piece.isDestroyed() && !piece.getLock() && !motion.busy(piece) && !hasHolder(piece.held_by_color);
-  }
-
-  function recipientCase(seat: number) {
-    let purse: GObject | undefined;
-    for (const piece of getObjects()) {
-      if (piece.getGMNotes() === `dz:purse:${seat}`) {
-        if (purse || motion.busy(piece) || hasHolder(piece.held_by_color)) {
-          return "Check the recipient's spice case. The spice is still on the table.";
-        }
-        purse = piece;
-      }
-    }
-    return purse ?? "The recipient's spice case is missing.";
   }
 
   function collect(coins: GObject, seat: number, color: PlayerColor) {
@@ -170,38 +193,7 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     spots.changed(coin);
   }
 
-  /* Native stacks change GUID as they form. Find every surviving tile by receipt. */
-  function landed(target: Plan) {
-    const survivors: GObject[] = [];
-    const piles: GObject[] = [];
-    let count = 0;
-    for (const piece of getObjects()) {
-      if (piece.memo === target.memo && piece.getGMNotes() === 'dz:spice') {
-        survivors.push(piece);
-        if (motion.busy(piece) || nearPlate(piece.getPosition(), target)) {
-          piles.push(piece);
-          if (free(piece)) {
-            count += quantity(piece);
-          }
-        }
-      }
-    }
-    return { survivors, piles, count };
-  }
-
-  function watch(target: Plan, amount: number, confirm: Confirm) {
-    const { memo } = target;
-    const batch = pending[memo];
-    if (batch) {
-      batch.expected += amount;
-      batch.receipts.push({ amount, confirm });
-      return;
-    }
-    const current = { expected: target.count + amount, receipts: [{ amount, confirm }] };
-    pending[memo] = current;
-    if (target.pile) {
-      motion.interactive(target.pile, false);
-    }
+  function verifyDelivery(target: Plan, current: Batch, memo: string) {
     let attempts = 0;
     function verify() {
       const { count, piles, survivors } = landed(target);
@@ -222,6 +214,22 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
       settleReceipts(current, count, unsettled);
     }
     Wait.frames(verify, 4);
+  }
+
+  function watch(target: Plan, amount: number, confirm: Confirm) {
+    const { memo } = target;
+    const batch = pending[memo];
+    if (batch) {
+      batch.expected += amount;
+      batch.receipts.push({ amount, confirm });
+      return;
+    }
+    const current = { expected: target.count + amount, receipts: [{ amount, confirm }] };
+    pending[memo] = current;
+    if (target.pile) {
+      motion.interactive(target.pile, false);
+    }
+    verifyDelivery(target, current, memo);
   }
 
   function move(coins: GObject, target: Plan, confirm: Confirm) {

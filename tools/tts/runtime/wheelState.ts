@@ -39,7 +39,10 @@ export type Payment = {
   step?: number;
 };
 
-// A bare strength has no troop declaration. The save records false after an opening finishes.
+/*
+ * A bare strength has no troop declaration.
+ * The save records false after an opening finishes.
+ */
 type Declaration = Extract<Parameters<typeof summary>[1], { counts: number[] }>;
 type Bare = {
   value: number;
@@ -101,13 +104,19 @@ export function committed(dial: Dial | undefined, play: WheelPlay) {
   return !!(dial?.pledge || dial?.opening || (dial?.battle !== undefined && dial.battle === play.battle?.id));
 }
 
-// Each pair has one seal. An unrelated wheel cannot answer it.
+/*
+ * Each pair has one seal.
+ * An unrelated wheel cannot answer it.
+ */
 export function pending(play: WheelPlay, owner: string) {
   const wheels = play.wheels ?? {};
   for (const first in wheels) {
     const dial = wheels[first];
-    if (dial?.seal && (first === owner || dial.seal.opponent === owner)) {
-      return { first, dial, seal: dial.seal };
+    if (dial?.seal) {
+      const { seal } = dial;
+      if (first === owner || seal.opponent === owner) {
+        return { first, dial, seal };
+      }
     }
   }
 }

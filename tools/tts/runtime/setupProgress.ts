@@ -24,6 +24,18 @@ type Job = {
 
 const barWidth = 324;
 
+/* TTS reports no approval event. A response or partial download confirms access. */
+function downloadProgress(job: Job, connection: Connection) {
+  const fraction = connection.request?.download_progress ?? 0;
+  const status = connection.request?.response_code ?? 0;
+  if (connection.started && (connection.responded || fraction > 0 || status > 0)) {
+    connection.started();
+    connection.started = undefined;
+    job.label = 'Loading rulesets';
+  }
+  return fraction;
+}
+
 function display(job: Job) {
   const elapsed = Math.floor(job.elapsed);
   const seconds = elapsed % 60;
@@ -31,14 +43,7 @@ function display(job: Job) {
   let count = '';
   let width = 0;
   if (connection) {
-    // TTS reports no approval event. A response or partial download confirms access.
-    const fraction = connection.request?.download_progress ?? 0;
-    const status = connection.request?.response_code ?? 0;
-    if (connection.started && (connection.responded || fraction > 0 || status > 0)) {
-      connection.started();
-      connection.started = undefined;
-      job.label = 'Loading rulesets';
-    }
+    const fraction = downloadProgress(job, connection);
     if (fraction > 0 && fraction <= 1) {
       count = `${Math.floor(fraction * 100)}%`;
       width = Math.floor(barWidth * fraction);
@@ -121,6 +126,18 @@ export function createSetupProgress(prompt: Prompt = tablePrompt) {
     }
   }
 
+  function show(fields: Fields, shown?: Fields) {
+    if (prompt.owns('setupProgress')) {
+      update(fields, shown);
+      return true;
+    }
+    if (!prompt.available()) {
+      return false;
+    }
+    prompt.mount(panel(fields));
+    return true;
+  }
+
   function tick() {
     if (!job) {
       return;
@@ -134,22 +151,16 @@ export function createSetupProgress(prompt: Prompt = tablePrompt) {
       job.total = total;
     }
     job.elapsed += Time.delta_time;
-    // Show host instructions immediately. Skip brief loads and throttle later updates.
+    /* Show host instructions immediately. Skip brief loads and throttle later updates. */
     const firstHint = job.connection && !job.shown;
     if (UI.loading || (job.elapsed < job.update && !firstHint)) {
       return;
     }
     job.update = job.elapsed + 0.25;
     const fields = display(job);
-    if (prompt.owns('setupProgress')) {
-      update(fields, job.shown);
-    } else {
-      if (!prompt.available()) {
-        return;
-      }
-      prompt.mount(panel(fields));
+    if (show(fields, job.shown)) {
+      job.shown = fields;
     }
-    job.shown = fields;
   }
 
   return { stage, connect, clear, tick };

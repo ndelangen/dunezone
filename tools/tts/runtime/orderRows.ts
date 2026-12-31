@@ -35,11 +35,15 @@ function troopPath(path: unknown) {
   return isMeshPath(path) && path.startsWith('/obj/troop/') ? path : undefined;
 }
 
+function fremenVariant(variant: Kit['variant'], lookup?: Families) {
+  const family = variant.slug === undefined ? undefined : lookup?.[variant.slug]?.family;
+  return fremen(variant.name) || family?.rows.some((row) => fremen(row.name));
+}
+
 export function prepare(kits: Kit[], lookup?: Families): Row[] {
   return kits.map(({ seat, variant, definition }) => {
     const { data } = definition;
-    const family = variant.slug === undefined ? undefined : lookup?.[variant.slug]?.family;
-    const isFremen = fremen(variant.name) || family?.rows.some((row) => fremen(row.name));
+    const isFremen = fremenVariant(variant, lookup);
     return {
       seat,
       id: variant.id,

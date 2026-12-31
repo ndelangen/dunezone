@@ -141,7 +141,7 @@ function pulse(level: number, tint: Services['tint']) {
 export function createBidNeedle(services: Services) {
   const { pointer, duration, tint } = services;
   const sizes = pointer.timerArcs;
-  const smallest = sizes[sizes.length - 1];
+  const smallest = sizes.at(-1)!;
   const half = (smallest / 2) * (Math.PI / 180);
   let layers: Record<string, Layer> = {};
   let arcs: Arc[] = [];
@@ -150,14 +150,18 @@ export function createBidNeedle(services: Services) {
   let revision = 0;
   let won: Bid | undefined;
 
+  function removeSavedDial() {
+    /* Saved XML still points at the old click targets. */
+    for (const piece of getObjects()) {
+      if ((piece.getGMNotes() ?? '').startsWith(prefix)) {
+        piece.destruct();
+      }
+    }
+  }
+
   function clear() {
     if (!restored) {
-      /* Saved XML still points at the old click targets. */
-      for (const piece of getObjects()) {
-        if ((piece.getGMNotes() ?? '').startsWith(prefix)) {
-          piece.destruct();
-        }
-      }
+      removeSavedDial();
       restored = true;
     }
     for (const key in layers) {
@@ -282,6 +286,15 @@ export function createBidNeedle(services: Services) {
     }
   }
 
+  function keepCovered(hand: Heading | undefined, left: number) {
+    if (hand?.reset && left > 5) {
+      /* A slow frame can skip the first interval. Count from the actual redraw. */
+      hand.uncover ??= left - settle;
+      return left > hand.uncover;
+    }
+    return false;
+  }
+
   /* Cover the ring before the handoff and again until guests have the new sections. */
   function time(left = 0) {
     if (!layers.warning || layers.warning.piece.isDestroyed()) {
@@ -295,12 +308,8 @@ export function createBidNeedle(services: Services) {
       return;
     }
     countdown(left * (360 / duration));
-    if (hand?.reset && left > 5) {
-      /* A slow frame can skip the first interval. Count from the actual redraw. */
-      hand.uncover ??= left - settle;
-      if (left > hand.uncover) {
-        return;
-      }
+    if (keepCovered(hand, left)) {
+      return;
     }
     if (hand) {
       hand.reset = false;

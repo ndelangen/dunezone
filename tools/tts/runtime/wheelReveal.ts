@@ -33,7 +33,7 @@ export function createWheelReveal(
     session = {};
   }
 
-  // Keep the centre over the claim and lift the low rim just clear of the panel.
+  /* Keep the centre over the claim and lift the low rim just clear of the panel. */
   function pose(wheel: GObject | undefined, spot: Spot, angle: number) {
     const lift = spot.lift! * Math.sin(rad * angle);
     if (wheel && !wheel.isDestroyed()) {
@@ -58,7 +58,7 @@ export function createWheelReveal(
     if (session !== token) {
       return;
     }
-    // Leave the backs in place until both custom faces can turn together.
+    /* Leave the backs in place until both custom faces can turn together. */
     if (backs && attempts < 120 && plans.some((entry) => fan.loading(entry.spot))) {
       Wait.frames(() => show(plans, token, backs, attempts + 1), 1);
       return;
@@ -106,7 +106,10 @@ export function createWheelReveal(
     const wheel = motion.find(locked.wheel ?? origin.getGUID());
     const pieces = planPieces.list(play, owner);
     const resolved: GObject[] = [];
-    // The card layout is transient until both sides pass. Keep the saved opening free of card slots.
+    /*
+     * The card layout is transient until both sides pass.
+     * Keep the saved opening free of card slots.
+     */
     const spot: Spot = Object.assign(locked, { cards: [] });
     plans.push({ owner, dial, wheel, pieces, spot, resolved });
     if (!wheel || wheel.isDestroyed() || identify(wheel)?.owner !== owner) {
@@ -149,9 +152,52 @@ export function createWheelReveal(
     return true;
   }
 
-  function present(play: WheelPlay, entry: Reveal, faces: Faces, valid: boolean) {
+  function positionWheel(wheel: GObject, { spot, dial }: Reveal) {
+    if (spot.home && spot.y > 1.5) {
+      spot.lift = 2.25 * spot.sx;
+      dial.turn = spot;
+    } else if (spot.opponent) {
+      if (spot.home) {
+        wheel.setPosition(vector(spot.x, spot.y, spot.z));
+      }
+      wheel.setRotation(vector(0, spot.yaw, 180));
+      wheel.setLock(spot.home !== undefined);
+    }
+    wheel.interactable = !dial.turn;
+  }
+
+  function presentWheel(play: WheelPlay, entry: Reveal, faces: Faces, valid: boolean) {
     const { dial, spot, owner, pieces } = entry;
     let wheel = entry.wheel;
+    if (!wheel || wheel.isDestroyed()) {
+      return;
+    }
+    if (spot.home) {
+      dial.station = spot.home.wheel;
+      dial.battle = spot.home.battle;
+      plan.paint(wheel, owner, dial, '');
+      wheel = faces[owner]!;
+      entry.wheel = wheel;
+      spot.wheel = wheel.getGUID();
+      dial.floating = spot.wheel;
+    }
+    positionWheel(wheel, entry);
+    if (!valid) {
+      motion.home(wheel, undefined, [0, wheel.getRotation().y, 0]);
+    }
+    if (
+      valid &&
+      !spice.pay(play, owner, dial, wheel) &&
+      spot.battleStep !== undefined &&
+      spot.battleStep === play.phaseStep
+    ) {
+      payment.offer(play, wheel, pieces, dial);
+    }
+    paint(wheel, owner, dial, play);
+  }
+
+  function present(play: WheelPlay, entry: Reveal, faces: Faces, valid: boolean) {
+    const { dial, spot, owner } = entry;
     dial.opening = false;
     dial.revealed = valid;
     if (!valid) {
@@ -162,40 +208,7 @@ export function createWheelReveal(
       }
       planPieces.lock(play, owner, false);
     }
-    if (wheel && !wheel.isDestroyed()) {
-      if (spot.home) {
-        dial.station = spot.home.wheel;
-        dial.battle = spot.home.battle;
-        plan.paint(wheel, owner, dial, '');
-        wheel = faces[owner]!;
-        entry.wheel = wheel;
-        spot.wheel = wheel.getGUID();
-        dial.floating = spot.wheel;
-      }
-      if (spot.home && spot.y > 1.5) {
-        spot.lift = 2.25 * spot.sx;
-        dial.turn = spot;
-      } else if (spot.opponent) {
-        if (spot.home) {
-          wheel.setPosition(vector(spot.x, spot.y, spot.z));
-        }
-        wheel.setRotation(vector(0, spot.yaw, 180));
-        wheel.setLock(spot.home !== undefined);
-      }
-      wheel.interactable = !dial.turn;
-      if (!valid) {
-        motion.home(wheel, undefined, [0, wheel.getRotation().y, 0]);
-      }
-      if (
-        valid &&
-        !spice.pay(play, owner, dial, wheel) &&
-        spot.battleStep !== undefined &&
-        spot.battleStep === play.phaseStep
-      ) {
-        payment.offer(play, wheel, pieces, dial);
-      }
-      paint(wheel, owner, dial, play);
-    }
+    presentWheel(play, entry, faces, valid);
     if (valid) {
       release(play, entry);
       const binding = play.dials?.[owner];
@@ -205,24 +218,61 @@ export function createWheelReveal(
     }
   }
 
-  // Validate both inventories inside one callback before publishing either plan.
+  function prepareFaces(play: WheelPlay, owner: string, spot: Opening) {
+    const faces: Faces = {};
+    if (!spot.home) {
+      return faces;
+    }
+    faces[owner] = displayFace(owner, spot);
+    if (spot.opponent) {
+      const other = play.wheels?.[spot.opponent]?.opening;
+      if (other) {
+        faces[spot.opponent] = displayFace(spot.opponent, other);
+      }
+    }
+    return faces;
+  }
+
+  function discardFaces(faces: Faces) {
+    for (const face of Object.values(faces)) {
+      if (face && !face.isDestroyed()) {
+        face.destruct();
+      }
+    }
+  }
+
+  /* Validate both inventories inside one callback before publishing either plan. */
+  function checkPlans(play: WheelPlay, owner: string, wheel: GObject, spot: Opening, faces: Faces) {
+    const plans: Reveal[] = [];
+    let valid = check(play, owner, wheel, plans, faces, !!spot.home);
+    if (spot.opponent) {
+      valid = check(play, spot.opponent, wheel, plans, faces, !!spot.home) && valid;
+    }
+    if (!valid) {
+      printToAll(
+        spot.home
+          ? 'A battle plan changed. Check your wheels and mark ready again.'
+          : 'A battle plan changed. Check your wheels and flip again.'
+      );
+    } else if (!space.arrange(plans, play)) {
+      valid = false;
+      printToAll(
+        spot.home
+          ? 'Clear the wheel and card areas, then mark ready again.'
+          : 'The cards need more room. Move the wheels toward the centre and flip again.'
+      );
+    }
+    return { valid, plans };
+  }
+
   function reveal(wheel: GObject, owner: string, dial: Dial, play: WheelPlay, backs?: TurnBacks) {
     const spot = dial.opening;
     if (!spot) {
       return;
     }
     const token = session;
-    const faces: Faces = {};
+    const faces = prepareFaces(play, owner, spot);
     let attempts = 0;
-    if (spot.home) {
-      faces[owner] = displayFace(owner, spot);
-      if (spot.opponent) {
-        const other = play.wheels?.[spot.opponent]?.opening;
-        if (other) {
-          faces[spot.opponent] = displayFace(spot.opponent, other);
-        }
-      }
-    }
     wheel.interactable = false;
     if (spot.opponent && !spot.home) {
       wheel.setLock(true);
@@ -237,31 +287,9 @@ export function createWheelReveal(
         Wait.frames(disclose, 1);
         return;
       }
-      const plans: Reveal[] = [];
-      let valid = check(play, owner, wheel, plans, faces, !!spot.home);
-      if (spot.opponent) {
-        valid = check(play, spot.opponent, wheel, plans, faces, !!spot.home) && valid;
-      }
+      const { valid, plans } = checkPlans(play, owner, wheel, spot, faces);
       if (!valid) {
-        printToAll(
-          spot.home
-            ? 'A battle plan changed. Check your wheels and mark ready again.'
-            : 'A battle plan changed. Check your wheels and flip again.'
-        );
-      } else if (!space.arrange(plans, play)) {
-        valid = false;
-        printToAll(
-          spot.home
-            ? 'Clear the wheel and card areas, then mark ready again.'
-            : 'The cards need more room. Move the wheels toward the centre and flip again.'
-        );
-      }
-      if (!valid) {
-        for (const face of Object.values(faces)) {
-          if (face && !face.isDestroyed()) {
-            face.destruct();
-          }
-        }
+        discardFaces(faces);
       }
       for (const entry of plans) {
         present(play, entry, faces, valid);
@@ -277,7 +305,7 @@ export function createWheelReveal(
     }
   }
 
-  // Save the public location and inventory at commitment, even across a reload mid-flip.
+  /* Save the public location and inventory at commitment, even across a reload mid-flip. */
   function commit(
     wheel: GObject,
     owner: string,

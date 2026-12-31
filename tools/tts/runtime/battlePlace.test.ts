@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { choose, clear } from './battlePlace';
 
-function piece(tag: string, x: number, z: number, width = 1, depth = 1, y = 0.71) {
+function piece(tag: string, x: number, z: number, { width = 1, depth = 1, y = 0.71 } = {}) {
   const center = { x, y, z };
   return {
     type: tag ? 'Stack' : 'Card',
@@ -93,7 +93,7 @@ test('selecting a side keeps the pointer on that edge', () => {
 });
 
 test('the panel aligns beyond a troop and rechecks the board when spice arrives', () => {
-  const troop = piece('dz:troop:1:1', 4.3, 1.5, 1, 1, 3.1);
+  const troop = piece('dz:troop:1:1', 4.3, 1.5, { y: 3.1 });
   table(troop);
   const { center, play } = place(0, -7, true);
   expect(center.x).toBe(0);
@@ -123,7 +123,7 @@ test.each([true, false])('the panel, actions and cards have distinct widths when
     [2.25, -3.57],
     [-5.44, 5.44],
   ]) {
-    table(piece('dz:spice', x, center.z + z, 0.2, 0.2));
+    table(piece('dz:spice', x, center.z + z, { width: 0.2, depth: 0.2 }));
     expect(clear(play, center)).toBe(false);
     expect(place(0, 0, above).center).not.toEqual(center);
   }
@@ -131,7 +131,7 @@ test.each([true, false])('the panel, actions and cards have distinct widths when
     [2.5, -3.26],
     [-5.8, 4],
   ]) {
-    table(piece('dz:spice', x, center.z + z, 0.2, 0.2));
+    table(piece('dz:spice', x, center.z + z, { width: 0.2, depth: 0.2 }));
     expect(clear(play, center)).toBe(true);
   }
 });
@@ -141,7 +141,7 @@ test('a full side never moves the panel to the other side on its own', () => {
     expect(choose({}, { x: 0, z }, z > 0)).toBeUndefined();
     place(0, z, z < 0);
   }
-  table(piece('scenario', 0, 7.5, 29, 15));
+  table(piece('scenario', 0, 7.5, { width: 29, depth: 15 }));
   expect(choose({}, { x: 0, z: 0 }, true)).toBeUndefined();
   place(0, 0, false);
 });
@@ -192,7 +192,10 @@ test('only the projected pin takes space while the beacon lands', () => {
     'phase:rail',
     'tanks:rim',
   ];
-  table(...scenery.map((tag) => piece('dz:' + tag, 0, 0, 30, 30)), piece('dz:parked:order:1', 0, 0, 30, 30, -5));
+  table(
+    ...scenery.map((tag) => piece('dz:' + tag, 0, 0, { width: 30, depth: 30 })),
+    piece('dz:parked:order:1', 0, 0, { width: 30, depth: 30, y: -5 })
+  );
   expect(place(0, 9).center.z).toBe(-0.024);
   const { center, play } = place(0, 0.1);
   expect(center.z + 5.45).toBeLessThanOrEqual(-0.9);
@@ -201,9 +204,9 @@ test('only the projected pin takes space while the beacon lands', () => {
 
 test('locked stacks, spice and untagged cards keep their positions', () => {
   for (const object of [
-    piece('dz:troop:1:1', -3.312, 0.024, 1, 1, 3.2),
-    piece('dz:spice', 6.4, 0.024 - 2.688, 1, 1, 0.72),
-    piece('', -5.78, 0.024 + 5.45, 1, 1, 0.69),
+    piece('dz:troop:1:1', -3.312, 0.024, { y: 3.2 }),
+    piece('dz:spice', 6.4, 0.024 - 2.688, { y: 0.72 }),
+    piece('', -5.78, 0.024 + 5.45, { y: 0.69 }),
   ]) {
     const { center, play } = place(0, -9);
     const before = { ...object.getPosition() };
@@ -233,7 +236,7 @@ test('the bounds centre can block a panel even when the pivot is clear', () => {
 });
 
 test('a narrow gap between stacks accepts a centre between grid columns', () => {
-  table(...[1, -1].map((side) => piece('dz:troop:2:1', 0.33 + side * 6.51, 0, 0.8, 30)));
+  table(...[1, -1].map((side) => piece('dz:troop:2:1', 0.33 + side * 6.51, 0, { width: 0.8, depth: 30 })));
   const { center } = place(1.3, -9);
   expect(center.z).toBe(0.024);
   expect(center.x).toBeCloseTo(0.36, 7);
@@ -241,14 +244,14 @@ test('a narrow gap between stacks accepts a centre between grid columns', () => 
 });
 
 test('a single row fits between the foot and revealed cards', () => {
-  table(piece('scenario', 0, -4.8, 30, 10.4), piece('scenario', 0, 11.1, 30, 3));
+  table(piece('scenario', 0, -4.8, { width: 30, depth: 10.4 }), piece('scenario', 0, 11.1, { width: 30, depth: 3 }));
   expect(place(0, -9).center.z).toBeCloseTo(4.056, 7);
 });
 
 test('a full board has no safe position', () => {
   const { play } = place(0, -2);
   expect(clear(play, { x: 0, z: 10 })).toBe(false);
-  table(piece('scenario', 0, 0, 26, 26));
+  table(piece('scenario', 0, 0, { width: 26, depth: 26 }));
   expect(choose(play, play.battle.point)).toBeUndefined();
   expect(clear(play)).toBe(false);
 });

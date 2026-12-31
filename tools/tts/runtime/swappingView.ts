@@ -280,23 +280,38 @@ export function createSwapView(
     flat.enable(stage.objects.redraft.object);
   }
 
+  function seatAccent(pick: Faction, incoming: boolean) {
+    if (pick.ready) {
+      return status.ink;
+    }
+    return incoming ? gold : '#89653D';
+  }
+
+  function refreshSeat(
+    state: SwapState,
+    colors: readonly PlayerSeatColor[],
+    seat: number,
+    row: ReturnType<typeof bySeat>[number]
+  ) {
+    const pick = state.picks[seat - 1];
+    const incoming = row.incoming.length > 0;
+    showOffers(state, seat, row.incoming);
+    const accent = seatAccent(pick, incoming);
+    stage.objects['rim:' + seat].object.setColorTint(pieces.tint(accent));
+    stage.objects['base:' + seat].object.setColorTint(pieces.tint(accent));
+    write('seat:' + seat, colors[seat - 1] + (pick.ready ? '   /   Ready' : ''));
+    const item = stage.objects['state:' + seat];
+    item.note = pick.ready ? 'Ready' : note(state, colors, row);
+    item.incoming = incoming;
+    readingHint(state, seat);
+  }
+
   function refresh(state: SwapState) {
     resume();
     const rows = bySeat(state);
     const colors = seats();
     for (let seat = 1; seat <= colors.length; seat++) {
-      const pick = state.picks[seat - 1];
-      const row = rows[seat - 1];
-      const incoming = row.incoming.length > 0;
-      showOffers(state, seat, row.incoming);
-      const accent = pick.ready ? status.ink : incoming ? gold : '#89653D';
-      stage.objects['rim:' + seat].object.setColorTint(pieces.tint(accent));
-      stage.objects['base:' + seat].object.setColorTint(pieces.tint(accent));
-      write('seat:' + seat, colors[seat - 1] + (pick.ready ? '   /   Ready' : ''));
-      const item = stage.objects['state:' + seat];
-      item.note = pick.ready ? 'Ready' : note(state, colors, row);
-      item.incoming = incoming;
-      readingHint(state, seat);
+      refreshSeat(state, colors, seat, rows[seat - 1]);
     }
     lines.routes(rows);
     const missing = waiting(state);

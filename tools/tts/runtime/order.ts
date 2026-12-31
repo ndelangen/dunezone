@@ -56,13 +56,19 @@ function needsTurns(play: OrderPlay, entry?: Phase) {
   }
 }
 
+function turnMode(phase?: string) {
+  return {
+    movement: phase === 'shipment-and-movement' || undefined,
+    battle: phase === 'battle' || undefined,
+    revival: phase === 'revival' || undefined,
+  };
+}
+
 function begin(play: OrderPlay, step?: string | number, phase?: string): Turns | undefined {
   if (play.result || !play.order || play.order.length === 0 || step === undefined) {
     return;
   }
-  const movement = phase === 'shipment-and-movement' || undefined;
-  const battle = phase === 'battle' || undefined;
-  const revival = phase === 'revival' || undefined;
+  const { movement, battle, revival } = turnMode(phase);
   const previous = play.turns;
   if (
     previous?.step === step &&
@@ -76,8 +82,7 @@ function begin(play: OrderPlay, step?: string | number, phase?: string): Turns |
   return { step, movement, battle, revival, sequence, done: [] };
 }
 
-/* A player can replace a crest while holding another. Wait for the current full set. */
-function settled(rows: Row[]) {
+function ringTokens() {
   const tokens: Record<number, GObject> = {};
   for (const piece of getObjects()) {
     const seat = taggedSeat(piece.getGMNotes());
@@ -85,16 +90,21 @@ function settled(rows: Row[]) {
       tokens[seat] = piece;
     }
   }
+  return tokens;
+}
+
+function atRest(piece?: GObject) {
+  if (!piece || piece.isDestroyed() || piece.spawning || piece.loading_custom) {
+    return false;
+  }
+  return !hasHolder(piece.held_by_color) && !busy(piece);
+}
+
+/* A player can replace a crest while holding another. Wait for the current full set. */
+function settled(rows: Row[]) {
+  const tokens = ringTokens();
   for (const row of rows) {
-    const piece = tokens[row.seat];
-    if (
-      !piece ||
-      piece.isDestroyed() ||
-      piece.spawning ||
-      piece.loading_custom ||
-      hasHolder(piece.held_by_color) ||
-      busy(piece)
-    ) {
+    if (!atRest(tokens[row.seat])) {
       return;
     }
   }
