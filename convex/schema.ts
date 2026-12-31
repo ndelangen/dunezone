@@ -922,7 +922,7 @@ export default defineSchema({
     sent_by: v.id('users'),
     created_at: v.number(),
   })
-    .index('by_created', ['created_at'])
+    .index('by_created_at', ['created_at'])
     .index('by_sent_by', ['sent_by']),
   /**
    * A video someone posted: a link to YouTube or Twitch and what it is about (map #videos, 2026-12-30).

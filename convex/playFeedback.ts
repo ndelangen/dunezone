@@ -2,7 +2,7 @@ import { DAY, RateLimiter } from '@convex-dev/rate-limiter';
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
-import { FEEDBACK_KINDS, FEEDBACK_MAX_LENGTH } from '../src/shared/play/feedback';
+import { FEEDBACK_KINDS, feedbackTextSchema } from '../src/shared/play/feedback';
 import { components } from './_generated/api';
 import { adminQuery, mutation } from './functions';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
@@ -20,17 +20,14 @@ export const send = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
-    const text = args.text.trim();
-    if (text === '') {
-      throw new ConvexError('Write your feedback first.');
-    }
-    if (text.length > FEEDBACK_MAX_LENGTH) {
-      throw new ConvexError(`Keep your feedback under ${FEEDBACK_MAX_LENGTH} characters.`);
+    const text = feedbackTextSchema.safeParse(args.text);
+    if (!text.success) {
+      throw new ConvexError(text.error.issues[0]?.message ?? 'That feedback cannot be sent.');
     }
     if (!(await limiter.limit(ctx, 'playFeedback', { key: userId })).ok) {
       throw new ConvexError('That is enough feedback for one day. Send the rest tomorrow.');
     }
-    await ctx.db.insert('play_feedback', { kind: args.kind, text, sent_by: userId, created_at: Date.now() });
+    await ctx.db.insert('play_feedback', { kind: args.kind, text: text.data, sent_by: userId, created_at: Date.now() });
     return null;
   },
 });
@@ -51,7 +48,7 @@ export const list = adminQuery({
     const profile = profileSummaryReader(ctx);
     const rows = await ctx.db
       .query('play_feedback')
-      .withIndex('by_created')
+      .withIndex('by_created_at')
       .order('desc')
       .paginate(args.paginationOpts);
     const page = await Promise.all(
