@@ -3,11 +3,29 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
-import { LuaLibImportKind, LuaTarget, Transpiler, type CompilerOptions } from 'typescript-to-lua';
+import {
+  createNilLiteral,
+  LuaLibImportKind,
+  LuaPrinter,
+  LuaTarget,
+  Transpiler,
+  type CompilerOptions,
+  type VariableDeclarationStatement,
+} from 'typescript-to-lua';
 
 /* The runtime includes helpers from TypeScriptToLua. Include its license once in Global. */
 const license = createRequire(import.meta.url).resolve('typescript-to-lua/LICENSE');
 export const luaLicense = readFileSync(license, 'utf8').replace(/^/gm, '-- ');
+
+// Desktop TTS can reuse a previous loop's value for a bare local. In the draft
+// that put a crest table in the animation delay. Reset every new binding explicitly.
+class TablePrinter extends LuaPrinter {
+  override printVariableDeclarationStatement(statement: VariableDeclarationStatement) {
+    return super.printVariableDeclarationStatement(
+      statement.right ? statement : { ...statement, right: statement.left.map(() => createNilLiteral()) }
+    );
+  }
+}
 
 /** Only the table runtime gets the TTS globals. Its imports resolve inside the save. */
 export function runtimeLua() {
@@ -41,6 +59,7 @@ export function runtimeLua() {
   const modules: string[] = [];
   const result = new Transpiler().emit({
     program,
+    plugins: [{ printer: (program, host, name, file) => new TablePrinter(host, program, name).print(file) }],
     writeFile: (_name, text) => modules.push(text),
   });
   const diagnostics = [...ts.getPreEmitDiagnostics(program), ...result.diagnostics];
