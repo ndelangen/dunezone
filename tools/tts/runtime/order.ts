@@ -33,7 +33,7 @@ type Services = CrestServices & {
 };
 type Closing = { turns: Turns; wait: number; resetting?: boolean };
 
-function phaseAt(phases: Phase[] | undefined, index: number) {
+export function phaseAt(phases: Phase[] | undefined, index: number) {
   if (phases && phases.length > 0) {
     return phases[((index % phases.length) + phases.length) % phases.length];
   }

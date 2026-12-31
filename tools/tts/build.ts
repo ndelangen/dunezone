@@ -14,9 +14,11 @@ import { tableDimensions } from '../../scripts/tts/table';
 import { fallbackCoverPaths, tableFileManifest } from '../../scripts/tts/table-file-manifest';
 import { tanksPad } from '../../scripts/tts/vats';
 import { PLANET } from '../../src/shared/assetIds';
+import { DEFAULT_PHASE_PRIORITY, SETUP_PHASE_TARGETS } from '../../src/shared/factions/extraPhases';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
+import { TABLE_PHASES } from '../../src/shared/play/phases';
 import { TRAITORS_PER_PLAYER } from '../../src/shared/play/setup';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
@@ -66,6 +68,13 @@ const planetArt = Object.fromEntries(
     return [key, { path: resolveAsset(key, 'large'), aspect: width / height }];
   })
 );
+const openingRules = {
+  traitorsPerPlayer: TRAITORS_PER_PLAYER,
+  priority: DEFAULT_PHASE_PRIORITY,
+  symbols: Object.fromEntries(
+    [...SETUP_PHASE_TARGETS, ...TABLE_PHASES.filter((step) => step.id === 'storm')].map(({ id, symbol }) => [id, symbol])
+  ),
+};
 const script = [
   'local defaultCovers = JSON.decode([====[' + JSON.stringify(fallbackCoverPaths) + ']====])',
   'local planetArt = JSON.decode([====[' + JSON.stringify(planetArt) + ']====])',
@@ -86,7 +95,6 @@ const script = [
   'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
   'local available = runtime.seatColors',
   'local BattlePlace = runtime.battlePlace',
-  `local traitorsPerPlayer = ${TRAITORS_PER_PLAYER}`,
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
@@ -145,9 +153,9 @@ const script = [
     'Wheel',
     'Tanks',
     'Terrain',
-    'Weather',
-    'Lettering',
   ),
+  'local Weather = runtime.createWeather({pieces=Pieces, terrain=Terrain, discoveries=Discoveries, isSpice=Payments.isSpice})',
+  ...modules('Lettering'),
   'local Flat = runtime.createFlat({model=Pieces.model, tint=Pieces.tint, action=Lettering.action})',
   'local Prompt = runtime.prompt',
   'local SetupProgress = runtime.createSetupProgress()',
@@ -158,13 +166,16 @@ const script = [
     'ring=Storm.ring, snap=Ring.snap, initial=Ring.initial, seatYaw=Tabletop.seatYaw})',
   'local BidJournal, BidCounts, Bidder, BidNeedle = bids.journal, bids.counts, bids.bidder, bids.needle',
   'local BidPowers, BidModerator, BidBoard = bids.powers, bids.moderator, bids.board',
-  ...modules(
-    'SharedCase',
-    'Extras',
-    'Decks',
-    'Layout',
-    'Snaps',
-  ),
+  'local SharedCase = runtime.createSharedCase({vats=Vats, model=Medal.case, nextDeckId=nextDeckId, ' +
+    'reserveSheets=Pieces.reserveSheets, onlyFor=Tabletop.onlyFor})',
+  'local Extras = runtime.createExtras(SharedCase, Pieces)',
+  'local Decks = runtime.createDecks({seats=function() return seats end, bids=bids, ring=Ring, table=Tabletop, '+
+    'weather=Weather, planPieces=PlanPieces, case=SharedCase.case, bankData=Payments.bankData, bankX=bankX, bankZ=bankZ, '+
+    'ink=wellTints.ink, model=Pieces.model, tint=Pieces.tint, url=Files.url, onlyFor=Tabletop.onlyFor})',
+  'local Layout = runtime.createLayout({seats=function() return seats end, table=Tabletop, pieces=Pieces, ' +
+    'vats=Vats, alliance=Alliance, decks=Decks, terrain=Terrain, kit=Kit, shield=Shield, wheel=Wheel, forces=Forces, ' +
+    'tanks=Tanks, sharedCase=SharedCase, discoveries=Discoveries, lettering=Lettering, storm=Storm})',
+  'local Snaps = runtime.createSnaps({seats=function() return seats end, snap=Ring.snap, identity=Tanks.identity, leaders=Leaders})',
   'local MoveClock = runtime.createMoveClock({seats=function() return seats end, radius=ringRadius, top=ringTop, ' +
     'snap=Ring.snap, rotation=Ring.rotation, short=Lettering.short, tint=Pieces.tint, table=Tabletop})',
   'local Order = runtime.createOrder({seats=function() return seats end, table=Tabletop, ring=Ring, clock=MoveClock, ' +
@@ -180,16 +191,22 @@ const script = [
     'Battle',
     'PredictionView',
     'Prediction',
-    'FirstStorm',
   ),
+  'local FirstStorm = runtime.createFirstStorm({seats=function() return seats end, initial=Ring.initial, ' +
+    'occupant=Seating.occupant, table=Tabletop, storm=Storm, random=function(low,high) return math.random(low,high) end})',
   'local Returns = runtime.createReturns({seats=function() return seats end, radius=ringRadius, ' +
     'snap=Ring.snap, isSkill=Extras.isSkill})',
-  ...modules(
-    'OpeningCards',
-    'OpeningRail',
-    'Opening',
-    'Welcome',
-  ),
+  'local OpeningCards = runtime.createOpeningCards({seats=function() return seats end, station=Tabletop.station, ' +
+    'api=api, pieces=Pieces, shared=SharedCase, extras=Extras, returns=Returns})',
+  'local OpeningRail = runtime.createOpeningRail({seats=function() return seats end, letters=Lettering, table=Tabletop, ' +
+    'tint=Pieces.tint, crest=Medal.crest, cards=OpeningCards, flat=Flat})',
+  'local Opening',
+  'Opening = runtime.createOpening({seats=function() return seats end, axis=setupAxis, version=sceneryVersion, ' +
+    'rules=JSON.decode([====[' + JSON.stringify(openingRules) + ']====]), table=Tabletop, pieces=Pieces, cards=OpeningCards, ' +
+    'rail=OpeningRail, flat=Flat, order=Order, progress=SetupProgress, phase=Phase, decks=Decks, extras=Extras, ' +
+    'firstStorm=FirstStorm, storm=Storm, prediction=Prediction, layout=Layout, snaps=Snaps, terrain=Terrain, ' +
+    'loadStep=function(play, done) Opening.loadStep(play, done) end})',
+  ...modules('Welcome'),
   'local DraftLayout = runtime.createDraftLayout(Pieces.tint)',
   ...modules(
     'Draft',

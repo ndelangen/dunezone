@@ -6,7 +6,7 @@ function occupied(color?: ColorLiteral): color is NativeColor {
   return color !== undefined && color !== 'Grey' && color !== 'Nobody' && !!Player[color]?.seated;
 }
 
-function setTurn(color: NativeColor) {
+export function setTurn(color: ColorLiteral) {
   try {
     Turns.turn_color = color;
   } catch {

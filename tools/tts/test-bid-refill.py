@@ -144,6 +144,20 @@ class RefillTest(unittest.TestCase):
         self.assertEqual(self.orders.order("treachery"), ["100002", "100001"])
         self.assertEqual(self.orders.order("spent"), self.orders.cards[2:])
 
+    def test_anonymous_card_cannot_replace_a_different_face_during_the_shuffle(self):
+        self.prepare(fresh=True)
+        self.deal(1)
+        self.table.execute("""
+            local cards = spent.data.ContainedObjects
+            cards[2].CardID = cards[1].CardID
+            spent.data.DeckIDs[2] = cards[2].CardID
+            flush()
+        """)
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertFalse(self.game.at("current"))
+        self.assertEqual(self.orders.order("treachery"), ["100001", "100002"])
+        self.assertEqual(self.game.spent.getQuantity(), 4)
+
     def test_only_new_member_guids_can_be_matched_by_face(self):
         for fresh in (False, True):
             with self.subTest(fresh=fresh):

@@ -1,7 +1,5 @@
 import { deckMembers, forEachHandObject, isCardOrDeck, privateZone } from './hands';
-
-const traitors = 'dz:traitors';
-const skills = 'dz:supply:leaderSkills';
+import { skills, traitors } from './openingState';
 
 type Totals = Partial<Record<PlayerSeatColor, number>>;
 

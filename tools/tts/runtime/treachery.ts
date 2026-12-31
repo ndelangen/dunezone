@@ -1,6 +1,6 @@
 import { deckMembers, visitHand } from './hands';
 
-type Card = { guid?: string; id?: number };
+export type Card = { guid?: string; id?: number };
 
 function hasGuid(guid?: string): guid is string {
   return guid !== undefined && guid !== '';
@@ -36,7 +36,7 @@ export function cardsIn(pile?: GObject): Card[] {
 
 type Visit = (guid?: string, face?: number) => void;
 
-function memberRole(member: ObjectData & { GMNotes?: string }) {
+export function memberRole(member: ObjectData & { GMNotes?: string }) {
   return member.gm_notes ?? member.GMNotes;
 }
 

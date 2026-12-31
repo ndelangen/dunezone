@@ -89,7 +89,7 @@ test('a failed native transfer clears only its reservation and leaves the first 
   start(request);
   expect(deal).toHaveBeenCalledExactlyOnceWith(1, 'Red');
   expect(request.dealt['1']).toBe(2);
-  expect(request.dealt['2']).toBeUndefined();
+  expect(Object.keys(request.dealt)).toEqual(['1']);
   expect(request.done).toHaveBeenCalledExactlyOnceWith(
     'The hand transfer failed. Check the deck before dealing again.'
   );

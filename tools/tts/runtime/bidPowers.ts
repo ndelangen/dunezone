@@ -11,6 +11,7 @@ type Kit = {
 type Powers = { peek: number[]; bonus: Partial<Record<string, boolean>> };
 type Notice = { step?: number; lot: string; sent: Partial<Record<string, boolean>> };
 type Assets = Auction & {
+  limits?: Partial<Record<PlayerSeatColor, number>>;
   powers?: Powers;
   order?: { current?: { guid: string } };
   notice?: Notice;

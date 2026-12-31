@@ -9,6 +9,7 @@ import {
   zoneSeat,
 } from './hands';
 import { busy } from './motion';
+import { halfCard, traitors } from './openingState';
 import { vector } from './vector';
 
 type Services = {
@@ -26,7 +27,6 @@ type Setup = Play & { opening: Opening };
 type Release = { seat: number };
 type Spot = { x: number; z: number; heading: number };
 
-const traitors = 'dz:traitors';
 const screen = 'dz:traitor:withdrawal';
 
 function active(play: Play | undefined): play is Setup {
@@ -109,7 +109,7 @@ function pileHeight(target: Spot, piece: GObject) {
   for (const other of getObjects()) {
     const stack = other !== piece && cards(other);
     if (stack && near(other, target)) {
-      height += stack.length * 0.0272;
+      height += stack.length * 2 * halfCard;
     }
   }
   return height;
@@ -289,7 +289,7 @@ export function createReturns(services: Services) {
       return;
     }
     const target = spot(slot);
-    place(piece, target, pileHeight(target, piece) + (ids.length - 1) * 0.0136);
+    place(piece, target, pileHeight(target, piece) + (ids.length - 1) * halfCard);
     collect(play, seat, target);
   }
 

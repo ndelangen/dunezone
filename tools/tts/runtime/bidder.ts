@@ -10,7 +10,17 @@ type Services = SettlementServices & {
   nextSeat: NextSeat;
   tint: (this: void, hex: string) => ColorLettersGuaranteed;
 };
-type Action = 'opener' | 'start' | 'moderate' | 'finish' | 'pay' | 'reset' | 'crest' | 'timeout' | 'type' | 'adjust';
+export type Action =
+  | 'opener'
+  | 'start'
+  | 'moderate'
+  | 'finish'
+  | 'pay'
+  | 'reset'
+  | 'crest'
+  | 'timeout'
+  | 'type'
+  | 'adjust';
 
 function allFull(stations?: Stations) {
   const keys = Object.keys(stations ?? {});

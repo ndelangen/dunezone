@@ -1,10 +1,11 @@
 import { hasHolder, inHandOrHidden, zoneCount } from './hands';
+import type { Ledger, Opening } from './openingState';
 
 const names = { traitors: 'traitor', skills: 'Leader Skill', treachery: 'Treachery', fate: 'Fate' };
-type Kind = keyof typeof names;
-type Recipient = { seat: number; count: number };
+export type Kind = keyof typeof names;
+type Recipient = Opening['players'][number];
 type Target = { count: number; color: PlayerSeatColor; key: string };
-type Cards = {
+export type Cards = {
   piles: GObject[];
   count: number;
   held: Partial<Record<PlayerSeatColor, number>>;
@@ -13,14 +14,14 @@ type Cards = {
 type Request = {
   kind: Kind;
   role: string;
-  opening: { players: Recipient[]; count: number };
+  opening: Pick<Opening, 'players' | 'count'>;
   seat?: number;
   seats: readonly PlayerSeatColor[];
-  dealt: Partial<Record<string, number>>;
+  dealt: Ledger;
   cards: Cards;
   stack: (this: void, cards: Cards, role: string) => GObject | undefined;
   count: (this: void, pile: GObject, role: string) => number;
-  rescan: (this: void) => LuaMultiReturn<[Cards | undefined, string?]>;
+  rescan: (this: void) => Cards | string;
   home: (this: void, pile: GObject, landed: (this: void) => void) => void;
   done: (this: void, problem?: string) => void;
 };
@@ -128,7 +129,7 @@ function dealFrom(request: Request, pile: GObject, orders: Target[]) {
     /* A save can outlive the native deal callback. Reserve the seat before issuing it. */
     dealt[target.key] = target.count;
     if (piece.deal(target.count, target.color) === false) {
-      dealt[target.key] = undefined;
+      delete dealt[target.key];
       done('The hand transfer failed. Check the deck before dealing again.');
       return false;
     }
@@ -141,9 +142,12 @@ function dealFrom(request: Request, pile: GObject, orders: Target[]) {
   }
 
   function sendLastCard(target: Target) {
-    const [last, problem] = request.rescan();
-    if (last?.count !== 1 || last.held[target.color] !== undefined) {
-      return done(problem ?? 'Check the last card and finish by hand.');
+    const last = request.rescan();
+    if (typeof last === 'string') {
+      return done(last);
+    }
+    if (last.count !== 1 || last.held[target.color] !== undefined) {
+      return done('Check the last card and finish by hand.');
     }
     if (send(last.piles[0], target)) {
       complete();
