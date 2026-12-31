@@ -1,4 +1,13 @@
-import { deckMembers, handOwner, hasHolder, isHandOrHidden, isSeatColor } from './hands';
+import {
+  deckMembers,
+  handOwner,
+  hasHolder,
+  isCardOrDeck,
+  isHandOrHidden,
+  isSeatColor,
+  privateZone,
+  zoneSeat,
+} from './hands';
 
 type Services = {
   seats: (this: void) => readonly PlayerSeatColor[];
@@ -8,7 +17,7 @@ type Services = {
   isSkill: (this: void, data: GObjectData) => boolean;
 };
 
-// Saved seats and setup steps start at one. Sector zero is a valid destination.
+/* Saved seats and setup steps start at one. Sector zero is a valid destination. */
 type ByGuid<T> = Partial<Record<string, T>>;
 type Opening = { index: number; steps?: { kind: string }[]; returned?: ByGuid<number> };
 type Play = { queue?: unknown[]; opening?: Opening; ring?: number[] };
@@ -20,14 +29,14 @@ const traitors = 'dz:traitors';
 const screen = 'dz:traitor:withdrawal';
 
 function active(play: Play | undefined): play is Setup {
-  if (!play || play.queue || !play.opening) {
+  if (!play?.opening || play.queue) {
     return false;
   }
   const { steps, index } = play.opening;
   return steps?.[index - 1]?.kind === 'traitors';
 }
 
-// Deck GUIDs change when cards merge and split. Only track the cards inside.
+/* Deck GUIDs change when cards merge and split. Only track the cards inside. */
 function cards(piece: GObject): string[] | undefined {
   if (piece.type === 'Card' && piece.getGMNotes() === traitors) {
     return [piece.getGUID()];
@@ -47,21 +56,35 @@ function cards(piece: GObject): string[] | undefined {
   }
 }
 
-function owner(piece: GObject): string | true | undefined {
-  const color = handOwner(piece);
-  if (color) {
-    return color;
-  }
-  for (const zone of piece.getZones()) {
-    // A private zone without a color still protects its contents.
-    if (isHandOrHidden(zone)) {
-      return zone.getData().FogColor ?? true;
+function owner(piece: GObject) {
+  return handOwner(piece) ?? privateZone(piece);
+}
+
+function heldOrLocked(piece: GObject) {
+  return piece.getLock() || hasHolder(piece.held_by_color);
+}
+
+function loose(piece: GObject) {
+  return !piece.isDestroyed() && !heldOrLocked(piece) && owner(piece) === undefined;
+}
+
+function sourceOf(piece: GObject, container?: GObject) {
+  return container && !container.isDestroyed() ? container : piece;
+}
+
+function forget(ids: string[], records?: ByGuid<unknown>) {
+  if (records) {
+    for (const id of ids) {
+      records[id] = undefined;
     }
   }
 }
 
-function loose(piece: GObject) {
-  return !piece.isDestroyed() && !piece.getLock() && !hasHolder(piece.held_by_color) && owner(piece) === undefined;
+function record(opening: Opening, ids: string[], seat: number) {
+  opening.returned ??= {};
+  for (const guid of ids) {
+    opening.returned[guid] = seat;
+  }
 }
 
 function near(piece: GObject, { x, z }: Spot) {
@@ -74,7 +97,7 @@ function vector(x: number, y: number, z: number): VectorInput {
 }
 
 function place(piece: GObject, { x, z, heading }: Spot, height: number) {
-  // Stop a dragged card from spinning or sliding out of the pile.
+  /* Stop a dragged card from spinning or sliding out of the pile. */
   piece.setVelocity(vector(0, 0, 0));
   piece.setAngularVelocity(vector(0, 0, 0));
   piece.setRotation(vector(0, heading, 180));
@@ -86,9 +109,15 @@ export function createReturns(services: Services) {
   let released: ByGuid<Release> = {};
   let collecting: Partial<Record<number, Spot>> = {};
 
-  // Skills leave the hand face down too, but stay where the player dropped them.
-  function skill(piece: GObject) {
-    return (piece.type === 'Card' || piece.type === 'Deck') && services.isSkill(piece.getData());
+  /* Skills leave the hand face down too, but stay where the player dropped them. */
+  function withdrawal(piece: GObject) {
+    const ids = cards(piece);
+    if (ids) {
+      return ids;
+    }
+    if (isCardOrDeck(piece) && services.isSkill(piece.getData())) {
+      return [];
+    }
   }
 
   function ringSeat(play: Play, color: string | undefined) {
@@ -110,7 +139,7 @@ export function createReturns(services: Services) {
       return;
     }
     pending[piece.getGUID()] ??= seat;
-    // Hide the face while TTS reapplies the pointer's flip.
+    /* Hide the face while TTS reapplies the pointer's flip. */
     piece.attachHider?.(screen, true);
     piece.held_flip_index = 12;
     piece.setRotation(vector(0, piece.getRotation().y, 180));
@@ -120,33 +149,26 @@ export function createReturns(services: Services) {
     if (!active(play) || !hasHolder(color)) {
       return;
     }
-    const ids = cards(piece) ?? (skill(piece) ? [] : undefined);
+    const ids = withdrawal(piece);
     if (!ids) {
       return;
     }
-    for (const guid of ids) {
-      released[guid] = undefined;
-    }
-    const from = owner(container && !container.isDestroyed() ? container : piece);
+    forget(ids, released);
+    const from = owner(sourceOf(piece, container));
     if (from === undefined) {
       return;
     }
-    const returned = play.opening.returned;
-    if (returned) {
-      for (const guid of ids) {
-        returned[guid] = undefined;
-      }
-    }
+    forget(ids, play.opening.returned);
     remember(play, piece, from === true ? color : from);
   }
 
   function withdraw(play: Play | undefined, zone: GObject, piece: GObject) {
-    if (!active(play) || !isHandOrHidden(zone) || !(cards(piece) || skill(piece))) {
+    if (!active(play) || !isHandOrHidden(zone)) {
       return;
     }
     const color = piece.held_by_color;
-    if (hasHolder(color)) {
-      remember(play, piece, zone.getData().FogColor ?? color);
+    if (hasHolder(color) && withdrawal(piece)) {
+      remember(play, piece, zoneSeat(zone) ?? color);
     }
   }
 
@@ -158,7 +180,7 @@ export function createReturns(services: Services) {
   }
 
   function count(piece: GObject, returned?: ByGuid<number>) {
-    // A manual return takes two frames to settle. Exclude it from the draw straight away.
+    /* A manual return takes two frames to settle. Exclude it from the draw straight away. */
     if (!returned && Object.keys(released).length === 0) {
       return 0;
     }
@@ -177,12 +199,41 @@ export function createReturns(services: Services) {
 
   function spot(slot: number): Spot {
     const [point, heading] = services.snap(slot);
-    // Leave room for the opening deck case in the south sector.
+    /* Leave room for the opening deck case in the south sector. */
     const radius = slot === 4 ? 11.2 : 12.6;
     return { x: (point[0] * radius) / services.radius, z: (point[2] * radius) / services.radius, heading };
   }
 
-  // TTS may have merged cards in the meantime. Find each pile by its contents.
+  function belongsToPile(piece: GObject, target: Spot, returned: ByGuid<number>, seat: number) {
+    if (piece.isDestroyed() || !isCardOrDeck(piece)) {
+      return false;
+    }
+    if (!near(piece, target)) {
+      return false;
+    }
+    if (!cards(piece)?.every((id) => returned[id] === seat)) {
+      return false;
+    }
+    return loose(piece) && !services.busy(piece);
+  }
+
+  /* TTS may have merged cards in the meantime. Find each pile by its contents. */
+  function groupPile(seat: number, target: Spot, returned: ByGuid<number>) {
+    const piles: GObject[] = [];
+    for (const piece of getObjects()) {
+      if (belongsToPile(piece, target, returned, seat)) {
+        piles.push(piece);
+      }
+    }
+    if (piles.length < 2) {
+      return;
+    }
+    const stack = group(piles);
+    if (stack?.length === 1) {
+      place(stack[0], target, 1.05);
+    }
+  }
+
   function collect(play: Setup, seat: number, target: Spot) {
     const returned = play.opening.returned;
     if (!returned) {
@@ -197,22 +248,7 @@ export function createReturns(services: Services) {
       if (!active(play) || play.opening.returned !== returned) {
         return;
       }
-      const piles: GObject[] = [];
-      for (const piece of getObjects()) {
-        if (!piece.isDestroyed() && (piece.type === 'Card' || piece.type === 'Deck') && near(piece, target)) {
-          const ids = cards(piece);
-          if (ids?.every((id) => returned[id] === seat) && loose(piece) && !services.busy(piece)) {
-            piles.push(piece);
-          }
-        }
-      }
-      if (piles.length < 2) {
-        return;
-      }
-      const stack = group(piles);
-      if (stack?.length === 1) {
-        place(stack[0], target, 1.05);
-      }
+      groupPile(seat, target, returned);
     }, 6);
   }
 
@@ -247,13 +283,16 @@ export function createReturns(services: Services) {
     collect(play, seat, target);
   }
 
-  // Only a flip in a native hand takes the shortcut. Hidden zones still use drag and drop.
+  /* Only a flip in a native hand takes the shortcut. Hidden zones still use drag and drop. */
   function flip(play: Play | undefined, piece: GObject) {
-    if (!active(play) || piece.type !== 'Card' || piece.getGMNotes() !== traitors) {
+    if (!active(play) || piece.type !== 'Card') {
       return;
     }
     const id = piece.getGUID();
-    if (pending[id] || piece.getLock() || hasHolder(piece.held_by_color)) {
+    if (piece.getGMNotes() !== traitors || pending[id]) {
+      return;
+    }
+    if (heldOrLocked(piece)) {
       return;
     }
     const seat = ringSeat(play, handOwner(piece));
@@ -261,37 +300,49 @@ export function createReturns(services: Services) {
       return;
     }
     released[id] = undefined;
-    play.opening.returned ??= {};
-    play.opening.returned[id] = seat;
+    record(play.opening, [id], seat);
     sector(play, piece, [id], seat);
     return true;
   }
 
   function settle(play: Setup, piece: GObject, ids: string[], release: Release) {
-    const returned = play.opening.returned ?? {};
-    let matching = false;
-    let sameSeat = true;
-    for (const guid of ids) {
-      const origin = released[guid];
-      if (origin === release) {
-        matching = true;
-      }
-      if ((origin?.seat ?? returned[guid]) !== release.seat) {
-        sameSeat = false;
-      }
-    }
-    if (!matching || !loose(piece)) {
+    const matching = ids.filter((id) => released[id] === release);
+    if (matching.length === 0 || !loose(piece)) {
       return;
     }
-    for (const guid of ids) {
-      if (released[guid] === release) {
-        returned[guid] = release.seat;
-      }
-    }
-    play.opening.returned = returned;
+    record(play.opening, matching, release.seat);
+    const sameSeat = ids.every((id) => (released[id]?.seat ?? play.opening.returned?.[id]) === release.seat);
     if (sameSeat) {
       sector(play, piece, ids, release.seat);
     }
+  }
+
+  function finishDrop(play: Setup, piece: GObject, ids: string[], release: Release) {
+    /* If TTS replaced the card with a deck, find it by the original card IDs. */
+    for (const candidate of piece.isDestroyed() ? getObjects() : [piece]) {
+      const current = cards(candidate);
+      if (current) {
+        settle(play, candidate, current, release);
+      }
+    }
+    for (const guid of ids) {
+      if (released[guid] === release) {
+        released[guid] = undefined;
+      }
+    }
+  }
+
+  function waitForHand(play: Setup, piece: GObject, ids: string[], seat: number) {
+    const release = { seat };
+    for (const guid of ids) {
+      released[guid] = release;
+    }
+    /* Wait for the destination hand or hidden zone to register the drop. */
+    Wait.frames(() => {
+      if (active(play)) {
+        finishDrop(play, piece, ids, release);
+      }
+    }, 2);
   }
 
   function drop(play: Play | undefined, piece: GObject) {
@@ -313,35 +364,11 @@ export function createReturns(services: Services) {
     if (!ids) {
       return;
     }
-    // Record public returns before a save or a pickup can cancel the delayed move.
+    /* Record public returns before a save or a pickup can cancel the delayed move. */
     if (visible) {
-      play.opening.returned ??= {};
-      for (const guid of ids) {
-        play.opening.returned[guid] = seat;
-      }
+      record(play.opening, ids, seat);
     }
-    const release = { seat };
-    for (const guid of ids) {
-      released[guid] = release;
-    }
-    // Wait for the destination hand or hidden zone to register the drop.
-    Wait.frames(() => {
-      if (!active(play)) {
-        return;
-      }
-      // If TTS replaced the card with a deck, find it by the original card IDs.
-      for (const candidate of piece.isDestroyed() ? getObjects() : [piece]) {
-        const current = cards(candidate);
-        if (current) {
-          settle(play, candidate, current, release);
-        }
-      }
-      for (const guid of ids) {
-        if (released[guid] === release) {
-          released[guid] = undefined;
-        }
-      }
-    }, 2);
+    waitForHand(play, piece, ids, seat);
     return true;
   }
 
@@ -349,7 +376,7 @@ export function createReturns(services: Services) {
     released = {};
     collecting = {};
     play.opening.returned = undefined;
-    // A held card stays hidden until its drop, even in the next phase.
+    /* A held card stays hidden until its drop, even in the next phase. */
     for (const id in pending) {
       if (pending[id] !== undefined) {
         const piece = getObjectFromGUID(String(id));

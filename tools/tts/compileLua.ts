@@ -9,6 +9,17 @@ import { LuaLibImportKind, LuaTarget, Transpiler, type CompilerOptions } from 't
 const license = createRequire(import.meta.url).resolve('typescript-to-lua/LICENSE');
 export const luaLicense = readFileSync(license, 'utf8').replace(/^/gm, '-- ');
 
+function scriptOutput(modules: string[], entry: string, standalone: boolean) {
+  const [lua] = modules;
+  if (modules.length !== 1 || !lua) {
+    throw new Error(`Expected one Lua script for ${entry}.`);
+  }
+  if (standalone && /\brequire\b/.test(lua)) {
+    throw new Error(`Unexpected module dependency in ${entry}.`);
+  }
+  return lua;
+}
+
 function compile(entry: string, settings: CompilerOptions) {
   const options: CompilerOptions = {
     ...settings,
@@ -36,11 +47,7 @@ function compile(entry: string, settings: CompilerOptions) {
   if (diagnostics.length) {
     throw new Error(ts.formatDiagnostics(diagnostics, host));
   }
-  const [lua] = modules;
-  if (modules.length !== 1 || !lua || (standalone && /\brequire\b/.test(lua))) {
-    throw new Error(`Expected one self-contained Lua script for ${entry}.`);
-  }
-  return lua;
+  return scriptOutput(modules, entry, standalone);
 }
 
 export function battleDialingLua() {

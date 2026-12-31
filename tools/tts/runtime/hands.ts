@@ -29,6 +29,32 @@ export function inHandOrHidden(piece: GObject) {
   return piece.getZones().some((zone) => isHandOrHidden(zone));
 }
 
+export function zoneSeat(zone: GObject) {
+  const { FogColor, FogReverseHiding } = zone.getData();
+  if (!FogReverseHiding && isSeatColor(FogColor)) {
+    return FogColor;
+  }
+}
+
+/* A hidden zone without a seat still protects the card. Another zone may identify its owner. */
+export function privateZone(piece: GObject): PlayerSeatColor | true | undefined {
+  let hidden: true | undefined;
+  for (const zone of piece.getZones()) {
+    if (isHandOrHidden(zone)) {
+      const color = zoneSeat(zone);
+      if (color) {
+        return color;
+      }
+      hidden = true;
+    }
+  }
+  return hidden;
+}
+
+export function isCardOrDeck(piece: GObject) {
+  return piece.type === 'Card' || piece.type === 'Deck';
+}
+
 /** A deck lists card metadata. Only zones return live objects from getObjects. */
 export function deckMembers(deck: GObject): readonly ObjectData[] {
   return deck.type === 'Deck' ? (deck.getObjects() as ObjectData[]) : [];

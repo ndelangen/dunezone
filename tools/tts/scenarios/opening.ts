@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 
 import type { Table } from 'tts-simulator';
 
-// Keep the smoke catalogue's board and supplies. Six factions with five leaders
-// each leave six traitors in the draw pile after the opening deal.
+/*
+ * Keep the smoke catalogue's board and supplies. Six factions with five leaders
+ * each leave six traitors in the draw pile after the opening deal.
+ */
 function responses() {
   const data: Record<string, unknown> = JSON.parse(readFileSync(new URL('./smoke.json', import.meta.url), 'utf8'));
   const rules = data['rulesets/r'] as { board: { skins: unknown[] }; factions: { id: string }[] };

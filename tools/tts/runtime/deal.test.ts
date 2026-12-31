@@ -55,6 +55,15 @@ test.each([
   expect(deal).not.toHaveBeenCalled();
 });
 
+test('a saved seat outside the current table stops the deal before stacking', () => {
+  const { request } = setup('traitors', 4);
+  request.opening.players[1].seat = 3;
+  start(request);
+  expect(request.done).toHaveBeenCalledExactlyOnceWith('A player has no hand zone.');
+  expect(request.stack).not.toHaveBeenCalled();
+  expect(request.dealt).toEqual({});
+});
+
 test('a missing hand or too few cards in separate packs stops the whole deal before stacking', () => {
   const { request, red, deal } = setup('traitors', 4);
   request.cards.piles = [1, 2].map(() => ({ ...request.cards.piles[0], getQuantity: () => 2 }));

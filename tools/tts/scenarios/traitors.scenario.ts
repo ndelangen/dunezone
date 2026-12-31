@@ -17,8 +17,10 @@ function privateHand(owner: Player, viewers: readonly Player[], count: number) {
   return cards;
 }
 
-// Merging gives each deck a new GUID. Locate it by its cards and the nearby
-// crest, independently of the mod's saved return records. Seat zero is supply.
+/*
+ * Merging gives each deck a new GUID. Locate it by its cards and the nearby
+ * crest, independently of the mod's saved return records. Seat zero is supply.
+ */
 const pilesBySeat = `(function()
   local piles, crests = {}, {}
   for _, piece in ipairs(getObjects()) do

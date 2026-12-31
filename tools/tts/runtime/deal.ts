@@ -2,6 +2,7 @@ import { hasHolder, inHandOrHidden, zoneCount } from './hands';
 
 const names = { traitors: 'traitor', skills: 'Leader Skill', treachery: 'Treachery', fate: 'Fate' };
 type Kind = keyof typeof names;
+type Recipient = { seat: number; count: number };
 type Target = { count: number; color: PlayerSeatColor; key: string };
 type Cards = {
   piles: GObject[];
@@ -12,7 +13,7 @@ type Cards = {
 type Request = {
   kind: Kind;
   role: string;
-  opening: { players: { seat: number; count: number }[]; count: number };
+  opening: { players: Recipient[]; count: number };
   seat?: number;
   seats: readonly PlayerSeatColor[];
   dealt: Partial<Record<string, number>>;
@@ -24,47 +25,59 @@ type Request = {
   done: (this: void, problem?: string) => void;
 };
 
-function recipients({ opening, seat, seats, dealt, kind, cards }: Request) {
-  const orders: Target[] = [];
-  // Only treachery uses each faction's own starting hand size.
-  const fixedCount = { traitors: opening.count, skills: 2, fate: 1, treachery: undefined }[kind];
-  let wanted = 0;
-  let found = false;
-  for (const row of opening.players) {
-    if (seat === undefined || seat === row.seat) {
-      found = true;
-      const key = String(row.seat);
-      const count = fixedCount ?? row.count;
-      if (count > 0 && dealt[key] === undefined) {
-        const color = seats[row.seat - 1];
-        if (!color || zoneCount(color) < 1) {
-          return 'A player has no hand zone.';
-        }
-        const present = cards.held[color] ?? 0;
-        if (present >= count) {
-          dealt[key] = present;
-        } else if (present > 0) {
-          return 'Check the deal and finish by hand.';
-        } else {
-          orders.push({ count, color, key });
-          wanted += count;
-        }
-      }
-    }
+function orderFor({ opening, seats, dealt, kind, cards }: Request, row: Recipient): Target | string | undefined {
+  const key = String(row.seat);
+  const count = { traitors: opening.count, skills: 2, fate: 1, treachery: row.count }[kind];
+  if (count <= 0 || dealt[key] !== undefined) {
+    return;
   }
-  return found ? { orders, wanted } : 'Choose a faction at this table.';
+  const color = seats[row.seat - 1];
+  if (zoneCount(color) < 1) {
+    return 'A player has no hand zone.';
+  }
+  const present = cards.held[color] ?? 0;
+  if (present >= count) {
+    dealt[key] = present;
+    return;
+  }
+  if (present > 0) {
+    return 'Check the deal and finish by hand.';
+  }
+  return { count, color, key };
 }
 
-function shortDeck({ seat, dealt, cards, kind, opening }: Request) {
-  // Only quote a single public pile before the first deal. Later counts can reveal hands.
-  if (
-    seat !== undefined ||
-    Object.values(dealt).some((n) => n !== undefined) ||
-    cards.piles.length !== 1 ||
-    inHandOrHidden(cards.piles[0])
-  ) {
+function recipients(request: Request) {
+  const { opening, seat } = request;
+  const players = seat === undefined ? opening.players : opening.players.filter((row) => row.seat === seat);
+  if (players.length === 0) {
+    return 'Choose a faction at this table.';
+  }
+  const orders: Target[] = [];
+  for (const row of players) {
+    const order = orderFor(request, row);
+    if (typeof order === 'string') {
+      return order;
+    }
+    if (order) {
+      orders.push(order);
+    }
+  }
+  return orders;
+}
+
+/* Only quote a single public pile before the first deal. Later counts can reveal hands. */
+function canShowCount({ seat, dealt, cards }: Request) {
+  if (seat !== undefined || cards.piles.length !== 1) {
+    return false;
+  }
+  return !Object.values(dealt).some((n) => n !== undefined) && !inHandOrHidden(cards.piles[0]);
+}
+
+function shortDeck(request: Request) {
+  if (!canShowCount(request)) {
     return 'There are too few cards. Check the deck and finish by hand.';
   }
+  const { cards, kind, opening } = request;
   const supply = `The ${names[kind]} deck has ${cards.count} ${cards.count === 1 ? 'card' : 'cards'}. `;
   if (kind === 'traitors' && cards.count >= opening.players.length) {
     const each = Math.floor(cards.count / opening.players.length);
@@ -73,39 +86,38 @@ function shortDeck({ seat, dealt, cards, kind, opening }: Request) {
   return supply + 'Deal by hand or skip this deck.';
 }
 
-export function start(request: Request) {
-  const { cards, kind, dealt, done, role } = request;
-  const plan = recipients(request);
-  if (typeof plan === 'string') {
-    return done(plan);
-  }
-  const { orders, wanted } = plan;
-  if (wanted === 0) {
-    return done();
-  }
+function preparePile(request: Request, orders: Target[]) {
+  const { cards, kind, role } = request;
+  const wanted = orders.reduce((total, order) => total + order.count, 0);
   if (wanted > cards.count) {
-    return done(shortDeck(request));
+    return shortDeck(request);
   }
   if (kind === 'treachery' && cards.piles.length !== 1) {
-    return done('Stack the treachery deck first.');
+    return 'Stack the treachery deck first.';
   }
-  const pile = request.stack(cards, role);
-  if (!pile) {
-    return done('Stack the cards together first.');
+  return request.stack(cards, role) ?? 'Stack the cards together first.';
+}
+
+function canDraw(piece: GObject | undefined): piece is GObject {
+  if (!piece || piece.isDestroyed()) {
+    return false;
   }
-  let total = cards.count;
+  if (piece.getLock() || !piece.is_face_down) {
+    return false;
+  }
+  return !hasHolder(piece.held_by_color);
+}
+
+function dealFrom(request: Request, pile: GObject, orders: Target[]) {
+  const { kind, dealt, done, role } = request;
+  let total = request.cards.count;
   const wasDeck = total > 1;
 
   function ready(piece: GObject | undefined): piece is GObject {
-    return (
-      piece !== undefined &&
-      !piece.isDestroyed() &&
-      !piece.getLock() &&
-      piece.is_face_down &&
-      !hasHolder(piece.held_by_color) &&
-      request.count(piece, role) === total &&
-      Math.max(1, piece.getQuantity()) === total
-    );
+    if (!canDraw(piece)) {
+      return false;
+    }
+    return request.count(piece, role) === total && Math.max(1, piece.getQuantity()) === total;
   }
 
   function send(piece: GObject, target: Target) {
@@ -113,7 +125,7 @@ export function start(request: Request) {
       done('Check the last deal and finish by hand.');
       return false;
     }
-    // A save can outlive the native deal callback. Reserve the seat before issuing it.
+    /* A save can outlive the native deal callback. Reserve the seat before issuing it. */
     dealt[target.key] = target.count;
     if (piece.deal(target.count, target.color) === false) {
       dealt[target.key] = undefined;
@@ -128,25 +140,21 @@ export function start(request: Request) {
     Wait.frames(() => done(), 30);
   }
 
-  function distribute() {
-    if (!ready(pile)) {
-      return done('Check the deck before continuing.');
+  function sendLastCard(target: Target) {
+    const [last, problem] = request.rescan();
+    if (last?.count !== 1 || last.held[target.color] !== undefined) {
+      return done(problem ?? 'Check the last card and finish by hand.');
     }
-    if (kind !== 'treachery' && wasDeck) {
-      pile.shuffle();
+    if (send(last.piles[0], target)) {
+      complete();
     }
+  }
+
+  function sendOrders() {
     for (const target of orders) {
       if (total === 1 && wasDeck) {
-        // The deck can disappear a few frames before its last card appears on the table.
-        Wait.frames(() => {
-          const [last, problem] = request.rescan();
-          if (!last || last.count !== 1 || last.held[target.color] !== undefined) {
-            return done(problem ?? 'Check the last card and finish by hand.');
-          }
-          if (send(last.piles[0], target)) {
-            complete();
-          }
-        }, 30);
+        /* The deck can disappear a few frames before its last card appears on the table. */
+        Wait.frames(() => sendLastCard(target), 30);
         return;
       }
       if (!send(pile, target)) {
@@ -156,13 +164,40 @@ export function start(request: Request) {
     complete();
   }
 
-  if (kind === 'treachery') {
-    return distribute();
+  function distribute() {
+    if (!ready(pile)) {
+      return done('Check the deck before continuing.');
+    }
+    if (kind !== 'treachery' && wasDeck) {
+      pile.shuffle();
+    }
+    sendOrders();
   }
-  Wait.frames(() => {
+
+  function moveToCenter() {
     if (!ready(pile)) {
       return done('Stack the cards face down first.');
     }
     request.home(pile, () => Wait.frames(distribute, 12));
-  }, 4);
+  }
+
+  if (kind === 'treachery') {
+    return distribute();
+  }
+  Wait.frames(moveToCenter, 4);
+}
+
+export function start(request: Request) {
+  const orders = recipients(request);
+  if (typeof orders === 'string') {
+    return request.done(orders);
+  }
+  if (orders.length === 0) {
+    return request.done();
+  }
+  const pile = preparePile(request, orders);
+  if (typeof pile === 'string') {
+    return request.done(pile);
+  }
+  dealFrom(request, pile, orders);
 }

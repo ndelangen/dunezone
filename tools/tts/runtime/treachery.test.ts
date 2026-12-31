@@ -23,6 +23,15 @@ test('overlapping zones count a card once, even while a deck also lists it', () 
   expect(held('Plum', 'extra').found).toBe(false);
 });
 
+test('two zones sharing a deck count both unnamed members once each', () => {
+  const stack = {
+    type: 'Deck',
+    getObjects: () => [{ guid: '', gm_notes: role }, { gm_notes: role }],
+  };
+  vi.stubGlobal('Player', { Red: { getHandCount: () => 2, getHandObjects: () => [stack] } });
+  expect(held('Red')).toEqual({ total: 2, found: false, seen: {} });
+});
+
 test('an unassigned bonus card uses the deck index to find prior copies of the same face', () => {
   const stack = {
     type: 'Deck',

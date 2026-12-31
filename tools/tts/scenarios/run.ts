@@ -8,7 +8,7 @@ if (!checkout || !save || options.includes('--')) {
   throw new Error('Usage: node tools/tts/scenarios/run.ts <simulator-checkout> <save.json> [runner options]');
 }
 
-// The runner and the scenarios must resolve the same TypeScript API.
+/* The runner and the scenarios must resolve the same TypeScript API. */
 const simulator = resolve(checkout);
 const work = mkdtempSync(join(tmpdir(), 'dune-scenarios-'));
 try {

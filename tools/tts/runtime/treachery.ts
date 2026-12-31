@@ -30,19 +30,31 @@ export function cardsIn(pile?: GObject): Card[] {
   return cards;
 }
 
-function visitCards(color: PlayerSeatColor, withFaces: boolean, visit: (guid?: string, face?: number) => void) {
+type Visit = (guid?: string, face?: number) => void;
+
+function visitDeck(piece: GObject, withFaces: boolean, visit: Visit) {
+  const data = withFaces ? piece.getData() : undefined;
+  const entries = deckMembers(piece);
+  for (let i = 0; i < entries.length; i++) {
+    const member: ObjectData & { GMNotes?: string } = entries[i];
+    if (counts(member.gm_notes ?? member.GMNotes)) {
+      visit(member.guid, data && faceAt(data, member.index ?? i));
+    }
+  }
+}
+
+function visitCards(color: PlayerSeatColor, withFaces: boolean, visit: Visit) {
+  /* Deck members may not have GUIDs yet. Scan each physical deck once across overlapping zones. */
+  const scanned: GObject[] = [];
   visitHand(color, (piece) => {
+    if (scanned.includes(piece)) {
+      return;
+    }
+    scanned.push(piece);
     if (piece.type === 'Card' && counts(piece.getGMNotes())) {
       visit(piece.getGUID(), withFaces ? piece.getData().CardID : undefined);
     } else if (piece.type === 'Deck') {
-      const data = withFaces ? piece.getData() : undefined;
-      const entries = deckMembers(piece);
-      for (let i = 0; i < entries.length; i++) {
-        const member: ObjectData & { GMNotes?: string } = entries[i];
-        if (counts(member.gm_notes ?? member.GMNotes)) {
-          visit(member.guid, data && faceAt(data, member.index ?? i));
-        }
-      }
+      visitDeck(piece, withFaces, visit);
     }
   });
 }

@@ -38,6 +38,9 @@ const config: KnipConfig = {
         'content/gf9/authoring.ts',
         /* esbuild bundles the load runner by filename before the isolated stack launches it. */
         'scripts/play-load/run.ts',
+        /* Node starts the runner. The headless simulator discovers each scenario by filename. */
+        'tools/tts/scenarios/run.ts',
+        'tools/tts/scenarios/*.scenario.ts',
         /* A service worker, registered by its URL from .storybook/storyImages.ts. */
         'workers/storybook/story-images.sw.ts',
         /* The speech worker imports these pinned adapters by their content-addressed runtime URLs. */
@@ -65,6 +68,8 @@ const config: KnipConfig = {
         'application-ssr-runtime': ['node_modules/@tanstack/react-start/dist/esm/default-entry/server.js'],
       },
       ignoreDependencies: [
+        /* The runner links the caller's simulator checkout into the temporary scenario directory. */
+        'tts-simulator',
         /* scripts/oxlint-local-plugin.test.ts runs the oxlint binary by path; `vp lint` covers the lint scripts. */
         'oxlint',
         /* Oxlint loads it for `typeAware` lint; nothing imports it. */

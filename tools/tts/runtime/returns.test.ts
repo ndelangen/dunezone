@@ -84,6 +84,32 @@ test('a player can return cards for another seat, including to sector zero', () 
   }
 });
 
+test('a normal shield determines ownership even when other private zones overlap it', () => {
+  const { play, returns } = setup();
+  const piece = card('overlap');
+  piece.getZones = () =>
+    [{ FogColor: 'White', FogReverseHiding: true }, { FogColor: 'Grey' }, { FogColor: 'Red' }].map(
+      (data) => ({ type: 'FogOfWarTrigger', getData: () => data }) as GObject
+    );
+  returns.pick(play, piece, 'White');
+  expect(returns.inTransit(piece)).toBe('Red');
+  returns.drop(play, piece);
+  expect(play.opening).not.toHaveProperty('returned');
+});
+
+test('an unassigned private zone protects a card and lets its holder withdraw it', () => {
+  const { play, returns } = setup();
+  const piece = card('hidden');
+  const zone = { type: 'Hand', getData: () => ({ FogColor: 'Black' }) } as GObject;
+  piece.held_by_color = 'Red';
+  returns.withdraw(play, zone, piece);
+  expect(returns.inTransit(piece)).toBe('Red');
+  piece.getZones = () => [zone];
+  piece.held_by_color = undefined;
+  returns.drop(play, piece);
+  expect(play.opening).not.toHaveProperty('returned');
+});
+
 test('a skill leaves the shield face down and stays where the player dropped it', () => {
   const { play, returns, take, flush } = setup();
   const skill = card('skill', 'dz:supply:leaderSkills');
