@@ -16,3 +16,8 @@ export * as battlePlace from './battlePlace';
 export { createRevealSpace } from './revealSpace';
 export { createRevealFan } from './revealFan';
 export * as motion from './motion';
+export { createFlat } from './flat';
+export * as prompt from './prompt';
+export { createDraftLayout } from './draftLayout';
+export { createSetupProgress } from './setupProgress';
+export { draftCatalogue } from './draftCatalogue';

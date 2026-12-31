@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Background, CanonicalFactionStoredObject } from '../factions/schema';
 import { nameWithVariant } from '../factions/variantName';
 import { actionKindGuard } from './actionKinds';
+import { familyOf } from './draftFamily';
 import { tableCountSchema, tableIdentitySchema, tableSeatSchema } from './schema';
 
 /*
@@ -92,11 +93,6 @@ export const draftActionSchema = z.discriminatedUnion('kind', [
 export type DraftAction = z.infer<typeof draftActionSchema>;
 
 export const isDraftAction = actionKindGuard(draftActionSchema);
-
-/** A row's Faction, or the row itself when it names none. */
-function familyOf(faction: DraftFaction): string {
-  return faction.familyId ?? faction.id;
-}
 
 /** The Faction a row is a variant of; a row stored before rows named it, or gone from the catalogue, stands for itself. */
 export function factionOf(draft: DraftState, factionId: string): string {

@@ -90,7 +90,7 @@ end
 -- which can bring a seemingly unrelated crest into a visible family.
 function Draft.hasArtwork(data)
     if not data.factions or not data.files then return false end
-    for _, family in ipairs(Families.catalogue(data.factions)) do
+    for _, family in ipairs(runtime.draftCatalogue(data.factions).families) do
         if family.linked then
             for _, row in ipairs(family.rows) do
                 if not data.files[row.token] then return false end
@@ -110,7 +110,8 @@ end
 function Draft.prepare(s, saved)
     s.allFactions = saved ~= nil and saved.allFactions == true
     s.browsePage = saved and saved.browsePage
-    s.families, s.lookup = Families.catalogue(s.rules.factions, saved)
+    local catalogue = runtime.draftCatalogue(s.rules.factions, saved)
+    s.families, s.lookup = catalogue.families, catalogue.lookup
     for _, family in ipairs(s.families) do family.search = searchIndex(family) end
     paginate(s, saved and saved.search or "", saved and saved.page)
 end

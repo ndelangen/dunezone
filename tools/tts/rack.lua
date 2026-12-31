@@ -1,4 +1,4 @@
--- Only physical crests live here. Draft choices and deal odds come from Families.
+-- Only physical crests live here. Draft choices and deal odds come from the catalogue.
 local Rack = {exitDuration = 0.18}
 local parked, leaving = {}, {}
 -- TTS numbers states from one. The active face is the main object, so
