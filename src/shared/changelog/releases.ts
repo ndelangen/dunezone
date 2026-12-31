@@ -64,9 +64,9 @@ export const RELEASES: Release[] = [
         text: 'Everyone can see what the host is loading, and the draft opens as soon as the starting factions are ready.',
       },
       {
-        kind: 'improved',
+        kind: 'fixed',
         area: 'Tools',
-        text: 'The bidding and movement timers redraw fewer pieces so guests see a steadier countdown.',
+        text: 'Guests see fewer gaps in the bidding and movement rings when updates arrive at different times.',
       },
     ],
   },

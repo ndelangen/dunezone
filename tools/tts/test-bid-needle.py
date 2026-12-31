@@ -159,6 +159,22 @@ class BidNeedleTest(unittest.TestCase):
         self.assertLess(reset.getPosition().y + 10, 0)
         self.assert_clock(0)
 
+    def test_quick_counterbid_extends_the_cover_but_a_win_clears_it_immediately(self):
+        reset, clock = self.layer("reset"), self.layer("clock")
+        self.click("+")
+        self.click("Confirm")
+        self.game.Decks.tick(self.game.play, .20)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.click("+", "Red")
+        self.click("Confirm", "Red")
+        self.game.Decks.tick(self.game.play, .15)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.assert_clock(29.85)
+        self.click("Pass")
+        self.assertIn("Take", self.layer("face").xml)
+        self.assertLess(reset.getPosition().y + 10, 0)
+        self.assert_clock(0)
+
     def test_ring_stays_at_the_next_crest_while_the_hand_travels(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush() enableClock()")
         self.click("+")
