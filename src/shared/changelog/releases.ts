@@ -56,12 +56,12 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-31',
-    title: 'Send feedback from a game',
+    title: 'Send feedback, and smoother mod setup',
     changes: [
       {
         kind: 'new',
         area: 'Play',
-        text: 'Send feedback in the game menu sends your ideas, praise and annoyances privately to the developer.',
+        text: 'Tell the developer privately what you like, miss or find annoying: pick “Send feedback” in the game menu.',
       },
       { kind: 'improved', area: 'Tools', text: 'Setup explains when the host needs to allow access to dune.zone.' },
       {
