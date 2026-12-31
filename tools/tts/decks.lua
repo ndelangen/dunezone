@@ -646,7 +646,7 @@ function Decks.tick(play, delta)
     end
     bid.seconds = bid.seconds - delta
     if bid.seconds <= 0.00001 then
-        bid.seconds = 30
+        bid.seconds = Bidder.duration
         update(play, "timeout", seats[bid.turn])
     else
         BidNeedle.time(bid.seconds)
@@ -1224,7 +1224,7 @@ local function option(play, color, id)
         local untimed = command == "untimed"
         if untimed == (auction.untimed == true) then return end
         auction.untimed = untimed
-        if play.bidder then play.bidder.seconds = 30 end
+        if play.bidder then play.bidder.seconds = Bidder.duration end
         return update(play)
     end
     if play.bidder and play.bidder.manualStep then return update(play, "moderate", color, command) end

@@ -13,10 +13,27 @@ local function point(angle, radius, lift)
     return {radius*math.sin(angle), height + lift, ringRadius + radius*math.cos(angle)}
 end
 
-local function arc(lines, color, width, radius, lift, length)
-    local points, n = {}, math.max(1, math.ceil(96 * length / tau))
-    for i = 0, n do points[i+1] = point(length*i/n, radius, lift) end
-    lines[#lines+1] = {points=points, color=color, thickness=width}
+-- Keep every vertex on the same spoke while the endpoint retreats.
+local function arc(color, width, lift, length)
+    local points = {}
+    for i = 0, 95 do
+        local angle = tau*i/96
+        if angle >= length then break end
+        points[#points+1] = point(angle, 1.418, lift)
+    end
+    points[#points+1] = point(length, 1.418, lift)
+    return {points=points, color=color, thickness=width}
+end
+
+local function layer(key, yaw)
+    local piece = spawnObjectData({data={
+        Name="BlockSquare", GMNotes=clock.prefix .. key, Locked=true, Hands=false,
+        ColorDiffuse={r=0,g=0,b=0,a=0},
+        Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
+        Transform={posX=0,posY=-.5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
+    }})
+    piece.interactable = false
+    return piece
 end
 
 -- Bracket the active crest even when the last sliver of time is gone.
@@ -44,25 +61,54 @@ local function arrows()
     return lines
 end
 
-local function draw(elapsed, paused)
-    local stamp = paused and -1 or math.floor(elapsed * 5)
-    if clock.painted == stamp then return end
-    clock.painted = stamp
+local function bezel(stroke)
     local lines = arrows()
-    local color = gold
-    if paused then color = brass
-    elseif elapsed >= duration - 30 then color = amber end
-    local length = tau*(1-elapsed/duration)
-    arc(lines, brass, .205, 1.418, 0, tau)
-    arc(lines, ink, .175, 1.418, .006, tau)
-    arc(lines, color, .114, 1.418, .012, math.max(.001, length))
+    lines[#lines+1] = arc(brass, .205, 0, tau)
+    lines[#lines+1] = arc(ink, .175, .006, tau)
+    if stroke then lines[#lines+1] = stroke end
     -- Each third of the bezel represents one minute.
     for i = 0, 2 do
         local a = i*tau/3
         lines[#lines+1] = {points={point(a, 1.33, .018), point(a, 1.505, .018)}, color=ink, thickness=.05}
         lines[#lines+1] = {points={point(a, 1.36, .024), point(a, 1.48, .024)}, color=light, thickness=.018}
     end
-    clock.rim.setVectorLines(lines)
+    return lines
+end
+
+-- TTS replaces the whole list on every change. Only the countdown
+-- changes at rest. In flight, one pivot carries the complete dial.
+local function alignStroke()
+    if clock.stroke and not clock.stroke.isDestroyed() and clock.strokeYaw ~= clock.yaw then
+        clock.stroke.setRotation({0, clock.yaw, 0})
+        clock.strokeYaw = clock.yaw
+    end
+end
+
+local function draw(elapsed, paused)
+    local moving = clock.travel ~= nil
+    if not moving and (not clock.stroke or clock.stroke.isDestroyed()) then
+        clock.stroke = layer("stroke", clock.angle)
+        clock.strokeYaw, clock.painted = clock.angle, nil
+    end
+    local stamp = math.floor(elapsed * 5)
+    if paused then stamp = -1 - stamp end
+    if clock.painted == stamp and clock.combined == moving then return end
+    local color = paused and brass or (elapsed >= duration - 30 and amber or gold)
+    local stroke = arc(color, .114, .012, math.max(.001, tau*(1-elapsed/duration)))
+    if moving then
+        clock.rim.setVectorLines(bezel(stroke))
+        if not clock.combined and clock.stroke and not clock.stroke.isDestroyed() then
+            clock.stroke.setVectorLines({})
+        end
+        clock.overlap = nil
+    else
+        alignStroke()
+        clock.stroke.setVectorLines({stroke})
+        -- Give guests time to receive the stationary stroke before
+        -- taking it off the travelling dial.
+        if clock.combined then clock.overlap = .125 end
+    end
+    clock.combined, clock.painted = moving, stamp
 end
 
 local function displayName(row)
@@ -85,6 +131,7 @@ end
 
 local function stop()
     if clock.rim and not clock.rim.isDestroyed() then clock.rim.destruct() end
+    if clock.stroke and not clock.stroke.isDestroyed() then clock.stroke.destruct() end
     if clock.caption and not clock.caption.isDestroyed() then clock.caption.destruct() end
     clock = {}
 end
@@ -93,7 +140,7 @@ function MoveClock.restore()
     stop()
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
-        if tag == "dz:movement:rim" or tag == "dz:movement:active"
+        if tag == "dz:movement:rim" or tag == "dz:movement:stroke" or tag == "dz:movement:active"
             or tag == "dz:battleTurn:rim" or tag == "dz:battleTurn:active" then piece.destruct() end
     end
 end
@@ -113,16 +160,10 @@ end
 local function aim(play)
     local yaw = Ring.rotation(play, play.order[clock.id].seat)
     if not clock.rim or clock.rim.isDestroyed() then
-        clock.rim = spawnObjectData({data={
-            Name="BlockSquare", GMNotes=clock.prefix .. "rim", Locked=true, Hands=false,
-            ColorDiffuse={r=0,g=0,b=0,a=0},
-            Tooltip=false, Sticky=false, DragSelectable=false, Snap=false, Grid=false,
-            Transform={posX=0,posY=-.5,posZ=0,rotX=0,rotY=yaw,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
-        }})
-        clock.rim.interactable = false
-        if clock.turns.battle then clock.rim.setVectorLines(arrows()) end
+        clock.rim = layer("rim", yaw)
+        clock.rim.setVectorLines(clock.turns.battle and arrows() or bezel())
         clock.angle, clock.travel = yaw, nil
-        clock.painted = nil
+        clock.combined, clock.painted = false, nil
     elseif clock.yaw == yaw and clock.storm == play.storm then
         return
     else
@@ -140,12 +181,12 @@ local function rotate(delta)
     if not move then return end
     move.elapsed = move.elapsed + delta
     local t = move.elapsed / move.seconds
+    -- Move the empty pivot midway, well after its old line disappears.
+    if t >= .5 then alignStroke() end
     if t >= 1 then
         clock.angle, clock.travel = clock.yaw, nil
     else
-        -- Cubic Bézier with zero speed at each end, evaluated in angle space.
-        local eased = t*t*(3 - 2*t)
-        clock.angle = (move.from + move.delta*eased) % 360
+        clock.angle = Motion.sweep(move.from, move.delta, t)
     end
     clock.rim.setRotation({0, clock.angle, 0})
 end
@@ -165,7 +206,6 @@ function MoveClock.show(play, id, restart)
     turns.elapsed = turns.elapsed or {}
     local key = tostring(row.seat)
     turns.elapsed[key] = restart and 0 or turns.elapsed[key] or 0
-    clock.painted = nil
     draw(turns.elapsed[key], paused(play))
 end
 
@@ -175,6 +215,13 @@ function MoveClock.tick(play, delta)
     if clock.rim.isDestroyed() then aim(play) end
     rotate(delta)
     if turns.battle then return end
+    if clock.overlap then
+        clock.overlap = clock.overlap - delta
+        if clock.overlap <= 0 then
+            clock.rim.setVectorLines(bezel())
+            clock.overlap = nil
+        end
+    end
     local row = play.order[id]
     local key = tostring(row.seat)
     local before = turns.elapsed[key]

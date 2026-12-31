@@ -215,6 +215,12 @@ function Motion.unpark(object, position, rotation)
     object.setInvisibleTo({})
 end
 
+-- The caller chooses the path around the table. Cubic Bézier easing
+-- brings the pointer to rest at both ends without a mid-turn speed spike.
+function Motion.sweep(start, delta, t)
+    return (start + delta*t*t*(3 - 2*t)) % 360
+end
+
 -- Drive every moving piece from the same clock, including after a slow frame.
 -- A cancelled piece never calls finish on the object that replaced it.
 function Motion.run(delay, duration, update, finish)

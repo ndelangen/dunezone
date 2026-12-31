@@ -1,10 +1,10 @@
-local Bidder = {maximum = 999}
+local Bidder = {maximum = 999, duration = 30}
 local gold, mint = Pieces.tint("#F5C572"), Pieces.tint("#87DFD6")
 local pointed, choosing
 local paying = {}
 
 local function open(lot, first)
-    return {lot = lot, opener = first, turn = first, amount = 0, passed = {}, offers = {}, seconds = 30}
+    return {lot = lot, opener = first, turn = first, amount = 0, passed = {}, offers = {}, seconds = Bidder.duration}
 end
 
 local function pointAt(station, raised)
@@ -54,7 +54,7 @@ local function chooseOpener(play, bid, seat, eligible)
     if bid.high and not bid.turn then
         auction.nextOpener = {seat = seat, step = play.phaseStep, lot = bid.lot}
     elseif seat ~= bid.turn and Bidder.canOpen(play, bid) then
-        bid.opener, bid.turn, bid.seconds = seat, seat, 30
+        bid.opener, bid.turn, bid.seconds = seat, seat, Bidder.duration
     end
 end
 
@@ -93,7 +93,7 @@ local function advance(play, bid, eligible, action)
         if seat ~= bid.high and not bid.passed[tostring(seat)] then remaining[seat] = station end
     end
     bid.turn = Bidder.nextSeat(play, remaining, bid.turn)
-    bid.seconds = 30
+    bid.seconds = Bidder.duration
     return event
 end
 
@@ -137,7 +137,7 @@ local function moderate(play, bid, eligible, command, color)
         else
             if bid.start then event = advance(play, bid, eligible) end
             bid.passed[tostring(seat)] = nil
-            bid.turn, bid.seconds = seat, 30
+            bid.turn, bid.seconds = seat, Bidder.duration
             event = event or {kind="back", seat=seat}
         end
     end
@@ -378,7 +378,7 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
     play.bidder = bid
     if opened then play.auction.nextOpener = nil end
     if not bid.turn then bid.paused = nil end
-    if bid.lot then bid.seconds = bid.seconds or 30 end
+    if bid.lot then bid.seconds = bid.seconds or Bidder.duration end
     -- Let a lone bidder edit their price. If a challenger joins and then
     -- leaves or fills their hand, the standing bid wins immediately.
     if bid.start and not bid.paused then bid.start.solo = not contested(bid, eligible) end
