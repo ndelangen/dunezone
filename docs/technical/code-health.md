@@ -159,6 +159,8 @@ React stays below 19.3 while the installed Fiber and Drei releases require that 
 Storybook and Vitest share an approval group to keep the browser runner and coverage peers aligned
 with the router patch.
 These groups keep patch-dependent upgrades from holding the routine batch for approval.
+Ranges in `package.json` move up with each update (`rangeStrategy: bump`), so a release inside an
+existing `^` range still reaches the lockfile instead of staying unnoticed.
 Major upgrades and packages with checked-in patches need approval in the Dependency Dashboard.
 Oxlint and Satori also need approval and stay outside the routine batch. Oxlint upgrades need review
 against the existing rules; Satori upgrades need native Worker verification and a look at the

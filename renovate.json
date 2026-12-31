@@ -10,6 +10,7 @@
   "dependencyDashboard": {
     "enabled": true
   },
+  "rangeStrategy": "bump",
   "separateMajorMinor": false,
   "separateMultipleMajor": false,
   "vulnerabilityAlerts": {
