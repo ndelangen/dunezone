@@ -94,20 +94,16 @@ local function draw(elapsed, paused)
     if paused then stamp = -1 - stamp end
     if clock.painted == stamp and clock.combined == moving then return end
     local color = paused and brass or (elapsed >= duration - 30 and amber or gold)
-    local stroke = arc(color, .114, .012, math.max(.001, tau*(1-elapsed/duration)))
+    local stroke = arc(color, .114, moving and .013 or .012, math.max(.001, tau*(1-elapsed/duration)))
     if moving then
         clock.rim.setVectorLines(bezel(stroke))
-        if not clock.combined and clock.stroke and not clock.stroke.isDestroyed() then
-            clock.stroke.setVectorLines({})
-        end
-        clock.overlap = nil
     else
         alignStroke()
         clock.stroke.setVectorLines({stroke})
-        -- Give guests time to receive the stationary stroke before
-        -- taking it off the travelling dial.
-        if clock.combined then clock.overlap = .125 end
     end
+    -- At both ends of a move, give guests time to receive the new
+    -- stroke while the two pivots still point at the same crest.
+    if clock.combined ~= moving then clock.overlap = .125 end
     clock.combined, clock.painted = moving, stamp
 end
 
@@ -163,7 +159,7 @@ local function aim(play)
         clock.rim = layer("rim", yaw)
         clock.rim.setVectorLines(clock.turns.battle and arrows() or bezel())
         clock.angle, clock.travel = yaw, nil
-        clock.combined, clock.painted = false, nil
+        clock.combined, clock.painted, clock.overlap = false, nil, nil
     elseif clock.yaw == yaw and clock.storm == play.storm then
         return
     else
@@ -177,6 +173,18 @@ local function aim(play)
 end
 
 local function rotate(delta)
+    if clock.overlap then
+        clock.overlap = clock.overlap - delta
+        if clock.overlap > 0 then return end
+        -- Only travel uses the leftover time. The turn clock keeps
+        -- counting the full frame, including the overlap.
+        delta, clock.overlap = -clock.overlap, nil
+        if not clock.combined then
+            clock.rim.setVectorLines(bezel())
+        elseif clock.stroke and not clock.stroke.isDestroyed() then
+            clock.stroke.setVectorLines({})
+        end
+    end
     local move = clock.travel
     if not move then return end
     move.elapsed = move.elapsed + delta
@@ -215,13 +223,6 @@ function MoveClock.tick(play, delta)
     if clock.rim.isDestroyed() then aim(play) end
     rotate(delta)
     if turns.battle then return end
-    if clock.overlap then
-        clock.overlap = clock.overlap - delta
-        if clock.overlap <= 0 then
-            clock.rim.setVectorLines(bezel())
-            clock.overlap = nil
-        end
-    end
     local row = play.order[id]
     local key = tostring(row.seat)
     local before = turns.elapsed[key]
