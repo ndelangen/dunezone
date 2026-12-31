@@ -124,9 +124,9 @@ test('every shield precedes the first wheel and the longest station receives its
     shield: { plan: (group, row, place) => place(group, data('shield' + row.seat), 0, 0, row.seat - 1) },
     wheel: { plan: (group, row, place) => place(group, data('wheel' + row.seat), 0, 0, row.seat - 1) },
   });
-  const definition = { data: { rules: {} } };
+  const definition = { cardbacks: {}, data: { leaders: [], troops: [], rules: { spiceCount: 0 } } };
   const [pieces, roster, warnings] = plan(
-    { territories: [] },
+    { name: 'Board', territories: [], sectors: [] },
     [
       { seat: 4, variant: { name: 'A' }, definition, extras: [data('dz:troop:4:1')] },
       { seat: 2, variant: { name: 'B', variantName: 'V' }, definition, extras: [] },

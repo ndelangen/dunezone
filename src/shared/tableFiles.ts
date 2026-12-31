@@ -1,19 +1,25 @@
-export const TABLE_FILE_PREFIX = '/published/files/';
+import { TABLE_FILE_PREFIX, tableFileAddress } from './tableFilePath';
+
+export { TABLE_FILE_PREFIX };
+
 /** Play asks for visible faces in batches. The Workshop starter receives the same paths with its catalogue. */
 export const TABLE_FILE_RESOLVE_PATH = TABLE_FILE_PREFIX + 'resolve';
 export const TABLE_FILE_BATCH_SIZE = 40;
 
 const extensions = ['jpg', 'png', 'webp', 'obj', 'pdf'] as const;
 export type TableFileExtension = (typeof extensions)[number];
-const filePattern = new RegExp(String.raw`^${TABLE_FILE_PREFIX}([a-f0-9]{64})\.(${extensions.join('|')})$`);
 
 export function parseTableFilePath(value: string) {
-  const match = filePattern.exec(value);
-  return match ? { hash: match[1]!, extension: match[2] as TableFileExtension } : null;
+  const address = tableFileAddress(value);
+  if (!address) {
+    return null;
+  }
+  const extension = extensions.find((kind) => kind === address.extension);
+  return extension ? { hash: address.hash, extension } : null;
 }
 
 export function isTableFilePath(value: string) {
-  return filePattern.test(value);
+  return parseTableFilePath(value) !== null;
 }
 
 export function tableFilePath(hash: string, extension: TableFileExtension) {

@@ -1,3 +1,5 @@
+import { nativeTextOffset } from './label';
+
 type Services = {
   model: (this: void, path: string) => string;
   tint: (this: void, hex: string) => ColorLettersGuaranteed;
@@ -62,8 +64,7 @@ export function createFlat({ model, tint, action }: Services) {
   }
 
   function caption(text: string, x: number, z: number) {
-    const descender = ['f', 'g', 'j', 'p', 'q', 'y'].some((letter) => text.includes(letter));
-    const offset = action.size * (descender ? 0.01095 : 0.00935);
+    const offset = nativeTextOffset(text, action.size);
     return {
       Name: '3DText',
       Locked: true,

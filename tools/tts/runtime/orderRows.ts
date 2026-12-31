@@ -1,4 +1,5 @@
 import { asciiWords, stripMarkup } from './label';
+import { isMeshPath } from './meshPaths';
 
 type Named = { name: string };
 type Art = { token?: string; color?: string };
@@ -31,20 +32,7 @@ function fremen(name: string) {
 }
 
 function troopPath(path: unknown) {
-  const prefix = '/obj/troop/';
-  if (typeof path !== 'string' || !path.startsWith(prefix) || !path.endsWith('.obj')) {
-    return;
-  }
-  const name = path.slice(prefix.length, -4);
-  const allowed = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-';
-  for (let i = 0; i < name.length; i++) {
-    if (!allowed.includes(name[i])) {
-      return;
-    }
-  }
-  if (name.length > 0) {
-    return path;
-  }
+  return isMeshPath(path) && path.startsWith('/obj/troop/') ? path : undefined;
 }
 
 export function prepare(kits: Kit[], lookup?: Families): Row[] {

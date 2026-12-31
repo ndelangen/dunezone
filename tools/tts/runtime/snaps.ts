@@ -2,20 +2,15 @@ import { TABLE_SECTOR_COUNT } from '../../../src/shared/play/tableSettings';
 import { wrap } from './animation';
 import { beforeForces, slotTag } from './layout';
 import type { OpeningLayout } from './layout';
+import type { createLeaders, Slot } from './leaders';
 import { taggedSeat } from './ring';
 import type { createRing } from './ring';
 import { vector } from './vector';
-
-type Slot = { index: number; owner: PlayerSeatColor; x: number; z: number; yaw: number };
 type Services = {
   seats: (this: void) => readonly PlayerSeatColor[];
   snap: ReturnType<typeof createRing>['snap'];
   identity: (this: void, piece: GObject) => LuaMultiReturn<[] | [number, string]>;
-  leaders: {
-    slots: (this: void, seat: number) => Record<string, Slot> | undefined;
-    slotFor: (this: void, piece: GObject) => Slot | undefined;
-    covered: (this: void, slot: Slot, zone: GObject | undefined, zones: GObject[]) => boolean;
-  };
+  leaders: Pick<ReturnType<typeof createLeaders>, 'slots' | 'slotFor' | 'covered'>;
 };
 type Play = OpeningLayout & {
   count: number;

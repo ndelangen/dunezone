@@ -1,6 +1,8 @@
 import { hasHolder, isHandOrHidden } from './hands';
 import * as motion from './motion';
 import { digits, extraPlate, oldLabel, plateIndex, plateSeat, recipient, well } from './spiceTags';
+import { position as setPosition } from './stationModel';
+import type { Unplaced } from './stationModel';
 
 type Point = { x: number; z: number };
 type Seat = { seat: number; centered?: boolean };
@@ -19,7 +21,7 @@ export type Spot = Point & {
   busy?: boolean;
   blocked?: boolean;
 };
-type Place = (this: void, data: GObjectData, across: number, depth: number) => void;
+type Place = (this: void, data: Unplaced, across: number, depth: number) => void;
 type Services = {
   table: {
     reserveDepth: number;
@@ -30,7 +32,7 @@ type Services = {
     covers: (this: void, zone: GObject, point: Point, inset: number) => boolean;
   };
   medal: {
-    reserve: (this: void, troop: { vector: string }, diameter: number) => GObjectData;
+    reserve: (this: void, troop: { vector: string }, diameter: number) => Unplaced;
     snap: (this: void, plate: GObject, tag: string, yaw: number) => void;
   };
   matches: (this: void, url: string | undefined, path: string) => boolean;
@@ -174,10 +176,7 @@ export function createSpiceSpot({ table, medal, matches }: Services) {
     }
     const t = data.Transform;
     const scale = table.scale(play.count);
-    t.posX = point.x;
-    t.posY = 0.51;
-    t.posZ = point.z;
-    t.rotY = table.seatYaw(play.count, seat);
+    setPosition(data, point.x, 0.51, point.z, table.seatYaw(play.count, seat));
     t.scaleX *= scale;
     t.scaleY *= scale;
     t.scaleZ *= scale;

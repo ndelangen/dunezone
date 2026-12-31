@@ -53,3 +53,9 @@ export function asciiWords(text: string) {
   }
   return name;
 }
+
+/** TTS places the 3DText origin above the first line of ink. */
+export function nativeTextOffset(text: string, size: number, lines = 1) {
+  const descender = ['f', 'g', 'j', 'p', 'q', 'y'].some((letter) => text.includes(letter));
+  return size * ((descender ? 0.01095 : 0.00935) + (lines - 1) * 0.0125);
+}

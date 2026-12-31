@@ -1,5 +1,6 @@
 import { deckMembers } from './hands';
 import { below } from './motion';
+import { cardSheet, transform } from './prints';
 
 /* Search shows the bottom face. Only the marked card can hide it without changing the order. */
 export const cover = 'dz:double-back';
@@ -36,18 +37,8 @@ export function doubleBack(back: string, nextDeckId: NextDeckId) {
     GMNotes: cover,
     HideWhenFaceDown: true,
     CardID: index * 100,
-    Transform: { posX: 0, posY: 0, posZ: 0, rotX: 0, rotY: 180, rotZ: 180, scaleX: 0.9, scaleY: 0.9, scaleZ: 0.9 },
-    CustomDeck: {
-      [String(index)]: {
-        FaceURL: back,
-        BackURL: back,
-        NumWidth: 1,
-        NumHeight: 1,
-        BackIsHidden: true,
-        UniqueBack: false,
-        Type: 0,
-      },
-    },
+    Transform: transform(0.9, true),
+    CustomDeck: { [String(index)]: cardSheet(back, back) },
   } satisfies GObjectData;
 }
 

@@ -1,0 +1,175 @@
+const site = 'https://dune.zone';
+const factions = '/published/factions/';
+const suffix = '/sheet.pdf';
+export const idChars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const versionChars = idChars + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ.~_%-';
+
+export function containsOnly(value: string, chars: string) {
+  for (let i = 0; i < value.length; i++) {
+    if (!chars.includes(value[i])) {
+      return false;
+    }
+  }
+  return value.length > 0;
+}
+
+export function factionId(id: unknown): id is string {
+  return typeof id === 'string' && id.length === 32 && containsOnly(id, idChars);
+}
+
+export const sheetTag = 'dz:sheet:';
+
+// Two factions can publish identical files. Use the memo first, then try the old canonical URL.
+export function savedId(memo = '', url = '') {
+  if (memo.startsWith(sheetTag)) {
+    const id = memo.slice(sheetTag.length);
+    if (containsOnly(id, idChars)) {
+      return id;
+    }
+  }
+  const prefix = site + factions;
+  const end = url.indexOf(suffix, prefix.length);
+  if (url.startsWith(prefix) && end > prefix.length) {
+    const id = url.slice(prefix.length, end);
+    if (containsOnly(id, idChars)) {
+      return id;
+    }
+  }
+}
+
+// A draft can name an edition only under this faction's publication path.
+export function draftUrl({ id, sheet }: { id?: string; sheet?: unknown }) {
+  if (!factionId(id)) {
+    return;
+  }
+  const path = factions + id + suffix;
+  if (sheet === undefined) {
+    return site + path;
+  }
+  const prefix = path + '?v=';
+  if (typeof sheet === 'string' && sheet.startsWith(prefix) && containsOnly(sheet.slice(prefix.length), versionChars)) {
+    return site + sheet;
+  }
+}
+
+type Reader = (this: void, url?: string) => void;
+type Request = {
+  readers: Partial<Record<string, Reader>>;
+  previewUrl?: string;
+  checkingEdition?: boolean;
+};
+export type ResolveFile = (this: void, url: string, files?: Record<string, unknown>) => string;
+
+// Older publishers expose the current edition through the PDF's ETag.
+export function currentUrl(
+  url: string,
+  response: Pick<WebRequest, 'is_error' | 'response_code' | 'getResponseHeader'>
+) {
+  if (response.is_error || response.response_code !== 200) {
+    return;
+  }
+  const mime = response.getResponseHeader?.('Content-Type');
+  if (mime && mime !== '' && !mime.toLowerCase().startsWith('application/pdf')) {
+    return;
+  }
+  const etag = response.getResponseHeader?.('ETag') ?? '';
+  const version = etag.slice(1, -1);
+  if (etag.startsWith('"') && etag.endsWith('"') && containsOnly(version, '0123456789abcdefABCDEF-')) {
+    return url + '?v=' + version;
+  }
+  return url;
+}
+
+function resolvedUrl(url: string, response: WebRequest, resolve: ResolveFile) {
+  if (response.is_error || response.response_code !== 200 || response.text === undefined) {
+    return;
+  }
+  let data;
+  try {
+    data = JSON.decode<{ files?: Record<string, unknown> }>(response.text);
+  } catch {
+    return;
+  }
+  if (data && typeof data === 'object' && data.files && typeof data.files === 'object') {
+    const href = resolve(url, data.files);
+    if (href !== url) {
+      return href;
+    }
+  }
+}
+
+// Readers of the same faction share one request. Reuse resolved files until the next load.
+export function sheetUrls(resolve: ResolveFile) {
+  let requests: Partial<Record<string, Request>> = {};
+  let resolved: Partial<Record<string, string>> = {};
+
+  function cancel(key: string, id?: string) {
+    const request = id !== undefined && requests[id];
+    if (request) {
+      delete request.readers[key];
+    }
+  }
+
+  function reset(reload: boolean) {
+    requests = {};
+    if (reload) {
+      resolved = {};
+    }
+  }
+
+  function lookup(id: string | undefined, key: string, done: Reader, draft?: string) {
+    if (!factionId(id)) {
+      return done(undefined);
+    }
+    if (resolved[id]) {
+      return done(resolved[id]);
+    }
+    const request: Request = requests[id] ?? { readers: {} };
+    if (draft && request.checkingEdition) {
+      return done(draft);
+    }
+    request.readers[key] = done;
+    if (draft) {
+      request.previewUrl = draft;
+    }
+    if (requests[id]) {
+      return;
+    }
+    requests[id] = request;
+
+    const finish = (href?: string) => {
+      if (requests[id] !== request) {
+        return;
+      }
+      delete requests[id];
+      for (const reader of Object.values(request.readers)) {
+        reader?.(href);
+      }
+    };
+
+    const path = factions + id + suffix;
+    const url = site + path;
+    WebRequest.get(site + '/published/files/resolve?path=' + path, (response) => {
+      if (requests[id] !== request) {
+        return;
+      }
+      resolved[id] = resolvedUrl(url, response, resolve);
+      if (resolved[id]) {
+        return finish(resolved[id]);
+      }
+      // A draft already has its edition. Only private readers need the HEAD request.
+      request.checkingEdition = true;
+      const preview = request.readers.draft;
+      if (preview) {
+        delete request.readers.draft;
+        preview(request.previewUrl);
+      }
+      if (Object.keys(request.readers).length === 0) {
+        return finish(undefined);
+      }
+      WebRequest.head(url, (reply) => finish(currentUrl(url, reply)));
+    });
+  }
+
+  return { lookup, cancel, reset };
+}

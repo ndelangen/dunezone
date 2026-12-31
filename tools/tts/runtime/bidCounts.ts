@@ -1,6 +1,7 @@
 import { bidHint } from './bidPanel';
 import type { Station as BidStation } from './bidRound';
 import type { BidKind, createBidType } from './bidType';
+import { isAssetName } from './meshPaths';
 
 export type BidRow = { seat: number; name: string };
 export type CountPlay = { count: number; storm: number; tanks?: BidRow[] };
@@ -26,13 +27,7 @@ function tokenPath(path: string, root: string) {
   if (!path.startsWith(root) || !path.endsWith('/token.jpg')) {
     return false;
   }
-  const id = path.slice(root.length, -'/token.jpg'.length);
-  for (let i = 0; i < id.length; i++) {
-    if (!letters.includes(id[i]) && id[i] !== '_' && id[i] !== '-') {
-      return false;
-    }
-  }
-  return id !== '';
+  return isAssetName(path.slice(root.length, -'/token.jpg'.length));
 }
 
 function initials(name: string) {

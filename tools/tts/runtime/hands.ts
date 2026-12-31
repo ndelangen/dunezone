@@ -5,6 +5,23 @@ export function isSeatColor(value: string | undefined): value is PlayerSeatColor
   return value !== undefined && colors.includes(value);
 }
 
+/* Mounts, wheels and dials store an alphabetic owner between colons. */
+export function tagOwner(tag: string, prefix: string) {
+  if (!tag.startsWith(prefix)) {
+    return;
+  }
+  const end = tag.indexOf(':', prefix.length);
+  if (end > prefix.length) {
+    for (let i = prefix.length; i < end; i++) {
+      const code = tag.charCodeAt(i);
+      if ((code < 65 || code > 90) && (code < 97 || code > 122)) {
+        return;
+      }
+    }
+    return tag.slice(prefix.length, end);
+  }
+}
+
 /* Saved tables number seats from one. Stop at the first gap, as ipairs does. */
 export function seatOf(seats: readonly PlayerSeatColor[], color: string | undefined) {
   if (!isSeatColor(color)) {

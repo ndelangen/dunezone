@@ -6,6 +6,7 @@ import { order, prepare, stepOf, stormHelp } from './openingSteps';
 import type { Kit, OrderSteps, Preparation, SetupTable } from './openingSteps';
 import type { createOrder, OrderPlay } from './order';
 import type { createSetupProgress } from './setupProgress';
+import { tablePlayer } from './tablePlayer';
 import { vector } from './vector';
 
 type Play = Omit<OrderPlay, 'opening' | 'phases'> &
@@ -221,8 +222,7 @@ export function createOpening(services: Services) {
     function action(target: GObject, label: string | undefined, skip: boolean) {
       if (label !== undefined) {
         target.addContextMenuItem(label, (color) => {
-          const players: Partial<Record<PlayerColor, Player>> = Player;
-          if (valid(target) && players[color]) {
+          if (valid(target) && tablePlayer(color)) {
             rotate(target, !skip, false, play, color, skip ? 15 : 0, 0);
           }
         });

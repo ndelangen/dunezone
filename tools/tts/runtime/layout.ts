@@ -1,10 +1,14 @@
+import { tagOwner } from './hands';
 import { createLayoutPlan } from './layoutPlan';
 import type { Place, PlanServices } from './layoutPlan';
+import type { Label } from './letterFit';
 import * as motion from './motion';
 import { traitors } from './openingState';
 import { taggedSeat } from './ring';
 import { digits, oldLabel, well } from './spiceTags';
+import type { Segment } from './stormBoard';
 import type { stage, SupplyPlay } from './supplyLayout';
+import type { Face } from './terrain';
 import { vector } from './vector';
 
 type Callback = (this: void) => void;
@@ -15,7 +19,10 @@ type Play = OpeningLayout & {
   later?: GObjectData[];
   stormGuid?: string;
   wedgeGuid?: string;
-  labels?: object[];
+  labels: (Label & { key: string })[];
+  details?: Face[];
+  storm: number;
+  sectors: Segment[];
   hideNames?: boolean;
 };
 type Services = PlanServices & {
@@ -98,19 +105,6 @@ function station(tag = '') {
   }
 }
 
-function ownerOfMount(tag: string) {
-  const end = tag.indexOf(':', mount.length);
-  if (end > mount.length) {
-    for (let i = mount.length; i < end; i++) {
-      const c = tag.charCodeAt(i);
-      if ((c < 65 || c > 90) && (c < 97 || c > 122)) {
-        return;
-      }
-    }
-    return tag.slice(mount.length, end);
-  }
-}
-
 function isTerrain(tag?: string) {
   return taggedSeat(tag, 'dz:terrain:') !== undefined;
 }
@@ -181,7 +175,7 @@ export function createLayout(services: Services) {
           motion.unstow(piece, role === 'token');
           // TTS ignores native fog on an inert mount.
           if (role === 'mount') {
-            table.onlyFor(piece, ownerOfMount(piece.getGMNotes()));
+            table.onlyFor(piece, tagOwner(piece.getGMNotes(), mount));
           }
         }
       }

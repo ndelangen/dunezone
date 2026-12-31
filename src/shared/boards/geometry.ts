@@ -9,6 +9,8 @@ import UnaryUnionOp from 'jsts/org/locationtech/jts/operation/union/UnaryUnionOp
 import arrakis from './arrakis.json';
 import { CENTER, RADIUS } from './boardFrame';
 export { CENTER, RADIUS } from './boardFrame';
+import { contains } from './contains';
+export { contains } from './contains';
 import { at, arcParameters, sampleEdge } from './curves';
 export { at } from './curves';
 import { compareCodeUnits } from '../compareText';
@@ -119,19 +121,6 @@ function project(point: Point, a: Point, b: Point) {
     dy = b[1] - a[1];
   const t = Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy)));
   return { t, distance: distance(point, lerp(a, b, t)) };
-}
-export function contains(rings: Point[][], p: Point) {
-  let inside = false;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i],
-        b = ring[j];
-      if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) {
-        inside = !inside;
-      }
-    }
-  }
-  return inside;
 }
 function polygonRings(polygon: Polygon): Point[][] {
   const rings = [polygon.getExteriorRing()];

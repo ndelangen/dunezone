@@ -17,7 +17,7 @@ export function digits(value: string) {
   return Number(value);
 }
 
-function seatField(text: string, prefix: string) {
+export function seatField(text: string, prefix: string) {
   if (!text.startsWith(prefix)) {
     return;
   }

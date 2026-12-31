@@ -49,7 +49,7 @@ end
 
 FIXTURE = """
 setupCards, caseModule = OpeningCards, SharedCase
-function nextSheet() return sheetId + 1 end
+function nextSheet() return Pieces.sheetId() + 1 end
 seats = {"White", "Red"}
 local role, tricks = "dz:traitors", "dz:supply:treachery"
 function packet(tag, n, first)

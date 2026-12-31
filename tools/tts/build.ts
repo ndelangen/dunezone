@@ -14,9 +14,9 @@ import { tableDimensions } from '../../scripts/tts/table';
 import { fallbackCoverPaths, tableFileManifest } from '../../scripts/tts/table-file-manifest';
 import { tanksPad } from '../../scripts/tts/vats';
 import { PLANET } from '../../src/shared/assetIds';
+import { BOARD_FRAME_SIZE } from '../../src/shared/boards/markup';
 import { DEFAULT_PHASE_PRIORITY, SETUP_PHASE_TARGETS } from '../../src/shared/factions/extraPhases';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
-import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
 import { TRAITORS_PER_PLAYER } from '../../src/shared/play/setup';
@@ -34,7 +34,7 @@ function source(name: string) {
 
 function modules(...names: string[]) {
   return names.map((name) =>
-    'local ' + name + ' = (function()\n' + source(name === 'Tabletop' ? 'table' : name.toLowerCase()) + '\nend)()'
+    'local ' + name + ' = (function()\n' + source(name.toLowerCase()) + '\nend)()'
   );
 }
 
@@ -84,20 +84,17 @@ const script = [
   'local stormArt = JSON.decode([====[' + JSON.stringify(stormArt) + ']====])',
   'local wellTints = JSON.decode([====[' + JSON.stringify(wellTints) + ']====])',
   'local tanksPad = JSON.decode([====[' + JSON.stringify(tanksPad) + ']====])',
-  `local ringSectors = ${TABLE_SECTOR_COUNT}`,
   `local ringRadius, ringTop = ${stationDistance / 100}, ${(50 + rimHeight) / 100}`,
   `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
   'local setupAxis = 13.95',
   `local bankX, bankZ = ${bank.position[0]*bankScale}, ${-bank.position[2]*bankScale}`,
-  'local api = "https://dune.zone/api/tts/v1/"',
   luaLicense,
   /* The bundle resolves imports internally. Leave its fallback require unset. */
   'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
-  'local available = runtime.seatColors',
+  'local api, available = runtime.api, runtime.seatColors',
   'local BattlePlace = runtime.battlePlace',
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
-  'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
   'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
   'local crestTurnSeconds = 0.16',
   'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',
@@ -107,44 +104,25 @@ const script = [
   'local guidePages = JSON.decode([====[' +
     JSON.stringify(Object.fromEntries(guidePages.map(({ id }, index) => [id, index]))) +
     ']====])',
-  'local sheetId = 100',
-  'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
-  'local PaymentLabel = runtime.createPaymentLabel(function() return seats end)',
   'local Motion = runtime.motion',
-  ...modules(
-    'Files',
-    'Tabletop',
-    'Pieces',
-  ),
-  'local Ring = runtime.createRing({table=Tabletop, sizes=tableSizes, radius=ringRadius, top=ringTop, ' +
-    'version=sceneryVersion, tints=rimTints, model=Pieces.model, tint=Pieces.tint})',
-  'local TurnOrder = runtime.createTurnOrder(Ring)',
-  ...modules(
-    'Seating',
-    'Inlay',
-    'Planets',
-    'Medal',
-    'Vats',
-    'Discoveries',
-    'Rack',
-    'Sheets',
-    'Shield',
-  ),
-  'local SpiceSpot = runtime.createSpiceSpot({table=Tabletop, medal=Medal, matches=Files.matches})',
-  'local SpiceDelivery = runtime.createSpiceDelivery({spots=SpiceSpot, label=PaymentLabel, ' +
-    'table=Tabletop, deposit=Pieces.deposit})',
+  'local kit = runtime.createTableKit({seats=function() return seats end, files=tableFiles, sizes=tableSizes, ' +
+    'version=sceneryVersion, radius=ringRadius, top=ringTop, rim=rimTints, well=wellTints, pad=tanksPad, ' +
+    'planets=planetArt, fallback=defaultPlanetArt, storm=stormArt, footprints=strongholdFootprints, ' +
+    `letters=letters, unicode=string.unicode, random=function(n) return math.random(n) end, frame=${BOARD_FRAME_SIZE}})`,
+  'local Files, Tabletop, Pieces, Ring, TurnOrder = kit.files, kit.table, kit.pieces, kit.ring, kit.order',
+  'local Seating, Inlay, Planets, Medal, Vats = kit.seating, kit.inlay, kit.planets, kit.medal, kit.vats',
+  'local Discoveries, Rack, Sheets, Shield = kit.discoveries, kit.rack, kit.sheets, kit.shield',
+  'local Terrain, Lettering, Storm = kit.terrain, kit.lettering, kit.storm',
+  'local SpiceSpot, PaymentLabel, SpiceDelivery = kit.spots, kit.label, kit.delivery',
   ...modules(
     'Payments',
     'Alliance',
   ),
   'local Dialing = runtime.dialing',
-  ...modules(
-    'Forces',
-    'Readout',
-    'Plan',
-    'Leaders',
-    'Kit'
-  ),
+  'local Forces, Flat, SharedCase = kit.forces, kit.flat, kit.sharedCase',
+  ...modules('Readout', 'Plan'),
+  'local equipment = runtime.createStations(kit, Plan, Alliance, Payments)',
+  'local Leaders, Kit = equipment.leaders, equipment.kit',
   'local RevealSpace = runtime.createRevealSpace(function() return Tabletop.publicRadius(#seats) end)',
   'local RevealFan = runtime.createRevealFan({tint=Pieces.tint, seats=function() return seats end})',
   ...modules(
@@ -152,30 +130,22 @@ const script = [
     'BattleSpice',
     'Wheel',
     'Tanks',
-    'Terrain',
   ),
   'local Weather = runtime.createWeather({pieces=Pieces, terrain=Terrain, discoveries=Discoveries, isSpice=Payments.isSpice})',
-  ...modules('Lettering'),
-  'local Flat = runtime.createFlat({model=Pieces.model, tint=Pieces.tint, action=Lettering.action})',
   'local Prompt = runtime.prompt',
   'local SetupProgress = runtime.createSetupProgress()',
-  ...modules('Storm'),
   'local bids = runtime.createAuction({seats=function() return seats end, participating=Tabletop.participating, ' +
     'api=api, pieces=Pieces, turnOrder=TurnOrder, letters=bidLetters, url=Files.url, auction=Payments.auction, ' +
     'pointer=bidPointer, seatTint=rimTints.seat, model=Pieces.model, tint=Pieces.tint, notify=Tabletop.notify, ' +
     'ring=Storm.ring, snap=Ring.snap, initial=Ring.initial, seatYaw=Tabletop.seatYaw})',
   'local BidJournal, BidCounts, Bidder, BidNeedle = bids.journal, bids.counts, bids.bidder, bids.needle',
   'local BidPowers, BidModerator, BidBoard = bids.powers, bids.moderator, bids.board',
-  'local SharedCase = runtime.createSharedCase({vats=Vats, model=Medal.case, nextDeckId=nextDeckId, ' +
-    'reserveSheets=Pieces.reserveSheets, onlyFor=Tabletop.onlyFor})',
   'local Extras = runtime.createExtras(SharedCase, Pieces)',
   'local Decks = runtime.createDecks({seats=function() return seats end, bids=bids, ring=Ring, table=Tabletop, '+
     'weather=Weather, planPieces=PlanPieces, case=SharedCase.case, bankData=Payments.bankData, bankX=bankX, bankZ=bankZ, '+
     'ink=wellTints.ink, model=Pieces.model, tint=Pieces.tint, url=Files.url, onlyFor=Tabletop.onlyFor})',
-  'local Layout = runtime.createLayout({seats=function() return seats end, table=Tabletop, pieces=Pieces, ' +
-    'vats=Vats, alliance=Alliance, decks=Decks, terrain=Terrain, kit=Kit, shield=Shield, wheel=Wheel, forces=Forces, ' +
-    'tanks=Tanks, sharedCase=SharedCase, discoveries=Discoveries, lettering=Lettering, storm=Storm})',
-  'local Snaps = runtime.createSnaps({seats=function() return seats end, snap=Ring.snap, identity=Tanks.identity, leaders=Leaders})',
+  'local placement = runtime.createPlacement(kit, equipment, {alliance=Alliance, decks=Decks, wheel=Wheel, tanks=Tanks})',
+  'local Layout, Snaps = placement.layout, placement.snaps',
   'local MoveClock = runtime.createMoveClock({seats=function() return seats end, radius=ringRadius, top=ringTop, ' +
     'snap=Ring.snap, rotation=Ring.rotation, short=Lettering.short, tint=Pieces.tint, table=Tabletop})',
   'local Order = runtime.createOrder({seats=function() return seats end, table=Tabletop, ring=Ring, clock=MoveClock, ' +
@@ -185,7 +155,9 @@ const script = [
     'Result',
     'Phase',
     'Revival',
-    'Beacon',
+  ),
+  'local Beacon = runtime.createBeacon({pieces=Pieces, onlyFor=Tabletop.onlyFor, phase=Phase})',
+  ...modules(
     'Strike',
     'BattleRail',
     'Battle',

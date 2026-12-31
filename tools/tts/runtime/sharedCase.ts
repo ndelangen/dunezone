@@ -4,10 +4,12 @@ import { createPacking, joiningDeck, land, packingMark, release, withdraw } from
 import type { PackingServices } from './caseTransfers';
 import { inHandOrHidden, isCardOrDeck } from './hands';
 import { below } from './motion';
+import { position } from './stationModel';
+import type { Unplaced } from './stationModel';
 import { vector } from './vector';
 
 type Services = PackingServices & {
-  model: (this: void, profile: string, path: string, radius: number, contents: GObjectData[]) => GObjectData;
+  model: (this: void, profile: string, path: string, radius: number, contents: GObjectData[]) => Unplaced;
   vats: {
     inner: number;
     decksAngle: number;
@@ -54,9 +56,7 @@ export function createSharedCase(services: Services) {
   function makeCase(contents: GObjectData[]) {
     const data = services.model('decks', '/obj/decal/tarot-deck.obj', 1.08, contents);
     const t = data.Transform;
-    t.posX = 0;
-    t.posY = 0.5 + vats.revivalHeight;
-    t.posZ = openingZ;
+    position(data, 0, 0.5 + vats.revivalHeight, openingZ);
     t.scaleX = openingScale;
     t.scaleZ = openingScale;
     data.Nickname = title;

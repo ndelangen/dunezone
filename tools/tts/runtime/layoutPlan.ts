@@ -1,14 +1,17 @@
 import type { BattleDialing } from '../../../src/shared/rulesets/battleDialingModes';
 import { wrap } from './animation';
+import type { Definition } from './kit';
 import type { prepare } from './orderRows';
 import { taggedSeat } from './ring';
+import { position } from './stationModel';
+import type { Unplaced } from './stationModel';
 import type { createPlan, Shared } from './supplyLayout';
+import type { Board, Skin } from './terrain';
 
 type SupplyPlan = ReturnType<typeof createPlan>;
-export type Place = Parameters<SupplyPlan>[3];
+export type Place = (this: void, plan: GObjectData[], piece: Unplaced, x: number, z: number, seat?: number) => void;
 type Spice = Parameters<SupplyPlan>[2];
-type Kit = Parameters<typeof prepare>[0][number] & { extras: GObjectData[] };
-type Board = { name?: string; territories: object[] };
+type Kit = Parameters<typeof prepare>[0][number] & { extras: GObjectData[]; definition: Definition };
 type Point = { x: number; z: number };
 type Printed = { index: number; art: { front: string; back?: string } }[];
 type Equipment = (this: void, plan: GObjectData[], kit: Kit, place: Place, mode?: BattleDialing) => void;
@@ -30,7 +33,7 @@ export type PlanServices = {
   vats: { revivalHeight: number };
   alliance: { standHeight: (this: void, scale: number) => number };
   decks: { plan: SupplyPlan };
-  terrain: { plan: (this: void, board: Board, skin?: object) => GObjectData[] };
+  terrain: { plan: (this: void, board: Board, skin?: Skin) => GObjectData[] };
   kit: (
     this: void,
     definition: Kit['definition'],
@@ -38,7 +41,7 @@ export type PlanServices = {
     extras: GObjectData[],
     spice: Spice,
     seat: number
-  ) => LuaMultiReturn<[(Point & { object: GObjectData })[], string[], Printed]>;
+  ) => LuaMultiReturn<[(Point & { object: Unplaced })[], string[], Printed]>;
   shield: { plan: Equipment };
   wheel: { plan: Equipment };
   forces: {
@@ -54,7 +57,7 @@ export type PlanServices = {
   };
 };
 
-function resize(piece: GObjectData, scale: number) {
+function resize(piece: Unplaced, scale: number) {
   // Coins from all seats must stack with the bank's coins.
   if (piece.GMNotes === 'dz:spice') {
     return;
@@ -88,7 +91,7 @@ export function createLayoutPlan({
   wheel,
   forces,
 }: PlanServices) {
-  function height(piece: GObjectData, count: number) {
+  function height(piece: Unplaced, count: number) {
     const tag = piece.GMNotes ?? '';
     if (tag === 'dz:case' && piece.Memo === 'dz:shared') {
       return 0.5 + vats.revivalHeight;
@@ -121,10 +124,13 @@ export function createLayoutPlan({
       z = z * scale - table.radius(count);
       resize(piece, scale);
     }
-    t.posX = x * Math.cos(angle) - z * Math.sin(angle);
-    t.posZ = z * Math.cos(angle) + x * Math.sin(angle);
-    t.rotY = wrap(t.rotY - yaw);
-    t.posY = height(piece, count);
+    position(
+      piece,
+      x * Math.cos(angle) - z * Math.sin(angle),
+      height(piece, count),
+      z * Math.cos(angle) + x * Math.sin(angle),
+      wrap(t.rotY - yaw)
+    );
     plan.push(piece);
   };
 
@@ -236,7 +242,7 @@ export function createLayoutPlan({
     kits: Kit[],
     shared: Shared,
     spice: Spice,
-    skin?: object,
+    skin?: Skin,
     dialing?: BattleDialing
   ): LuaMultiReturn<[GObjectData[], string[], string[]]> {
     const result: GObjectData[] = [];

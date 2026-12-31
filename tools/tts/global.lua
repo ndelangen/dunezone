@@ -1486,7 +1486,7 @@ function onSave()
         local snapshot = {}
         for k, v in pairs(state.play) do snapshot[k] = v end
         snapshot.seats = seats
-        snapshot.sheetId = sheetId
+        snapshot.sheetId = Pieces.sheetId()
         snapshot.files = next(Files.dynamic) and Files.dynamic or nil
         snapshot.moving = Motion.save()
         return JSON.encode(snapshot)
