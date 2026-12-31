@@ -71,7 +71,11 @@ function tuple({ x, y, z }: Vector): VectorTuple {
 }
 
 /* Stage the original beneath the crest. Its first visible motion is the shared flip. */
-function take(piece: GObject, spot: RevealSpot, kind: Kind, i: number, count: number) {
+function take(
+  piece: GObject,
+  spot: RevealSpot,
+  { kind, index: i, count }: { kind: Kind; index: number; count: number }
+) {
   const id = piece.getGUID();
   const item: Item = slot(spot, kind, i, count);
   spot.fan ??= {};

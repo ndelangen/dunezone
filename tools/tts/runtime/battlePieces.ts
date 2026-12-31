@@ -1,4 +1,4 @@
-import type { Battle, Control } from './battleState';
+import type { Battle, Control, Point } from './battleState';
 import { sides } from './battleState';
 import { nativeTextOffset } from './label';
 import * as motion from './motion';
@@ -8,6 +8,8 @@ import { vector } from './vector';
 export type Pieces = Pick<ReturnType<typeof createPieces>, 'model' | 'tint'>;
 export type Button = 'cancel' | 'left' | 'right' | 'choice';
 type Part = Button | 'claim' | 'panel' | 'pointer-left' | 'pointer-right';
+type Placement = Point & { kind: string; data: GObjectData; active: boolean };
+type Caption = Pick<Point, 'x' | 'z'> & { text: string; size: number; tint: string; height?: number };
 type Item = {
   object: GObject;
   kind: string;
@@ -20,6 +22,7 @@ type Item = {
 };
 
 const prefix = 'dz:battle:';
+const controls: readonly Control[] = ['control', 'plan', 'left', 'right', 'none'];
 export const ground = '#211C16';
 
 function colliderMesh(part: Part, pointer: boolean) {
@@ -102,6 +105,13 @@ function move(item: Item, pos: VectorTuple, active: boolean) {
   }
 }
 
+function reusable(item: Item | undefined, target: Placement) {
+  if (item?.kind !== target.kind || item.active !== target.active) {
+    return false;
+  }
+  return !item.object.isDestroyed();
+}
+
 export function createBattlePieces(pieces: Pieces) {
   const items: Record<string, Item> = {};
 
@@ -113,9 +123,13 @@ export function createBattlePieces(pieces: Pieces) {
     }
   }
 
+  function current(key: string, item: Item, object: GObject) {
+    return items[key] === item && !object.isDestroyed();
+  }
+
   /* TTS can replace the imported collider after the spawn callback. Keep it below the table until then. */
   function present(key: string, item: Item, active: boolean, object: GObject) {
-    if (items[key] !== item || object.isDestroyed()) {
+    if (!current(key, item, object)) {
       return;
     }
     if (object.spawning || object.loading_custom) {
@@ -127,25 +141,17 @@ export function createBattlePieces(pieces: Pieces) {
     float(object, active);
     object.setPosition(item.pos);
     Wait.frames(() => {
-      if (items[key] === item && !object.isDestroyed() && !motion.busy(object)) {
+      if (current(key, item, object) && !motion.busy(object)) {
         float(object, active);
       }
     }, 3);
   }
 
-  function place(
-    battle: Battle,
-    key: string,
-    kind: string,
-    data: GObjectData,
-    x: number,
-    y: number,
-    z: number,
-    active: boolean
-  ) {
+  function place(battle: Battle, key: string, target: Placement) {
+    const { kind, data, x, y, z, active } = target;
     const prev = items[key];
     const pos = vector(battle.center.x + x, y, battle.center.z + z);
-    if (prev?.kind === kind && prev.active === active && !prev.object.isDestroyed()) {
+    if (reusable(prev, target)) {
       move(prev, pos, active);
       return prev;
     }
@@ -172,31 +178,20 @@ export function createBattlePieces(pieces: Pieces) {
     return entry;
   }
 
-  function label(
-    battle: Battle,
-    key: string,
-    x: number,
-    z: number,
-    text: string,
-    size: number,
-    tint: string,
-    height = 1.675
-  ) {
+  function label(battle: Battle, key: string, { x, z, text, size, tint, height = 1.675 }: Caption) {
     const data = {
       Name: '3DText',
       Transform: { posX: 0, posY: -7, posZ: 0, rotX: 90, rotY: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 },
       Text: { Text: text, fontSize: size, colorstate: pieces.tint(tint) },
     };
-    const { object } = place(
-      battle,
-      key,
-      'ink' + size + tint,
+    const { object } = place(battle, key, {
+      kind: 'ink' + size + tint,
       data,
       x,
-      height,
-      z + nativeTextOffset(text, size),
-      false
-    );
+      y: height,
+      z: z + nativeTextOffset(text, size),
+      active: false,
+    });
     object.TextTool?.setValue(text);
   }
 
@@ -258,10 +253,7 @@ export function createBattlePieces(pieces: Pieces) {
   function key(object: GObject): Control | undefined {
     const found = identify(object);
     if (found?.item.active) {
-      const { key } = found;
-      if (key === 'control' || key === 'plan' || key === 'left' || key === 'right' || key === 'none') {
-        return key;
-      }
+      return controls.find((control) => control === found.key);
     }
   }
 
@@ -279,7 +271,10 @@ export function createBattlePieces(pieces: Pieces) {
 
   function home(object: GObject, key: Control) {
     const item = items[key];
-    if (item && !object.isDestroyed() && item.object.getGUID() === object.getGUID()) {
+    if (!item || object.isDestroyed()) {
+      return;
+    }
+    if (item.object.getGUID() === object.getGUID()) {
       motion.home(object, item.pos, item.rot, () => float(object, true));
     }
   }

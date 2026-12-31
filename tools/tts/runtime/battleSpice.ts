@@ -13,19 +13,45 @@ import type { Dial, WheelPlay as Play } from './wheelState';
 const prefix = 'dz:battle-spice:';
 const spice = 'dz:spice';
 type Reserved = Partial<Record<string, GObject[]>>;
+type DialEdit = {
+  binding: Binding;
+  old: Dial;
+  index: number;
+  amount?: number;
+  step?: number;
+  flip?: boolean;
+};
 
 function tagged(tag: string) {
   return getObjects().find((piece) => piece.getGMNotes() === tag);
 }
 
-function canDeposit(list: GObject[], cost: number) {
-  const bank = tagged('dz:bank');
-  if (list.length !== cost || !bank || hasHolder(bank.held_by_color)) {
+function unheld(object?: GObject) {
+  if (object && !hasHolder(object.held_by_color)) {
+    return object;
+  }
+}
+
+function readyCoin(coin: GObject) {
+  if (coin.spawning || hasHolder(coin.held_by_color)) {
     return false;
   }
-  return list.every(
-    (coin) => !coin.spawning && !hasHolder(coin.held_by_color) && coin.getLock() && coin.getQuantity() <= 1
-  );
+  return coin.getLock() && coin.getQuantity() <= 1;
+}
+
+function canDeposit(list: GObject[], cost: number) {
+  const bank = tagged('dz:bank');
+  if (list.length !== cost || !unheld(bank)) {
+    return false;
+  }
+  return list.every((coin) => readyCoin(coin));
+}
+
+function needsReservation(dial?: Dial) {
+  if (!dial) {
+    return false;
+  }
+  return !dial.revealed && !dial.returned;
 }
 
 export function createBattleSpice(
@@ -45,13 +71,13 @@ export function createBattleSpice(
     return seat === undefined ? undefined : tagged('dz:purse:' + seat);
   }
 
-  // A missing or held stack counts as zero. Only a plan with no stacks can draw from a case.
+  /* A missing or held stack counts as zero. Only a plan with no stacks can draw from a case. */
   function looseSpice(play: Play, owner: string) {
     let total: number | undefined;
     for (const item of planPieces.list(play, owner)) {
       if (item.kind === 'spice') {
-        const stack = find(item.guid);
-        if (!stack || hasHolder(stack.held_by_color) || stack.getGMNotes() !== spice) {
+        const stack = unheld(find(item.guid));
+        if (!stack || stack.getGMNotes() !== spice) {
           return 0;
         }
         total = (total ?? 0) + quantity(stack);
@@ -94,7 +120,7 @@ export function createBattleSpice(
     return true;
   }
 
-  // A bag can only accept a tile once it finishes spawning. A new edit can reuse it meanwhile.
+  /* A bag can only accept a tile once it finishes spawning. A new edit can reuse it meanwhile. */
   function reduce(owner: string, target: number) {
     const list = coins(owner);
     if (list.length <= target) {
@@ -129,8 +155,8 @@ export function createBattleSpice(
       reduce(owner, amount);
       return true;
     }
-    const bag = purse(owner);
-    if (!bag || hasHolder(bag.held_by_color)) {
+    const bag = unheld(purse(owner));
+    if (!bag) {
       return false;
     }
     const indices = pieces.looseTiles(bag, spice);
@@ -189,12 +215,7 @@ export function createBattleSpice(
   function edit(
     play: Play,
     owner: string,
-    binding: Binding,
-    old: Dial,
-    index: number,
-    amount?: number,
-    step?: number,
-    flip?: boolean
+    { binding, old, index, amount, step, flip }: DialEdit
   ): LuaMultiReturn<[Dial] | [undefined, string?]> {
     if (index === 0 && amount !== undefined) {
       const limit = available(play, owner);
@@ -237,14 +258,32 @@ export function createBattleSpice(
     const wheels = collectReservations();
     for (const owner in reserved) {
       const dial = play.wheels?.[owner];
-      if (!wheels[owner] || !dial || dial.revealed || dial.returned) {
+      if (!wheels[owner] || !needsReservation(dial)) {
         adjust(owner, 0);
       }
     }
   }
 
+  function lowerSpend(play: Play, owner: string, dial: Dial) {
+    const binding = play.dials?.[owner];
+    if (!binding) {
+      return;
+    }
+    if (binding.mode !== 'advanced' && binding.mode !== 'gf92') {
+      return;
+    }
+    const [changed] = edit(play, owner, { binding, old: dial, index: 0, amount: dial.spice });
+    if (changed) {
+      changed.pledge = dial.pledge;
+    }
+    return changed;
+  }
+
   function restore(play: Play, owner: string, dial: Dial, hidden: boolean) {
-    if (dial.returned || dial.revealed || dial.opening || dial.seal) {
+    if (!needsReservation(dial)) {
+      return dial;
+    }
+    if (dial.opening || dial.seal) {
       return dial;
     }
     if (!hidden && coins(owner).length === 0) {
@@ -253,43 +292,32 @@ export function createBattleSpice(
     if (fund(play, owner, dial)) {
       return dial;
     }
-    const binding = play.dials?.[owner];
-    if (binding && (binding.mode === 'advanced' || binding.mode === 'gf92')) {
-      const [changed] = edit(play, owner, binding, dial, 0, dial.spice);
-      if (changed) {
-        changed.pledge = dial.pledge;
-        return changed;
-      }
+    const changed = lowerSpend(play, owner, dial);
+    if (changed) {
+      return changed;
     }
     adjust(owner, 0);
     notify(owner, 'Reset your battle plan. Your case could not cover its cost.');
   }
 
   function valid(play: Play, owner: string, dial: Dial) {
-    if (dial.spice === undefined || dial.spice === 0) {
+    const cost = dial.spice ?? 0;
+    if (cost === 0) {
       return true;
     }
     const loose = looseSpice(play, owner);
     if (loose !== undefined) {
-      return loose >= dial.spice;
+      return loose >= cost;
     }
     const list = coins(owner);
-    if (dial.opening && !dial.opening.home && list.length === 0) {
+    const openingAtTable = dial.opening && !dial.opening.home;
+    if (openingAtTable && list.length === 0) {
       return true;
     }
-    return canDeposit(list, dial.spice);
+    return canDeposit(list, cost);
   }
 
-  // Record exactly what the bank took so a later crest action cannot charge twice.
-  function pay(play: Play, owner: string, dial: Dial, wheel: GObject) {
-    const list = coins(owner);
-    if (list.length === 0) {
-      return false;
-    }
-    if (dial.spice === undefined || dial.spice === 0 || looseSpice(play, owner) !== undefined) {
-      adjust(owner, 0);
-      return false;
-    }
+  function depositReserved(owner: string, list: GObject[]) {
     const bank = tagged('dz:bank');
     let paid = 0;
     for (let i = list.length - 1; i >= 0; i--) {
@@ -299,6 +327,21 @@ export function createBattleSpice(
       }
     }
     reduce(owner, 0);
+    return paid;
+  }
+
+  /* Record exactly what the bank took so a later crest action cannot charge twice. */
+  function pay(play: Play, owner: string, dial: Dial, wheel: GObject) {
+    const list = coins(owner);
+    if (list.length === 0) {
+      return false;
+    }
+    const cost = dial.spice ?? 0;
+    if (cost === 0 || looseSpice(play, owner) !== undefined) {
+      adjust(owner, 0);
+      return false;
+    }
+    const paid = depositReserved(owner, list);
     dial.payment = { wheel: wheel.getGUID(), step: play.phaseStep, status: paid === dial.spice ? 'paid' : 'check' };
     if (paid !== dial.spice) {
       printToAll(owner + ' paid ' + paid + ' of ' + dial.spice + ' spice. Check the balance by hand.');

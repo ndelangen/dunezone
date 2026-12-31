@@ -73,7 +73,7 @@ export function createWheelDrop(
     spice.refund(play, owner);
     const binding = play.dials?.[owner];
     if (dial?.spice !== undefined && dial.spice > 0 && binding && play.wheels) {
-      const [funded] = spice.edit(play, owner, binding, dial, 0, dial.spice);
+      const [funded] = spice.edit(play, owner, { binding, old: dial, index: 0, amount: dial.spice });
       if (funded) {
         play.wheels[owner] = funded;
         paint(wheel, owner, funded, play);

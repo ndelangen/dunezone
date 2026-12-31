@@ -57,7 +57,7 @@ export function createWheelControls(
     let dial: Dial | undefined;
     let error: unknown;
     if (privateDraft(wheel, owner)) {
-      const [edited, reason] = spice.edit(play, owner, binding, old, index, amount, step, flip);
+      const [edited, reason] = spice.edit(play, owner, { binding, old, index, amount, step, flip });
       dial = edited;
       error = reason;
     } else {

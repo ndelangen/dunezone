@@ -32,15 +32,15 @@ class DialingTest(unittest.TestCase):
         faces = self.lua.table_from([ORDINARY, dict(strength=1, supportedStrength=2)], recursive=True)
         numeric = self.lua.table_from({2: 1})
         text = self.lua.table_from({"2": 1})
-        plan = self.dial.calculate("advanced", faces, numeric, 0, numeric)
+        plan = self.dial.calculate("advanced", faces, numeric, self.lua.table(support=numeric))
         self.assertEqual((plan.supported[1], plan.supported[2], plan.spice, plan.strength), (0, 1, 1, 2))
         self.assertIsInstance(self.dial.calculate("advanced", faces, text), str)
-        self.assertIsInstance(self.dial.calculate("advanced", faces, numeric, 0, text), str)
+        self.assertIsInstance(self.dial.calculate("advanced", faces, numeric, self.lua.table(support=text)), str)
         self.assertEqual(len(self.dial.choices("advanced", faces, text)), 0)
 
         mixed = self.lua.table_from({2: 1, "2": -1})
         self.assertIsInstance(self.dial.calculate("advanced", faces, mixed), str)
-        self.assertIsInstance(self.dial.calculate("advanced", faces, numeric, 0, mixed), str)
+        self.assertIsInstance(self.dial.calculate("advanced", faces, numeric, self.lua.table(support=mixed)), str)
 
     def test_false_cost_returns_lua_nil_and_a_wheel_error(self):
         faces = self.lua.table_from(

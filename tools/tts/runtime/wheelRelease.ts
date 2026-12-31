@@ -43,7 +43,7 @@ export function createWheelRelease({ fan, planPieces }: WheelServices) {
     const step = Math.min(0.28, 0.46 / Math.max(1, leaders.length - 1));
     leaders.forEach((piece, i) => {
       if (spot.lift !== undefined) {
-        fan.take(piece, spot, 'leader', i + 1, leaders.length);
+        fan.take(piece, spot, { kind: 'leader', index: i + 1, count: leaders.length });
       } else {
         take(
           piece,
@@ -57,7 +57,7 @@ export function createWheelRelease({ fan, planPieces }: WheelServices) {
     spice.forEach((piece, i) => take(piece, loose.x, 0.28 + (i + 1) * 0.16, loose.z));
     cards.forEach((piece, i) => {
       if (spot.lift !== undefined && cards.length <= 4) {
-        fan.take(piece, spot, 'card', i + 1, cards.length);
+        fan.take(piece, spot, { kind: 'card', index: i + 1, count: cards.length });
       } else {
         const card = spot.cards[i];
         piece.setRotation(vector(0, (card.yaw + 180) % 360, 0));

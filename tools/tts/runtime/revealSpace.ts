@@ -184,7 +184,7 @@ function clear(row: Box, occupied: Shape[]) {
 type TryRow = (target: number, distance: number) => boolean;
 
 /* Try the opposite side and then adjacent columns if the normal rows are occupied. */
-function search(across: number, out: number, first: number, limit: number, tryRow: TryRow) {
+function search({ across, out }: ReturnType<typeof rowFrame>, first: number, limit: number, tryRow: TryRow) {
   for (let i = 0; i <= Math.ceil(limit / width); i++) {
     const step = i * 2 * width;
     const columns = i === 0 ? [across] : [across + step, across - step];
@@ -206,7 +206,8 @@ function rowFrame(spot: Spot) {
 }
 
 function place(spot: Spot, pair: boolean, limit: number, occupied: Shape[]) {
-  const { yaw, c, s, across, out } = rowFrame(spot);
+  const frame = rowFrame(spot);
+  const { yaw, c, s, across, out } = frame;
   const offset = pair ? width / 2 : 0;
   function tryRow(target: number, distance: number) {
     /* Slide the whole pair along the area's chord so the two cards stay together. */
@@ -234,7 +235,7 @@ function place(spot: Spot, pair: boolean, limit: number, occupied: Shape[]) {
   }
   const first = 2.25 * spot.sz + 1.72;
   const desired = first + Math.floor(spot.cards.length / 2) * depth;
-  return tryRow(across, out + desired) || search(across, out, first, limit, tryRow);
+  return tryRow(across, out + desired) || search(frame, first, limit, tryRow);
 }
 
 function countCards(plan: Plan, current: Record<string, boolean>) {

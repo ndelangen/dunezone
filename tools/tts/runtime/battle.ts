@@ -17,6 +17,8 @@ import { vector } from './vector';
 import type { WheelPlay } from './wheelState';
 
 type Play = BattlePlay & WheelPlay & PhasePlay;
+type Claimant = { seat: number | undefined; color: PlayerColor };
+type Gesture = { color: PlayerColor; flipped: boolean; delta: number };
 type Services = Parameters<typeof createBattleRail>[0] & {
   seconds: number;
   table: Pick<ReturnType<typeof createTabletop>, 'privateZone' | 'seatYaw' | 'scale'>;
@@ -51,6 +53,18 @@ type Services = Parameters<typeof createBattleRail>[0] & {
 
 function claimedSide(battle: Battle, seat?: number) {
   return Object.values(battle.sides).find((side) => side.seat === seat);
+}
+
+function acceptsReadiness(battle: Battle) {
+  return battle.stage === 'preparing' || battle.stage === 'countdown';
+}
+
+function inStage(play: Play, battle: Battle, stage: Battle['stage']) {
+  return play.battle === battle && battle.stage === stage;
+}
+
+function isSide(key: Control): key is SideKey {
+  return key === 'left' || key === 'right';
 }
 
 export function createBattle(services: Services) {
@@ -93,15 +107,23 @@ export function createBattle(services: Services) {
     }
   }
 
+  function revealState(play: Play, side: Side) {
+    const dial = play.wheels?.[owner(side)];
+    if (dial?.opening || dial?.turn) {
+      return 'moving';
+    }
+    return dial?.revealed ? 'revealed' : 'closed';
+  }
+
   function follow(play: Play, battle: Battle) {
-    if (play.battle !== battle || battle.stage !== 'opening') {
+    if (!inStage(play, battle, 'opening')) {
       return;
     }
-    const left = play.wheels?.[owner(battle.sides.left!)];
-    const right = play.wheels?.[owner(battle.sides.right!)];
-    if (left?.opening || left?.turn || right?.opening || right?.turn) {
+    const left = revealState(play, battle.sides.left!);
+    const right = revealState(play, battle.sides.right!);
+    if (left === 'moving' || right === 'moving') {
       Wait.frames(() => follow(play, battle), 3);
-    } else if (left?.revealed && right?.revealed) {
+    } else if (left === 'revealed' && right === 'revealed') {
       battle.stage = 'revealed';
       rail.show(play);
     } else {
@@ -110,21 +132,31 @@ export function createBattle(services: Services) {
   }
 
   /* Helpers can ready a vacant seat. A new occupant still needs to consent. */
+  function resetChangedSeat(play: Play, battle: Battle, side: Side, departing?: PlayerColor) {
+    const color = owner(side);
+    const current = occupant(color);
+    if (!side.ready) {
+      return;
+    }
+    if (color !== departing && occupants[color] === current) {
+      return;
+    }
+    wheel.ready(play, color, false);
+    side.ready = false;
+    delete occupants[color];
+    clock = undefined;
+    battle.stage = 'preparing';
+    return true;
+  }
+
   function check(play: Play, departing?: PlayerColor) {
     const battle = play.battle;
-    if (!battle || (battle.stage !== 'countdown' && battle.stage !== 'preparing')) {
+    if (!battle || !acceptsReadiness(battle)) {
       return;
     }
     let changed: true | undefined;
     for (const side of Object.values(battle.sides)) {
-      const color = owner(side);
-      const current = occupant(color);
-      if (side.ready && (color === departing || occupants[color] !== current)) {
-        wheel.ready(play, color, false);
-        side.ready = false;
-        delete occupants[color];
-        clock = undefined;
-        battle.stage = 'preparing';
+      if (resetChangedSeat(play, battle, side, departing)) {
         changed = true;
       }
     }
@@ -162,7 +194,10 @@ export function createBattle(services: Services) {
     clock = ticket;
     battle.stage = 'countdown';
     function tick(time: number) {
-      if (ticket !== clock || play.battle !== battle || battle.stage !== 'countdown' || check(play)) {
+      if (ticket !== clock || !inStage(play, battle, 'countdown')) {
+        return;
+      }
+      if (check(play)) {
         return;
       }
       if (time > 0) {
@@ -177,7 +212,8 @@ export function createBattle(services: Services) {
 
   function idle(play: Play) {
     terrain.battleHighlight(play);
-    if (!play.queue && !play.result && payments.inBattle(play)) {
+    const tableFree = !play.queue && !play.result;
+    if (tableFree && payments.inBattle(play)) {
       beacon.show(play, (point) => {
         terrain.battleHighlight(play, terrain.battleAt(play, point)?.index);
         return undefined;
@@ -196,7 +232,7 @@ export function createBattle(services: Services) {
     battle.above ??= battle.center.z > battle.point.z;
     beacon.mark(battle.point);
     terrain.battleHighlight(play, battle.index);
-    if (restoring && (battle.stage === 'preparing' || battle.stage === 'countdown')) {
+    if (restoring && acceptsReadiness(battle)) {
       resetPlans(play, battle, false);
       plan.seatChange();
     }
@@ -254,7 +290,7 @@ export function createBattle(services: Services) {
     idle(play);
   }
 
-  function claim(play: Play, battle: Battle, key: SideKey, seat: number | undefined, color: PlayerColor) {
+  function claim(play: Play, battle: Battle, key: SideKey, { seat, color }: Claimant) {
     if (battle.stage !== 'preparing' || battle.sides[key]) {
       return;
     }
@@ -286,25 +322,33 @@ export function createBattle(services: Services) {
     rail.show(play);
   }
 
-  /* The private flip and the public crest share a pledge. Only the owner's camera moves. */
-  function flipPrivate(play: Play, object: GObject, color?: PlayerColor) {
-    const battle = play.battle;
-    if (!color || battle?.stage !== 'preparing' || tagOwner(object.getGMNotes(), 'dz:wheel:') !== color) {
+  function privateSide(battle: Battle, object: GObject, color: PlayerColor) {
+    if (tagOwner(object.getGMNotes(), 'dz:wheel:') !== color) {
       return;
     }
     const seat = actor(color);
     if (seat === undefined || !table.privateZone(object)) {
       return;
     }
-    const side = claimedSide(battle, seat);
-    if (side && !side.ready) {
-      toggle(play, battle, side, color);
-      if (side.ready) {
-        const { x, z } = battle.center;
-        tablePlayer(color)?.lookAt({ position: vector(x, 1.55, z), pitch: 68, yaw: 0, distance: 17 });
-      }
-      return true;
+    return claimedSide(battle, seat);
+  }
+
+  /* The private flip and the public crest share a pledge. Only the owner's camera moves. */
+  function flipPrivate(play: Play, object: GObject, color?: PlayerColor) {
+    const battle = play.battle;
+    if (!color || battle?.stage !== 'preparing') {
+      return;
     }
+    const side = privateSide(battle, object, color);
+    if (!side || side.ready) {
+      return;
+    }
+    toggle(play, battle, side, color);
+    if (side.ready) {
+      const { x, z } = battle.center;
+      tablePlayer(color)?.lookAt({ position: vector(x, 1.55, z), pitch: 68, yaw: 0, distance: 17 });
+    }
+    return true;
   }
 
   function visit(play: Play, battle: Battle, color: PlayerColor) {
@@ -338,8 +382,8 @@ export function createBattle(services: Services) {
     rail.show(play);
   }
 
-  function control(play: Play, battle: Battle, color: PlayerColor, flip: boolean, delta: number) {
-    if (!flip) {
+  function control(play: Play, battle: Battle, { color, flipped, delta }: Gesture) {
+    if (!flipped) {
       return rail.shift(play, delta < 0, color);
     }
     if (battle.stage === 'preparing') {
@@ -351,30 +395,15 @@ export function createBattle(services: Services) {
     }
   }
 
-  function act(play: Play, battle: Battle, key: Control, color: PlayerColor, flip: boolean, delta: number) {
-    if (battle.stage === 'opening') {
-      return;
-    }
-    if (key === 'control') {
-      return control(play, battle, color, flip, delta);
-    }
-    if (key === 'plan') {
-      return visit(play, battle, color);
-    }
-    if (battle.stage === 'revealed') {
-      return vote(play, battle, key, color);
-    }
-    if (key === 'none') {
-      return;
-    }
+  function turnSide(play: Play, battle: Battle, key: SideKey, { color, flipped }: Gesture) {
     const side = battle.sides[key];
-    if (!side) {
-      if (flip) {
-        claim(play, battle, key, actor(color), color);
+    if (flipped) {
+      if (side) {
+        toggle(play, battle, side, color);
+      } else {
+        claim(play, battle, key, { seat: actor(color), color });
       }
-    } else if (flip) {
-      toggle(play, battle, side, color);
-    } else if (!side.ready) {
+    } else if (side && !side.ready) {
       spice.refund(play, owner(side));
       delete battle.sides[key];
       plan.refreshClaims();
@@ -382,17 +411,39 @@ export function createBattle(services: Services) {
     }
   }
 
-  function pressSide(play: Play, battle: Battle, key: SideKey, color: PlayerColor) {
+  function act(play: Play, battle: Battle, key: Control, gesture: Gesture) {
+    if (battle.stage === 'opening') {
+      return;
+    }
+    if (key === 'control') {
+      return control(play, battle, gesture);
+    }
+    if (key === 'plan') {
+      return visit(play, battle, gesture.color);
+    }
+    if (battle.stage === 'revealed') {
+      return vote(play, battle, key, gesture.color);
+    }
+    if (isSide(key)) {
+      turnSide(play, battle, key, gesture);
+    }
+  }
+
+  function pressSide(play: Play, battle: Battle, key: SideKey, gesture: Gesture) {
+    const { color } = gesture;
     const seat = actor(color);
     const side = battle.sides[key];
     if (!side) {
-      claim(play, battle, key, seat, color);
+      claim(play, battle, key, { seat, color });
     } else if (side.seat !== seat || side.ready) {
       toggle(play, battle, side, color);
     }
     const updated = battle.sides[key];
-    if (updated && updated.seat === seat && !updated.ready) {
-      act(play, battle, 'plan', color, true, 0);
+    if (!updated || updated.seat !== seat) {
+      return;
+    }
+    if (!updated.ready) {
+      act(play, battle, 'plan', gesture);
     }
   }
 
@@ -405,13 +456,15 @@ export function createBattle(services: Services) {
     if (!key) {
       return;
     }
-    if (!object.interactable || busy(object) || !table.participating(color)) {
+    const available = object.interactable && !busy(object);
+    if (!available || !table.participating(color)) {
       return true;
     }
-    if (battle.stage === 'revealed' || key === 'control' || key === 'plan') {
-      act(play, battle, key, color, true, 0);
-    } else if (key === 'left' || key === 'right') {
-      pressSide(play, battle, key, color);
+    const gesture = { color, flipped: true, delta: 0 };
+    if (battle.stage !== 'revealed' && isSide(key)) {
+      pressSide(play, battle, key, gesture);
+    } else {
+      act(play, battle, key, gesture);
     }
     return true;
   }
@@ -430,8 +483,11 @@ export function createBattle(services: Services) {
       return;
     }
     const delta = shortestTurn(oldSpin, spin);
-    if (table.participating(color) && (flip !== oldFlip || Math.abs(delta) > 0.5)) {
-      act(play, play.battle, key, color, flip !== oldFlip, delta);
+    if (table.participating(color)) {
+      const flipped = flip !== oldFlip;
+      if (flipped || Math.abs(delta) > 0.5) {
+        act(play, play.battle, key, { color, flipped, delta });
+      }
     }
     rail.home(object, key);
     return true;
@@ -458,7 +514,7 @@ export function createBattle(services: Services) {
     }
     const target = rail.hit(battle, object.getPosition());
     if (target) {
-      claim(play, battle, target, seat, color);
+      claim(play, battle, target, { seat, color });
       payments.home(object, play, seat);
       return true;
     }

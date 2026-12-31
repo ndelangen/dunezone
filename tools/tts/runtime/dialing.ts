@@ -86,8 +86,7 @@ function automatic(faces: Faces, counts: Counts, spice: number, lower: boolean) 
   return rules.supportedTroops(allocation, faces.length);
 }
 
-function advanced(faces: Faces, counts: Counts, spice: number, support: Counts | undefined, lower: boolean) {
-  const supported = support ? manual(faces, counts, support) : automatic(faces, counts, spice, lower);
+function advanced(faces: Faces, counts: Counts, supported: number[] | string) {
   if (typeof supported === 'string') {
     return supported;
   }
@@ -119,15 +118,14 @@ export function calculate(
   mode: BattleDialing = 'advanced',
   faces: Faces,
   counts: Counts,
-  spice = 0,
-  support?: Counts,
-  lower = false
+  { spice = 0, support, lower = false }: { spice?: number; support?: Counts; lower?: boolean } = {}
 ): Result | string {
   if (!valid(faces, counts) || !whole(spice)) {
     return 'Check the troop and spice counts.';
   }
   if (mode === 'advanced') {
-    return checked(advanced(faces, counts, spice, support, lower));
+    const supported = support ? manual(faces, counts, support) : automatic(faces, counts, spice, lower);
+    return checked(advanced(faces, counts, supported));
   }
   const { troops, types } = declaration(faces, counts);
   const result = rules.flatDial(mode, troops, types, spice, lower);

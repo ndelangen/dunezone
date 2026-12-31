@@ -15,22 +15,32 @@ type Services = {
   crest: ReturnType<typeof createMedal>['crest'];
 };
 
-type ButtonLayout = { x: number; z: number; chosen?: boolean; width?: number; depth?: number };
+type Action = {
+  part: Button;
+  x: number;
+  z: number;
+  chosen?: boolean;
+  width?: number;
+  depth?: number;
+  text: string;
+  hint: string;
+};
 
 const button = '#453B30';
 const ink = '#FFF5DF';
 const muted = '#D7CBB4';
 const options = { left: 'Left side won', right: 'Right side won', none: 'No winner' };
+const solid = { dashes: 1, segments: 96, fraction: 1, tint: '#69DB7C' };
+const dashed = { dashes: 30, segments: 4, fraction: 0.59, tint: '#FFD43B' };
 
 function readiness(pieces: Pieces, token: GObject, ready: boolean) {
   const lines: VectorLineParameter[] = [];
-  const n = ready ? 1 : 30;
-  const color = pieces.tint(ready ? '#69DB7C' : '#FFD43B');
-  for (let dash = 0; dash < n; dash++) {
+  const { dashes, segments, fraction, tint } = ready ? solid : dashed;
+  const color = pieces.tint(tint);
+  for (let dash = 0; dash < dashes; dash++) {
     const points: VectorTuple[] = [];
-    const count = ready ? 96 : 4;
-    for (let i = 0; i <= count; i++) {
-      const angle = ((dash + ((ready ? 1 : 0.59) * i) / count) * Math.PI * 2) / n;
+    for (let i = 0; i <= segments; i++) {
+      const angle = ((dash + (fraction * i) / segments) * Math.PI * 2) / dashes;
       points.push(vector(1.084 * Math.cos(angle), 0.056, 1.084 * Math.sin(angle)));
     }
     lines.push({ points, thickness: 0.044, color });
@@ -45,25 +55,29 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
   const { place, label, turnBacks } = items;
   let secondsLeft: number | undefined;
 
-  function claim(play: Play, battle: Battle, key: SideKey) {
+  function openClaim(battle: Battle, key: SideKey) {
     const x = slots[key];
+    const data = model(pieces, 'claim', button);
+    const { object } = place(battle, key, { kind: 'claim', data, x, y: 1.625, z: 0, active: true });
+    const title = 'Claim ' + key;
+    object.setName(title);
+    object.setDescription('Click to plan, flip to claim or drop a faction token here. ' + battle.name);
+    label(battle, key + 'Claim', { x, z: key === 'left' ? 0.31 : 0, text: title, size: 30, tint: ink });
+    if (key === 'left') {
+      label(battle, 'role', { x, z: -0.14, text: 'Aggressor,', size: 23, tint: muted });
+      label(battle, 'ties', { x, z: -0.49, text: 'normally wins ties', size: 23, tint: muted });
+    }
+  }
+
+  function claim(play: Play, battle: Battle, key: SideKey) {
     const side = battle.sides[key];
     const row = faction(play, side);
     if (!row || !side) {
-      const { object } = place(battle, key, 'claim', model(pieces, 'claim', button), x, 1.625, 0, true);
-      const title = 'Claim ' + key;
-      object.setName(title);
-      object.setDescription('Click to plan, flip to claim or drop a faction token here. ' + battle.name);
-      label(battle, key + 'Claim', x, key === 'left' ? 0.31 : 0, title, 30, ink);
-      if (key === 'left') {
-        label(battle, 'role', x, -0.14, 'Aggressor,', 23, muted);
-        label(battle, 'ties', x, -0.49, 'normally wins ties', 23, muted);
-      }
-      return;
+      return openClaim(battle, key);
     }
     const data = crest(row, 3.92, false);
     data.CustomImage.CustomTile.Thickness = 0.1;
-    const item = place(battle, key, 'seat' + row.seat, data, x, 1.635, 0, true);
+    const item = place(battle, key, { kind: 'seat' + row.seat, data, x: slots[key], y: 1.635, z: 0, active: true });
     item.object.setName(row.name + (side.ready ? '   /   Ready' : '   /   Preparing'));
     item.object.setDescription(
       side.ready
@@ -93,43 +107,39 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
   function action(
     battle: Battle,
     key: Control,
-    part: Button,
-    { x, z, chosen = false, width = 1, depth = 1 }: ButtonLayout,
-    text: string,
-    hint: string
+    { part, x, z, chosen = false, width = 1, depth = 1, text, hint }: Action
   ) {
     const data = model(pieces, part, chosen ? '#FFD772' : button);
     data.Transform.scaleX = width;
     data.Transform.scaleZ = depth;
-    const { object } = place(battle, key, part, data, x, 1.625, z, true);
+    const { object } = place(battle, key, { kind: part, data, x, y: 1.625, z, active: true });
     object.setName(text);
     object.setDescription(hint);
     object.setColorTint(data.ColorDiffuse);
     const size = key === 'control' && part === 'choice' ? 20 : 23;
-    label(battle, key + 'Label', x, z, text, size, chosen ? ground : ink);
+    label(battle, key + 'Label', { x, z, text, size, tint: chosen ? ground : ink });
     return object;
   }
 
   function prepare(play: Play, battle: Battle) {
     const claimed = battle.sides.left ?? battle.sides.right;
     if (claimed) {
-      action(
-        battle,
-        'plan',
-        'left',
-        { x: -1.08, z: -3.06, chosen: true },
-        'Battle plan',
-        'Click or flip to visit your private wheel.'
-      );
+      action(battle, 'plan', {
+        part: 'left',
+        x: -1.08,
+        z: -3.06,
+        chosen: true,
+        text: 'Battle plan',
+        hint: 'Click or flip to visit your private wheel.',
+      });
     }
-    const cancel = action(
-      battle,
-      'control',
-      claimed ? 'right' : 'cancel',
-      { x: claimed ? 1.08 : 0, z: -3.06 },
-      claimed ? 'Cancel' : 'Cancel battle',
-      'Click to cancel. Q moves the panel above the target, E below.'
-    );
+    const cancel = action(battle, 'control', {
+      part: claimed ? 'right' : 'cancel',
+      x: claimed ? 1.08 : 0,
+      z: -3.06,
+      text: claimed ? 'Cancel' : 'Cancel battle',
+      hint: 'Click to cancel. Q moves the panel above the target, E below.',
+    });
     cancel.clearContextMenu();
     cancel.addContextMenuItem('Above the target', (color) => shift(play, true, color));
     cancel.addContextMenuItem('Below the target', (color) => shift(play, false, color));
@@ -139,7 +149,14 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     for (const key of sides) {
       const choice = battle.sides[key]?.choice;
       if (choice) {
-        label(battle, key + 'Vote', slots[key], -2.36, options[choice], 20, ink, 1.59);
+        label(battle, key + 'Vote', {
+          x: slots[key],
+          z: -2.36,
+          text: options[choice],
+          size: 20,
+          tint: ink,
+          height: 1.59,
+        });
       }
     }
   }
@@ -147,7 +164,14 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
   function waiting(battle: Battle) {
     const { tableChoice } = battle;
     if (tableChoice) {
-      label(battle, 'waiting', 0, 0.86, 'Table · ' + options[tableChoice], 16, ink, 1.59);
+      label(battle, 'waiting', {
+        x: 0,
+        z: 0.86,
+        text: 'Table · ' + options[tableChoice],
+        size: 16,
+        tint: ink,
+        height: 1.59,
+      });
       return;
     }
     const left = battle.sides.left!;
@@ -157,7 +181,7 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     }
     const pending = left.choice ? right : left;
     const message = left.choice && right.choice ? 'Calls differ' : 'Waiting for ' + seats()[pending.seat - 1];
-    label(battle, 'waiting', 0, 0.86, message, 18, ink, 1.59);
+    label(battle, 'waiting', { x: 0, z: 0.86, text: message, size: 18, tint: ink, height: 1.59 });
   }
 
   function results(battle: Battle) {
@@ -168,40 +192,43 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     function chosen(key: keyof typeof options) {
       return tableChoice ? tableChoice === key : left.choice === key || right.choice === key;
     }
-    action(
-      battle,
-      'left',
-      'left',
-      { x: -1.08, z: -3.06, chosen: chosen('left') },
-      'Left won',
-      'Click if the aggressor won.'
-    );
-    action(
-      battle,
-      'right',
-      'right',
-      { x: 1.08, z: -3.06, chosen: chosen('right') },
-      'Right won',
-      'Click if the defender won.'
-    );
-    action(
-      battle,
-      'none',
-      'choice',
-      { x: 0, z: 0, chosen: chosen('none'), width: 0.83, depth: 0.94 },
-      'No winner',
-      'Click if neither side won.'
-    );
-    action(
-      battle,
-      'control',
-      'choice',
-      { x: 0, z: -0.97, width: 0.96, depth: 0.72 },
-      'Resolve battle',
-      tableChoice
+    action(battle, 'left', {
+      part: 'left',
+      x: -1.08,
+      z: -3.06,
+      chosen: chosen('left'),
+      text: 'Left won',
+      hint: 'Click if the aggressor won.',
+    });
+    action(battle, 'right', {
+      part: 'right',
+      x: 1.08,
+      z: -3.06,
+      chosen: chosen('right'),
+      text: 'Right won',
+      hint: 'Click if the defender won.',
+    });
+    action(battle, 'none', {
+      part: 'choice',
+      x: 0,
+      z: 0,
+      chosen: chosen('none'),
+      width: 0.83,
+      depth: 0.94,
+      text: 'No winner',
+      hint: 'Click if neither side won.',
+    });
+    action(battle, 'control', {
+      part: 'choice',
+      x: 0,
+      z: -0.97,
+      width: 0.96,
+      depth: 0.72,
+      text: 'Resolve battle',
+      hint: tableChoice
         ? "Click to confirm the table's call."
-        : 'Click to accept a single call. Conflicting calls give no winner.'
-    );
+        : 'Click to accept a single call. Conflicting calls give no winner.',
+    });
     waiting(battle);
   }
 
@@ -210,7 +237,7 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     secondsLeft = seconds;
     items.begin();
     strike.show(battle);
-    place(battle, 'tray', 'panel', model(pieces, 'panel', ground), 0, 1.55, 0, false);
+    place(battle, 'tray', { kind: 'panel', data: model(pieces, 'panel', ground), x: 0, y: 1.55, z: 0, active: false });
     if (battle.stage === 'revealed') {
       results(battle);
     } else if (battle.stage === 'opening') {
@@ -220,7 +247,7 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
         claim(play, battle, key);
       }
       if (seconds !== undefined) {
-        label(battle, 'count', 0, 0, String(seconds), 48, ink, 1.61);
+        label(battle, 'count', { x: 0, z: 0, text: String(seconds), size: 48, tint: ink, height: 1.61 });
       } else {
         prepare(play, battle);
       }

@@ -113,7 +113,7 @@ function table() {
     return Array.from({ length: count }, (_, i) => {
       const piece = spawn(kind, memo);
       const id = piece.getGUID();
-      fan.take(piece, spot, kind, i + 1, count);
+      fan.take(piece, spot, { kind, index: i + 1, count });
       expect(spot.fan?.[id]).toBeDefined();
       expect(piece.getGUID()).toBe(id);
       return piece;

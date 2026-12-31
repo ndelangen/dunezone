@@ -143,7 +143,11 @@ export function edit(binding: Binding, dial: Dial, id: number, amount?: number, 
     }
     manual = support;
   }
-  const result = calculate(mode, faces, numbered(counts), spend, manual && numbered(manual), id !== 0);
+  const result = calculate(mode, faces, numbered(counts), {
+    spice: spend,
+    support: manual && numbered(manual),
+    lower: id !== 0,
+  });
   if (typeof result === 'string') {
     return $multi(undefined, result);
   }
