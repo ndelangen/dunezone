@@ -326,9 +326,11 @@ class SeatingTest(unittest.TestCase):
                 self.trade(finish=False)
                 game.flush(50)
                 self.assertFalse(game.find("dz:swap:help").data.Text.Text)
-                self.assertFalse(game.find("dz:swap:start").interactable)
+                for key in ("start", "redraft"):
+                    self.assertFalse(game.find(f"dz:swap:{key}").interactable, key)
                 game.flush()
-                self.assertTrue(game.find("dz:swap:start").interactable)
+                for key in ("start", "redraft"):
+                    self.assertTrue(game.find(f"dz:swap:{key}").interactable, key)
                 self.assertEqual(self.check_players(), before[::-1])
                 self.assertEqual(len(game.attempts), 5)
                 self.assertFalse(len(game.messages))
