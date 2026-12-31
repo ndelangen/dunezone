@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { createFiles, site } from './files';
 import { createPieces } from './pieces';
 import { createWeather } from './weather';
-import { fits, target } from './weatherSpot';
+import { target } from './weatherSpot';
 import type { WeatherMap } from './weatherSpot';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -58,15 +58,6 @@ function square(half: number): [number, number][] {
     [-half, -half],
   ];
 }
-
-test('the whole footprint clears both the tile edge and a hole, even with repeated vertices', () => {
-  const rings = [square(3), square(1)];
-  expect(fits(rings, 0, 0)).toBe(false);
-  expect(fits(rings, 1.25, 0, 0.5)).toBe(false);
-  expect(fits(rings, 1.5, 0, 0.5)).toBe(true);
-  expect(fits(rings, 2.5, 0, 0.5)).toBe(true);
-  expect(fits(rings, 2.51, 0, 0.5)).toBe(false);
-});
 
 function at(x: number, z = 0) {
   return { getPosition: () => ({ x, z }) } as unknown as GObject;

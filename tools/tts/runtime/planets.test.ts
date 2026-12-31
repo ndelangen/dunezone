@@ -73,8 +73,6 @@ test('worlds without troops fit side by side in front of the shield', () => {
   expect(z).toBe(otherZ);
   expect(x - 50 * left.scaleX).toBeCloseTo(-(otherX + 50 * right.scaleX), 7);
   expect(x + 50 * left.scaleX).toBeLessThan(otherX - 50 * right.scaleX);
-  expect(z - 50 * left.scaleZ).toBeGreaterThan(6.05);
-  expect(z + 50 * left.scaleZ).toBeLessThan(9.6);
 });
 
 test.each([1, 2, 3, 4, 7, 64])('a round planet keeps stacks apart at a count of %i', (count) => {

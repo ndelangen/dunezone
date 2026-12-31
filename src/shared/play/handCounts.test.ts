@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { handCountGrid, handCountsShowing, treacheryHandCounts } from './handCounts';
+import { handCountGrid } from './handCountGrid';
+import { handCountsShowing, treacheryHandCounts } from './handCounts';
 import type { StoredPiece } from './model';
 import { STANDARD_PHASES } from './phases';
 import type { PhaseEntry } from './phases';

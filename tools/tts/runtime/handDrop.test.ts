@@ -118,6 +118,7 @@ test('dropping the current lot advances the auction once after a successful deal
   const { drops, play, seats, drop } = setup(zone);
   play.auction = { current: 'lot' };
   expect(drops.handDrop(lot, play, 'Red')).toBe(false);
+  expect(lot.deal).not.toHaveBeenCalled();
   seats.push('White');
   play.auction.award = { lot: 'lot' };
   expect(drops.handDrop(lot, play, 'Red')).toBe(false);

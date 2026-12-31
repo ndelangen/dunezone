@@ -1,3 +1,4 @@
+import { handCountGrid } from '../../../src/shared/play/handCountGrid';
 import { bidHint } from './bidPanel';
 import type { Station as BidStation } from './bidRound';
 import type { BidKind, createBidType } from './bidType';
@@ -43,16 +44,7 @@ function initials(name: string) {
 /* The reserve tray owns this XML. The hand counts fit in the card space to its right. */
 const centre = 233;
 function grid(count: number) {
-  let columns = 1;
-  let diameter = 0;
-  for (let n = 1; n <= count; n++) {
-    const fit = Math.min(184 / n / 1.8, (212 / Math.ceil(count / n)) * 0.86);
-    if (fit > diameter) {
-      columns = n;
-      diameter = fit;
-    }
-  }
-  const lines = Math.ceil(count / columns);
+  const { cols: columns, rows: lines, size: diameter } = handCountGrid(count, 1.8, 184, 212 * 0.86);
   return { columns, lines, diameter: Math.floor(diameter), pitch: Math.min(212 / lines, diameter * 1.4) };
 }
 

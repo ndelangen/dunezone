@@ -1,3 +1,5 @@
+import { contains, nearestFraction } from './contains';
+
 type Point = readonly [number, number];
 
 /** The largest a table sticker gets, in table units. */
@@ -8,27 +10,9 @@ const CLEARANCE_PER_SIZE = 0.6;
 /* Sample points across the territory's longer side; enough to find the roomy spots of the Shield Wall's thin band. */
 const SAMPLES = 40;
 
-function segmentDistance([px, py]: Point, [ax, ay]: Point, [bx, by]: Point) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length)) : 0;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
-/** Whether the point lies inside the rings, holes left out (even-odd). */
-function inside([px, py]: Point, rings: readonly (readonly Point[])[]) {
-  let crossings = 0;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [ax, ay] = ring[i];
-      const [bx, by] = ring[j];
-      if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) {
-        crossings++;
-      }
-    }
-  }
-  return crossings % 2 === 1;
+function segmentDistance(p: Point, a: Point, b: Point) {
+  const t = nearestFraction(p, a, b);
+  return Math.hypot(p[0] - (a[0] + t * (b[0] - a[0])), p[1] - (a[1] + t * (b[1] - a[1])));
 }
 
 function edgeDistance(point: Point, rings: readonly (readonly Point[])[]) {
@@ -51,7 +35,7 @@ function roomyPoints(rings: readonly (readonly Point[])[]) {
   for (let x = minX + step / 2; x < maxX; x += step) {
     for (let y = minY + step / 2; y < maxY; y += step) {
       const at: Point = [x, y];
-      if (inside(at, rings)) {
+      if (contains(rings, at)) {
         points.push({ at, room: edgeDistance(at, rings) });
       }
     }

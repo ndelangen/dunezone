@@ -11,7 +11,15 @@ test('a draft accepts a cache key only for its own published sheet', () => {
   const edition = '?v=A9.~_%-';
   expect(draftUrl({ id })).toBe(url);
   expect(draftUrl({ id, sheet: path + edition })).toBe(url + edition);
-  for (const sheet of [false, path, path + '?v=', url + edition, path + edition + '&x=1', path + '?v=é']) {
+  for (const sheet of [
+    false,
+    path,
+    path + '?v=',
+    url + edition,
+    'https://example.com' + path + edition,
+    path + edition + '&x=1',
+    path + '?v=é',
+  ]) {
     expect(draftUrl({ id, sheet })).toBeUndefined();
   }
   expect(draftUrl({ id: 'b'.repeat(32), sheet: path + edition })).toBeUndefined();

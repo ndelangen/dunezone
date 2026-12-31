@@ -1,3 +1,4 @@
+import { contains } from '../../../src/shared/boards/contains';
 import { hasHolder } from './hands';
 import { stripMarkup } from './label';
 import { taggedSeat } from './ring';
@@ -41,32 +42,6 @@ export function layout(isSpice: (this: void, piece: GObject) => boolean) {
     }
   }
   return board;
-}
-
-/* A token on a TTS tile must clear every edge, including the edges of holes. */
-export function fits(rings: Mark[][], x: number, z: number, inset?: number) {
-  let inside = false;
-  for (const ring of rings) {
-    let a = ring[ring.length - 1];
-    for (const b of ring) {
-      const u = b[0] - a[0];
-      const v = b[1] - a[1];
-      const dx = x - a[0];
-      const dz = z - a[1];
-      if (a[1] > z !== b[1] > z && dx < (dz * u) / v) {
-        inside = !inside;
-      }
-      if (inset !== undefined) {
-        const d = u * u + v * v;
-        const t = d === 0 ? 0 : Math.max(0, Math.min(1, (dx * u + dz * v) / d));
-        if ((dx - t * u) ** 2 + (dz - t * v) ** 2 < inset ** 2) {
-          return false;
-        }
-      }
-      a = b;
-    }
-  }
-  return inside;
 }
 
 type Clear = (this: void, x: number, z: number) => boolean;
@@ -113,7 +88,7 @@ function spot(
   drop?: Point,
   radius?: number
 ): Landing | undefined {
-  const inside = (p: Point) => fits(rings, p.x - origin.x, p.z - origin.z);
+  const inside = (p: Point) => contains(rings, [p.x - origin.x, p.z - origin.z]);
   if (drop && !inside(drop)) {
     return;
   }
@@ -140,7 +115,7 @@ function spot(
   }
   function clear(x: number, z: number) {
     const inset = radius ?? spiceRadius;
-    if (!fits(rings, x - origin.x, z - origin.z, inset)) {
+    if (!contains(rings, [x - origin.x, z - origin.z], inset)) {
       return false;
     }
     for (const p of board.occupied) {

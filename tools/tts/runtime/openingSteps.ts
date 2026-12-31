@@ -1,3 +1,4 @@
+import { startingTreacheryCards } from '../../../src/shared/factions/treacheryCards';
 import { stripMarkup } from './label';
 import type { createOpeningCards } from './openingCards';
 import type { Sources } from './openingSources';
@@ -140,7 +141,7 @@ export function prepare({ rules, pieces, cards }: Preparation, kits: Kit[], plan
   let leaders = 0;
   for (const kit of kits) {
     const { data } = kit.definition;
-    const count = data.rules.treacheryCount ?? 1;
+    const count = startingTreacheryCards(data.rules);
     wanted += count;
     leaders += data.leaders.length;
     opening.players.push({ seat: kit.seat, count });

@@ -13,7 +13,11 @@ if (!existsSync(python) || !existsSync(join(simulator, 'run_scenarios.py'))) {
 }
 
 execFileSync('bun', ['run', 'typecheck'], { stdio: 'inherit' });
-execFileSync('bun', ['run', 'test', 'tools/tts/runtime', 'scripts/tts/', 'src/shared/play'], { stdio: 'inherit' });
+execFileSync(
+  'bun',
+  ['run', 'test', 'tools/tts/runtime', 'scripts/tts/', 'src/shared/play', 'src/shared/boards/contains.test.ts'],
+  { stdio: 'inherit' }
+);
 
 /* The Python suites and the simulator must see the same starter, even during a local edit. */
 const { buildTtsStarter } = await import('../../tools/tts/build');
