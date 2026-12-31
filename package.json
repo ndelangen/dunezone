@@ -217,7 +217,7 @@
     "svgo": "4.1.0",
     "svgpath": "2.8.0",
     "three-mesh-bvh": "0.10.1",
-    "tts-types": "github:ndelangen/tts-typescript#5d345423ee22903c8d7cf6eadce386e8ecfb08dc",
+    "tts-types": "github:ndelangen/tts-typescript#482ed842cd72e71e57504425cb3b2516de64281c",
     "typescript": "^6.0.3",
     "typescript-plugin-css-modules": "^5.3.1",
     "typescript-to-lua": "1.37.6",
