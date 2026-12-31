@@ -31,8 +31,7 @@ export function runtimeLua() {
   return compileLua(new URL('./runtime/index.ts', import.meta.url), 'bundle');
 }
 
-/** Tests can import the mod's types without embedding its code in every observation. */
-export function compileLua(source: URL, mode: 'bundle' | 'single') {
+function runtimeCompilerOptions(entry: string): CompilerOptions {
   const config = fileURLToPath(new URL('./runtime/tsconfig.json', import.meta.url));
   const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
     ...ts.sys,
@@ -46,18 +45,26 @@ export function compileLua(source: URL, mode: 'bundle' | 'single') {
   if (parsed.errors.length) {
     throw new Error(ts.formatDiagnostics(parsed.errors, ts.createCompilerHost(parsed.options)));
   }
-  const entry = fileURLToPath(source);
-  const options: CompilerOptions = {
+  return {
     ...parsed.options,
     luaLibImport: LuaLibImportKind.RequireMinimal,
     luaBundle: 'runtime.lua',
     luaBundleEntry: entry,
     noEmit: false,
     removeComments: true,
+    /* Lua 5.2 preserves the upper bound when unpacking sparse tuples from older saves.
+     * Avoid continue in the runtime because this target emits jumps for it.
+     */
     luaTarget: LuaTarget.Lua52,
     noImplicitSelf: true,
     noHeader: true,
   };
+}
+
+/** Tests can import the mod's types without embedding its code in every observation. */
+export function compileLua(source: URL, mode: 'bundle' | 'single') {
+  const entry = fileURLToPath(source);
+  const options = runtimeCompilerOptions(entry);
   const host = ts.createCompilerHost(options);
   const program = ts.createProgram([entry], options, host);
   const modules: string[] = [];

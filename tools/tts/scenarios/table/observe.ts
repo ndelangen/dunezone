@@ -4,12 +4,13 @@ declare const onSave: NonNullable<TTSGlobalEvents['onSave']>;
 
 // TSTL passes a receiver to Array.sort callbacks even with noImplicitSelf.
 function byGuid(this: unknown, left: string, right: string) {
-  return left < right ? -1 : left > right ? 1 : 0;
+  if (left === right) {
+    return 0;
+  }
+  return left < right ? -1 : 1;
 }
 
-/** Match decks to physical crests independently of the mod's saved return records. */
-export function traitorPiles() {
-  const pieces = getObjects();
+function factionCrests(pieces: GObject[]) {
   const crests: { seat: number; position: Vector }[] = [];
   const prefix = 'dz:faction:';
   for (const piece of pieces) {
@@ -22,6 +23,13 @@ export function traitorPiles() {
     }
   }
 
+  return crests;
+}
+
+/** Match decks to physical crests independently of the mod's saved return records. */
+export function traitorPiles() {
+  const pieces = getObjects();
+  const crests = factionCrests(pieces);
   const piles: [number, boolean, string[]][] = [];
   for (const piece of pieces) {
     if (piece.type !== 'Deck') {

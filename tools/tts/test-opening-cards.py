@@ -194,6 +194,16 @@ class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
             card.memo = "dz:landing:[2,1,6]"
             Motion.resumeSpawn(card)
             assert(card.memo == "" and card.getPosition().z == 6)
+
+            -- Older saves can have a hole in a tuple. Lua's length operator can stop at that hole.
+            card.memo = "dz:landing:[3,1,6,null,true]"
+            Motion.resumeSpawn(card)
+            assert(card.memo == "" and card.getLock())
+            card.setScale({0.001, 0.001, 0.001})
+            card.memo = 'dz:stowed:[1,false,"dz:battle:1",null,9,[2,1,2]]'
+            Motion.unstow(card, true)
+            assert(card.getPosition().x == 3 and card.getPosition().z == 9)
+            assert(card.getScale().x == 2 and not card.getLock() and Pieces.battlePriority(card) == 1)
         """)
 
     def act(self, action, seat=None, error=None):

@@ -584,9 +584,13 @@ Rebuilding the starter leaves existing saves unchanged.
 ### Check a migration locally
 
 Use Node 24 or later and an installed checkout of `tts-simulator` with
-Lupa 2.9 in its Python environment. Run this from the repository root.
+Lupa 2.9 in its Python environment. On a fresh checkout, build the assets
+from the repository root before running the checks.
 
 ```sh
+bun run generate:images
+bun run generate:vectors
+bun run generate:objs
 bun run tts:check /path/to/tts-simulator
 ```
 
@@ -594,9 +598,10 @@ This runs the type checker and Vitest, then builds one starter for both
 the Python tests and the six-player scenarios. Each run gets its own
 directory under `test-results/tts/`. Open `Dune Zone.json` in TTS to play
 the tested build or `scenarios/trace.html` in a browser to inspect the actions.
-The checks leave desktop TTS and existing saves alone. For an offline
-run, generate the table assets first. A stale cache can cause the build
-to fetch missing images from dune.zone.
+The checks leave desktop TTS and existing saves alone. A stale cache can
+cause the build to fetch missing images from dune.zone. Let the checks
+finish before building the publisher. That build replaces the models
+the tests read from `public/obj`.
 
 ### Write and test table behavior
 

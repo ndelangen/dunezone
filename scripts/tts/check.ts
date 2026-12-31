@@ -12,9 +12,10 @@ if (!existsSync(python) || !existsSync(join(simulator, 'run_scenarios.py'))) {
   throw new Error(`Install tts-simulator and its Python environment in ${simulator} first.`);
 }
 
-execFileSync('bun', ['run', 'typecheck'], { stdio: 'inherit' });
+/* Run each TypeScript entry with the Bun executable that started this check. */
+execFileSync(process.execPath, ['run', 'typecheck'], { stdio: 'inherit' });
 execFileSync(
-  'bun',
+  process.execPath,
   ['run', 'test', 'tools/tts/runtime', 'scripts/tts/', 'src/shared/play', 'src/shared/boards/contains.test.ts'],
   { stdio: 'inherit' }
 );
@@ -36,7 +37,7 @@ const tests = readdirSync(cwd)
 execFileSync(python, ['-B', 'test.py'], { cwd, env, stdio: 'inherit' });
 execFileSync(python, ['-B', '-m', 'unittest', '-f', ...tests], { cwd, env, stdio: 'inherit' });
 execFileSync(
-  'node',
+  process.execPath,
   ['tools/tts/scenarios/run.ts', simulator, save, '--seed', '42', '--output', join(folder, 'scenarios')],
   { stdio: 'inherit' }
 );

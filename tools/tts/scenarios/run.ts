@@ -12,6 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { z } from 'zod';
+
 import { compileLua } from '../compileLua.ts';
 
 const [checkout, save, ...options] = process.argv.slice(2);
@@ -29,18 +31,20 @@ if (
   );
 }
 
+/* Keep the original table settings and objects when replacing its script. */
+const starterSchema = z.looseObject({
+  GameMode: z.literal('Dune Zone'),
+  ObjectStates: z.array(z.unknown()),
+  LuaScript: z.string().refine((script) => script.trim().length > 0),
+  LuaScriptState: z.literal('').optional(),
+});
+
 function starter(path: string) {
-  const data: Record<string, unknown> = JSON.parse(readFileSync(path, 'utf8'));
-  if (
-    data?.GameMode !== 'Dune Zone' ||
-    !Array.isArray(data.ObjectStates) ||
-    typeof data.LuaScript !== 'string' ||
-    !data.LuaScript.trim() ||
-    (data.LuaScriptState !== undefined && data.LuaScriptState !== '')
-  ) {
+  const parsed = starterSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+  if (!parsed.success) {
     throw new Error(`Expected a fresh Dune Zone starter at ${path}`);
   }
-  return { ...data, LuaScript: data.LuaScript };
+  return parsed.data;
 }
 
 function upgradeSave(work: string, previous: string, current: string) {
