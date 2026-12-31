@@ -72,6 +72,38 @@ describe('asset catalogue', () => {
 });
 
 describe('deck cardback reference on the page', () => {
+  test('a missing preset and an empty reference have different preview fallbacks', async () => {
+    const t = applicationTest();
+    await t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
+      const ownerId = await ctx.db.insert('users', { name: 'Deck owner' });
+      for (const cardback of [
+        { mode: 'preset', key: 'missing' },
+        { mode: 'reference', asset_id: '' },
+      ]) {
+        await ctx.db.insert('assets', {
+          owner_id: ownerId,
+          group_id: null,
+          is_deleted: false,
+          created_at: '2026-08-20T00:00:00.000Z',
+          updated_at: '2026-08-20T00:00:00.000Z',
+          type: 'deck',
+          slug: cardback.mode,
+          data: { name: cardback.mode, about: '', cardback },
+        });
+      }
+    });
+    const { recent } = await t.query(api.assets.cataloguePage, {});
+    expect(recent.find((entry) => entry.slug === 'preset')).toMatchObject({
+      previewHref: null,
+      data: { cardback: null },
+    });
+    expect(recent.find((entry) => entry.slug === 'reference')).toMatchObject({
+      previewHref: '/web/no-deck-back.svg',
+      data: { cardback: null },
+    });
+  });
+
   test('a valid reference names the target deck, and a dangling one resolves as such with no target', async () => {
     const t = applicationTest();
     const composition = {
@@ -97,12 +129,14 @@ describe('deck cardback reference on the page', () => {
         slug: 'authored',
         data: { name: 'Authored', about: '', cardback: { mode: 'custom', ...composition } },
       });
-      await ctx.db.insert('assets', {
-        ...base,
-        type: 'deck',
-        slug: 'wearer',
-        data: { name: 'Wearer', about: '', cardback: { mode: 'reference', asset_id: targetId } },
-      });
+      for (const slug of ['wearer', 'second']) {
+        await ctx.db.insert('assets', {
+          ...base,
+          type: 'deck',
+          slug,
+          data: { name: slug, about: '', cardback: { mode: 'reference', asset_id: targetId } },
+        });
+      }
       /* The realistic dangling case: the id is well formed (the save path guarantees that) but the target is gone. */
       const goneId = await ctx.db.insert('assets', {
         ...base,
@@ -125,6 +159,7 @@ describe('deck cardback reference on the page', () => {
     const catalogue = await t.query(api.assets.cataloguePage, {});
     const target = catalogue.recent.find((entry) => entry.slug === 'authored')!;
     const reference = catalogue.recent.find((entry) => entry.slug === 'wearer')!;
+    expect(catalogue.recent.find((entry) => entry.slug === 'second')?.previewHref).toBe(target.previewHref);
     expect(reference.previewHref).toBe(target.previewHref);
     expect(reference.previewHref).toContain(`/decks/${target.id}/cardback.jpg`);
     expect(reference.previewHref).not.toContain(reference.id);

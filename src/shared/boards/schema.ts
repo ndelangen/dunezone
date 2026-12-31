@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { ALL } from '../assetIds';
 import { canonicalVectorArtwork } from '../vectorRules';
-import { at } from './curves';
+import { sampleEdge } from './curves';
 
 const finite = z.number().finite();
 const point = z.tuple([finite, finite]);
@@ -98,6 +98,7 @@ export function freshTerritoryId(name: string, taken: ReadonlySet<string>): stri
 }
 
 export const TERRITORY_NAME_LIMIT = 128;
+const DUPLICATE_TERRITORY_NAME = 'Another territory already has this name';
 const territoryName = z
   .string()
   .trim()
@@ -111,7 +112,27 @@ export function territoryNameError(name: string, otherNames: string[]): string |
     return parsed.error.issues[0].message;
   }
   const id = territoryId(name);
-  return otherNames.some((other) => territoryId(other) === id) ? 'Another territory already has this name' : undefined;
+  return otherNames.some((other) => territoryId(other) === id) ? DUPLICATE_TERRITORY_NAME : undefined;
+}
+
+function checkTerritoryNames(territories: [string, { name: string }][], ctx: z.RefinementCtx) {
+  const nameIds = territories.map(([, property]) => territoryId(property.name));
+  const counts = new Map<string, number>();
+  for (const id of nameIds) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  /*
+   * The property schema already checked every name.
+   * On a rejected board, report the first field error again in territory order, ahead of any duplicate.
+   */
+  const recheck = ctx.issues.length > 0;
+  for (const [index, id] of nameIds.entries()) {
+    const [key, property] = territories[index];
+    const error = recheck ? territoryName.safeParse(property.name).error?.issues[0]?.message : undefined;
+    if (error || counts.get(id) !== 1) {
+      ctx.addIssue({ code: 'custom', path: ['properties', key, 'name'], message: error ?? DUPLICATE_TERRITORY_NAME });
+    }
+  }
 }
 
 const propertyShape = {
@@ -181,23 +202,15 @@ export const BoardDefinition = z
           board.nodes[edge.b] &&
           (edge.kind !== 'arc' || edge.arc) &&
           (edge.kind !== 'cubic' || (edge.c1 && edge.c2)) &&
-          Array.from({ length: edge.kind === 'line' ? 2 : 129 }, (_, index) =>
-            at(board, edge, index / (edge.kind === 'line' ? 1 : 128))
-          ).some((p) => !p.every(Number.isFinite) || Math.hypot(p[0] - 243.53, p[1] - 243.53) > 242.6)
+          sampleEdge(board, edge, edge.kind === 'line' ? 1 : 128).some(
+            (p) => !p.every(Number.isFinite) || Math.hypot(p[0] - 243.53, p[1] - 243.53) > 242.6
+          )
       )
     ) {
       ctx.addIssue({ code: 'custom', message: 'Boundary curves must stay inside the board circle' });
     }
     const territories = Object.entries(board.properties);
-    for (const [key, property] of territories) {
-      const error = territoryNameError(
-        property.name,
-        territories.filter(([other]) => other !== key).map(([, p]) => p.name)
-      );
-      if (error) {
-        ctx.addIssue({ code: 'custom', path: ['properties', key, 'name'], message: error });
-      }
-    }
+    checkTerritoryNames(territories, ctx);
     const ids = territories.map(([, property]) => property.id);
     if (new Set(ids).size !== ids.length) {
       ctx.addIssue({ code: 'custom', message: 'Territory IDs must be unique' });

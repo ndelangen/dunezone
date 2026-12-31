@@ -9,7 +9,7 @@ import UnaryUnionOp from 'jsts/org/locationtech/jts/operation/union/UnaryUnionOp
 import arrakis from './arrakis.json';
 import { CENTER, RADIUS } from './boardFrame';
 export { CENTER, RADIUS } from './boardFrame';
-import { at, arcParameters } from './curves';
+import { at, arcParameters, sampleEdge } from './curves';
 export { at } from './curves';
 import { compareCodeUnits } from '../compareText';
 import { TABLE_SECTOR_COUNT } from '../play/tableSettings';
@@ -151,7 +151,7 @@ function sampleLinework(board: Board) {
         : edge.kind === 'arc'
           ? Math.ceil(Math.abs(arcParameters(board, edge).delta) / (Math.PI / 360))
           : 128;
-    const points = Array.from({ length: count + 1 }, (_, i) => at(board, edge, i / count));
+    const points = sampleEdge(board, edge, count);
     if (points.some((point) => distance(point, CENTER) > RADIUS + 0.1)) {
       throw new Error('Boundary curves must stay inside the board circle');
     }
