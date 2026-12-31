@@ -21,6 +21,7 @@ import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank'
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
 import { TABLE_FILE_PREFIX } from '../../src/shared/tableFiles';
 import { battleDialingLua } from './battleDialingLua';
+import { seatColors as colors } from './seatColors';
 import { strongholdFootprints } from './strongholdFootprints';
 
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
@@ -28,24 +29,6 @@ function source(name: string) {
   return readFileSync(new URL(name + '.lua', import.meta.url), 'utf8');
 }
 
-const colors = [
-  'White',
-  'Red',
-  'Orange',
-  'Green',
-  'Blue',
-  'Purple',
-  'Yellow',
-  'Teal',
-  'Brown',
-  'Pink',
-  'Navy',
-  'Pine',
-  'Mint',
-  'Tan',
-  'Sky',
-  'Plum',
-];
 const host = {
   Name: 'HandTrigger',
   FogColor: 'White',

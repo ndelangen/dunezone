@@ -604,6 +604,25 @@ done
 
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 
+### Check the TTS API
+
+With a table open in TTS 2.0, run `bun run tts:api`. It reads the active table
+through `~/.tts/tts`. Set `TTS_CLI` if you installed the CLI elsewhere.
+The command prints JSON and exits with an error if the game and the declarations
+disagree. `package.json` pins the [fork](https://github.com/ndelangen/tts-typescript)
+to a commit from [upstream PR 14](https://github.com/stevenlafl/tts-typescript/pull/14).
+
+The probe lists the colors and device codes the game exposes. It checks which
+colors identify a single player and looks up the declared Player and Visual UI
+methods without invoking them. It cannot discover extra methods on userdata or
+verify their signatures. Use `bun run tts:api --lua` to get the same read-only
+script for a test harness without opening TTS.
+
+The starter uses the 16 regular colors. Black identifies the Game Master.
+Grey covers all spectators, so use `Player.getSpectators()` for that group.
+
+### Table data
+
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker
 caches the catalogue, rulesets, rulebook lists and board manifests for 15 minutes,
 faction kits and assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
