@@ -329,7 +329,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - name: Upload storybook coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         # An optional upload may not cost a passing job its result: a stalled CLI download once ran out the
         # job's whole budget after every story passed (#2596). fail_ci_if_error is already false.
         # An upload takes 3 to 5 s, so one minute per step keeps a job's two uploads inside its own budget.
@@ -344,7 +344,7 @@ jobs:
       - name: Upload storybook test results to Codecov
         # Reused passes restore coverage only, so upload test results only when this run wrote them.
         if: ${{ !cancelled() && hashFiles('test-results/vitest-storybook.junit.xml') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -510,7 +510,7 @@ jobs:
         if: steps.prior.outputs.reuse != 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - name: Run TTS simulations
         if: steps.prior.outputs.reuse != 'true'
         working-directory: tools/tts
@@ -528,7 +528,7 @@ jobs:
       # A draft's partial run would report most files as uncovered, so only the full run uploads unit coverage.
       - name: Upload coverage to Codecov
         if: ${{ !inputs.draft }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -540,7 +540,7 @@ jobs:
       - name: Upload test results to Codecov
         # Failure reports still upload; setup failures may produce no report.
         if: ${{ !cancelled() && hashFiles('test-results/vitest-unit.junit.xml') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -709,7 +709,7 @@ jobs:
         # The src/shared sources join the denominator, extension-scoped as coverage-denominator.ts scopes them, because the root test job no longer runs these files (#1588) and they are the only tests that reach some of those lines.
         run: bun run publisher:test --coverage.enabled=true '--coverage.include=workers/**/*.ts' '--coverage.include=src/shared/**/*.ts' '--coverage.include=src/shared/**/*.tsx' --reporter=default --reporter=junit --outputFile.junit=test-results/vitest-publisher.junit.xml
       - name: Upload publisher coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -720,7 +720,7 @@ jobs:
           fail_ci_if_error: false
       - name: Upload publisher test results to Codecov
         if: ${{ !cancelled() && hashFiles('test-results/vitest-publisher.junit.xml') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -784,7 +784,7 @@ jobs:
         # The root test job no longer runs these files (#1588), so the coverage they give workers/game, and the src/shared lines only they reach, is collected here.
         run: bun run game:test --coverage.enabled=true '--coverage.include=workers/game/**/*.ts' '--coverage.include=src/shared/**/*.ts' '--coverage.include=src/shared/**/*.tsx' --reporter=default --reporter=junit --outputFile.junit=test-results/vitest-game.junit.xml
       - name: Upload game coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -795,7 +795,7 @@ jobs:
           fail_ci_if_error: false
       - name: Upload game test results to Codecov
         if: ${{ !cancelled() && hashFiles('test-results/vitest-game.junit.xml') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -865,7 +865,7 @@ jobs:
       - name: Upload test results to Codecov
         # Failure reports still upload; setup failures may produce no report.
         if: ${{ !cancelled() && hashFiles('test-results/vitest-browser-launch.junit.xml') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -1017,7 +1017,7 @@ jobs:
           E2E_ENV_FILE: ${{ runner.temp }}/.env.e2e.local
       - name: Upload e2e test results to Codecov
         if: ${{ !cancelled() && hashFiles('test-results/playwright.junit.xml') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -1028,7 +1028,7 @@ jobs:
           disable_search: true
           fail_ci_if_error: false
       - name: Upload e2e coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         timeout-minutes: 1
         continue-on-error: true
         with:

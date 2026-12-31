@@ -18,8 +18,6 @@ import '@fontsource/caladea/latin-400.css';
 import '@fontsource/caladea/latin-400-italic.css';
 import '@fontsource/caladea/latin-700.css';
 import '@fontsource/caladea/latin-700-italic.css';
-import '@fontsource/lato/latin.css';
-import '@fontsource/lato/latin-italic.css';
 import '../styles/fonts.css';
 import '../styles/page.css';
 import '../styles/tokens.css';

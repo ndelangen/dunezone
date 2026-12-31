@@ -62,7 +62,7 @@ const config: KnipConfig = {
       paths: {
         '@app/widgets/tabletop/three-jsx': ['src/app/widgets/tabletop/three-jsx/jsx-runtime.ts'],
         'rulebook-html-renderer-runtime': ['src/app/print/rulebookHtmlRuntime.ts'],
-        'application-ssr-runtime': ['node_modules/@tanstack/react-start/dist/default-entry/esm/server.js'],
+        'application-ssr-runtime': ['node_modules/@tanstack/react-start/dist/esm/default-entry/server.js'],
       },
       ignoreDependencies: [
         /* scripts/oxlint-local-plugin.test.ts runs the oxlint binary by path; `vp lint` covers the lint scripts. */
