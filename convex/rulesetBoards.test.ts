@@ -84,6 +84,7 @@ test('capture supplies a validated board separately from legacy slots and refuse
   expect((await t.query(api.playCatalogue.rulesetSupply, { rulesetId: chosen }))?.board).toBeNull();
 });
 
+/* Saving Arrakis and checking two different outlines can exceed the default 5 s on a busy runner. */
 test('supply and creation reuse the geometry checked at save only for the same outline', async () => {
   const t = playTest();
   const { subject, rulesetId, boardId } = await t.run(async (ctx) => {
@@ -94,9 +95,10 @@ test('supply and creation reuse the geometry checked at save only for the same o
   });
   const owner = t.withIdentity({ subject });
   /* Displace the last parsed linework so the in-process test starts cold, like the two Convex calls. */
+  const other = geometry.blankBoard();
   await owner.mutation(api.assets.create, {
     type: 'board',
-    data: { name: 'Another board', about: '', board: geometry.blankBoard() },
+    data: { name: 'Another board', about: '', board: other },
   });
   const derive = vi.spyOn(geometry, 'derive');
   const supply = async () => (await owner.query(api.playCatalogue.rulesetSupply, { rulesetId }))?.board;
@@ -121,7 +123,11 @@ test('supply and creation reuse the geometry checked at save only for the same o
     );
     expect(await supply()).toBeNull();
     expect(await create()).toEqual({ ok: false, reason: 'unavailable' });
-    expect(derive).toHaveBeenCalled();
+
+    /* A valid replacement still works while the stored fingerprint describes Arrakis. */
+    await t.run((ctx) => ctx.db.patch(boardId, { data: { name: 'Replacement', about: '', board: other } }));
+    expect((await supply())?.definition).toEqual(other);
+    expect(await create()).toMatchObject({ ok: true });
   } finally {
     derive.mockRestore();
   }
