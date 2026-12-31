@@ -40,6 +40,7 @@ import { loopbackOrigin } from './lib/isolated-stack.ts';
 import { provisionAccounts, signIn as signInThroughForm } from './lib/synthetic-accounts.ts';
 import { privateInputFile } from './play-load/hosted-paths.ts';
 import { verifyBattles } from './verify-hosted-battles.ts';
+import { submitGame } from './verify-hosted-creation.ts';
 import { cursorBounds, remoteCursor } from './verify-hosted-cursor.ts';
 import { verifyDecks } from './verify-hosted-decks.ts';
 import { browserFlows, isBrowserFlow } from './verify-hosted-flows.ts';
@@ -805,14 +806,12 @@ async function createGame(who: HostedPeer) {
     const nameInput = who.page.getByRole('textbox', { name: 'Custom name', exact: true });
     assert.equal(await nameInput.inputValue(), '');
     await nameInput.fill('Fuck the spice harvest');
-    await who.page.getByRole('button', { name: 'Create game', exact: true }).click();
-    await who.page.getByText('Choose a game name without profanity.', { exact: false }).waitFor();
+    await submitGame(who, report.consoleErrors, 'Choose a game name without profanity.');
     assert.equal(await nameInput.inputValue(), 'Fuck the spice harvest');
     assert.equal(await seats.getAttribute('aria-valuenow'), '2');
     await nameInput.fill(customName);
   }
-  await who.page.getByRole('button', { name: 'Create game', exact: true }).click();
-  await who.page.waitForURL((url: { pathname: string }) => /^\/play\/(?!create$)[^/]+$/u.test(url.pathname));
+  await submitGame(who, report.consoleErrors);
   await admitted(who);
   gameId = required(
     new URL(required(who.sockets.at(-1), 'game socket').url).pathname.split('/')[3],

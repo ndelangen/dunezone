@@ -15,6 +15,7 @@ export const browserLaunchTests = [
   'workers/storybook/media-transfer.browser.test.ts',
   'scripts/lib/synthetic-accounts.test.ts',
   'scripts/play-load/browsers.test.ts',
+  'scripts/verify-hosted-creation.test.ts',
   'scripts/verify-hosted-cursor.test.ts',
   'scripts/verify-hosted-pointer.test.ts',
 ];

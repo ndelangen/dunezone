@@ -4,7 +4,7 @@ import { DECK_CARD, DECK_CARD_LIMIT } from '../assets';
 import type { QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
 import { readBoardListing } from './boardListing';
-import { rulesetBoard, rulesetBoardState } from './rulesetBoard';
+import { rulesetBoardState } from './rulesetBoard';
 
 /** Bounds one many-asset slot's contents. The many-asset slots are curated by hand, so this is a ceiling on nonsense rather than a paging limit. */
 export const SLOT_CONTENTS_LIMIT = 100;
@@ -118,8 +118,8 @@ export async function rulesetObjection(
   board?: Awaited<ReturnType<typeof rulesetBoardState>>,
   hasLiveMember = liveMemberReader(ctx)
 ) {
-  const state = board ?? (await rulesetBoardState(ctx, rulesetId));
-  if (!(board ? board.usable : await rulesetBoard(ctx, rulesetId))) {
+  const state = board ?? (await rulesetBoardState(ctx, rulesetId, 'creation'));
+  if (!state.usable) {
     return 'No usable board is linked.';
   }
   if (state.skinsPending) {
@@ -144,7 +144,7 @@ export async function rulesetObjection(
 export function rulesetPlayStatusReader(ctx: QueryCtx, mode: 'directory' | 'full') {
   const hasLiveMember = liveMemberReader(ctx, mode);
   return async (rulesetId: Id<'rulesets'>) => {
-    const board = await rulesetBoardState(ctx, rulesetId);
+    const board = await rulesetBoardState(ctx, rulesetId, 'listing');
     return { selectable: board.usable, objection: await rulesetObjection(ctx, rulesetId, board, hasLiveMember) };
   };
 }

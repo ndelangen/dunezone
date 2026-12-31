@@ -1,5 +1,6 @@
 import { derive } from '../boards/geometry';
 import { BoardAsset } from '../boards/schema';
+import type { Board } from '../boards/schema';
 import { CustomSkinAsset } from '../boards/skins/customSkin';
 import {
   BundleAssetInput,
@@ -34,18 +35,22 @@ let lastBoardBoundaries: { linework: string; territoryKeys: string[] } | undefin
 /** A board must have usable geometry as well as valid saved fields. */
 export function parseBoardData(data: unknown) {
   const parsed = BoardAsset.parse(data);
-  const linework = JSON.stringify([parsed.board.nodes, parsed.board.edges]);
+  assertBoardBoundaries(parsed.board);
+  return parsed;
+}
+
+export function assertBoardBoundaries(board: Board) {
+  const linework = JSON.stringify([board.nodes, board.edges]);
   if (lastBoardBoundaries?.linework !== linework) {
-    const geometry = derive(parsed.board);
+    const geometry = derive(board);
     if (!geometry.faces.length || geometry.unrecoveredSegments) {
       throw new Error('The board needs closed, renderable territory boundaries');
     }
     lastBoardBoundaries = { linework, territoryKeys: geometry.faces.map((face) => face.key) };
   }
-  if (lastBoardBoundaries.territoryKeys.some((key) => !parsed.board.properties[key])) {
+  if (lastBoardBoundaries.territoryKeys.some((key) => !board.properties[key])) {
     throw new Error('Every territory needs a name');
   }
-  return parsed;
 }
 
 /**
