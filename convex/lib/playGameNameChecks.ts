@@ -94,8 +94,13 @@ function letterForm(letter: string) {
   const alone = `(?<!${joined})[${digits}](?!${joined})`;
   return `(?:[${others}]|(?!${alone})[${digits}])`;
 }
-/* Capturing one separator before repeating it cut the first name and address checks from 102 ms to 17 ms in V8. */
-const SEPARATOR = `([${SEPARATORS}]){0,3}`;
+/*
+ * Try three, two, one or no separators, in that order.
+ * A capture per gap made production reject both patterns at module load.
+ * Spelling out the alternatives keeps the first match fast in V8 without captures.
+ */
+const SYMBOL = `[${SEPARATORS}]`;
+const SEPARATOR = `(?:${SYMBOL.repeat(3)}|${SYMBOL.repeat(2)}|${SYMBOL})?`;
 const WORD_PATTERNS = PROFANE_WORDS.map((word) => Array.from(word).map(letterForm).join(SEPARATOR)).join('|');
 const WHOLE_WORD = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WORD_PATTERNS})(?![\\p{L}\\p{N}])`, 'u');
 const SUFFIX_WORD = new RegExp(`${WORD_PATTERNS}|bastard|ass|cock|dick|prick`, 'u');
@@ -114,5 +119,5 @@ export function acceptsPlayGameAddress(base: string, candidate: string): boolean
     return false;
   }
   const suffix = candidate.startsWith(`${base}-`) ? candidate.slice(base.length + 1) : '';
-  return !SUFFIX_WORD.test(foldSeparators(suffix));
+  return !suffix || !SUFFIX_WORD.test(foldSeparators(suffix));
 }

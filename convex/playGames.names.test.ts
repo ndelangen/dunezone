@@ -123,6 +123,22 @@ describe('permanent Play names and addresses', () => {
     }
   });
 
+  test('the name and address patterns match without allocating capture groups', () => {
+    /* Production rejected the combined patterns before the first query could run. V8 accepts the same captures. */
+    const exec = vi.spyOn(RegExp.prototype, 'exec');
+    let captures: number[];
+    try {
+      hasLocalPlayGameProfanity('shit');
+      acceptsPlayGameAddress('dune', 'dune-xshitx');
+      captures = exec.mock.results.flatMap((result) =>
+        result.type === 'return' && result.value?.[0] === 'shit' ? [result.value.length - 1] : []
+      );
+    } finally {
+      exec.mockRestore();
+    }
+    expect(captures).toEqual([0, 0]);
+  });
+
   test('each separator counts once, including symbols that can also stand for letters', () => {
     for (const word of ['sh\u{1D11E}\u2014!it', 'tw@t', 'sh!t', 'sh*t', '$hit', 'shi+', 'sh\u3000it']) {
       expect(hasLocalPlayGameProfanity(word)).toBe(true);
