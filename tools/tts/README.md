@@ -592,8 +592,8 @@ module, move its unit cases to Vitest and keep the compiled-save checks for
 TTS events, object lifetimes and reloads.
 
 ```sh
-bun run typecheck
-bun run test tools/tts/runtime scripts/tts
+bun x tsc --noEmit -p tools/tts/runtime
+bun run test tools/tts/runtime scripts/tts/compileLua.test.ts
 ```
 
 The site build generates the models. To test them locally, generate the images
