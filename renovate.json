@@ -10,6 +10,11 @@
   "dependencyDashboard": {
     "enabled": true
   },
+  "rangeStrategy": "bump",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 7am on the first day of the month"]
+  },
   "separateMajorMinor": false,
   "separateMultipleMajor": false,
   "vulnerabilityAlerts": {
@@ -17,7 +22,7 @@
     "groupSlug": "security-fixes",
     "prConcurrentLimit": 1
   },
-  "enabledManagers": ["bun", "npm", "bun-version", "github-actions", "dockerfile", "docker-compose"],
+  "enabledManagers": ["bun", "npm", "bun-version", "nvm", "github-actions", "dockerfile", "docker-compose"],
   "packageRules": [
     {
       "description": "Every update, major ones included, arrives as one weekly pull request.",
@@ -51,9 +56,20 @@
       "enabled": false
     },
     {
-      "description": "The local Convex backend that CI's hosted_play shards run only executes \"use node\" actions on Node 20, 22 or 24, and Convex's own Node runtime is 24 too. Stay on Node 24 until Convex supports a newer line.",
+      "description": "Convex runs \"use node\" actions on Node 22, 24 or 26 (convex.json node.nodeVersion), and so does the local backend CI's hosted_play shards run. Stay on Node 26 until Convex supports a newer line; .nvmrc and engines move together.",
       "matchDepNames": ["node"],
-      "allowedVersions": "<25"
+      "allowedVersions": "<27"
+    },
+    {
+      "description": "Node's type definitions follow the runtime line above.",
+      "matchPackageNames": ["@types/node"],
+      "allowedVersions": "<27"
+    },
+    {
+      "description": "The local Convex backend and dashboard images share one release with the precompiled backend that scripts/verify-hosted-play-stack.ts downloads (it names the release and both archive digests). Renovate cannot move that download, so the images move by hand with it.",
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["ghcr.io/convex/**"],
+      "enabled": false
     },
     {
       "description": "The Bun catalog moves together, to the Oxlint, Oxfmt, Rolldown and Vitest versions vite-plus pins (vite-plus/versions), because vp runs its own copies and plugin types follow its bundled Rolldown (AGENTS.md); scripts/toolchain-versions.test.ts checks them. Take it by hand from the dependency dashboard.",

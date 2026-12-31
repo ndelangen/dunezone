@@ -1,7 +1,7 @@
 services:
   backend:
-    # The backend and dashboard share the 2026-10-06 a3538c6 release used by the native flow runner.
-    image: ghcr.io/convex/convex-backend:latest@sha256:d3338c4a78b622aa4d8b8ed6cdb114d8f7610efc91cdf61769c39314b79bb881
+    # The backend and dashboard share the 2026-12-27 afddf6d release used by the native flow runner.
+    image: ghcr.io/convex/convex-backend:latest@sha256:cc32bc5253698ada726a8aa4d7a840202bd6c6c78df43d07c81643d0a7db7dda
     stop_grace_period: 10s
     stop_signal: SIGINT
     ports:
@@ -52,7 +52,7 @@ services:
 
   dashboard:
     # Update the dashboard and backend digests together.
-    image: ghcr.io/convex/convex-dashboard:latest@sha256:6320593f529ab6210d4da473c7f84e491e5d6adbd86c26fb5cc3001c6c32ae42
+    image: ghcr.io/convex/convex-dashboard:latest@sha256:f863112650c5e488eed59028e95d360ac9e29050d82f72540cc13f90a192d02f
     stop_grace_period: 10s
     stop_signal: SIGINT
     ports:
@@ -66,7 +66,7 @@ services:
 
   site-loopback:
     # Auth discovery and Node action callbacks must reach their mapped origins from inside the backend.
-    image: ghcr.io/convex/convex-dashboard:latest@sha256:6320593f529ab6210d4da473c7f84e491e5d6adbd86c26fb5cc3001c6c32ae42
+    image: ghcr.io/convex/convex-dashboard:latest@sha256:f863112650c5e488eed59028e95d360ac9e29050d82f72540cc13f90a192d02f
     profiles:
       - worktree-local
     network_mode: service:backend

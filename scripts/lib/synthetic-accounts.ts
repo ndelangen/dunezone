@@ -15,7 +15,7 @@ import { adminMutationReference } from './convex-admin.ts';
 export type SyntheticAccount = { email: string; password: string };
 
 /**
- * The secret Convex Auth's Password provider stores for `password` by default: Lucia's Scrypt with N 16384, r 16 and p 1, a 64-byte key, and the hex salt used as text.
+ * The secret Convex Auth's Password provider stores for `password` by default: scrypt (hash-wasm since @convex-dev/auth 0.0.101, Lucia's Scrypt before) with N 16384, r 16 and p 1, a 64-byte key, and the hex salt used as text.
  * Password hashes inside a mutation, which the backend stops at its function limit, so the runner hashes here instead.
  */
 export function passwordSecret(password: string) {
