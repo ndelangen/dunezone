@@ -665,6 +665,11 @@ then deals to everyone. Red must keep the same four cards. The scenario
 checks what each player and a spectator can see, mixes flips and manual
 returns, and tracks each card by GUID across reloads.
 
+The Redo scenario resets a partial deal after two traitors have been returned.
+It checks that one deck holds all 30 cards, then deals again. After a reload,
+another player resets the Treachery deck. Each player keeps the same private
+traitor when the new Treachery cards arrive.
+
 The auction scenario follows one bid and five passes until the winner takes
 the card. In the movement scenario, a guest pauses the clock and the host
 resumes it after a reload. The scenario checks that Battle has no timer and

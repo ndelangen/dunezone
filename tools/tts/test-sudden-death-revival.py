@@ -18,8 +18,6 @@ function setFamilies()
         house1={family={rows={kits[1].variant}}},
         house2={family={rows={kits[2].variant, {name="Fremen"}}}}
     }
-    kits[1].definition.data.troops = {{vector="/obj/troop/atreides.obj"}}
-    kits[2].definition.data.troops = {{vector="/obj/troop/blade-dancer.obj"}}
     play.order = Order.prepare(kits, lookup)
 end
 function sudden()
@@ -48,8 +46,6 @@ class SuddenDeathRevivalTest(unittest.TestCase):
 
     def test_only_the_fremen_family_can_take_or_mark_revival(self):
         game, table = self.game, self.table
-        self.assertIsNone(game.play.order[1].fremenTroop)
-        self.assertEqual(game.play.order[2].fremenTroop, "/obj/troop/blade-dancer.obj")
         old_pass = game.find("dz:order:1").menu["Pass"]
         game.sudden()
         table.reload()

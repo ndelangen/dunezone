@@ -116,3 +116,81 @@ export const test_private_traitor_returns = scenario((game) => {
     { label: 'One deck with every public traitor and a cover in the shared case' }
   );
 });
+
+export const test_redo_starting_hands = scenario((game) => {
+  const { host, players, piece } = startOpening(game);
+  const [, red, orange] = players;
+
+  function redo(notes: string, count: number) {
+    orange.click(piece('opening:reset'));
+    game.settle();
+    const restored = piece(notes);
+    restored.expectCount(1);
+    restored.expectQuantity(count);
+    restored.expectFaceDown(true);
+    const search = host.search(restored);
+    const cards = new Set(search.items().map((card) => card.guid));
+    search.close();
+    assert.equal(cards.size, count);
+    return cards;
+  }
+
+  game.step('Orange resets a partial traitor deal with two cards already returned');
+  red.clickButton(piece('opening:seat2'), 0);
+  game.settle();
+  red.expectHand(4);
+  for (const card of red.hand().slice(0, 2)) {
+    red.flip(card);
+  }
+  game.settle();
+  red.expectHand(2);
+  const traitors = redo('traitors', 30);
+  red.expectHand(0);
+  game.expect(observe + '.traitorPiles()', [[0, true, [...traitors].sort(byGuid)]], {
+    label: 'No return piles remain after Redo',
+  });
+
+  game.step('Everyone keeps one card from the new traitor deck');
+  host.click(piece('opening:deal'));
+  game.settle();
+  for (const player of players) {
+    player.expectHand(4);
+    const hand = player.hand();
+    for (const card of hand) {
+      assert.ok(traitors.has(card.guid));
+    }
+    for (const card of hand.slice(0, 3)) {
+      player.flip(card);
+    }
+  }
+  game.settle();
+  const kept = players.map((player) => {
+    player.expectHand(1);
+    return player.hand()[0]!.guid;
+  });
+
+  game.step('Deal treachery cards and reload before Orange resets them');
+  host.flip(piece('setup:coin'));
+  game.settle();
+  host.click(piece('opening:treachery'));
+  game.settle();
+  game.reload();
+  game.settle();
+  for (const player of players) {
+    player.expectHand(2);
+  }
+  const treachery = redo('supply:treachery', 18);
+  for (const [i, player] of players.entries()) {
+    player.expectHand(1);
+    assert.equal(player.hand()[0]?.guid, kept[i]);
+  }
+
+  game.step('Red deals fresh treachery cards alongside the same private traitors');
+  red.click(piece('opening:treachery'));
+  game.settle();
+  for (const [i, player] of players.entries()) {
+    const cards = privateHand(player, players, 2);
+    assert.ok(cards.some((card) => card.guid === kept[i]));
+    assert.ok(cards.some((card) => treachery.has(card.guid)));
+  }
+});

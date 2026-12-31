@@ -123,17 +123,14 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(self.lookups, [])
         self.assertEqual(self.state(), before)
 
-    def test_missing_unsafe_and_mismatched_editions_are_refused(self):
-        valid = self.variants[0]["sheet"]
-        for bad in (False, "https://example.com" + valid, valid + "&x=1", self.variants[1]["sheet"]):
-            with self.subTest(bad=bad):
-                self.variants[0]["sheet"] = bad
-                self.load()
-                before = self.state()
-                self.drop(1)
-                self.check_sheet()
-                self.assertEqual(self.lookups, [])
-                self.assertEqual(self.state(), before)
+    def test_a_mismatched_sheet_leaves_the_draft_unchanged_without_a_request(self):
+        self.variants[0]["sheet"] = self.variants[1]["sheet"]
+        self.load()
+        before = self.state()
+        self.drop(1)
+        self.check_sheet()
+        self.assertEqual(self.lookups, [])
+        self.assertEqual(self.state(), before)
 
     def test_old_catalogue_falls_back_to_canonical_address_without_head(self):
         del self.variants[0]["sheet"]

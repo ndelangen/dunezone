@@ -5,6 +5,8 @@ import re
 import unittest
 from importlib import import_module
 
+from test import to_python
+
 
 payment = import_module("test-battle-payment")
 
@@ -114,7 +116,11 @@ class BattleStageTest(BattleStage):
     def test_marker_opens_one_named_battle_and_holds_phase_changes(self):
         self.mark(22)
         self.assertNotIn("battle", self.state())
+        valley = self.game.find("dz:terrain:2")
+        borders = to_python(valley.lines)
         self.mark(6, -0.5, "Red")
+        marked = to_python(valley.lines)
+        self.assertEqual(len(marked), len(borders) + 1)
         battle = self.state()["battle"]
         self.assertEqual(battle["name"], "Valley")
         self.assertEqual(battle["stage"], "preparing")
@@ -124,11 +130,15 @@ class BattleStageTest(BattleStage):
             self.phase.menu[action]("White")
             self.game.flush(30)
             self.assertEqual(self.state()["phaseStep"], self.step)
+        # TTS can restore a model before its vector lines. The saved target must redraw them.
+        valley.setVectorLines(self.table.lua.table())
         self.table.load(self.state())
+        self.assertEqual(to_python(valley.lines), marked)
         self.assertEqual(self.state()["battle"]["point"], battle["point"])
         for key in ("left", "right", "control"):
             self.assertEqual(len(self.pieces("dz:battle:" + key)), 1)
         self.flip("control")
+        self.assertEqual(to_python(valley.lines), borders)
         self.assertNotIn("battle", self.state())
         self.assertFalse(self.state().get("battleResults"))
         self.phase.menu["Next phase"]("White")
