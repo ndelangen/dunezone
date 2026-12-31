@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { FEEDBACK_MAX_LENGTH } from '../src/shared/play/feedback';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 
 const ISSUE = 'https://github.com/ndelangen/dunezone/issues/7';
@@ -104,9 +104,16 @@ test('an issue that was not confirmed is asked for again, a bounded number of ti
   await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
   await t.finishAllScheduledFunctions(() => vi.runAllTimers());
   expect(worker).toHaveBeenCalledTimes(5);
+  await expect(admin.query(api.playFeedback.list, firstPage)).resolves.toMatchObject({ page: [{ issueUrl: null }] });
+});
+
+test('a message an admin deletes before its issue is open gets none', async () => {
+  const { t, player, admin } = await people();
+  const worker = vi.fn();
+  vi.stubGlobal('fetch', worker);
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
   const { page } = await admin.query(api.playFeedback.list, firstPage);
-  expect(page).toMatchObject([{ issueUrl: null }]);
   await admin.mutation(api.playFeedback.remove, { feedbackId: page[0]!.id });
-  await t.action(internal.playFeedbackIssues.open, { feedbackId: page[0]!.id });
-  expect(worker).toHaveBeenCalledTimes(5);
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(worker).not.toHaveBeenCalled();
 });

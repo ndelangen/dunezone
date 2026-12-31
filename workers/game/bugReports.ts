@@ -233,7 +233,6 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
     try {
       const token = await bugReportInstallationToken(this.env);
       const issueUrl = await findPlayIssue(token, {
-        label: BUG_REPORT_LABEL,
         marker: reportMarker(report.export_id),
         since: report.created_at - 60_000,
       });

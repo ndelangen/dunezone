@@ -113,12 +113,16 @@ export async function createPlayIssue(token: string, { prefix, title, body, labe
 const PAGE_SIZE = 100;
 const PAGE_LIMIT = 10;
 
-/** The issue since a moment that carries a marker, or null when there is none; throws when GitHub does not say for certain. */
-export async function findPlayIssue(token: string, sought: { label: string; marker: string; since: number }) {
+/**
+ * The issue since a moment that carries a marker, or null when there is none;
+ * throws when GitHub does not say for certain.
+ * It reads every recent issue, not only labelled ones: a label can be missing or taken off, and a miss here can mean a second issue.
+ */
+export async function findPlayIssue(token: string, sought: { marker: string; since: number }) {
   const since = encodeURIComponent(new Date(sought.since).toISOString());
   for (let page = 1; page <= PAGE_LIMIT; page += 1) {
     const response = await github(
-      `/repos/${BUG_REPORT_REPOSITORY}/issues?state=all&labels=${sought.label}&since=${since}&per_page=${PAGE_SIZE}&page=${page}&sort=created&direction=desc`,
+      `/repos/${BUG_REPORT_REPOSITORY}/issues?state=all&since=${since}&per_page=${PAGE_SIZE}&page=${page}&sort=created&direction=desc`,
       token
     );
     if (!response.ok) {
@@ -126,7 +130,7 @@ export async function findPlayIssue(token: string, sought: { label: string; mark
       throw new Error('GitHub did not list the issues.');
     }
     const entries = z.array(z.unknown()).parse(await response.json());
-    /* The list also holds pull requests with the label, which do not read as issues. */
+    /* The list also holds pull requests, which do not read as issues. */
     const found = entries
       .map((entry) => issueSchema.safeParse(entry).data)
       .find((issue) => issue?.body?.includes(sought.marker));

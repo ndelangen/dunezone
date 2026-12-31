@@ -1,6 +1,7 @@
+import type { FunctionReturnType } from 'convex/server';
+
 import { api } from '../../convex/_generated/api';
 import { FEEDBACK_KIND_LABELS } from '../../src/shared/play/feedback';
-import type { FeedbackKind } from '../../src/shared/play/feedback';
 import { FEEDBACK_ISSUE_PATH, FEEDBACK_LABEL, feedbackIssueRequestSchema } from '../../src/shared/play/feedbackIssue';
 import {
   bugReportConfigured,
@@ -17,7 +18,7 @@ import { json, readRequest } from './roomHttp';
 const BODY_LIMIT = 512;
 const LINE_LENGTH = 100;
 
-type FeedbackMessage = { kind: FeedbackKind; text: string; sentAt: number };
+type FeedbackMessage = NonNullable<FunctionReturnType<typeof api.playFeedbackIssues.take>>;
 type TakeFeedback = (feedbackId: string, claim: string) => Promise<FeedbackMessage | null>;
 
 /* Never a 5xx, which would itself become a Workers issue; the backend tries again on any refusal. */
@@ -36,7 +37,7 @@ const wrapped = (text: string) =>
 async function openIssue(env: BugReportSecrets, feedbackId: string, message: FeedbackMessage): Promise<string> {
   const token = await bugReportInstallationToken(env);
   const marker = feedbackMarker(feedbackId);
-  const earlier = await findPlayIssue(token, { label: FEEDBACK_LABEL, marker, since: message.sentAt - 60_000 });
+  const earlier = await findPlayIssue(token, { marker, since: message.sentAt - 60_000 });
   if (earlier) {
     return earlier;
   }

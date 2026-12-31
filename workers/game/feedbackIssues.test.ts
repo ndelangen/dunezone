@@ -66,7 +66,7 @@ test('opens a labelled issue with the words made safe', async () => {
 test('answers with the issue an earlier try opened instead of opening another', async () => {
   const pullRequest = { ...issue(''), html_url: 'https://github.com/ndelangen/dunezone/pull/8' };
   const newer = Array.from({ length: 100 }, () => pullRequest);
-  const posted = github([...newer, issue('text <!-- dunezone-play-feedback:feedback1 -->')]);
+  const posted = github([...newer, { ...issue('text <!-- dunezone-play-feedback:feedback1 -->'), labels: [] }]);
   const response = await handleFeedbackIssue(ask(), FEEDBACK_ISSUE_PATH, env, take('Again.'));
   await expect(response?.json()).resolves.toEqual({ issueUrl: ISSUE });
   expect(posted).toHaveLength(0);
