@@ -227,18 +227,18 @@ function backendBinary(): string {
   const artifacts: Record<string, { filename: string; digest: string }> = {
     'linux-x64': {
       filename: 'convex-local-backend-x86_64-unknown-linux-gnu.zip',
-      digest: 'eba2eeab62632e0c153e83f9f1c5ada9e98834e2db3386e32f825a3a97f8c093',
+      digest: '0f9326bf114ab82885d7fd9262624ea03c26f9bad11c1bc8d0a03d3bf8bfebf3',
     },
     'darwin-arm64': {
       filename: 'convex-local-backend-aarch64-apple-darwin.zip',
-      digest: 'f89a9dc8189148b0aa67b50dbcb202ce429b541df83e36cab4438c2b7955d5c2',
+      digest: '85827f2fdfe950d3eafd1ecf417babb594d604853f0148015f48760aff921915',
     },
   };
   const artifact = artifacts[`${process.platform}-${process.arch}`];
   if (!artifact) {
     throw new Error('This platform needs an explicit --backend-binary.');
   }
-  const url = `https://github.com/convex/convex-backend/releases/download/precompiled-2026-10-06-a3538c6/${artifact.filename}`;
+  const url = `https://github.com/convex/convex-backend/releases/download/precompiled-2026-12-27-afddf6d/${artifact.filename}`;
   /*
    * The verified archive is kept across runs, so only a machine's first run downloads it; that one download gets room for a slow link.
    * GitHub's release asset host answers an occasional error, and curl --retry alone skips a 4xx or a failed connection, so every error gets three more tries; one such answer failed hosted_play (protocol) before any flow on 5 Nov 2026.

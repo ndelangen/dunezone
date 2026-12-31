@@ -2,5 +2,8 @@
   "functions": "convex/",
   "codegen": {
     "fileType": "ts"
+  },
+  "node": {
+    "nodeVersion": "26"
   }
 }
