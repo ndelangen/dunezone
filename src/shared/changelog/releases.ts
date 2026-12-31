@@ -56,8 +56,9 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-31',
-    title: 'Send feedback, and smoother mod setup',
+    title: 'Game creation, feedback and mod setup',
     changes: [
+      { kind: 'fixed', area: 'Play', text: 'You can open the Create a game page again.' },
       {
         kind: 'new',
         area: 'Play',
