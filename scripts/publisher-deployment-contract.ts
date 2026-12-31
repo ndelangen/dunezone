@@ -522,6 +522,8 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         '/privacy/*',
         '/changelog',
         '/changelog/*',
+        '/videos',
+        '/videos/*',
         '/blog',
         '/blog/*',
         '/create',

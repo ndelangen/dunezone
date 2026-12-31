@@ -83,6 +83,8 @@
       "/privacy/*",
       "/changelog",
       "/changelog/*",
+      "/videos",
+      "/videos/*",
       "/blog",
       "/blog/*",
       "/create",
