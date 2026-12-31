@@ -1,5 +1,10 @@
 import type { BrowserError, HostedPeer } from './verify-hosted-types.ts';
 
+function creationError(errors: readonly BrowserError[], label: string) {
+  const action = /^\[CONVEX A\(playGames:create(?:GeneratedGame|GameWithName)\)\]/u;
+  return errors.find((entry) => entry.label === label && action.test(entry.message))?.message;
+}
+
 /** A rejected submission stays on the form, so waiting for navigation alone hides the server error (#3236). */
 export async function submitGame(
   { page, label }: Pick<HostedPeer, 'page' | 'label'>,
@@ -24,15 +29,11 @@ export async function submitGame(
     }
     return;
   }
-  const server = consoleErrors
-    .slice(before)
-    .find(
-      (entry) =>
-        entry.label === label && /^\[CONVEX A\(playGames:create(?:GeneratedGame|GameWithName)\)\]/u.test(entry.message)
-    );
-  if (!server && expectedRefusal && refusal.includes(expectedRefusal)) {
+  const server = creationError(consoleErrors.slice(before), label);
+  const expected = expectedRefusal && refusal.includes(expectedRefusal);
+  if (expected && !server) {
     return;
   }
   /* The job summary shows only the first 200 characters. Keep the request id and server error first. */
-  throw new Error([`${label} failed to create a game.`, server?.message, refusal].filter(Boolean).join('\n'));
+  throw new Error([`${label} failed to create a game.`, server, refusal].filter(Boolean).join('\n'));
 }
