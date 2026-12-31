@@ -4,7 +4,7 @@ import { clearSavedDials, dialArtwork, movementSeconds, startDial } from './move
 
 type Faction = { seat: number; name: string };
 type TurnState = {
-  step: number;
+  step: number | string;
   movement?: boolean;
   battle?: boolean;
   done: number[];

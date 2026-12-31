@@ -1,0 +1,81 @@
+import type { BidTable } from './bidRound';
+
+type NativeColor = PlayerSeatColor | 'Black';
+
+function occupied(color?: ColorLiteral): color is NativeColor {
+  return color !== undefined && color !== 'Grey' && color !== 'Nobody' && !!Player[color]?.seated;
+}
+
+function setTurn(color: NativeColor) {
+  try {
+    Turns.turn_color = color;
+  } catch {
+    // TTS can reject the change while a player moves seats.
+  }
+}
+
+export function createBidHandoff(seats: (this: void) => readonly PlayerSeatColor[]) {
+  let retry = 0;
+
+  // A hotseat host can occupy several colors. Prefer the one already active.
+  function seatedHost() {
+    const current = Turns.turn_color;
+    if (occupied(current) && Player[current].host) {
+      return current;
+    }
+    return seats().find((color) => Player[color]?.seated && Player[color].host);
+  }
+
+  function pickerTurn(play: BidTable) {
+    if (!Turns?.enable) {
+      return;
+    }
+    const owner = play.auction.standalone?.owner;
+    const color = occupied(owner) ? owner : seatedHost();
+    if (color && color !== Turns.turn_color) {
+      setTurn(color);
+    }
+  }
+
+  // Resolve retries against the live lot. A delayed handoff must never steal the next turn.
+  function handoff(play: BidTable, busy?: boolean, elapsed?: number) {
+    if (elapsed !== undefined) {
+      if (retry <= 0) {
+        return;
+      }
+      retry -= elapsed;
+      if (retry > 0) {
+        return;
+      }
+    }
+    retry = 0;
+    const { auction, bidder } = play;
+    const seat = bidder?.turn ?? bidder?.high;
+    if (
+      !seat ||
+      !bidder?.lot ||
+      bidder.lot !== auction?.current ||
+      busy ||
+      bidder.paused ||
+      auction.prepared !== undefined ||
+      play.queue ||
+      !Turns?.enable
+    ) {
+      return;
+    }
+    const desired = seats()[seat - 1];
+    let color: NativeColor | undefined = desired;
+    if (!occupied(desired)) {
+      retry = 0.5;
+      color = seatedHost();
+    }
+    if (color && color !== Turns.turn_color) {
+      setTurn(color);
+      if (Turns.turn_color !== color) {
+        retry = 0.5;
+      }
+    }
+  }
+
+  return { pickerTurn, handoff };
+}

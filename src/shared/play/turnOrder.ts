@@ -20,6 +20,15 @@ export function comparePhaseOrder(left: Placement, right: Placement) {
   return left.rank === right.rank ? left.order - right.order : left.rank - right.rank;
 }
 
+/** A pass lasts until the next raise. The high bidder can never outbid themselves. */
+export function bidChallengers<Id extends string | number>(
+  eligible: readonly Id[],
+  high: Id | undefined,
+  passed: (this: void, id: Id) => boolean
+) {
+  return eligible.filter((id) => id !== high && !passed(id));
+}
+
 /** Start after the previous bidder even if their crest has since flipped down. */
 export function nextBidder<Id extends string | number>(
   order: readonly Id[],

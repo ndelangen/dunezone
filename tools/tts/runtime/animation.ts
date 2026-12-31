@@ -5,6 +5,10 @@ export function wrap(degrees: number) {
   return degrees - 360 * Math.floor(degrees / 360);
 }
 
+export function shortestTurn(from: number, target: number) {
+  return wrap(target - from + 180) - 180;
+}
+
 export function sweep(start: number, delta: number, t: number) {
   return wrap(start + delta * t * t * (3 - 2 * t));
 }

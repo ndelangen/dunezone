@@ -1,0 +1,535 @@
+import { seatColors } from '../seatColors';
+import type { BidRow, CountPlay, Display, Faces, Station, Stations, createBidCounts } from './bidCounts';
+import type { createBidder } from './bidder';
+import type { BidJournal } from './bidJournal';
+import { bidHint, frame, heading, finish, xmlLabel } from './bidPanel';
+import type { createBidPowers } from './bidPowers';
+import type { BidTable, Round as BoardBid } from './bidRound';
+import type { BidKind, createBidType } from './bidType';
+
+type Play = CountPlay & BidTable;
+type Choice = { seat: number; color: PlayerColor; price: number };
+type Payee = number | 'cancel';
+type Action =
+  | number
+  | { count: number }
+  | 'history'
+  | 'dismiss'
+  | 'options'
+  | 'auto'
+  | 'layout'
+  | 'raise'
+  | 'lower'
+  | 'amount'
+  | 'start'
+  | 'finish'
+  | 'pay'
+  | 'bonus';
+type Click = (this: void, action?: Action) => string;
+type Services = {
+  seats: (this: void) => readonly PlayerSeatColor[];
+  type: ReturnType<typeof createBidType>;
+  counts: ReturnType<typeof createBidCounts>;
+  journal: Pick<BidJournal, 'update'>;
+  needle: {
+    clear: (this: void) => void;
+    time: (this: void, left?: number) => void;
+    show: (this: void, play: Play, bid: BoardBid, left?: number) => Display;
+  };
+  powers: Pick<ReturnType<typeof createBidPowers>, 'bonus'>;
+  bidder: Pick<ReturnType<typeof createBidder>, 'choosing' | 'canOpen' | 'paymentStatus' | 'nextSeat'>;
+};
+
+type Picker = {
+  choice: Choice;
+  actions: Partial<Record<string, { payee: Payee }>>;
+  xml: string;
+  assets: CustomAsset[];
+  key: string;
+};
+type Openers = { rows: BidRow[]; selected: number; candidates: string };
+const paper = '#FFF3D5';
+const gold = '#FFD285';
+const dim = '#856E52';
+
+function openingSeats(
+  { counts, bidder }: Services,
+  play: Play,
+  bid: BoardBid,
+  stations: Stations,
+  waiting: boolean | undefined,
+  manual: boolean
+) {
+  if (manual ? bid.turn !== undefined : bid.turn === undefined && !waiting) {
+    return;
+  }
+  if (bid.turn !== undefined && !bidder.canOpen(play, bid)) {
+    return;
+  }
+  const eligible: Record<number, Station> = {};
+  const rows: BidRow[] = [];
+  for (const row of counts.inOrder(play)) {
+    const station = stations[String(row.seat)];
+    const taking = !manual && bid.turn === undefined && bid.high === row.seat;
+    if (
+      station &&
+      !station.full &&
+      !station.down &&
+      !(taking && station.limit !== undefined && station.held + 1 >= station.limit)
+    ) {
+      rows.push(row);
+      eligible[row.seat] = station;
+    }
+  }
+  if (rows.length === 0) {
+    return;
+  }
+  const choice = play.auction.nextOpener;
+  const selected =
+    bid.turn ?? (choice && eligible[choice.seat] ? choice.seat : bidder.nextSeat(play, eligible, bid.opener));
+  if (selected === null) {
+    return;
+  }
+  return { rows, selected, candidates: rows.map((row) => row.seat).join(',') };
+}
+
+function crestRow(xml: string[], { rows, selected }: Openers, faces: Faces, click: Click, choosing = false) {
+  const split = rows.length > 8;
+  const columns = split ? Math.ceil(rows.length / 2) : rows.length;
+  const step = choosing ? Math.min(110, 534 / columns) : Math.min(split ? 55 : 84, 500 / columns);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const line = Math.floor(i / columns);
+    const count = Math.min(columns, rows.length - line * columns);
+    const x = ((i % columns) - (count - 1) / 2) * step;
+    const y = choosing ? (split ? (0.5 - line) * step : 0) : split ? -52 - line * step : -79;
+    const active = row.seat === selected;
+    const crest = faces[row.seat];
+    const size = step * (active ? 1 : 0.82);
+    const attr = `position="${x.toFixed(2)} ${y.toFixed(2)} -1017" width="${size.toFixed(2)}" height="${size.toFixed(2)}" ${click(row.seat)} tooltip="Start bid at ${bidHint(row.name)}" tooltipPosition="Above"`;
+    if (crest) {
+      xml.push(`<Image image="${crest}" ${attr} color="${active ? '#FFFFFF' : '#C7B79E'}"/>`);
+    } else {
+      xml.push(
+        `<Text ${attr} fontSize="${Math.floor(size * 0.47)}" color="${active ? gold : paper}">${xmlLabel(row.name.slice(0, 2))}</Text>`
+      );
+    }
+  }
+}
+
+/* Any other faction can receive spice, even with a full hand or a face-down crest. */
+function paymentPanel(
+  { counts, seats }: Services,
+  play: Play,
+  choice: Choice,
+  assets: CustomAsset[],
+  faces: Faces,
+  key: string,
+  nextId: (this: void) => number
+): Picker {
+  const rows: BidRow[] = [];
+  const actions: Picker['actions'] = {};
+  let title = `Pay ${choice.price} spice`;
+  for (const row of counts.inOrder(play)) {
+    if (row.seat !== choice.seat) {
+      rows.push(row);
+    } else if (choice.color !== seats()[choice.seat - 1]) {
+      title = `${xmlLabel(row.name)} pays ${choice.price} spice`;
+    }
+  }
+  const columns = rows.length > 8 ? 3 : Math.min(2, Math.max(1, rows.length));
+  const pitch = columns === 1 ? 288 : columns === 2 ? 226 : 204;
+  const width = columns * pitch + 48;
+  const height = Math.ceil(rows.length / columns) * 62 + 156;
+  function target(payee: Payee) {
+    const id = `bidPay${nextId()}`;
+    actions[id] = { payee };
+    return id;
+  }
+  const xml = frame('bidPayment', choice.color, width, height);
+  heading(xml, width, height / 2 - 42, title, 25);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const line = Math.floor(i / columns);
+    const cells = Math.min(columns, rows.length - line * columns);
+    const x = ((i % columns) - (cells - 1) / 2) * pitch;
+    const y = height / 2 - 102 - line * 62;
+    const crest = faces[row.seat];
+    const icon = crest
+      ? `<Image image="${crest}" position="${34 - pitch / 2} 0 0" width="42" height="42" raycastTarget="false"/>`
+      : '';
+    xml.push(`            <Panel position="${x} ${y} 0" width="${pitch - 8}" height="54">
+                <Button id="${target(row.seat)}" onClick="bidChoice" width="${pitch - 8}" height="54" tooltip="Pay ${bidHint(row.name)}" colors="#382D24|#725434|#49392C|#332923"/>
+                ${icon}
+                <Text position="${crest ? 24 : 0} 0 0" width="${pitch - 76}" height="42" alignment="${crest ? 'MiddleLeft' : 'MiddleCenter'}" color="#FFF0D3"
+                    fontSize="18" resizeTextForBestFit="true" resizeTextMinSize="10" resizeTextMaxSize="18"
+                    raycastTarget="false">${xmlLabel(row.name)}</Text>
+            </Panel>
+`);
+  }
+  const cancel = target('cancel');
+  const bank = target(0);
+  xml.push(`            <Panel position="0 ${77 - height / 2} 0" width="${width - 56}" height="1" color="#9B7849"/>
+            <Button id="${cancel}" onClick="bidChoice" position="-72 ${44 - height / 2} 0" width="132" height="40"
+                colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="18">Cancel</Button>
+            <Button id="${bank}" onClick="bidChoice" position="72 ${44 - height / 2} 0" width="132" height="40"
+                colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="18">Bank</Button>
+`);
+  return { choice, actions, xml: finish(xml), assets, key };
+}
+
+function liveBid(play: Play) {
+  const bid = play.bidder;
+  if (
+    bid?.lot !== undefined &&
+    bid.lot === play.auction.current &&
+    (bid.turn !== undefined || bid.high !== undefined)
+  ) {
+    return bid;
+  }
+}
+
+/* Bid objects change in place. Keep the fields that were on screen when the buttons were bound. */
+function snapshot(
+  { bidder, powers }: Services,
+  play: Play,
+  active: BoardBid | undefined,
+  stations: Stations,
+  busy: boolean | undefined,
+  prepared: boolean | undefined,
+  manual: boolean,
+  openers: Openers | undefined,
+  count: number
+) {
+  const { auction } = play;
+  const { turn, high, amount, lot, paused }: Partial<BoardBid> = active ?? {};
+  const won = active && high !== undefined && turn === undefined;
+  const payment = won ? bidder.paymentStatus(play, active) : undefined;
+  const winner = won ? stations[String(high)] : undefined;
+  const bonus =
+    !manual && active && winner?.limit !== undefined && winner.held + 2 <= winner.limit && powers.bonus(play, active);
+  return {
+    bid: play.bidder,
+    turn,
+    high,
+    amount,
+    lot,
+    paused,
+    selected: openers?.selected,
+    candidates: openers?.candidates,
+    setup: !active,
+    prepared,
+    finished: auction.closed !== undefined && auction.closed === play.phaseStep,
+    extra: auction.standalone,
+    count,
+    override: auction.count,
+    fewer: auction.fewer,
+    busy: busy || paused,
+    untimed: auction.untimed,
+    payment,
+    bonus,
+  };
+}
+
+type View = ReturnType<typeof snapshot>;
+
+function unchanged(current: View, next: View) {
+  const keys = Object.keys(current) as (keyof View)[];
+  return keys.length === Object.keys(next).length && keys.every((key) => current[key] === next[key]);
+}
+
+type TextLabel = (
+  this: void,
+  x: number,
+  y: number,
+  width: number,
+  size: number,
+  color: string,
+  value: string,
+  action?: Action,
+  kind?: BidKind
+) => void;
+
+function setupLabels(text: TextLabel, view: View, manual: boolean) {
+  const { bid, prepared, count, finished, override, fewer } = view;
+  if (manual || (prepared && bid?.lot !== undefined && bid.turn === undefined)) {
+    text(0, 216, 460, 46, gold, manual ? 'Start bid at' : 'Cards ready', undefined, 'title');
+    text(0, 30, 488, 40, paper, 'Waiting for players', undefined, 'title');
+    if (!manual) {
+      text(0, -65, 466, 30, gold, 'Flip a crest to join', undefined, 'title');
+    }
+    return;
+  }
+  text(0, 216, 458, 46, gold, finished ? 'Bidding over' : 'Treachery', undefined, 'title');
+  const add = count < seatColors.length;
+  text(-167, 38, 110, 64, count > 1 ? gold : dim, '-', count > 1 ? { count: count - 1 } : undefined);
+  text(0, 38, 200, 154, paper, String(count), undefined, 'price');
+  text(167, 38, 110, 64, add ? gold : dim, '+', add ? { count: count + 1 } : undefined);
+  text(0, -86, 260, 37, gold, override !== undefined ? 'Cards' : fewer ? 'Auto -1' : 'Auto');
+  if (override !== undefined || fewer) {
+    text(157, -86, 112, 28, paper, 'Auto', 'auto');
+  }
+  text(0, -210, 390, 46, count > 0 ? paper : dim, 'Lay out cards', count > 0 ? 'layout' : undefined);
+}
+
+function controls(text: TextLabel, view: View, bid: BoardBid, manual: boolean) {
+  const { payment, busy } = view;
+  const y = view.extra ? -196 : -210;
+  const pay = payment === undefined ? 'pay' : undefined;
+  if (view.prepared) {
+    text(0, -210, 388, 47, paper, 'Start bidding', 'start');
+  } else if (bid.turn !== undefined) {
+    text(-165, y, 110, 57, bid.start ? gold : dim, '-', bid.start ? 'lower' : undefined);
+    text(-55, y, 110, 57, gold, '+', 'raise');
+    text(133, y, 210, 49, paper, bid.start ? 'Confirm' : 'Pass', 'finish');
+  } else if (manual) {
+    text(0, y, 260, 42, gold, payment ?? 'Pay', pay);
+  } else if (busy) {
+    text(0, -210, 270, 54, paper, 'Dealing', 'finish');
+  } else if (view.bonus) {
+    text(0, -184, 238, 32, gold, payment ?? 'Pay', pay);
+    text(-132, -234, 110, 36, paper, 'Take', 'finish');
+    text(56, -234, 235, 34, paper, 'Take + bonus', 'bonus');
+  } else {
+    text(-110, -210, payment ? 202 : 170, payment ? 31 : 48, gold, payment ?? 'Pay', pay);
+    text(110, -210, 170, 48, paper, 'Take', 'finish');
+  }
+}
+
+/* The long hand follows the turn. The centre keeps the leader's crest until another faction outbids them. */
+function liveLabels(
+  xml: string[],
+  text: TextLabel,
+  click: Click,
+  view: View,
+  bid: BoardBid,
+  manual: boolean,
+  openers: Openers | undefined,
+  faces: Faces,
+  tanks: BidRow[]
+) {
+  const names: Record<number, string> = {};
+  for (const row of tanks) {
+    names[row.seat] = row.name;
+  }
+  const actor = bid.turn ?? bid.high;
+  if (actor === undefined) {
+    return;
+  }
+  const title = names[actor] + (view.prepared ? ' opens' : bid.turn !== undefined ? ' to bid' : ' wins');
+  const paused = bid.turn !== undefined && bid.paused;
+  const width = paused ? 342 : 464;
+  text(
+    paused ? -55 : 0,
+    216,
+    width,
+    Math.min(47, Math.floor((width * 1.72) / title.length)),
+    gold,
+    title,
+    undefined,
+    'title'
+  );
+  if (paused) {
+    text(185, 216, 112, 25, paper, 'Paused');
+  }
+  const crest = faces[bid.high ?? actor];
+  const x = crest ? (openers ? 90 : 133) : 0;
+  const edit = bid.turn !== undefined ? 'amount' : undefined;
+  if (view.prepared) {
+    text(0, 83, 446, 42, paper, 'Cards ready');
+  } else {
+    if (crest) {
+      const size = openers ? 130 : 246;
+      xml.push(
+        `<Image image="${crest}" position="${openers ? -87 : -137} ${openers ? 83 : 4} -1013" width="${size}" height="${size}" ${click(bid.turn !== undefined ? 'raise' : undefined)}/>`
+      );
+    }
+    const amount = bid.high !== undefined ? String(bid.amount) : 'Bid';
+    text(
+      x,
+      openers ? 83 : 35,
+      openers ? 195 : 261,
+      Math.min(openers ? 117 : 151, Math.floor(402 / amount.length)),
+      paper,
+      amount,
+      edit,
+      bid.high !== undefined ? 'price' : 'action'
+    );
+  }
+  if (openers) {
+    const choosing = manual || bid.turn !== undefined;
+    const prompt = choosing ? 'Start bid at' : `Start bid at ${names[openers.selected]}`;
+    text(
+      0,
+      openers.rows.length > 8 ? -2 : -10,
+      478,
+      Math.min(32, Math.floor(810 / prompt.length)),
+      gold,
+      prompt,
+      undefined,
+      choosing ? 'action' : 'title'
+    );
+    crestRow(xml, openers, faces, click);
+  } else {
+    const caption = bid.high !== undefined ? names[bid.high] : 'Set amount';
+    text(
+      x,
+      -88,
+      256,
+      Math.min(38, Math.floor(449 / caption.length)),
+      gold,
+      caption,
+      edit,
+      bid.high !== undefined ? 'title' : 'action'
+    );
+  }
+  controls(text, view, bid, manual);
+}
+
+function draw(
+  type: Services['type'],
+  click: Click,
+  view: View,
+  active: BoardBid | undefined,
+  manual: boolean,
+  openers: Openers | undefined,
+  faces: Faces,
+  tanks: BidRow[]
+) {
+  const xml: string[] = [];
+  const text: TextLabel = (x, y, width, size, color, value, action, kind = 'action') => {
+    const attr = click(action);
+    const ink = type.print(xml, x, y, width, size, color, value, kind) ? color + '00' : color;
+    xml.push(
+      `<Text position="${x} ${y} -1016" width="${width}" height="${Math.max(40, size + 12)}" fontSize="${size}" fontStyle="Bold" color="${ink}" ${attr}>${xmlLabel(value)}</Text>`
+    );
+  };
+  if (active) {
+    liveLabels(xml, text, click, view, active, manual, openers, faces, tanks);
+  } else if (manual && openers) {
+    text(0, 216, 458, 52, gold, 'Start bid at');
+    crestRow(xml, openers, faces, click, true);
+  } else {
+    setupLabels(text, view, manual);
+  }
+  if (view.extra) {
+    text(-123, -254, 108, 27, gold, 'History', 'history');
+    text(0, -254, 108, 27, gold, 'Options', 'options');
+    text(123, -254, 108, 27, gold, 'Close', 'dismiss');
+  } else {
+    text(0, -282, 192, 32, gold, 'Options', 'options');
+  }
+  return xml.join('');
+}
+
+export function createBidBoard(services: Services) {
+  const { counts, type, needle, bidder, journal } = services;
+  let actions: Partial<Record<string, Action>> = {};
+  let serial = 0;
+  let face: Display | undefined;
+  let current: View | undefined;
+  let catalogue: string | undefined;
+  let picker: Picker | undefined;
+
+  function action(id: string, bid?: BoardBid) {
+    const view = current;
+    if (!view || view.bid !== bid) {
+      return;
+    }
+    if (view.setup) {
+      return actions[id];
+    }
+    if (
+      !bid ||
+      view.turn !== bid.turn ||
+      view.high !== bid.high ||
+      view.lot !== bid.lot ||
+      view.amount !== bid.amount
+    ) {
+      return;
+    }
+    if (picker && picker.choice === bidder.choosing(bid) && picker.actions[id]) {
+      return picker.actions[id];
+    }
+    return actions[id];
+  }
+
+  function nextId() {
+    serial++;
+    return serial;
+  }
+
+  function click(command?: Action) {
+    if (
+      command === undefined ||
+      (current?.busy && command !== 'options' && command !== 'dismiss' && command !== 'history')
+    ) {
+      return 'raycastTarget="false"';
+    }
+    const id = `bid${nextId()}`;
+    actions[id] = command;
+    return `id="${id}" raycastTarget="true" onClick="Global/bidChoice"`;
+  }
+
+  function show(
+    anchor: Display | undefined,
+    play: Play,
+    stations: Stations | false | undefined,
+    busy: boolean | undefined,
+    waiting: boolean | undefined,
+    count: number
+  ) {
+    const { auction, bidder: bid } = play;
+    const [assets, faces, key] = counts.show(anchor, play, stations, auction.standalone !== undefined);
+    const choice = stations && !busy && bid && bidder.choosing(bid);
+    if (!choice || !assets) {
+      picker = undefined;
+    } else if (!picker || picker.choice !== choice || picker.key !== key) {
+      picker = paymentPanel(services, play, choice, assets, faces, key, nextId);
+    }
+    journal.update(play, stations, picker);
+
+    /* Keep the same face and loaded crests while the next card slides into place. */
+    if (stations && busy && face && !face.isDestroyed() && !auction.returning) {
+      actions = {};
+      current = undefined;
+      needle.time(undefined);
+      return;
+    }
+    if (!stations || !play.tanks || auction.returning || !assets) {
+      face = undefined;
+      current = undefined;
+      catalogue = undefined;
+      actions = {};
+      needle.clear();
+      return;
+    }
+
+    const active = liveBid(play);
+    const prepared = auction.prepared === undefined ? undefined : auction.prepared === play.phaseStep;
+    const left =
+      !prepared && active?.turn !== undefined && !active.paused && !auction.untimed ? active.seconds : undefined;
+    const nextFace = needle.show(play, active ?? { amount: 0 }, left);
+    const manual = auction.standalone !== undefined || auction.count === 0;
+    const openers =
+      manual || active ? openingSeats(services, play, active ?? { amount: 0 }, stations, waiting, manual) : undefined;
+    const view = snapshot(services, play, active, stations, busy, prepared, manual, openers, count);
+    if (face === nextFace && catalogue === key && current && unchanged(current, view)) {
+      return;
+    }
+    if (face !== nextFace) {
+      catalogue = undefined;
+    }
+    face = nextFace;
+    actions = {};
+    current = view;
+    const xml = draw(type, click, view, active, manual, openers, faces, play.tanks);
+    if (catalogue !== key) {
+      nextFace.UI.setXml(xml, type.assets(assets));
+    } else {
+      nextFace.UI.setXml(xml);
+    }
+    catalogue = key;
+  }
+  return { action, show };
+}

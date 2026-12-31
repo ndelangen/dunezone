@@ -40,8 +40,8 @@ export function createTurnOrder(ring: Ring) {
       .sort((a, b) => compareStormSeats(a, b));
   }
 
-  function inOrder<T extends Seat>(play: Table & { tanks: T[] }) {
-    return ranked(play, play.tanks).map(({ row }) => row);
+  function inOrder<T extends Seat>(play: Table & { tanks?: readonly T[] }) {
+    return ranked(play, play.tanks ?? []).map(({ row }) => row);
   }
 
   function seats(play: Table) {

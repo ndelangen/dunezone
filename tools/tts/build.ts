@@ -107,8 +107,9 @@ const script = [
     'Files',
     'Tabletop',
     'Pieces',
-    'Ring',
   ),
+  'local Ring = runtime.createRing({table=Tabletop, sizes=tableSizes, radius=ringRadius, top=ringTop, ' +
+    'version=sceneryVersion, tints=rimTints, model=Pieces.model, tint=Pieces.tint})',
   'local TurnOrder = runtime.createTurnOrder(Ring)',
   ...modules(
     'Seating',
@@ -150,17 +151,14 @@ const script = [
   'local Flat = runtime.createFlat({model=Pieces.model, tint=Pieces.tint, action=Lettering.action})',
   'local Prompt = runtime.prompt',
   'local SetupProgress = runtime.createSetupProgress()',
+  ...modules('Storm'),
+  'local bids = runtime.createAuction({seats=function() return seats end, participating=Tabletop.participating, ' +
+    'api=api, pieces=Pieces, turnOrder=TurnOrder, letters=bidLetters, url=Files.url, auction=Payments.auction, ' +
+    'pointer=bidPointer, seatTint=rimTints.seat, model=Pieces.model, tint=Pieces.tint, notify=Tabletop.notify, ' +
+    'ring=Storm.ring, snap=Ring.snap, initial=Ring.initial, seatYaw=Tabletop.seatYaw})',
+  'local BidJournal, BidCounts, Bidder, BidNeedle = bids.journal, bids.counts, bids.bidder, bids.needle',
+  'local BidPowers, BidModerator, BidBoard = bids.powers, bids.moderator, bids.board',
   ...modules(
-    'Storm',
-    'BidPanel',
-    'BidJournal',
-    'BidType',
-    'BidCounts',
-    'Bidder',
-    'BidNeedle',
-    'BidPowers',
-    'BidModerator',
-    'BidBoard',
     'SharedCase',
     'Extras',
     'Decks',
@@ -169,8 +167,9 @@ const script = [
   ),
   'local MoveClock = runtime.createMoveClock({seats=function() return seats end, radius=ringRadius, top=ringTop, ' +
     'snap=Ring.snap, rotation=Ring.rotation, short=Lettering.short, tint=Pieces.tint, table=Tabletop})',
+  'local Order = runtime.createOrder({seats=function() return seats end, table=Tabletop, ring=Ring, clock=MoveClock, ' +
+    'turnOrder=TurnOrder, tile=Pieces.tile, tint=Pieces.tint, guide=Terrain.guide, atHome=Tanks.atHome, revealing=Layout.revealing})',
   ...modules(
-    'Order',
     'CrestMenu',
     'Result',
     'Phase',

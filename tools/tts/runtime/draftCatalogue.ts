@@ -1,4 +1,5 @@
 import { familyOf } from '../../../src/shared/play/draftFamily';
+import { asciiWords } from './label';
 
 type Row = {
   id: string;
@@ -25,32 +26,8 @@ const aliases: ByKey<string> = {
   'emperor choam': 'emperor',
 };
 
-/* Lua scans bytes. Restrict case folding and punctuation to ASCII to keep UTF-8 names intact. */
-function separator(code: number) {
-  return (
-    (code >= 9 && code <= 13) ||
-    (code >= 32 && code <= 47) ||
-    (code >= 58 && code <= 64) ||
-    (code >= 91 && code <= 96) ||
-    (code >= 123 && code <= 126)
-  );
-}
-
 function nameOf(text: string) {
-  let name = '';
-  let gap = false;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (separator(code)) {
-      gap = name !== '';
-    } else {
-      if (gap) {
-        name += ' ';
-        gap = false;
-      }
-      name += code >= 65 && code <= 90 ? text[i].toLowerCase() : text[i];
-    }
-  }
+  let name = asciiWords(text);
   for (const suffix of [' unfinished', ' in progress', ' herring edition']) {
     if (name.endsWith(suffix)) {
       name = name.slice(0, -suffix.length);

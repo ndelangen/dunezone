@@ -33,5 +33,5 @@ export function tableSeatSectorIndices(seatCount: TableSeatCount): number[] {
 }
 
 export function tableSeatAngles(seatCount: TableSeatCount): number[] {
-  return tableSeatSectorIndices(seatCount).map(tableSectorCenterAngle);
+  return tableSeatSectorIndices(seatCount).map((sector) => tableSectorCenterAngle(sector));
 }

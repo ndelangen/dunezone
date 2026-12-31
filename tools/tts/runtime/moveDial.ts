@@ -1,4 +1,4 @@
-import { sweep, wrap } from './animation';
+import { shortestTurn, sweep, wrap } from './animation';
 import { vector } from './vector';
 
 export const movementSeconds = 180;
@@ -15,7 +15,7 @@ export type DialServices = {
 
 type Travel = { from: number; delta: number; elapsed: number; seconds: number };
 
-function spawn(data: GObjectData) {
+export function dialData(data: GObjectData) {
   data.Locked = true;
   data.Hands = false;
   data.Tooltip = false;
@@ -23,13 +23,17 @@ function spawn(data: GObjectData) {
   data.DragSelectable = false;
   data.Snap = false;
   data.Grid = false;
-  const piece = spawnObjectData({ data });
+  return data;
+}
+
+export function spawnDialPiece(data: GObjectData) {
+  const piece = spawnObjectData({ data: dialData(data) });
   piece.interactable = false;
   return piece;
 }
 
 function layer(tag: string, yaw: number) {
-  return spawn({
+  return spawnDialPiece({
     Name: 'BlockSquare',
     GMNotes: tag,
     ColorDiffuse: { r: 0, g: 0, b: 0, a: 0 },
@@ -59,7 +63,7 @@ export function clearSavedDials() {
 
 /* Cut the circle at the storm. A crest sharing its sector goes last. */
 function travel(from: number, target: number, cut?: number): Travel | undefined {
-  const delta = cut === undefined ? wrap(target - from + 180) - 180 : wrap(target - cut) - wrap(from - cut);
+  const delta = cut === undefined ? shortestTurn(from, target) : wrap(target - cut) - wrap(from - cut);
   if (delta !== 0) {
     return { from, delta, elapsed: 0, seconds: 0.24 + Math.abs(delta) / 335 };
   }
@@ -169,7 +173,7 @@ export function startDial(art: ReturnType<typeof dialArtwork>, untimed: boolean,
       caption.TextTool?.setValue(text);
       return;
     }
-    caption = spawn({
+    caption = spawnDialPiece({
       Name: '3DText',
       GMNotes: prefix + 'active',
       Text: { Text: text, fontSize: 52, colorstate: art.light },

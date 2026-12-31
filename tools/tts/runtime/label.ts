@@ -3,12 +3,12 @@ function isControl(code: number) {
   return code < 32 || code === 127;
 }
 
-function plainName(text: string, control: string) {
+export function stripMarkup(text: string, control?: string) {
   let name = '';
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (!'[]<>'.includes(char)) {
-      name += isControl(text.charCodeAt(i)) ? control : char;
+      name += control !== undefined && isControl(text.charCodeAt(i)) ? control : char;
     }
   }
   return name;
@@ -17,10 +17,39 @@ function plainName(text: string, control: string) {
 /** Remove TTS markup. Peek notices preserve spacing, while spice labels fit on one line. */
 export function cleanName(text: string, spacing: 'collapse' | 'preserve') {
   if (spacing === 'preserve') {
-    return plainName(text, '');
+    return stripMarkup(text, '');
   }
-  return plainName(text, ' ')
+  return stripMarkup(text, ' ')
     .split(' ')
     .filter((word) => word !== '')
     .join(' ');
+}
+
+/* Lua scans bytes. Restrict case folding and punctuation to ASCII to keep UTF-8 names intact. */
+function separator(code: number) {
+  return (
+    (code >= 9 && code <= 13) ||
+    (code >= 32 && code <= 47) ||
+    (code >= 58 && code <= 64) ||
+    (code >= 91 && code <= 96) ||
+    (code >= 123 && code <= 126)
+  );
+}
+
+export function asciiWords(text: string) {
+  let name = '';
+  let gap = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (separator(code)) {
+      gap = name !== '';
+    } else {
+      if (gap) {
+        name += ' ';
+        gap = false;
+      }
+      name += code >= 65 && code <= 90 ? text[i].toLowerCase() : text[i];
+    }
+  }
+  return name;
 }
