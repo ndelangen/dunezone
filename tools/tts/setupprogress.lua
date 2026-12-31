@@ -5,12 +5,13 @@ local job
 
 function SetupProgress.stage(label, completed, total, finished)
     job = job or {elapsed = 0, update = 0.3}
+    if job.connection and job.shown then job.update = job.elapsed end
     job.label, job.completed, job.total, job.finished = label, completed, total, finished
     job.connection = nil
 end
 
 function SetupProgress.connect(started)
-    SetupProgress.stage("Connecting to dune.zone")
+    SetupProgress.stage("Allow dune.zone if asked")
     local connection = {started = started}
     job.connection = connection
     return function(pending, code)
@@ -47,20 +48,21 @@ local function display()
         count = job.completed .. " / " .. job.total
         width = math.floor(324 * job.completed / job.total)
     end
-    return {setupClock=clock, setupCount=count, setupStage=job.label, setupFill=tostring(width)}
+    local heading = connection and connection.started and "HOST APPROVAL" or "TABLE SETUP"
+    return {setupHeading=heading, setupClock=clock, setupCount=count, setupStage=job.label, setupFill=tostring(width)}
 end
 
 local function panel(d)
     return string.format([[
 <Panel id="setupProgress" rectAlignment="UpperCenter" offsetXY="0 -76" width="360" height="72" color="#151820F5" raycastTarget="false">
-  <Text rectAlignment="UpperLeft" offsetXY="18 -9" width="200" height="18" alignment="MiddleLeft" fontSize="12" fontStyle="Bold" color="#E5BA75" raycastTarget="false">TABLE SETUP</Text>
+  <Text id="setupHeading" rectAlignment="UpperLeft" offsetXY="18 -9" width="200" height="18" alignment="MiddleLeft" fontSize="12" fontStyle="Bold" color="#E5BA75" raycastTarget="false">%s</Text>
   <Text id="setupClock" rectAlignment="UpperRight" offsetXY="-18 -9" width="80" height="18" alignment="MiddleRight" fontSize="13" color="#E5BA75" raycastTarget="false">%s</Text>
   <Text id="setupStage" rectAlignment="UpperLeft" offsetXY="18 -26" width="236" height="26" alignment="MiddleLeft" fontSize="18" color="#FFF4DC" raycastTarget="false">%s</Text>
   <Text id="setupCount" rectAlignment="UpperRight" offsetXY="-18 -26" width="88" height="26" alignment="MiddleRight" fontSize="16" color="#FFF4DC" raycastTarget="false">%s</Text>
   <Panel rectAlignment="LowerCenter" offsetXY="0 10" width="324" height="3" color="#514B41" raycastTarget="false">
     <Panel id="setupFill" rectAlignment="MiddleLeft" width="%s" height="3" color="#EDBE73" raycastTarget="false"/>
   </Panel>
-</Panel>]], d.setupClock, d.setupStage, d.setupCount, d.setupFill)
+</Panel>]], d.setupHeading, d.setupClock, d.setupStage, d.setupCount, d.setupFill)
 end
 
 -- Skip flashes on warm loads. Keep one XML tree through a sequence of
@@ -73,7 +75,9 @@ function SetupProgress.tick()
         job.completed, job.total = ready, total
     end
     job.elapsed = job.elapsed + Time.delta_time
-    if job.elapsed < job.update or UI.loading then return end
+    -- The host may be unseated or still looking away from the table.
+    local firstHint = job.connection and not job.shown
+    if UI.loading or (job.elapsed < job.update and not firstHint) then return end
     job.update = job.elapsed + 0.25
     local d = display()
     if not Prompt.owns("setupProgress") then

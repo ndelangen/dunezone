@@ -372,9 +372,10 @@ local function refresh(saved)
         if saved and saved.rule then message("That ruleset is unavailable. Choose a ruleset.") else state.pending = nil end
     end
     -- Let the instructions render before TTS can open its permission dialog.
+    local observe = SetupProgress.connect(Welcome.downloading)
     Wait.frames(function()
         if state ~= opening then return end
-        get("catalogue", received, nil, SetupProgress.connect(Welcome.downloading))
+        get("catalogue", received, nil, observe)
     end, 2)
 end
 

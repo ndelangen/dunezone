@@ -87,6 +87,18 @@ class CatalogueStartupTest(Starter):
         self.assertIsNot(book.interactable, False)
         self.assertFalse(book.getLock())
 
+    def test_unseated_host_sees_the_hint_before_the_first_request(self):
+        g = self.game
+        g.Player.White.seated = False
+        g.onLoad("")
+        g.flush(1)
+        g.tick(1)
+        self.assertFalse(self.requests)
+        self.assertEqual(self.field("setupHeading"), "HOST APPROVAL")
+        self.assertEqual(self.field("setupStage"), "Allow dune.zone if asked")
+        g.flush(1)
+        self.assertEqual(len(self.requests), 1)
+
     def test_wait_for_host_access_then_show_download_progress(self):
         g = self.game
         g.UI.loading = True
@@ -100,10 +112,11 @@ class CatalogueStartupTest(Starter):
         self.assertEqual([url for url, _, _ in self.requests], [self.catalogue + "?files=1"])
         g.UI.loading = False
         g.tick(30)
-        self.assertEqual(self.field("setupStage"), "Connecting to dune.zone")
+        self.assertEqual(self.field("setupStage"), "Allow dune.zone if asked")
         self.assertEqual(self.field("setupCount"), "")
         self.requests[0][1].download_progress = .46
         g.tick(30)
+        self.assertEqual(self.field("setupHeading"), "TABLE SETUP")
         self.assertEqual(self.field("setupStage"), "Loading rulesets")
         self.assertEqual(self.field("setupCount"), "46%")
         self.assertEqual(g.changes["setupFill.width"], "149")
@@ -189,7 +202,7 @@ class CatalogueStartupTest(Starter):
         self.complete(0)
         g.tick(45)
         self.assertEqual([url for url, _, _ in self.requests], [self.catalogue + "?files=1", self.catalogue])
-        self.assertEqual(self.field("setupStage"), "Connecting to dune.zone")
+        self.assertEqual(self.field("setupStage"), "Allow dune.zone if asked")
         self.check_waiting()
         self.complete(0)
         self.assertEqual(json.loads(g.onSave()), saved)
