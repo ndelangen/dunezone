@@ -1,7 +1,8 @@
 import type { Triggers } from 'convex-helpers/server/triggers';
 
 import { publicationFaceAssetId } from '../../src/shared/asset-publishing/publicationTargets';
-import { parseBoardData } from '../../src/shared/assets/validation';
+import { assertBoardBoundaries, parseBoardData } from '../../src/shared/assets/validation';
+import { BoardAsset } from '../../src/shared/boards/schema';
 import type { Board } from '../../src/shared/boards/schema';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
@@ -67,6 +68,20 @@ function parsedBoard(asset: Doc<'assets'>) {
     /* Invalid legacy definitions remain unavailable until the author repairs them. */
     return null;
   }
+}
+
+/**
+ * A usable row carries the fingerprint of the nodes, edges and territory keys checked at save.
+ * Play can reuse that result for the same outline without reconstructing the polygons on both cold requests (#3236).
+ * Always parse the live fields, including names and artwork outside the outline.
+ */
+export function parseSavedBoard(data: unknown, readiness: Doc<'board_readiness'> | null) {
+  const parsed = BoardAsset.parse(data);
+  const fingerprint = readiness?.usable ? readiness.skin_fingerprint : undefined;
+  if (!fingerprint || fingerprint !== skinFingerprint(skinOutline(parsed.board))) {
+    assertBoardBoundaries(parsed.board);
+  }
+  return parsed;
 }
 
 /**

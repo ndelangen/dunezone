@@ -9,7 +9,7 @@ import { normalizePlayGameSlug, playGameNameSchema } from '../src/shared/play/ga
 import { playGameNameVocabulary } from '../src/shared/play/generatedGameNames';
 import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
-import { hasLocalPlayGameProfanity } from './lib/playGameNameChecks';
+import { acceptsPlayGameAddress, hasLocalPlayGameProfanity } from './lib/playGameNameChecks';
 import { playRateLimiter } from './lib/playRateLimits';
 
 async function world() {
@@ -121,6 +121,17 @@ describe('permanent Play names and addresses', () => {
     for (const name of ['5h1t storm', 'Dune 5h1t storm', 'Big shi7 energy', 'Spice b1tch', 'a55hole parade']) {
       expect(hasLocalPlayGameProfanity(name)).toBe(true);
     }
+  });
+
+  test('each separator counts once, including symbols that can also stand for letters', () => {
+    for (const word of ['sh\u{1D11E}\u2014!it', 'tw@t', 'sh!t', 'sh*t', '$hit', 'shi+', 'sh\u3000it']) {
+      expect(hasLocalPlayGameProfanity(word)).toBe(true);
+      expect(acceptsPlayGameAddress('dune', `dune-${word}`)).toBe(false);
+    }
+    for (const name of ['sh\u{1D11E}\u2014!!it', 'Top\u{1D11E}5\u2014hits', '漢shit', 'shit漢']) {
+      expect(hasLocalPlayGameProfanity(name)).toBe(false);
+    }
+    expect(acceptsPlayGameAddress('dune', 'dune-xsh\u2014itx')).toBe(false);
   });
 
   test('Latin letters that do not decompose keep a plain spelling in the address', () => {

@@ -40,6 +40,7 @@ import { loopbackOrigin } from './lib/isolated-stack.ts';
 import { provisionAccounts, signIn as signInThroughForm } from './lib/synthetic-accounts.ts';
 import { privateInputFile } from './play-load/hosted-paths.ts';
 import { verifyBattles } from './verify-hosted-battles.ts';
+import { submitGame } from './verify-hosted-creation.ts';
 import { cursorBounds, remoteCursor } from './verify-hosted-cursor.ts';
 import { verifyDecks } from './verify-hosted-decks.ts';
 import { browserFlows, isBrowserFlow } from './verify-hosted-flows.ts';
@@ -49,7 +50,7 @@ import { parseExpectedRenderer, rendererMismatch, rendererReport, runningChromiu
 import type { TableRendererObservation } from './verify-hosted-renderer.ts';
 import { verifyResults } from './verify-hosted-results.ts';
 import { required, requireView } from './verify-hosted-types.ts';
-import type { HostedPeer, Point, ConnectionStatus, ObservedRenderer } from './verify-hosted-types.ts';
+import type { BrowserError, HostedPeer, Point, ConnectionStatus, ObservedRenderer } from './verify-hosted-types.ts';
 
 const { values: parsedValues } = parseArgs({
   options: {
@@ -805,14 +806,12 @@ async function createGame(who: HostedPeer) {
     const nameInput = who.page.getByRole('textbox', { name: 'Custom name', exact: true });
     assert.equal(await nameInput.inputValue(), '');
     await nameInput.fill('Fuck the spice harvest');
-    await who.page.getByRole('button', { name: 'Create game', exact: true }).click();
-    await who.page.getByText('Choose a game name without profanity.', { exact: false }).waitFor();
+    await submitGame(who, report.consoleErrors, 'Choose a game name without profanity.');
     assert.equal(await nameInput.inputValue(), 'Fuck the spice harvest');
     assert.equal(await seats.getAttribute('aria-valuenow'), '2');
     await nameInput.fill(customName);
   }
-  await who.page.getByRole('button', { name: 'Create game', exact: true }).click();
-  await who.page.waitForURL((url: { pathname: string }) => /^\/play\/(?!create$)[^/]+$/u.test(url.pathname));
+  await submitGame(who, report.consoleErrors);
   await admitted(who);
   gameId = required(
     new URL(required(who.sockets.at(-1), 'game socket').url).pathname.split('/')[3],
@@ -2660,7 +2659,7 @@ try {
       console.error(`Browser teardown failed: ${report.teardownErrors.at(-1)}`);
     }
   }
-  const redacted = (entries: { label: string; message: string }[]) =>
+  const redacted = (entries: BrowserError[]) =>
     entries.map(({ label, message }) => ({ label, message: redactSecrets(message) }));
   report.pageErrorCount = report.pageErrors.length;
   report.pageErrors = redacted(report.pageErrors);
@@ -2729,8 +2728,8 @@ type VerificationReport = {
   milestones: Record<string, number>;
   tableLoads: { label: string; seconds: number }[];
   captures: { filename: string; label: string; viewport: { width: number; height: number } | null }[];
-  pageErrors: { label: string; message: string }[];
-  consoleErrors: { label: string; message: string }[];
+  pageErrors: BrowserError[];
+  consoleErrors: BrowserError[];
   teardownErrors: string[];
   phaseTooltip?: Awaited<ReturnType<typeof capturePhaseTooltip>>;
   expectedRenderer?: ReturnType<typeof parseExpectedRenderer>;
