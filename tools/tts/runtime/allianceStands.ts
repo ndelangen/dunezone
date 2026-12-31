@@ -10,6 +10,9 @@ import { vector } from './vector';
 export type Kit = Pick<ReturnType<typeof createTableKit>, 'pieces' | 'seats' | 'table' | 'medal' | 'ring'>;
 type Placement = Parameters<typeof createKit>[0]['alliance']['place'];
 export type Reserves = Record<number, { centered?: boolean }>;
+type WellLayout = { count: number; reserves: Reserves; objects: GObject[]; put: Place };
+type Restoration = { layout: WellLayout; tags: Record<string, GObject>; scale: number };
+type Ready = (this: void, seat: number, piece: GObject) => void;
 export const standTag = 'dz:alliance:';
 export const plateTag = 'dz:alliancePlate:';
 export const snapTag = 'dz:snap:alliance:';
@@ -23,6 +26,11 @@ const instructions =
 /* The plate and foot each extend 0.125 units from their centre. */
 export function standHeight(scale: number) {
   return 0.51 + 0.125 * (0.32 + foot) * scale;
+}
+
+/* Flat cards from older saves keep their original landing spot. */
+export function usesWell(piece: GObject, reserve?: Reserves[number]) {
+  return piece.type !== 'Card' && !!reserve?.centered;
 }
 
 export function byTag(objects: GObject[]) {
@@ -42,15 +50,22 @@ function tokenId(path = '') {
   }
 }
 
-/* A loose card in an old save may be across the table from its owner. */
-export function cardOwner(path: string, rows: Rows) {
+function allianceCardId(path: string) {
   const parts = path.split('/');
   const n = parts.length;
-  if (n < 4 || parts[n - 3] !== 'alliance-cards' || parts[n - 1] !== 'card.jpg') {
+  if (n < 4 || parts[n - 3] !== 'alliance-cards') {
     return;
   }
   const id = parts[n - 2];
-  if (!isAssetName(id)) {
+  if (parts[n - 1] === 'card.jpg' && isAssetName(id)) {
+    return id;
+  }
+}
+
+/* A loose card in an old save may be across the table from its owner. */
+export function cardOwner(path: string, rows: Rows) {
+  const id = allianceCardId(path);
+  if (id === undefined) {
     return;
   }
   let owner: number | undefined;
@@ -173,15 +188,9 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
   }
 
   /* An old shipment can occupy the new well. Only move stands still in the original lane. */
-  function restoreMissingWell(
-    count: number,
-    seat: number,
-    piece: GObject,
-    label: GObject | undefined,
-    objects: GObject[],
-    scale: number,
-    put: Place
-  ) {
+  function restoreMissingWell({ layout, tags, scale }: Restoration, seat: number, piece: GObject) {
+    const { count, objects, put } = layout;
+    const label = tags['dz:offerLabel:' + seat];
     const target = table.station(count, seat, cardX, cardZ);
     for (const other of objects) {
       const p = other.getPosition();
@@ -209,37 +218,32 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
     return plate;
   }
 
-  function restoreWells(
-    count: number,
-    reserves: Reserves,
-    objects: GObject[],
-    put: Place,
-    ready: (seat: number, piece: GObject) => void
-  ) {
-    const tags = byTag(objects);
-    const scale = table.scale(count);
-    function restoreStand(seat: number) {
-      const piece = tags[standTag + seat];
-      if (!piece) {
-        return;
-      }
-      let plate: GObject | undefined = tags[plateTag + seat];
-      if (reserves[seat].centered && piece.type !== 'Card' && !plate) {
-        plate = restoreMissingWell(count, seat, piece, tags['dz:offerLabel:' + seat], objects, scale, put);
-      }
-      piece.setDescription(instructions);
-      if (!plate || piece.type === 'Card') {
-        return;
-      }
-      const tag = snapTag + seat;
-      if (!piece.hasTag(tag)) {
-        piece.addTag(tag);
-      }
-      piece.use_snap_points = true;
-      ready(seat, piece);
+  function restoreStand(state: Restoration, seat: number, ready: Ready) {
+    const { tags, layout } = state;
+    const piece = tags[standTag + seat];
+    if (!piece) {
+      return;
     }
-    for (const key in reserves) {
-      restoreStand(Number(key));
+    let plate: GObject | undefined = tags[plateTag + seat];
+    if (usesWell(piece, layout.reserves[seat]) && !plate) {
+      plate = restoreMissingWell(state, seat, piece);
+    }
+    piece.setDescription(instructions);
+    if (!plate || piece.type === 'Card') {
+      return;
+    }
+    const tag = snapTag + seat;
+    if (!piece.hasTag(tag)) {
+      piece.addTag(tag);
+    }
+    piece.use_snap_points = true;
+    ready(seat, piece);
+  }
+
+  function restoreWells(layout: WellLayout, ready: Ready) {
+    const state = { layout, tags: byTag(layout.objects), scale: table.scale(layout.count) };
+    for (const key in layout.reserves) {
+      restoreStand(state, Number(key), ready);
     }
   }
 

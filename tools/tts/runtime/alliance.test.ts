@@ -68,9 +68,9 @@ test('withdrawing an offer closes the gap without moving another group', () => {
 });
 
 test('two stands fit the first row and three fit the next after the crest turns', () => {
-  const center = { x: 10, z: 3 };
+  const layout = { center: { x: 10, z: 3 }, angle: 90, scale: 1, top: 0.5 };
   const offer = { from: 2, to: 1, id: 1 };
-  const position = (index: number) => hoverPosition({ index, count: 5, offer }, center, 90, 1, 0.5);
+  const position = (index: number) => hoverPosition({ index, count: 5, offer }, layout);
   expect(position(1)[2]).toBeCloseTo(4.08);
   expect(position(2)[2]).toBeCloseTo(1.92);
   expect(position(3)[2]).toBeCloseTo(5.16);

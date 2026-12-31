@@ -1,4 +1,4 @@
-import { cardX, standHeight } from './allianceStands';
+import { cardX, standHeight, usesWell } from './allianceStands';
 import type { Kit, Reserves } from './allianceStands';
 import { withdraw } from './allianceState';
 import type { Hover, Pair, Play, Tickets } from './allianceState';
@@ -9,6 +9,7 @@ import { vector } from './vector';
 
 type Spin = { piece: GObject; position: VectorTuple; angle: number; offer: Pair };
 type Arrange = (this: void, play: Play, focus?: number) => void;
+type HoverLayout = { center: { x: number; z: number }; angle: number; scale: number; top: number };
 
 function floating(piece: GObject, hover: boolean) {
   piece.use_gravity = !hover;
@@ -18,13 +19,7 @@ function floating(piece: GObject, hover: boolean) {
 }
 
 /* The first row fits two turning stands between adjacent crests. Each outer row fits three. */
-export function hoverPosition(
-  { index, count }: Hover,
-  center: { x: number; z: number },
-  angle: number,
-  scale: number,
-  top: number
-) {
+export function hoverPosition({ index, count }: Hover, { center, angle, scale, top }: HoverLayout) {
   const pitch = 2.16 * scale;
   const row = Math.floor(index / 3);
   const first = row === 0 ? 1 : row * 3;
@@ -57,6 +52,17 @@ function aligned(angle: number) {
 function offerExpired(offer: Pair, delta: number) {
   offer.remaining = (offer.remaining ?? 60) - delta;
   return offer.remaining <= 0.00001;
+}
+
+function released(piece: GObject) {
+  return !piece.isDestroyed() && !hasHolder(piece.held_by_color);
+}
+
+function canReturn(piece: GObject) {
+  if (!released(piece) || piece.getLock()) {
+    return false;
+  }
+  return !motion.busy(piece);
 }
 
 function atHome(piece: GObject, q: { x: number; z: number }, y: number, heading: number) {
@@ -143,11 +149,10 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
 
   function returnStand(play: Play, seat: number, piece: GObject) {
     move(piece, false);
-    /* Flat cards from older saves keep their original landing spot. */
-    const old = piece.type === 'Card' || !reserves[seat]?.centered;
-    const q = table.station(play.count, seat, old ? 7.05 : cardX, old ? 7.6 : table.reserveDepth);
-    const y = old || !piece.getData().CustomMesh ? 0.74 : standHeight(table.scale(play.count));
-    const heading = (old ? 180 : 0) - ((seat - 1) * 360) / play.count;
+    const centered = usesWell(piece, reserves[seat]);
+    const q = table.station(play.count, seat, centered ? cardX : 7.05, centered ? table.reserveDepth : 7.6);
+    const y = centered && piece.getData().CustomMesh ? standHeight(table.scale(play.count)) : 0.74;
+    const heading = (centered ? 0 : 180) - ((seat - 1) * 360) / play.count;
     if (!atHome(piece, q, y, heading)) {
       motion.home(piece, vector(q.x, y, q.z), vector(0, heading, 0));
     }
@@ -165,12 +170,12 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
       const [spot] = ring.snap(sector);
       center = { x: spot[0], z: spot[2] };
     }
-    const position = hoverPosition(hover, center, angle, table.scale(play.count), top);
+    const position = hoverPosition(hover, { center, angle, scale: table.scale(play.count), top });
     const tag = piece.getGMNotes();
     const heading = spinning[tag]?.angle ?? angle;
     move(piece, true);
     motion.home(piece, position, vector(0, heading, 0), () => {
-      if (!piece.isDestroyed() && !hasHolder(piece.held_by_color)) {
+      if (released(piece)) {
         floating(piece, true);
         spinning[tag] = { piece, angle: heading, position, offer: hover.offer };
       }
@@ -186,7 +191,7 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
     for (const tag in spinning) {
       const spin = spinning[tag];
       const { piece, offer } = spin;
-      if (piece.isDestroyed() || hasHolder(piece.held_by_color) || motion.busy(piece)) {
+      if (!released(piece) || motion.busy(piece)) {
         delete spinning[tag];
       } else if (offerExpired(offer, delta)) {
         delete spinning[tag];
@@ -202,7 +207,7 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
   }
 
   function later(play: Play, seat: number, piece: GObject) {
-    if (!play.alliances || piece.type === 'Card' || !reserves[seat]?.centered) {
+    if (!play.alliances || !usesWell(piece, reserves[seat])) {
       return;
     }
     const key = piece.getGMNotes();
@@ -214,13 +219,7 @@ export function createStandMotion({ table, ring }: Kit, top: number, arrange: Ar
         return;
       }
       delete returns[key];
-      if (
-        !piece.isDestroyed() &&
-        !hasHolder(piece.held_by_color) &&
-        !piece.getLock() &&
-        !motion.busy(piece) &&
-        table.stationsOpen(play)
-      ) {
+      if (canReturn(piece) && table.stationsOpen(play)) {
         arrange(play, seat);
       }
     }, 10);
