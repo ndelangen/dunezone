@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script, fresh_save
 from test import TABLE, responses, to_python
 
 
@@ -42,7 +42,7 @@ class Starter(unittest.TestCase):
         """)
         for data in save["ObjectStates"]:
             game.spawnObjectData(lua.table_from({"data": data}, recursive=True))
-        self.progress, self.prompt = lua.execute(save["LuaScript"] + "\nreturn SetupProgress, Prompt")
+        self.progress, self.prompt = lua.execute(fixture_script(save) + "\nreturn SetupProgress, Prompt")
 
 
 class CatalogueStartupTest(Starter):

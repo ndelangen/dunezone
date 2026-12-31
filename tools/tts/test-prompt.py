@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
@@ -44,7 +44,7 @@ function bidding()
     BidJournal.update(play, {})
 end
 function history(color, action) BidJournal.click(play, color, action or "bidHistoryOpen") end
-function options(color) BidModerator.open(play, color) end
+function openOptions(color) BidModerator.open(play, color) end
 function closeOptions(color, id) BidJournal.takeOption(play, color, id) end
 function pay(open)
     local picker = {xml='<Panel id="bidPayment" visibility="Orange" />', assets={{name="crest"}}}
@@ -56,14 +56,14 @@ function predict()
     local row = {seat=1, owner="White", id="guess", order=1, turn=1, token=token,
                  front="/published/cards/test/prediction.jpg", back="/published/cards/test/back.jpg"}
     local step = {kind="prediction", seat=1, id="guess", order=1}
-    state.play = {
-        count=#seats, opening={index=1, steps={step}, ordered=true},
+    game.session.state.play = {
+        count=#game.session.seats, opening={index=1, steps={step}, ordered=true},
         predictions={rows={row}, roster={
             {name="Amber", owner="White", token=token},
             {name="Blue", owner="Red", token="/published/faction-tokens/Blue/token.jpg"}
         }}
     }
-    Prediction.start(state.play)
+    Prediction.start(game.session.state.play)
 end
 """
 
@@ -71,8 +71,7 @@ end
 class PromptTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + "\n" + FIXTURE
+        cls.script = fixture_script() + "\n" + FIXTURE
 
     def setUp(self):
         self.lua = LuaRuntime()
@@ -94,7 +93,7 @@ class PromptTest(unittest.TestCase):
         game.bidding()
         game.history("White")
         game.flush(1)
-        game.options("Red")
+        game.openOptions("Red")
         panels = self.panels()
         self.assertNotEqual(panels["bidJournal_White"].get("active"), "false")
         self.assertEqual(panels["bidOptions_Red"].get("active"), "false")
@@ -120,7 +119,7 @@ class PromptTest(unittest.TestCase):
         game.bidding()
         game.UI.loading = True
         game.history("White")
-        game.options("Red")
+        game.openOptions("Red")
         game.pay(True)
         game.flush(3)
         self.assertEqual(len(game.shown), 0)

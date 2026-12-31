@@ -1,0 +1,346 @@
+import { seatColors } from '../seatColors';
+import { boardChoice, checkSkins, createBoardPreview } from './sessionBoard';
+import { indexFor, restorePicks } from './sessionCatalogue';
+import type { ActiveDraft, Catalogue, Get, Rules, SavedSetup, SetupSession, SetupState } from './sessionCatalogue';
+import type { SessionModules } from './sessionModules';
+import type { Draw } from './swappingBoard';
+import type { SwapState } from './swappingOffers';
+import { vector } from './vector';
+
+export type { SavedSetup, SetupState } from './sessionCatalogue';
+
+type Actions = {
+  fail: (this: void, text: string) => void;
+  protect: (this: void, callback: (this: void) => void) => void;
+  message: (this: void, text: string) => void;
+  build: (this: void) => void;
+  get: Get;
+};
+
+const borrowRetry = 'Source unavailable. Flip to retry or turn to choose another.';
+
+// Only rotating controls call cycle. Flipping a failed source sends step zero to retry.
+function cycle(current: number, step: number | undefined, count: number) {
+  return (current + step! + count) % count;
+}
+
+export function createSessionSetup(modules: SessionModules, session: SetupSession, actions: Actions) {
+  const { welcome, draft, swapping, rulebooks, setupProgress, kit } = modules;
+  const { table, seating } = kit;
+  const { fail, protect, message, get, build } = actions;
+  const preview = createBoardPreview(modules, session, get);
+
+  function frameSetup(stage: NonNullable<SetupState['stage']>, gathering?: boolean) {
+    rulebooks.start(stage, session.state.library, undefined, get);
+    if (!Player.getPlayers) {
+      return;
+    }
+    // Leave room for sheets and rulebooks on either side of the draft.
+    const distance = stage === 'swap' ? 2.12 * table.radius(session.seats.length) + 10 : stage === 'draft' ? 46 : 29;
+    const z = stage === 'swap' ? -5 : 0;
+    function frame() {
+      if (session.state.stage !== stage) {
+        return;
+      }
+      for (const player of Player.getPlayers()) {
+        if (player.host && player.seated) {
+          player.lookAt({ position: vector(0, 0.81, z), pitch: stage === 'draft' ? 76 : 70, yaw: 0, distance });
+        }
+      }
+    }
+    if (gathering && Time?.time !== undefined) {
+      Wait.time(frame, 2.08);
+    } else {
+      Wait.frames(frame, 12);
+    }
+  }
+
+  function setSeats(count: number, playing?: boolean | string, previous?: readonly string[]) {
+    session.seats = seating.resize(count, previous ?? session.seats);
+    table.setup(session.seats, !!playing);
+    if (playing) {
+      table.privacy(session.seats);
+    }
+  }
+
+  function resize(count: number) {
+    if (count < 2 || count > seatColors.length) {
+      return fail(`Choose between 2 and ${seatColors.length} seats.`);
+    }
+    const [kept, needed] = seating.compact(session.seats, count);
+    if (!kept) {
+      return fail(`${needed} seats have players or cards. Choose at least ${needed}.`);
+    }
+    setSeats(count, false, kept);
+    draft.show(session.state as ActiveDraft);
+  }
+
+  function restoreSwap(state: SetupState, saved?: SavedSetup) {
+    if (saved?.stage !== 'swap' || !state.board || (saved.extra && !state.supplement)) {
+      return false;
+    }
+    const result = restorePicks(state.rules!.factions, state.lookup!, session.seats, saved.picks ?? []);
+    if (!result) {
+      return false;
+    }
+    state.stage = 'swap';
+    state.picks = result.picks;
+    state.offers = saved.offers;
+    swapping.create(state as SwapState, true, result.guests);
+    return true;
+  }
+
+  // Keep the pending save intact so a save on the retry screen preserves the trade.
+  function retrySave() {
+    session.state.catalogue = undefined;
+    welcome.create(session.state);
+    fail('Flip the coin to retry this save.');
+  }
+
+  function placeFactions(state: ActiveDraft, saved?: SavedSetup) {
+    draft.show(state, undefined, 1);
+    state.busy = false;
+    setupProgress.stage('Laying out factions', undefined, undefined, () => $multi(draft.landed()));
+    frameSetup('draft');
+    preview();
+    session.state.pending = undefined;
+    if (session.state.failedExtra) {
+      message(borrowRetry);
+    } else if (saved?.extra && !session.state.supplement) {
+      message('The extra ruleset is unavailable. Turn the top right symbol to choose another.');
+    } else if (saved?.stage === 'swap') {
+      message(
+        session.state.board
+          ? 'A faction changed. Check the pool and deal again.'
+          : 'The board is unavailable. Flip Rulesets to choose another.'
+      );
+    }
+  }
+
+  // Keep headings, controls and crests on separate frames. Ignore a superseded draft.
+  function placeDraft(state: ActiveDraft, saved?: SavedSetup) {
+    function nextFrame(place: (this: void) => void) {
+      Wait.frames(() => {
+        if (session.state === state) {
+          protect(place);
+        }
+      }, 1);
+    }
+    state.stage = 'draft';
+    state.busy = true;
+    draft.prepareTable(state);
+    nextFrame(() => {
+      draft.controls(state);
+      nextFrame(() => placeFactions(state, saved));
+    });
+  }
+
+  function rules(index: number, supplement?: boolean, saved?: SavedSetup): void {
+    const opening = session.state;
+    const rule = opening.catalogue!.rulesets[index - 1];
+    if (!supplement && !saved && rule.ready !== true && !opening.allRulesets) {
+      return message('Choose Show all rulesets to play with borrowed pieces.');
+    }
+    if (!supplement && !saved && opening.pending?.rule === rule.slug) {
+      saved = opening.pending;
+    }
+    // The previous board's preview may finish while a supplement loads.
+    const failed = opening.failedExtra;
+    const retry = supplement && failed?.index === index ? failed.restore : undefined;
+    let selected = saved?.skin ?? (supplement ? opening.skin?.id : undefined);
+    if (retry && !opening.rules?.board) {
+      selected = retry.skin;
+    }
+    opening.busy = true;
+    setupProgress.stage(supplement ? 'Loading borrowed pieces' : 'Loading factions');
+    if (opening.stage === 'welcome') {
+      welcome.loading('Preparing the draft');
+    }
+    message('Loading ' + rule.name);
+    get<Rules>(
+      'rulesets/' + rule.id,
+      (data) => {
+        const state = session.state;
+        // A trade must retry the save to keep the assigned seats. A draft can change sources.
+        if (!data && (!supplement || saved?.stage === 'swap')) {
+          return saved ? retrySave() : fail('Ruleset unavailable. Flip to retry.');
+        }
+        if (supplement) {
+          if (data) {
+            state.supplement = data;
+            state.extraIndex = index;
+            state.failedExtra = undefined;
+          } else {
+            const restore = saved ? { extra: saved.extra, skin: saved.skin } : retry;
+            state.failedExtra = { index, restore };
+            if (!saved) {
+              return fail(borrowRetry);
+            }
+          }
+        } else if (data) {
+          const prepared = Object.assign(state, { rules: data });
+          state.borrowDecks = rule.ready === false || (saved && saved.extra !== undefined);
+          state.library = { slug: rule.slug, name: rule.name, cover: rule.cover, index, books: rule.books };
+          state.supplement = undefined;
+          state.extraIndex = 0;
+          draft.prepare(prepared, saved);
+          if (saved?.extra) {
+            const extra = indexFor(state.catalogue!.rulesets, saved.extra);
+            if (extra !== undefined) {
+              return rules(extra, true, saved);
+            }
+            if (saved.stage === 'swap') {
+              return retrySave();
+            }
+          }
+        }
+        boardChoice(state, selected);
+        // A saved Classic board has no skin ID. Only a new table gets the first skin.
+        if (!saved && !supplement && state.skins?.[0]) {
+          state.skin = state.skins[0];
+          state.skinIndex = 1;
+        }
+        state.busy = false;
+        if (supplement && !saved) {
+          setupProgress.clear();
+          draft.show(state as ActiveDraft);
+          return preview();
+        }
+        welcome.clear();
+        if (saved) {
+          setupProgress.clear();
+        }
+        if (restoreSwap(state, saved)) {
+          session.state.pending = undefined;
+          return frameSetup('swap');
+        }
+        placeDraft(session.state as ActiveDraft, saved);
+      },
+      !saved && !supplement
+    );
+  }
+
+  function refresh(saved?: SavedSetup) {
+    const opening: SetupState = {
+      stage: 'welcome',
+      busy: true,
+      pending: saved,
+      page: saved?.page ?? 1,
+      allRulesets: saved?.allRulesets || undefined,
+    };
+    session.state = opening;
+    welcome.create(opening);
+    frameSetup('welcome');
+    function received(data: Catalogue | undefined, code: number) {
+      if (session.state !== opening) {
+        return;
+      }
+      if (!data?.rulesets?.[0]) {
+        return fail(
+          code === 0
+            ? 'Could not reach dune.zone. Flip the coin to retry.\nIf prompted, the host must allow web requests.'
+            : 'Flip the coin to reload the catalogue.'
+        );
+      }
+      opening.catalogue = data;
+      opening.busy = false;
+      const index = saved?.rule === undefined ? undefined : indexFor(data.rulesets, saved.rule);
+      if (index !== undefined) {
+        return rules(index, false, saved);
+      }
+      welcome.create(opening);
+      setupProgress.stage('Setting out rulesets', undefined, undefined, welcome.landed);
+      if (saved?.rule !== undefined) {
+        message('That ruleset is unavailable. Choose a ruleset.');
+      } else {
+        opening.pending = undefined;
+      }
+    }
+    // Render the permission instructions before TTS can open the web request dialog.
+    const observe = setupProgress.connect(welcome.downloading);
+    Wait.frames(() => {
+      if (session.state !== opening) {
+        return;
+      }
+      if (UI.loading) {
+        printToAll(welcome.permission.split('\n').join(' '));
+      }
+      get('catalogue', received, undefined, observe);
+    }, 2);
+  }
+
+  function turn(key?: string | number, step?: number) {
+    const state = session.state;
+    if (key === undefined || state.busy) {
+      return;
+    }
+    if (state.stage === 'welcome') {
+      return key === 'retry' ? refresh(state.pending) : rules(key as number);
+    }
+    if (state.stage === 'swap') {
+      if (key === 'start') {
+        return build();
+      }
+      if (key === 'redraft') {
+        swapping.clear();
+        state.stage = 'draft';
+        state.offers = undefined;
+        state.picks = undefined;
+        draft.create(state as ActiveDraft);
+        preview();
+        frameSetup('draft');
+      }
+      return;
+    }
+    const active = state as ActiveDraft;
+    if (key === 'start') {
+      if (!active.board) {
+        return fail('Turn the top right symbol to borrow a map.');
+      }
+      const draw = draft.deal(active);
+      if (!draw) {
+        return;
+      }
+      active.stage = 'swap';
+      frameSetup('swap', true);
+      // Swapping calls claim only after it has set the crest notes and tint.
+      swapping.create(active as SwapState, false, undefined, draw as Draw);
+      return draft.clear(draw);
+    }
+    if (key === 'rule') {
+      setupProgress.clear();
+      draft.clear();
+      session.state = { stage: 'welcome', catalogue: active.catalogue, page: 1, allRulesets: active.allRulesets };
+      frameSetup('welcome');
+      return welcome.create(session.state);
+    }
+    if (key === 'supply') {
+      const current = active.failedExtra?.index ?? active.extraIndex;
+      const index = cycle(current, step, active.catalogue.rulesets.length + 1);
+      if (index > 0) {
+        return rules(index, true);
+      }
+      active.supplement = undefined;
+      active.extraIndex = 0;
+      active.failedExtra = undefined;
+      boardChoice(active, active.skin?.id);
+      preview();
+      return draft.show(active);
+    }
+    if (key === 'count') {
+      return resize(2 + cycle(session.seats.length - 2, step, seatColors.length - 1));
+    }
+    if (key === 'skin') {
+      if (active.skins.length === 0) {
+        return draft.message('This ruleset offers only the classic board.');
+      }
+      active.skinIndex = cycle(active.skinIndex, step, active.skins.length + 1);
+      active.skin = active.skins[active.skinIndex - 1];
+      return preview();
+    }
+    active.page = cycle(active.page - 1, step, active.pages.length) + 1;
+    draft.show(active, undefined, step);
+  }
+
+  return { setSeats, resize, turn, rules, indexFor, checkSkins, refresh };
+}

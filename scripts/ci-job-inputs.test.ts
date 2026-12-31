@@ -87,7 +87,7 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
       'media/image/planet/earth.png',
       'src/shared/play/engine/room.ts',
       'tools/tts/build.ts',
-      'tools/tts/global.lua',
+      'tools/tts/runtime/session.ts',
     ],
     skips: [
       'src/app/ui/control/Button.stories.tsx',
@@ -123,7 +123,7 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
       'src/app/ui/control/Button.test.tsx',
       'e2e/shards.json',
       '.storybook/preview.tsx',
-      'tools/tts/global.lua',
+      'tools/tts/runtime/session.ts',
       'tools/tts/test-draft.py',
       'tools/tts/requirements-ci.txt',
       'some-new-root-file.json',

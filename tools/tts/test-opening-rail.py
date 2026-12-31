@@ -23,7 +23,7 @@ class OpeningRailTest(unittest.TestCase):
                 OpeningRail.show(play, play.opening.steps[play.opening.index])
             end
             function medallion()
-                for i=3,#play.order do seats[i] = "Guest" .. i end
+                for i=3,#play.order do game.session.seats[i] = "Guest" .. i end
                 play.count, play.phaseStep, play.storm = #play.order, 0, 5
                 play.phases = {{id="storm",label="Storm",symbol="/vector/icon/storrm_standalone.svg"}}
                 play.auction = {limits={White=4,Red=4}}

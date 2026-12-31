@@ -6,13 +6,13 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
 FIXTURE = """
-seats = {"White", "Red", "Orange", "Blue"}
-play = {count = #seats, storm = 0, ring = {0, 17, 1, 8}, opening = {index = 5}}
+game.session.seats = {"White", "Red", "Orange", "Blue"}
+play = {count = #game.session.seats, storm = 0, ring = {0, 17, 1, 8}, opening = {index = 5}}
 descriptions, messages, holds, distances = {}, {}, {}, {}
 finished, markerReady, panelXml = 0, true, ""
 UI.setXml = function(xml) panelXml, updatedValues = xml, {} end
@@ -45,7 +45,7 @@ Storm.spin = function(game, distance, done)
     return true
 end
 function start()
-    state.play = play
+    game.session.state.play = play
     FirstStorm.start(play, medal, function()
         finished = finished + 1
         play.opening.index = play.opening.index + 1
@@ -59,8 +59,7 @@ function changed() FirstStorm.changed(play) end
 class FirstStormTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + "\n" + FIXTURE
+        cls.script = fixture_script() + "\n" + FIXTURE
 
     def setUp(self):
         self.lua = LuaRuntime()

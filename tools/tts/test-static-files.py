@@ -6,7 +6,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE
 
 
@@ -15,7 +15,7 @@ class TableFilesTest(unittest.TestCase):
         lua = self.lua = LuaRuntime(unpack_returned_tuples=True)
         lua.globals().decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         lua.execute(TABLE)
-        self.script = fresh_save()["LuaScript"]
+        self.script = fixture_script()
 
     def test_static_downloads_match_the_generated_files(self):
         files, planets, covers = self.lua.execute(self.script + "\nreturn Files, planetArt, defaultCovers")
@@ -32,8 +32,8 @@ class TableFilesTest(unittest.TestCase):
             for _, name in ipairs({"6.obj", "6-collider.obj", "rail.png"}) do
                 tableFiles["/obj/table/" .. name] = nil
             end
-            seats = {"White", "Red", "Orange", "Green", "Blue", "Purple"}
-            Tabletop.setup(seats, false)
+            game.session.seats = {"White", "Red", "Orange", "Green", "Blue", "Purple"}
+            Tabletop.setup(game.session.seats, false)
             local faction = {emblemObj="/obj/emblem/new-house.obj", color="#216123",
                 token="/published/faction-tokens/house/token.jpg"}
             PredictionView.print({UI=UI}, {faction}, {})

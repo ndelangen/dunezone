@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
@@ -21,7 +21,7 @@ local function piece(kind, tag, x, z)
 end
 
 function muster(names, instructions, second)
-    seats = {"White", "Red"}
+    game.session.seats = {"White", "Red"}
     Player.Red.seated = true
     local labels, kits = {}, {}
     for i, name in ipairs(names) do
@@ -40,15 +40,16 @@ function muster(names, instructions, second)
             piece("Custom_Tile", tag, 3*i-1.4, 46*seat-69)
         end
     end
-    state.play = {count=2, order=Order.prepare(kits), labels=labels,
+    local play = {count=2, order=Order.prepare(kits), labels=labels,
         opening={steps={{kind="forces", ready=true}}, index=1, ordered=true}}
-    Order.phase(state.play)
-    return state.play
+    game.session.state.play = play
+    Order.phase(play)
+    return play
 end
-function refreshOrder() Order.phase(state.play) end
+function refreshOrder() Order.phase(game.session.state.play) end
 function paintBasin(saved)
-    if saved then state.play = JSON.decode(saved) end
-    Terrain.paint(find("dz:terrain:1"), state.play)
+    if saved then game.session.state.play = JSON.decode(saved) end
+    Terrain.paint(find("dz:terrain:1"), game.session.state.play)
 end
 """
 
@@ -59,8 +60,7 @@ SECOND = "Start with 10 troops in Arrakeen."
 class MusterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def table(self, instructions):
         self.lua = LuaRuntime()

@@ -159,7 +159,7 @@ export function createTrack(lastTurn: number, order: Arrange) {
       play.phaseStep = target;
       return false;
     }
-    const turn = Math.floor(play.phaseStep / play.phases.length);
+    const turn = Math.floor((play.phaseStep ?? 0) / play.phases.length);
     const next = Math.floor(target / play.phases.length);
     if (next === lastTurn) {
       const phases = suddenPhases(play);
@@ -182,7 +182,7 @@ export function createTrack(lastTurn: number, order: Arrange) {
   }
 
   function controls(play: PhasePlay) {
-    const step = play.phaseStep;
+    const step = play.phaseStep ?? 0;
     const turn = 1 + Math.floor(step / play.phases.length);
     const index = step % play.phases.length;
     let forward = 'Next phase';

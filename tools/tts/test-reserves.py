@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE
 
 
@@ -83,13 +83,13 @@ end
 
 
 TANKS = """
-            seats = {"White", "Red"}
-            state.play = {count=2, tanks={
+            game.session.seats = {"White", "Red"}
+            game.session.state.play = {count=2, tanks={
                 {seat=1, troops={{name="Guard"},{name="Elite"},{name="Scout",home={7,1,-23}}}},
                 {seat=2, troops={{name="Guard"}}}
             }}
             function station(count, seat, amount, sample)
-                state.play.count, seats[seat] = count, available[seat]
+                game.session.state.play.count, game.session.seats[seat] = count, available[seat]
                 local a, scale = (seat-1)*math.pi*2/count, Tabletop.scale(count)
                 local z = 7.6*scale - Tabletop.radius(count)
                 local function point(x)
@@ -97,7 +97,7 @@ TANKS = """
                 end
                 local spot = point(-7.5)
                 local row = {seat=seat, troops={{name="Guard",home=spot}}}
-                state.play.tanks = {row}
+                game.session.state.play.tanks = {row}
                 local bag = reserve("dz:reserve:"..seat..":1")
                 bag.setPosition(point(-6.1))
                 fill(bag, seat, amount, scale)
@@ -107,9 +107,10 @@ TANKS = """
             function fillTanks(count, troops, leaders)
                 for _, object in ipairs(getObjects()) do object.destruct() end
                 local token = "/published/token-discs/t/test.jpg"
-                state.play = {count=count, tanks={}}
+                local play = {count=count, tanks={}}
+                game.session.state.play = play
                 for i=1,count do
-                    state.play.tanks[i] = {seat=i, name=available[i], token=token}
+                    play.tanks[i] = {seat=i, name=available[i], token=token}
                     for j=1,troops+leaders do
                         local data = Pieces.tile("Casualty", token, nil, j<=troops and 1 or 1.8, false)
                         data.GMNotes = j<=troops and "dz:troop:"..i..":"..j or "dz:leader:"..i
@@ -117,12 +118,12 @@ TANKS = """
                         spawnObjectData({data=data})
                     end
                 end
-                Tanks.start(state.play)
+                Tanks.start(play)
                 flush()
                 return Tabletop.radius(count) - 9.27 * Tabletop.scale(count)
             end
-            function reloadTanks(covered) Tanks.start(state.play, covered) flush() end
-            function revealTanks() Tanks.reveal(state.play) flush() end
+            function reloadTanks(covered) Tanks.start(game.session.state.play, covered) flush() end
+            function revealTanks() Tanks.reveal(game.session.state.play) flush() end
             function tankBounds() return Vats.inner, Vats.outer, Vats.halfAngle end
             function casualty(tag, count)
                 local data = Pieces.tile("Fallen", "/published/token-discs/t/test.jpg", nil, 1, true)
@@ -134,25 +135,25 @@ TANKS = """
                 return o
             end
             function manualTanks(value)
-                state.play.manualTanks = value
+                game.session.state.play.manualTanks = value
                 reloadTanks()
             end
             function freeRevival(amount)
-                return Tanks.free(state.play, 1, amount, function(n)
+                return Tanks.free(game.session.state.play, 1, amount, function(n)
                     revived = n
                     callbacks = (callbacks or 0) + 1
                 end, "White")
             end
             function nextPhase()
-                state.play.phases = {{id="battle"}}
-                Tanks.phase(state.play)
+                game.session.state.play.phases = {{id="battle"}}
+                Tanks.phase(game.session.state.play)
             end
             function watchTanks()
                 exits, changes = {}, 0
                 Tanks.onManual = function(_, seat) exits[#exits+1] = seat end
                 Tanks.onChanged = function() changes = changes + 1 end
             end
-            function occupied() return Tanks.casualties(state.play) end
+            function occupied() return Tanks.casualties(game.session.state.play) end
             function resumeTanks()
                 local pending = Motion.save()
                 discardCallbacks()
@@ -160,15 +161,19 @@ TANKS = """
                 Motion.restore(pending)
                 reloadTanks()
             end
-            function saveReturn() return state.play, Motion.save() end
-            function restoreReturn(play, moves) state.play=play Motion.restore(moves) end
+            function saveReturn() return game.session.state.play, Motion.save() end
+            function restoreReturn(play, moves)
+                game.session.state.play = play
+                Motion.restore(moves)
+            end
             function revival()
-                state.play.phases = {{id="revival"}}
-                state.play.phaseStep = 0
-                state.play.order = state.play.order or state.play.tanks
+                local play = game.session.state.play
+                play.phases = {{id="revival"}}
+                play.phaseStep = 0
+                play.order = play.order or play.tanks
                 reloadTanks()
-                Order.phase(state.play)
-                Revival.phase(state.play)
+                Order.phase(play)
+                Revival.phase(play)
                 flush()
                 return find("dz:tanks:1")
             end
@@ -178,8 +183,8 @@ TANKS = """
             end
             function plates(count, seat, kinds, amount, star, hue, planet)
                 for _, object in ipairs(getObjects()) do object.destruct() end
-                seats = Seating.resize(count)
-                color = seats[seat]
+                game.session.seats = Seating.resize(count)
+                color = game.session.seats[seat]
                 Player[color].seated = true
                 local token = "/published/faction-tokens/t/token.jpg"
                 local troops, art = {}, {}
@@ -197,7 +202,7 @@ TANKS = """
                     kits[1].definition.data.planets = {{name="Caladan", image="/image/planet/08.png", description="Home"}}
                 end
                 local plan = Layout.plan({territories={}}, kits, {}, {front=token})
-                state.play = {count=count,tanks=Tanks.roster(kits, plan),order=Order.prepare(kits)}
+                game.session.state.play = {count=count,tanks=Tanks.roster(kits, plan),order=Order.prepare(kits)}
                 for _, data in ipairs(plan) do
                     local tag = data.GMNotes or ""
                     if tag:match("^dz:reserve") or tag:match("^dz:troop:") or tag:match("^dz:faction:")
@@ -209,21 +214,25 @@ TANKS = """
                 return Tabletop.station(count, seat, -3.44, 6.74)
             end
             function point(x, depth)
-                return Tabletop.station(state.play.count, state.play.tanks[1].seat, x, depth or 6.74)
+                local play = game.session.state.play
+                return Tabletop.station(play.count, play.tanks[1].seat, x, depth or 6.74)
             end
             function spiceSpot(index)
-                return SpiceSpot.position(state.play, state.play.tanks[1].seat, index)
+                local play = game.session.state.play
+                return SpiceSpot.position(play, play.tanks[1].seat, index)
             end
             function atHome(piece)
-                return Tanks.atHome(state.play, piece, state.play.tanks[1].seat)
+                local play = game.session.state.play
+                return Tanks.atHome(play, piece, play.tanks[1].seat)
             end
             function placementGuide()
-                state.play.opening = {steps={{kind="forces", ready=true}}, index=1, ordered=true}
-                Order.phase(state.play)
-                _G.turn(find("dz:order:" .. state.play.tanks[1].seat), 15, color)
+                local play = game.session.state.play
+                play.opening = {steps={{kind="forces", ready=true}}, index=1, ordered=true}
+                Order.phase(play)
+                _G.turn(find("dz:order:" .. play.tanks[1].seat), 15, color)
             end
             function oldPlates()
-                local row = state.play.tanks[1]
+                local row = game.session.state.play.tanks[1]
                 row.centered = nil
                 find("dz:bribes:" .. row.seat).destruct()
                 find("dz:alliancePlate:" .. row.seat).destruct()
@@ -236,7 +245,7 @@ TANKS = """
                     find("dz:reserve:"..key).setPosition({p.x, 0.51, p.z})
                     find("dz:troop:"..key).setPosition(troop.home)
                 end
-                SpiceSpot.restore(state.play)
+                SpiceSpot.restore(game.session.state.play)
             end
         """
 
@@ -244,8 +253,7 @@ TANKS = """
 class ReserveTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + TANKS
+        cls.script = fixture_script() + TANKS
 
     def setUp(self):
         self.lua = LuaRuntime()

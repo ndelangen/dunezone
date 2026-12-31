@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE
 
 
@@ -17,7 +17,7 @@ CHOAM = {"emblemObj": "/obj/generic/choam.obj", "color": "#B11B20"}
 class InlayTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.script = fresh_save()["LuaScript"]
+        cls.script = fixture_script()
 
     def setUp(self):
         self.lua = LuaRuntime()
@@ -29,8 +29,8 @@ class InlayTest(unittest.TestCase):
     def reload(self):
         self.inlay, self.table, self.seats, self.vats, self.tanks = self.lua.execute(self.script + """
 function seatPlayers(n)
-    seats = {}
-    for i = 1, n do seats[i] = available[i] end
+    game.session.seats = {}
+    for i = 1, n do game.session.seats[i] = available[i] end
 end
 return Inlay, Tabletop, seatPlayers, Vats, Tanks
 """)

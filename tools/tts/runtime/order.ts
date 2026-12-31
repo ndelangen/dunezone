@@ -7,6 +7,7 @@ import { prepare, revivalRows } from './orderRows';
 import type { Row } from './orderRows';
 import { taggedSeat } from './ring';
 import type { createRing } from './ring';
+import type { Row as TankRow } from './tankPieces';
 import type { createTurnOrder } from './turnOrder';
 
 export type Turns = NonNullable<ClockPlay['turns']> & {
@@ -23,7 +24,7 @@ export type OrderPlay = Omit<ClockPlay, 'order' | 'turns'> & {
   labels?: { name: string }[];
   opening?: { steps: Step[]; index: number; ordered?: boolean };
   phases?: Phase[];
-  tanks?: unknown[];
+  tanks?: TankRow[];
   suddenDeath?: boolean;
 };
 type Services = CrestServices & {

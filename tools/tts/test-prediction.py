@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, fresh_save, static_url
 from test import TABLE, choose_prediction, finish_setup, prediction_buttons, responses, to_python
 
 
@@ -64,7 +64,7 @@ class PredictionTest(unittest.TestCase):
         lua.execute(TABLE)
         for data in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
-        self.table = lua.execute(self.save["LuaScript"] + "\nreturn Tabletop")
+        self.table = lua.execute(fixture_script(self.save) + "\nreturn Tabletop")
         picks = [dict(id=row["id"], seat=i, ready=True) for i, row in enumerate(rows, 1)]
         game.onLoad(json.dumps(dict(stage="swap", count=count, rule="kiss", picks=picks)))
         game.flush()
@@ -302,7 +302,7 @@ class PredictionTest(unittest.TestCase):
         lua = LuaRuntime()
         lua.globals().decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         lua.execute(TABLE)
-        lua.execute(self.save["LuaScript"] + """
+        lua.execute(fixture_script(self.save) + """
             local coin = spawnObjectData({data={Name="backgammon_piece_white",Transform={posX=0,posY=1,posZ=1}}})
             Phase.style(coin, {symbol="/obj/emblem/atreides.obj", before="traitors"})
             Phase.style(coin, {symbol="/obj/emblem/bene-gesserit.obj", before="traitors"})

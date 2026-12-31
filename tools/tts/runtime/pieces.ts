@@ -49,6 +49,8 @@ export function createPieces(files: Files, draw: (this: void, count: number) => 
     return piece;
   }
 
+  function asset(supply: Supply & { asset: { type: `token-${string}` } }, edge?: string): ReturnType<typeof token>;
+  function asset(supply: Supply, edge?: string): GObjectData;
   function asset(supply: Supply, edge?: string) {
     if (!supply?.asset || supply.membersTruncated) {
       invalidAsset('Incomplete catalogue entry.');

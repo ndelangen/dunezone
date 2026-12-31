@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, fresh_save, static_url
 from test import TABLE, responses, to_python
 
 
@@ -32,7 +32,7 @@ def attachments(piece):
 class AttachmentTest(unittest.TestCase):
     def setUp(self):
         save = fresh_save()
-        self.script = save["LuaScript"]
+        self.script = fixture_script(save)
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()
         fixtures = responses()

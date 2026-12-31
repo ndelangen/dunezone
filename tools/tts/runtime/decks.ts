@@ -15,7 +15,7 @@ import { phaseAt } from './order';
 import { createSupplyBays } from './supplyBays';
 import type { SupplyServices } from './supplyBays';
 import type { SupplyStage } from './supplyLayout';
-import type { createWeather, WeatherPlay } from './weather';
+import type { Advance, createWeather, WeatherPlay } from './weather';
 import type { Point } from './weatherSpot';
 
 type Hands = Parameters<typeof createHandDrop<DeckPlay>>[0];
@@ -161,10 +161,10 @@ export function createDecks(services: Services) {
     const draw = trays.centering();
     return transfer.busy() || (shown === 'treachery' && !!draw && !draw.isDestroyed() && busy(draw));
   }
-  function weatherFlip(
-    play: WeatherPlay,
+  function weatherFlip<T extends WeatherPlay>(
+    play: T,
     refresh: Parameters<Weather['flip']>[1],
-    advanceStorm: Parameters<Weather['flip']>[2]
+    advanceStorm: Advance<T> | undefined
   ) {
     weather.flip(play, refresh, advanceStorm, piles(), position);
   }

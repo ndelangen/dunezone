@@ -7,7 +7,7 @@ from string import ascii_lowercase
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, fresh_save, static_url
 from test import TABLE, finish_setup, responses, to_python
 
 
@@ -44,7 +44,7 @@ class LeaderTest(unittest.TestCase):
         cls.save = fresh_save()
 
     def load(self, state):
-        self.table = self.lua.execute(self.save["LuaScript"] + "\nreturn Tabletop")
+        self.table = self.lua.execute(fixture_script(self.save) + "\nreturn Tabletop")
         self.game.onLoad(json.dumps(state))
         self.game.flush()
 

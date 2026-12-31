@@ -16,8 +16,8 @@ type Services = Pick<
   ReturnType<typeof createTableKit>,
   'pieces' | 'table' | 'seats' | 'seating' | 'ring' | 'spots' | 'shield' | 'label' | 'delivery'
 >;
-type Play = Parameters<Services['delivery']['plan']>[0] &
-  Parameters<Services['ring']['home']>[1] & { payments?: unknown };
+type TransferPlay = Parameters<Services['delivery']['plan']>[0];
+type Play = TransferPlay & Parameters<Services['ring']['home']>[1] & { payments?: unknown };
 type Confirm = Parameters<SettlementServices['auction']>[4];
 type Target = { token: GObject; seat: number };
 type Order = { amount: number } & ({ payee: number; confirm: Confirm } | { point: Vector });
@@ -214,7 +214,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
     return target;
   }
 
-  function transfer(play: Play, seat: number, color: PlayerColor, order: Order) {
+  function transfer(play: TransferPlay, seat: number, color: PlayerColor, order: Order) {
     const target = destination(order, seat, color);
     if (!target) {
       return;
@@ -248,7 +248,14 @@ export function createPayments(kit: Services, settings: BankSettings) {
     return seats()[seat - 1];
   }
 
-  function auction(play: Play, seat: number, amount: number, payee: number, confirm: Confirm, color: PlayerColor) {
+  function auction(
+    play: TransferPlay,
+    seat: number,
+    amount: number,
+    payee: number,
+    confirm: Confirm,
+    color: PlayerColor
+  ) {
     if (crests.typedAmount(seat, color) !== undefined) {
       table.notify('Flip the crest to cancel your typed payment first.', color);
       return;

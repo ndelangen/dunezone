@@ -3,6 +3,8 @@
 import unittest
 from importlib import import_module
 
+from compiled_table import fixture_script
+
 payment = import_module("test-battle-payment")
 
 
@@ -14,8 +16,10 @@ class HandDropTest(unittest.TestCase):
     def setUp(self):
         self.table = payment.BattlePaymentTest()
         self.table.save = dict(self.table.save)
-        self.table.save["LuaScript"] += """
-            function testHandDrop(card, color) return Decks.handDrop(card, state.play, color) end
+        self.table.save["LuaScript"] = fixture_script(self.table.save) + """
+            function testHandDrop(card, color)
+                return Decks.handDrop(card, game.session.state.play, color)
+            end
         """
         self.game = self.table.battle()
         self.table.at_stations()

@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
@@ -90,13 +90,12 @@ number(r, "Red", 4)
 class WheelTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + """
-            seats = {"White", "Red", "Blue", "Green"}
-            publicRadius = Tabletop.publicRadius(#seats)
-            function seatPoint(seat, x, z) return Tabletop.station(#seats, seat, x, z) end
-            state.play = saved and JSON.decode(saved) or {dials={}, wheels={}}
-            return Wheel, state.play
+        cls.script = fixture_script() + """
+            game.session.seats = {"White", "Red", "Blue", "Green"}
+            publicRadius = Tabletop.publicRadius(#game.session.seats)
+            function seatPoint(seat, x, z) return Tabletop.station(#game.session.seats, seat, x, z) end
+            game.session.state.play = saved and JSON.decode(saved) or {dials={}, wheels={}}
+            return Wheel, game.session.state.play
         """
 
     def setUp(self, *, public=True):

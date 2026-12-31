@@ -3,6 +3,7 @@ import type { createOpeningCards } from './openingCards';
 import type { Sources } from './openingSources';
 import { traitors } from './openingState';
 import type { Opening, Step } from './openingState';
+import type { Arrange } from './phaseTrack';
 import { role as treachery } from './treachery';
 
 type Declaration = {
@@ -207,7 +208,7 @@ export type SetupTable = {
   storm?: number;
   count: number;
 };
-export type OrderSteps = (this: void, steps: Step[], storm: number | undefined, count: number) => void;
+export type OrderSteps = Arrange;
 
 export function order(play: SetupTable, sort: OrderSteps) {
   const { opening } = play;
@@ -236,7 +237,8 @@ export function order(play: SetupTable, sort: OrderSteps) {
     }
   }
   if (!opening.ordered) {
-    sort(opening.steps, play.storm, play.count);
+    // Only declarations have a before field. These carry the ordering keys allocated above.
+    sort(opening.steps as Parameters<Arrange>[0], play.storm!, play.count);
     const boundary = opening.steps.findIndex((step) => step.kind === 'emptyTraitors');
     if (boundary >= 0) {
       opening.steps.splice(boundary, 1);

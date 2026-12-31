@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, to_python
 
 
@@ -40,7 +40,7 @@ function showSale()
     BidBoard.show(anchor, play, stations, false, true)
 end
 function showPayees()
-    seats = {"White"}
+    game.session.seats = {"White"}
     showSale()
     Bidder.sync(play, {}, "pay", "White", nil, stations)
     BidBoard.show(anchor, play, stations, false, true)
@@ -52,8 +52,7 @@ function choice(id) return BidBoard.action(id, play.bidder) end
 class BidCountsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def setUp(self):
         self.lua = LuaRuntime()

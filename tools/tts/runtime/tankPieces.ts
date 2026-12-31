@@ -75,7 +75,7 @@ export type Session = {
 };
 
 // Seat and troop numbers distinguish homebrew units with identical names.
-export function roster(kits: Kit[], plan: GObjectData[] = []): Row[] {
+export function roster(kits: Kit[], plan: GObjectData[] = []) {
   const homes: Partial<Record<string, GObjectData['Transform']>> = {};
   for (const piece of plan) {
     if (piece.GMNotes?.startsWith('dz:troop:')) {

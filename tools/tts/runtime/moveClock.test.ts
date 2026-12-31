@@ -102,7 +102,7 @@ test('menu actions follow the active crest and ignore spectators, queues and sta
   play.queue = undefined;
   clock.show(play, 2);
   menu['Reset timer']('Red');
-  play.phaseStep++;
+  play.phaseStep = 5;
   menu['Pause timer']('Red');
   expect(turns.elapsed).toEqual({ '1': 0, '2': 89.75 });
   expect(turns.paused).toBeUndefined();

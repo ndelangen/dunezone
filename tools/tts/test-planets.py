@@ -6,14 +6,14 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE
 
 
 class PlanetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.script = fresh_save()["LuaScript"]
+        cls.script = fixture_script()
 
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)

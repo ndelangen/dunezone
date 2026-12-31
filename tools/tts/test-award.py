@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, bid_option_button, to_python
 
 
@@ -189,7 +189,9 @@ class AuctionTable:
         self.start()
 
     def start(self):
-        self.game.Decks, self.game.play, self.game.Ring = self.execute(self.script)
+        self.game.Decks, self.game.play, self.game.Ring = self.execute(
+            self.script + "\nreturn Decks, game.session.state.play, Ring"
+        )
         self.game.Decks.start(self.game.play)
         self.game.flush()
 
@@ -234,15 +236,13 @@ class AuctionTable:
 class AwardTest(AuctionTable, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + """
-            seats = {"White", "Red"}
-            state.play = saved and JSON.decode(saved) or {
+        cls.script = fixture_script() + """
+            game.session.seats = {"White", "Red"}
+            game.session.state.play = saved and JSON.decode(saved) or {
                 count=2, storm=5, phaseStep=0, phases={{id="bidding"}},
                 tanks={{seat=1,name="Amber"},{seat=2,name="Blue"}},
                 auction={limits={White=2,Red=3}}
             }
-            return Decks, state.play, Ring
         """
 
     def setUp(self):

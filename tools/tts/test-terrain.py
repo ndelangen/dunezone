@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, responses, to_python
 
 
@@ -18,8 +18,7 @@ Time = setmetatable({}, {__index=function() return now/60 end})
 class TerrainTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + "\nterrain = Terrain"
+        cls.script = fixture_script() + "\nterrain = Terrain"
 
     def setUp(self):
         self.lua = LuaRuntime()

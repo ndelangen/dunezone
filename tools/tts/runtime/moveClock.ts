@@ -13,12 +13,12 @@ type TurnState = {
 };
 export type ClockPlay = {
   order: Faction[];
-  phaseStep: number;
+  phaseStep?: number;
   turns?: TurnState;
   storm?: number;
   count: number;
   ring?: number[];
-  queue?: unknown[];
+  queue?: GObjectData[];
   battle?: object;
   result?: object;
   auction?: { standalone?: object };
@@ -152,7 +152,7 @@ export function createMoveClock(services: Services) {
     dial.invalidate();
   }
 
-  function controls(play: ClockPlay, coin: GObject, refresh: (this: void, play: ClockPlay) => void) {
+  function controls<T extends ClockPlay>(play: T, coin: GObject, refresh: (this: void, play: T) => void) {
     const step = play.phaseStep;
     function change(color: PlayerColor, reset: boolean) {
       if (!clock || !clock.turns.movement || play.turns !== clock.turns) {
@@ -164,7 +164,7 @@ export function createMoveClock(services: Services) {
       adjust(play, clock, reset);
       refresh(play);
     }
-    const stopped = play.turns?.step === step && play.turns.paused;
+    const stopped = play.turns && play.turns.step === step && play.turns.paused;
     coin.addContextMenuItem(stopped ? 'Resume timer' : 'Pause timer', (color) => change(color, false));
     coin.addContextMenuItem('Reset timer', (color) => change(color, true));
   }

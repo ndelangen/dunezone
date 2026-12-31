@@ -1,12 +1,12 @@
 import { run } from './animation';
 import { createBeaconLines } from './beaconLines';
 import type { Stroke } from './beaconLines';
+import type { PhasePlay as Play } from './phaseTrack';
 import { tablePlayer } from './tablePlayer';
 import { vector } from './vector';
 
 type Point = { x: number; y: number; z: number };
 type Hover = (this: void, point: Point) => number | undefined;
-type Play = { phaseStep?: number; phases?: { id: string }[] };
 type Services = {
   pieces: {
     board: { polarLettering: number };
@@ -15,7 +15,7 @@ type Services = {
   };
   onlyFor: (this: void, object: GObject) => void;
   phase: {
-    at: (this: void, play: Play) => { id: string } | undefined;
+    at: (this: void, play: Play) => { id?: string } | undefined;
     currentSpot: (this: void, play: Play) => LuaMultiReturn<[VectorTuple, GObject | undefined]>;
     turn: (
       this: void,

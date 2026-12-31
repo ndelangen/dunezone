@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, fresh_save, static_url
 from test import TABLE, finish_setup, responses, to_python
 
 
@@ -238,7 +238,7 @@ class CommitmentTest(unittest.TestCase):
     def test_knobs_wrap_left_and_each_column_faces_its_player(self):
         self.deal("advanced", two_sided=True)
         self.check_mounts()
-        station, scale, point = self.lua.execute(self.save["LuaScript"] + """
+        station, scale, point = self.lua.execute(fixture_script(self.save) + """
             return Tabletop.station, Tabletop.scale(2), Forces.position
         """)
         # Three troop faces fill the first column. Spice sits in the middle of the second.

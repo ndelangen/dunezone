@@ -8,7 +8,7 @@ import { vector } from './vector';
 export type Pile = { guid: string; cards: Card[] };
 const lots = ['current', 'waiting', 'treachery'] as const;
 type Lot = (typeof lots)[number];
-export type Order = { step: number } & Partial<Record<Lot, Pile>>;
+export type Order = { step?: number } & Partial<Record<Lot, Pile>>;
 type Slots = Partial<Record<WellKey, GObject>> & { conflicts: Partial<Record<WellKey, boolean>> };
 
 export function position(key: WellKey) {

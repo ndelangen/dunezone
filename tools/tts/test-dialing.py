@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 
 
 ORDINARY = dict(strength=0.5, supportedStrength=1, supportCost=1)
@@ -14,11 +14,10 @@ ORDINARY = dict(strength=0.5, supportedStrength=1, supportCost=1)
 class DialingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
         lua = LuaRuntime()
         cls.lua = lua
         lua.globals().JSON = lua.table(decode=lambda raw: lua.table_from(json.loads(raw), recursive=True))
-        cls.dial, cls.forces, cls.rules = lua.execute(save["LuaScript"] + "\nreturn Dialing, Forces, dialRules")
+        cls.dial, cls.forces, cls.rules = lua.execute(fixture_script() + "\nreturn Dialing, Forces, dialRules")
 
     def test_missing_strength_cannot_be_spent_or_announced(self):
         self.addCleanup(setattr, self.rules, "flatStrength", self.rules.flatStrength)

@@ -20,6 +20,7 @@ type Play = {
   hideNames?: boolean;
   opening?: { index?: number; spinning?: boolean; steps?: { kind: string }[] };
 };
+type StormMotion = Omit<Play, 'labels' | 'sectors'>;
 type Done = (this: void) => void;
 type Services = {
   top: number;
@@ -61,14 +62,14 @@ function lock(marker: GObject, locked: boolean) {
   marker.setLock(locked);
 }
 
-function findMarker(play: Play) {
+function findMarker(play: StormMotion) {
   return play.stormGuid === undefined ? undefined : getObjectFromGUID(play.stormGuid);
 }
 
 export function createStorm({ top, frame, version, art, ring, distance, url, lettering, pieces }: Services) {
   let moving: { index: number; carry: boolean } | undefined;
   let wedge: GObject | undefined;
-  let heldFor: Play | undefined;
+  let heldFor: StormMotion | undefined;
 
   /* The wind symbol sits off centre so a crest can share the sector. */
   function position(sector: number, lift = 0) {
@@ -77,7 +78,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
     return vector(r * Math.cos(a) - t * Math.sin(a), top + 0.17 + lift, -r * Math.sin(a) - t * Math.cos(a));
   }
 
-  function describe(marker: GObject, play: Play) {
+  function describe(marker: GObject, play: StormMotion) {
     const sectors = ring.sectors();
     let first: string | undefined;
     let best = count + 1;
@@ -98,14 +99,14 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
   }
 
   /* A marker can load after the medallion. The saved opening step still owns the lock. */
-  function reserved(play: Play) {
+  function reserved(play: StormMotion) {
     const opening = play.opening;
     return (
       heldFor === play || opening?.spinning === true || opening?.steps?.[(opening.index ?? 1) - 1]?.kind === 'storm'
     );
   }
 
-  function hold(play: Play, locked: boolean) {
+  function hold(play: StormMotion, locked: boolean) {
     heldFor = locked ? play : undefined;
     const marker = findMarker(play);
     if (marker) {
@@ -167,7 +168,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
     aim(moving?.index ?? play.storm);
   }
 
-  function settle(marker: GObject | undefined, play: Play) {
+  function settle(marker: GObject | undefined, play: StormMotion) {
     aim(play.storm);
     if (marker) {
       marker.setRotation(heading(play.storm));
@@ -254,7 +255,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
   }
 
   /* Record the destination before scheduling a frame. A dropped marker waits for the wedge to catch up. */
-  function move(play: Play, delta: number, carry: boolean, afterSpin?: Done) {
+  function move(play: StormMotion, delta: number, carry: boolean, afterSpin?: Done) {
     const from = play.storm;
     play.storm = wrapSector(from + delta);
     const flight = { index: from, carry };
@@ -294,7 +295,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
     Wait.frames(animate, 1);
   }
 
-  function restingMarker(play: Play, spin = false) {
+  function restingMarker(play: StormMotion, spin = false) {
     if (moving || !play || (!spin && reserved(play))) {
       return;
     }
@@ -304,7 +305,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
     }
   }
 
-  function spin(play: Play, total: number, done: Done) {
+  function spin(play: StormMotion, total: number, done: Done) {
     if (typeof total !== 'number' || total < 0 || total > 40 || total % 1 !== 0 || !done || play?.opening?.spinning) {
       return false;
     }
@@ -327,7 +328,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
     return true;
   }
 
-  function advance(play: Play, sectors: number) {
+  function advance(play: StormMotion, sectors: number) {
     if (typeof sectors !== 'number' || sectors <= 0 || sectors % 1 !== 0 || !restingMarker(play)) {
       return false;
     }

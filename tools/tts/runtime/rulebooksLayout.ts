@@ -1,5 +1,6 @@
 import type { createDraftLayout } from './draftLayout';
 import { stripMarkup } from './label';
+import type { PhasePlay } from './phaseTrack';
 import { abridge } from './rulebooksTitle';
 import type { SupplyPlay } from './supplyLayout';
 import { transform } from './tableGeometry';
@@ -7,16 +8,18 @@ import type { createTableKit } from './tableKit';
 import type { createWelcome } from './welcome';
 
 export type Stage = 'welcome' | 'draft' | 'swap' | 'play';
-export type Game = SupplyPlay & { title?: string; phaseStep?: number; phases?: Phase[] };
+export type Game = PhasePlay & { title?: string };
 type Place = { stage: Stage; seat?: number };
-type Phase = { id: string; before?: string; label: string; instructions?: string };
+type Phase<T> = {
+  at: (this: void, play: T) => { id?: string; before?: string; label?: string; instructions?: string } | undefined;
+};
 type Kit = ReturnType<typeof createTableKit>;
 export type Pose = Parameters<Kit['sheets']['page']>[3];
 export type Grid = ReturnType<typeof grid>;
 export type Services = Pick<Kit, 'seats' | 'pieces' | 'table'> & {
   draft: Pick<ReturnType<typeof createDraftLayout>, 'sideX' | 'sideZ'>;
   welcome: Pick<ReturnType<typeof createWelcome>, 'reading' | 'bannerZ'>;
-  phase: { at: (this: void, play: Game) => Phase | undefined };
+  phase: Phase<Game>;
   guidePages: Record<string, number>;
 };
 
@@ -43,7 +46,7 @@ function hint(instructions = '') {
   return text;
 }
 
-export function chapter(stage: Stage, play: Game | undefined, phase: Services['phase']) {
+export function chapter<T extends SupplyPlay>(stage: Stage, play: T | undefined, phase: Phase<T>) {
   if (!play) {
     return { id: stage };
   }
@@ -57,7 +60,7 @@ export function chapter(stage: Stage, play: Game | undefined, phase: Services['p
     return { id: 'setup' };
   }
   if (current.before) {
-    return { id: 'setup', instruction: stripMarkup(current.label, '') + '\n' + hint(current.instructions) };
+    return { id: 'setup', instruction: stripMarkup(current.label ?? '', '') + '\n' + hint(current.instructions) };
   }
   return { id: current.id };
 }

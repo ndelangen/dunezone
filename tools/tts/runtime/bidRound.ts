@@ -7,7 +7,7 @@ export const maximum = 999;
 type Passes = Partial<Record<string, boolean>>;
 type Start = { amount: number; high?: number; passed: Passes; solo?: boolean };
 export type Receipt = {
-  step: number;
+  step?: number;
   lot: string;
   amount?: number;
   winner?: number;
@@ -24,7 +24,7 @@ export type Round = Bid & {
   payment?: Receipt;
 };
 export type BidTable = BidPlay & {
-  phaseStep: number;
+  phaseStep?: number;
   count: number;
   storm: number;
   auction: Auction & {
@@ -33,7 +33,7 @@ export type BidTable = BidPlay & {
     fewer?: boolean;
     untimed?: boolean;
     prepared?: number;
-    nextOpener?: { seat: number; step: number; lot: string };
+    nextOpener?: { seat: number; step?: number; lot: string };
     payment?: Receipt;
     serial?: number;
     standalone?: { owner?: PlayerColor; step: number };
@@ -42,7 +42,7 @@ export type BidTable = BidPlay & {
     returning?: string;
   };
   bidder?: Round;
-  queue?: object;
+  queue?: GObjectData[];
 };
 // The standalone dial has crests but no TTS hand counts.
 export type Station<Token = GObject> = { faction?: Token; full?: boolean; down?: boolean } & (

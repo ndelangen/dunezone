@@ -1,18 +1,18 @@
 import type { createFlat } from './flat';
+import type { createLayout } from './layout';
 import type { createOpeningCards } from './openingCards';
 import type { createOpeningRail } from './openingRail';
 import type { Opening, Step } from './openingState';
 import { order, prepare, stepOf, stormHelp } from './openingSteps';
 import type { Kit, OrderSteps, Preparation, SetupTable } from './openingSteps';
-import type { createOrder, OrderPlay } from './order';
+import type { createOrder } from './order';
+import type { PhasePlay } from './phaseTrack';
 import type { createSetupProgress } from './setupProgress';
 import { tablePlayer } from './tablePlayer';
 import { vector } from './vector';
 
-type Play = Omit<OrderPlay, 'opening' | 'phases'> &
-  SetupTable & {
-    phases?: { id: string; before?: string; symbol?: string }[];
-  };
+type Play = PhasePlay & SetupTable & Parameters<ReturnType<typeof createLayout>['advance']>[0];
+type DuringSetup = Play & { opening: Opening };
 
 type Task = (this: void) => void;
 type Change = (this: void, play: Play) => void;
@@ -50,10 +50,10 @@ type Services = Preparation & {
     placed: (this: void) => boolean;
     stage: (this: void, play: Play) => string;
   };
-  extras: { reveal: (this: void, play: Play, fate?: boolean) => void };
+  extras: { reveal: (this: void, play: DuringSetup, fate?: boolean) => void };
   firstStorm: {
-    again: (this: void, play: Play, color: PlayerColor) => void;
-    start: (this: void, play: Play, piece: GObject, done: Task) => void;
+    again: (this: void, play: DuringSetup, color: PlayerColor) => void;
+    start: (this: void, play: DuringSetup, piece: GObject, done: Task) => void;
   };
   storm: { advance: AdvanceStorm };
   prediction: {
@@ -174,7 +174,7 @@ export function createOpening(services: Services) {
     }
   }
 
-  function stormMenu(play: Play, piece: GObject, step: Step) {
+  function stormMenu(play: DuringSetup, piece: GObject, step: Step) {
     piece.setLock(true);
     piece.addContextMenuItem('Show storm prompts', (color) => {
       if (medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step) {
@@ -212,7 +212,7 @@ export function createOpening(services: Services) {
     const step = stepOf(play.opening);
     const current = play.phaseStep;
     piece.clearContextMenu();
-    if (step?.kind === 'storm') {
+    if (step?.kind === 'storm' && hasOpening(play)) {
       return stormMenu(play, piece, step);
     }
 
@@ -265,10 +265,10 @@ export function createOpening(services: Services) {
     prediction.phase(play);
     const { opening } = play;
     const step = stepOf(opening);
-    if (step?.kind === 'traitors') {
+    if (step?.kind === 'traitors' && hasOpening(play)) {
       services.extras.reveal(play);
       cards.stage(play);
-    } else if (step?.kind === 'treachery' && opening?.fate) {
+    } else if (step?.kind === 'treachery' && hasOpening(play) && opening?.fate) {
       services.extras.reveal(play, true);
     }
     if (step && opening) {
@@ -511,7 +511,7 @@ export function createOpening(services: Services) {
     }
   }
 
-  function canAdvance(play: Play, color?: PlayerColor) {
+  function canAdvance(play: Pick<PhasePlay, 'opening' | 'queue'>, color?: PlayerColor) {
     const step = stepOf(play.opening);
     if (play.queue || busy || decks.dealing()) {
       if (color) {
@@ -610,7 +610,7 @@ export function createOpening(services: Services) {
       Wait.frames(() => home(play, piece), 16);
       return printToColor('Wait for the map to settle.', color);
     }
-    if (step?.kind === 'storm') {
+    if (step?.kind === 'storm' && hasOpening(play)) {
       firstStorm.again(play, color);
       return;
     }
@@ -644,7 +644,7 @@ export function createOpening(services: Services) {
 
   return {
     prepare: (kits: Kit[], plan: GObjectData[], issues: string[]) => prepare(services, kits, plan, issues),
-    order: (play: Play) => order(play, phase.order),
+    order: (play: SetupTable) => order(play, phase.order),
     start,
     destroy,
     phase: phaseChanged,

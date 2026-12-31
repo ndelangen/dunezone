@@ -5,13 +5,14 @@ import type { BidTable } from './bidRound';
 import type { Order, Pile, createPiles } from './deckPiles';
 import type { HandDropPlay, createHandDrop } from './handDrop';
 import type { OrderPlay } from './order';
+import type { PlanPiecesPlay } from './planPieces';
 import type { SupplyPlay } from './supplyLayout';
 
-type Deal = { step: number; count: number };
+type Deal = { step?: number; count: number };
 export type Split = Deal & Pile;
 export type Refill = Deal & { draw?: Pile; spent: Pile; order?: Pile['cards'] };
 export type Award = {
-  step: number;
+  step?: number;
   lot: string;
   owner: PlayerSeatColor;
   waiting?: string;
@@ -24,12 +25,13 @@ export type Award = {
 export type DeckPlay = BidTable &
   CountPlay &
   SupplyPlay &
+  PlanPiecesPlay &
   HandDropPlay &
   Pick<OrderPlay, 'ring' | 'phases'> & {
-    roster: unknown[];
+    roster: string[];
     auction: {
       preparedLot?: string;
-      preview?: { step: number; lot: string };
+      preview?: { step?: number; lot: string };
       fullCrests?: Partial<Record<string, string>>;
       standalone?: { turn?: ColorLiteral; untimed?: boolean };
       order?: Order;

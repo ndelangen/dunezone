@@ -15,8 +15,7 @@ class BidPowersTest(unittest.TestCase):
 
     def setUp(self):
         self.table = award.AwardTest()
-        self.table.script = self.table.script.replace(
-            "return Decks, state.play, Ring", "powers = BidPowers; return Decks, state.play, Ring")
+        self.table.script += "\npowers = BidPowers"
         self.table.new_table()
         self.game = self.table.game
         self.execute = self.table.execute

@@ -606,9 +606,15 @@ of `runtime/index.ts` into the starter, so players need only the JSON file.
 Use the same rule as Play wherever the two games agree. For example, both
 start with the same traitor count, and TTS lets players change it before dealing.
 
-Keep unit tests beside the TypeScript they exercise. When replacing a Lua
-module, move its unit cases to Vitest and keep the compiled-save checks for
-TTS events, object lifetimes and reloads.
+Start with `runtime/session.ts`. It connects the table modules and registers
+the TTS callbacks. `sessionSave.ts` reads existing games and writes the next
+save. The starter includes a short Lua preamble that passes table data and
+native functions to the compiled code.
+
+Keep unit tests beside the TypeScript they exercise. Use the compiled save to
+check TTS events, object lifetimes and reloads. When a test needs to inspect a
+module inside the save, `compiled_table.py` adds its name to the test script
+only. Players load the same starter without those extra names.
 
 ```sh
 bun x tsc --noEmit -p tools/tts/runtime

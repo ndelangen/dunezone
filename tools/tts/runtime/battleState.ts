@@ -29,7 +29,7 @@ export type Play = TerrainPlay & {
   battle?: Battle;
   battleSerial?: number;
   battleResults?: Result[];
-  wheels: Partial<Record<PlayerSeatColor, Wheel>>;
+  wheels?: Partial<Record<PlayerSeatColor, Wheel>>;
   queue?: object;
   result?: object;
 };

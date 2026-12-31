@@ -2,9 +2,9 @@ import { deckMembers } from './hands';
 import { home } from './motion';
 import { vector } from './vector';
 import { createPlacement } from './weatherPlacement';
-import type { Blow, PlacementServices } from './weatherPlacement';
+import type { Blow, PlacementServices, WeatherMap } from './weatherPlacement';
 import { loose } from './weatherSpot';
-import type { Point, WeatherMap } from './weatherSpot';
+import type { Point } from './weatherSpot';
 
 const spice = 'dz:supply:spice';
 const storm = 'dz:supply:storm';
@@ -20,7 +20,7 @@ type Services = PlacementServices & {
       this: void,
       card: GObjectData,
       sheet?: NonNullable<GObjectData['CustomDeck']>[string]
-    ) => LuaMultiReturn<[string, string] | []>;
+    ) => LuaMultiReturn<[string?, string?]>;
   };
 };
 type Discard = 'used' | 'first' | 'second';
@@ -29,7 +29,7 @@ type Slot = Well | 'peekA' | 'peekB';
 type Slots = Partial<Record<Slot, GObject>> & { conflicts?: Partial<Record<Slot, boolean>> };
 type Position = (this: void, key: Well) => VectorTuple;
 type Refresh = (this: void) => void;
-type Advance = (this: void, play: WeatherPlay, sectors: number) => boolean;
+export type Advance<T> = (this: void, play: T, sectors: number) => boolean;
 type Reveal = {
   step: number;
   storm?: boolean;
@@ -388,10 +388,10 @@ export function createWeather(services: Services) {
   }
 
   /* Changing phase alone never spends spice or moves the storm. Each effect takes its own flip. */
-  function flip(
-    play: WeatherPlay,
+  function flip<T extends WeatherPlay>(
+    play: T,
     refresh: Refresh | undefined,
-    advanceStorm: Advance | undefined,
+    advanceStorm: Advance<T> | undefined,
     slots: Slots,
     position: Position,
     drop?: Point

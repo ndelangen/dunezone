@@ -1,26 +1,21 @@
 import { wrap } from './animation';
 import { hasHolder, seatOf } from './hands';
-import type { createOrder, OrderPlay } from './order';
+import type { createOrder } from './order';
 import { revivalRows } from './orderRows';
 import type { Row } from './orderRows';
+import type { PhasePlay } from './phaseTrack';
 import { allowance, instructions, restoreClaims } from './revivalClaims';
 import type { Claim, Claims, Pending, Tank } from './revivalClaims';
 import { createRevivalTile } from './revivalTile';
 import type { createTableKit } from './tableKit';
 
-type Play = Omit<OrderPlay, 'tanks' | 'phases'> &
-  Claims & {
-    tanks?: Tank[];
-    phases: NonNullable<OrderPlay['phases']>;
-  };
+type Play = PhasePlay & Claims;
 type Kit = ReturnType<typeof createTableKit>;
 type Services = Parameters<typeof createRevivalTile>[0] & {
   seats: Kit['seats'];
   table: Pick<Kit['table'], 'notify' | 'participating' | 'privateZone'>;
 };
-type Order = Pick<ReturnType<typeof createOrder>, 'checklist' | 'seat' | 'phase'> & {
-  revivalPending?: (this: void, play: Play) => Row[];
-};
+type Order = Pick<ReturnType<typeof createOrder>, 'checklist' | 'seat' | 'phase'>;
 type Stage = Parameters<Kit['vats']['place']>[2];
 type Tanks = {
   hidden: (this: void, play: Play) => boolean;
@@ -38,7 +33,7 @@ type Tanks = {
   ) => LuaMultiReturn<[true] | [undefined, string]>;
   onChanged?: (this: void, play: Play) => void;
   onManual?: (this: void, play: Play, seat: number) => void;
-  onReveal?: (this: void, play: Play, stage?: Stage) => void;
+  onReveal?: (this: void, play: Play, stage: Parameters<Kit['vats']['rise']>[0]) => void;
 };
 type Phase = { revivalTitle: (this: void, play: Play, waiting: number) => void };
 
@@ -354,7 +349,7 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     }
     const covered = tanks.hidden(play);
     if (tile.place(covered, active(play, covered), stage)) {
-      restoreClaims(play, 1 + Math.floor(play.phaseStep / play.phases.length));
+      restoreClaims(play, 1 + Math.floor((play.phaseStep ?? 0) / play.phases.length));
       refresh(play, true);
     }
   }
@@ -372,7 +367,10 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     }, 1);
   }
 
-  order.revivalPending = (play) => (active(play) && play.revival ? checklist(play).waiting : []);
+  function pending(play: Play) {
+    return active(play) && play.revival ? checklist(play).waiting : [];
+  }
+
   tanks.onChanged = (play) => {
     if (active(play) && play.revival) {
       refresh(play);
@@ -381,5 +379,5 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
   tanks.onManual = onManual;
   tanks.onReveal = phase;
 
-  return { isTile: tile.isTile, click, number, drop: tile.drop, rotate, phase, destroy };
+  return { pending, isTile: tile.isTile, click, number, drop: tile.drop, rotate, phase, destroy };
 }

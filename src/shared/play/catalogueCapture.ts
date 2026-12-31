@@ -19,6 +19,7 @@ import {
 import type { CaptureSelection, StoredSpawnContents } from './inventory';
 import { captureSelectionSchema } from './inventory';
 import { GameRejection } from './rejection';
+import { stormCards } from './stormCards';
 
 type SlotAsset = RulesetSupply['slots'][number]['asset'];
 
@@ -114,7 +115,7 @@ export class CatalogueCapture {
      * else the stock Storm Deck.
      * A slotted deck holding anything but storm cards is never laid out as the storm deck, whatever let it into the slot: it is named and the next choice stands in.
      */
-    const slotted = storm[0]?.contents && holdsNonStormCard(storm[0]) ? null : storm[0];
+    const slotted = storm[0] && isStormDeck(storm[0]) === false ? null : storm[0];
     if (storm[0] && !slotted) {
       problems.push({
         subject: `storm: ${storm[0].asset.name}`,
@@ -371,21 +372,12 @@ export class CatalogueCapture {
   }
 }
 
-/* A captured deck whose every member is a storm card. */
-function isStormDeck(slot: SlotCapture) {
-  const contents = slot.contents;
-  if (!contents?.members.length) {
-    return false;
+function isStormDeck({ contents }: SlotCapture) {
+  if (!contents) {
+    return;
   }
   const types = new Map(contents.definitions.map((definition) => [definition.id, definition.type]));
-  return contents.members.every((member) => types.get(member.assetId) === 'card-storm');
-}
-
-/* A captured deck with any member that is not a storm card. */
-function holdsNonStormCard(slot: SlotCapture) {
-  const contents = slot.contents;
-  const types = new Map(contents?.definitions.map((definition) => [definition.id, definition.type]));
-  return !!contents?.members.some((member) => types.get(member.assetId) !== 'card-storm');
+  return stormCards(contents.members, (member) => types.get(member.assetId));
 }
 
 type FactionSource = z.infer<typeof factionDefinitionSchema>;

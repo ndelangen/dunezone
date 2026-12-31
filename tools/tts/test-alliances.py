@@ -7,7 +7,7 @@ from itertools import combinations
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, to_python
 
 
@@ -38,50 +38,51 @@ end
 
 function dealAlliances(count, saved, troopCount, planets)
     local rows = {}
-    setSeats(count, true)
+    game.setup.setSeats(count, true)
     if not saved then
         spawnObjectData({data={Name="Custom_Model", GMNotes="dz:map", Locked=true,
             Transform={posX=0,posY=0.6,posZ=0}}})
         for seat=1,count do
-            Player[seats[seat]].seated = true
+            Player[game.session.seats[seat]].seated = true
             rows[seat] = station(seat, count, troopCount or 1+(seat-1)%3, planets)
         end
     end
-    state.play = saved and JSON.decode(saved) or {count=count, order=rows, tanks=rows}
-    Alliance.start(state.play)
-    Layout.stations(state.play)
+    local play = saved and JSON.decode(saved) or {count=count, order=rows, tanks=rows}
+    game.session.state.play = play
+    Alliance.start(play)
+    Layout.stations(play)
     flush()
 end
-function seatColor(seat) return seats[seat] end
-function publicRadius() return Tabletop.publicRadius(#seats) end
-function dimensions() return Tabletop.radius(#seats), Tabletop.scale(#seats) end
-function spiceSpot(index, seat) return SpiceSpot.position(state.play, seat or 1, index) end
+function seatColor(seat) return game.session.seats[seat] end
+function publicRadius() return Tabletop.publicRadius(#game.session.seats) end
+function dimensions() return Tabletop.radius(#game.session.seats), Tabletop.scale(#game.session.seats) end
+function spiceSpot(index, seat) return SpiceSpot.position(game.session.state.play, seat or 1, index) end
 function publicSpots()
     local zones = {}
     for _, piece in ipairs(getObjects()) do
         if Tabletop.isHandOrHidden(piece) then zones[#zones+1] = piece end
     end
-    for seat=1,#seats do
+    local play = game.session.state.play
+    for seat=1,#game.session.seats do
         local radius = find("dz:bribes:" .. seat).getScale().x
-        local slots = state.play.tanks[seat].centered and 7 or 6
+        local slots = play.tanks[seat].centered and 7 or 6
         for i=1,slots do
-            local p = SpiceSpot.position(state.play, seat, i)
+            local p = SpiceSpot.position(play, seat, i)
             for _, zone in ipairs(zones) do
                 if Plan.covers(zone, p, -radius) then return false end
             end
         end
     end
-    return #zones == 2 * #seats
+    return #zones == 2 * #game.session.seats
 end
-function startRing() Ring.start(state.play) flush() end
+function startRing() Ring.start(game.session.state.play) flush() end
 """
 
 
 class AllianceTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def table(self, count=6, troop_count=None, planets=None):
         self.lua = LuaRuntime()

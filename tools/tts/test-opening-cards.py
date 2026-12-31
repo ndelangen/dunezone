@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from opening_packing import OpeningPacking
 from opening_treachery import OpeningTreachery
 from test import TABLE, to_python
@@ -50,7 +50,7 @@ end
 FIXTURE = """
 setupCards, caseModule = OpeningCards, SharedCase
 function nextSheet() return Pieces.sheetId() + 1 end
-seats = {"White", "Red"}
+game.session.seats = {"White", "Red"}
 local role, tricks = "dz:traitors", "dz:supply:treachery"
 function packet(tag, n, first)
     local cards = {}
@@ -76,7 +76,7 @@ function begin(n, treacheryCount, fateCount)
     play = {opening={index=1, count=2, traitors=n, treachery=treacheryCount or 3,
         steps={{kind="traitors"},{kind="treachery"}},
         players={{seat=1,count=2},{seat=2,count=1}}}}
-    state.play = play
+    game.session.state.play = play
     local plan = {}
     if n > 0 then
         local a = math.floor(n/2)
@@ -131,7 +131,7 @@ function pack()
 end
 function restore()
     play = JSON.decode(snapshot)
-    state.play = play
+    game.session.state.play = play
     Pieces.resumeSheets(play.queue)
     SharedCase.restore(play.queue)
     OpeningCards.start(play)
@@ -157,8 +157,7 @@ end
 class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        compiled = fresh_save()
-        cls.script = compiled["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def setUp(self):
         lua = LuaRuntime()

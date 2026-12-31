@@ -31,7 +31,7 @@ type HistoryEntry = {
 
 export type Auction = {
   current?: string;
-  order?: { step: number; waiting?: { guid: string }; treachery?: { guid: string } };
+  order?: { step?: number; waiting?: { guid: string }; treachery?: { guid: string } };
   lotStep?: number;
   lotGuid?: string;
   number?: number;

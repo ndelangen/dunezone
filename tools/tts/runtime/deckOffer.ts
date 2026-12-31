@@ -22,7 +22,7 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
     }
     // Before Start the first lot stays the same even if a player inspects it.
     if (auction.prepared !== undefined) {
-      const original = auction.order?.step === play.phaseStep ? auction.order.current : undefined;
+      const original = auction.order && auction.order.step === play.phaseStep ? auction.order.current : undefined;
       auction.preparedLot ??= original?.guid ?? auction.current;
       auction.current = auction.preparedLot;
     }

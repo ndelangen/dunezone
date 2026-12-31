@@ -13,7 +13,7 @@ export type Faction = FactionColors & {
 
 // Seat numbers in the save and on the physical tokens start at one.
 export type Offer = { origin: number; target: number; fromId: string; toId: string };
-export type SwapState = { picks: Faction[]; offers: Offer[]; busy?: boolean };
+export type SwapState = { picks: Faction[]; offers: Offer[]; busy?: boolean | object };
 
 export function proposal({ picks }: SwapState, origin: number, target: number): Offer {
   return { origin, target, fromId: picks[origin - 1].id, toId: picks[target - 1].id };

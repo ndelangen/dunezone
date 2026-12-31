@@ -7,7 +7,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 cards = importlib.import_module("test-opening-cards")
@@ -67,8 +67,7 @@ end
 class ReturnsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        compiled = fresh_save()
-        cls.script = compiled["LuaScript"] + cards.FIXTURE + FIXTURE
+        cls.script = fixture_script() + cards.FIXTURE + FIXTURE
 
     def setUp(self):
         lua = self.lua = LuaRuntime()

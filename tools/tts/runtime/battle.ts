@@ -4,16 +4,19 @@ import { shortestTurn } from './animation';
 import { choose, clear } from './battlePlace';
 import { createBattleRail } from './battleRail';
 import { announcement, recordResult, slots } from './battleState';
-import type { Battle, Control, Play, Point, Side, SideKey } from './battleState';
+import type { Battle, Control, Play as BattlePlay, Point, Side, SideKey } from './battleState';
 import type { createBeacon } from './beacon';
 import { seatOf, tagOwner } from './hands';
 import { busy } from './motion';
+import type { PhasePlay } from './phaseTrack';
 import type { Occupant } from './seatPlan';
 import { tablePlayer } from './tablePlayer';
 import type { createTabletop } from './tabletop';
 import type { createTerrain } from './terrain';
 import { vector } from './vector';
+import type { WheelPlay } from './wheelState';
 
+type Play = BattlePlay & WheelPlay & PhasePlay;
 type Services = Parameters<typeof createBattleRail>[0] & {
   seconds: number;
   table: Pick<ReturnType<typeof createTabletop>, 'privateZone' | 'seatYaw' | 'scale'>;
@@ -94,8 +97,8 @@ export function createBattle(services: Services) {
     if (play.battle !== battle || battle.stage !== 'opening') {
       return;
     }
-    const left = play.wheels[owner(battle.sides.left!)];
-    const right = play.wheels[owner(battle.sides.right!)];
+    const left = play.wheels?.[owner(battle.sides.left!)];
+    const right = play.wheels?.[owner(battle.sides.right!)];
     if (left?.opening || left?.turn || right?.opening || right?.turn) {
       Wait.frames(() => follow(play, battle), 3);
     } else if (left?.revealed && right?.revealed) {

@@ -48,7 +48,7 @@ function hint(entry: PhaseEntry, suddenDeath?: boolean) {
 }
 
 function heading(play: PhasePlay) {
-  return play.suddenDeath ? 'Sudden death' : 'Turn ' + (1 + Math.floor(play.phaseStep / play.phases.length));
+  return play.suddenDeath ? 'Sudden death' : 'Turn ' + (1 + Math.floor((play.phaseStep ?? 0) / play.phases.length));
 }
 
 export function createPhase(services: Services) {
@@ -72,13 +72,13 @@ export function createPhase(services: Services) {
     if (!title || title.isDestroyed() || play.result) {
       return;
     }
-    const phase = play.phases[play.phaseStep % play.phases.length];
+    const phase = play.phases[(play.phaseStep ?? 0) % play.phases.length];
     const status = remaining === 0 ? 'all ready' : `${remaining} not ready`;
     title.TextTool?.setValue(`${heading(play)} / ${phaseLabel(phase.label)} (${status})`);
   }
 
   function controls(coin: GObject, play: PhasePlay, help: string) {
-    const step = play.phaseStep;
+    const step = play.phaseStep ?? 0;
     const { forward, back, keys } = track.controls(play);
     function option(name: string, delta: number) {
       coin.addContextMenuItem(name, (color) => {
@@ -209,7 +209,7 @@ export function createPhase(services: Services) {
       override = undefined;
       return true;
     }
-    const attempt = { from: play.phaseStep, to: target, color, player };
+    const attempt = { from: play.phaseStep ?? 0, to: target, color, player };
     override = attempt;
     Wait.frames(() => {
       if (override === attempt) {
@@ -324,7 +324,7 @@ export function createPhase(services: Services) {
     if (coins.indexOf(piece) !== view(play).current || !table.participating(color)) {
       return;
     }
-    const target = skipStorm(play, play.phaseStep + delta, delta);
+    const target = skipStorm(play, (play.phaseStep ?? 0) + delta, delta);
     const accepted = proceed(play, color, target, canAdvance);
     const page = coins.page();
     if (accepted) {

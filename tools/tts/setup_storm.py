@@ -3,6 +3,7 @@
 import json
 import re
 
+from compiled_table import fixture_script
 from setup_fixtures import SETUP_COIN, position_xyz
 from test import to_python
 
@@ -13,9 +14,9 @@ STORM_MARKER = "dz:storm"
 
 
 STORM_PROMPTS = """
-    function canAdvance() return Opening.canAdvance(state.play, "White") end
-    function target() return Phase.setupSpot(state.play) end
-    local begin = Phase.beginPlay
+    function canAdvance() return Opening.canAdvance(game.session.state.play, "White") end
+    function target() return Phase.setupSpot(game.session.state.play) end
+    local begin = game.events.beginPlay
     function FirstStorm.start(play, medal, done)
         assert(medal.getLock())
         assert(play.opening.steps[play.opening.index].kind == "storm")
@@ -30,7 +31,7 @@ STORM_PROMPTS = """
     function FirstStorm.again(play, color)
         requested = color
     end
-    function Phase.beginPlay(play)
+    function game.events.beginPlay(play)
         starts = (starts or 0) + 1
         return begin(play)
     end
@@ -149,7 +150,7 @@ class SetupStorm:
     def restore_storm(self, snapshot):
         g = self.game
         g.interrupt()
-        self.execute(self.save["LuaScript"] + STORM_PROMPTS)
+        self.execute(fixture_script(self.save) + STORM_PROMPTS)
         g.onLoad(json.dumps(snapshot))
         g.flush()
 

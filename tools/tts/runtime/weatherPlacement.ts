@@ -1,19 +1,26 @@
+import type { createPieces } from './pieces';
+import type { Play as TerrainPlay } from './terrain';
 import { vector } from './vector';
 import { layout, loose, spiceRadius, target } from './weatherSpot';
-import type { Point, Target, WeatherMap } from './weatherSpot';
+import type { Point, Target, WeatherMap as MapDetails } from './weatherSpot';
+
+export type WeatherMap = MapDetails & TerrainPlay;
 
 type Token = {
-  kind: string;
   id: string;
-  key?: string;
   territory?: string;
   spot?: [number, number];
-  name?: string;
-  type?: string;
-  front?: string;
-  back?: string;
-  physicalSize?: number;
-};
+} & (
+  | { kind: 'discovery'; key?: string }
+  | {
+      kind: 'mine' | 'custom';
+      name?: string;
+      type?: `token-${string}`;
+      front: string;
+      back?: string;
+      physicalSize?: number;
+    }
+);
 /* Older cards carry only the spice. Expansion cards can add or replace it with physical markers. */
 export type Blow = {
   amount: number;
@@ -23,19 +30,10 @@ export type Blow = {
   tokens?: Token[];
   replaceSpice?: boolean;
 };
-type Tile = GObjectData & { CustomImage: { CustomTile: { Type: number } } };
-type Artwork = {
-  asset: { name: string; type: string; data: { physicalSize?: number } };
-  front?: string;
-  back?: string;
-};
+type Tile = ReturnType<ReturnType<typeof createPieces>['tile']>;
 export type PlacementServices = {
   isSpice: (this: void, piece: GObject) => boolean;
-  pieces: {
-    tint: (this: void, hex: string) => ColorLettersGuaranteed;
-    asset: (this: void, supply: Artwork) => Tile;
-    boardToken: (this: void, piece: Tile, physicalSize?: number) => void;
-  };
+  pieces: Pick<ReturnType<typeof createPieces>, 'tint' | 'asset' | 'boardToken'>;
   discoveries: {
     reserve: (
       this: void,

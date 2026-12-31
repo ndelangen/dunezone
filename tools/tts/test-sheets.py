@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script, fresh_save
 from test import TABLE, click_control, pick_factions, responses, start_draft, to_python
 
 
@@ -40,7 +40,7 @@ class SheetTest(unittest.TestCase):
         lua.execute(TABLE)
         for data in self.save["ObjectStates"]:
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
-        self.sheets = lua.execute(self.save["LuaScript"] + "\nreturn Sheets")
+        self.sheets = lua.execute(fixture_script(self.save) + "\nreturn Sheets")
         game.onLoad(json.dumps(dict(stage="draft", count=2, rule="kiss")))
         game.flush()
         self.requests = []

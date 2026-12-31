@@ -55,7 +55,7 @@ function emblem(row?: Emblem) {
 }
 
 function prepare(kits: Kit[]) {
-  const marks: Mark[] = [];
+  const marks: (Mark & { emblemObj: string })[] = [];
   for (const { seat, definition, variant } of kits) {
     const emblemObj = emblem(definition) ?? emblem(variant);
     if (emblemObj) {

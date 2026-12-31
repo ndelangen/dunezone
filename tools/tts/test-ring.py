@@ -6,18 +6,18 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, pick_factions, responses, start_draft, to_python
 
 
 FIXTURE = """
 function setTable(n)
-    seats = {}
+    game.session.seats = {}
     play = {count=n, storm=5, sectors={}, roster={}}
     for seat=1,n do
-        seats[seat] = available[seat]
+        game.session.seats[seat] = available[seat]
         play.roster[seat] = available[seat]
-        Player[seats[seat]].seated = true
+        Player[game.session.seats[seat]].seated = true
         local p = Tabletop.station(n, seat, 4.67, 7.6)
         spawnObjectData({data={Name="Custom_Tile", GMNotes="dz:faction:"..seat,
             Transform={posX=p.x,posY=0.56,posZ=p.z,rotZ=0,scaleX=0.95,scaleY=1,scaleZ=0.95}}})
@@ -63,8 +63,7 @@ def spot(index, radius=16.5):
 class CrestRing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def runtime(self):
         self.lua = LuaRuntime()

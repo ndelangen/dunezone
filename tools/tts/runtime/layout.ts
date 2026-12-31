@@ -1,3 +1,4 @@
+import type { DeckPlay } from './deckState';
 import { tagOwner } from './hands';
 import { createLayoutPlan } from './layoutPlan';
 import type { Place, PlanServices } from './layoutPlan';
@@ -34,7 +35,7 @@ type Services = PlanServices & {
   decks: {
     placed: (this: void) => boolean;
     stage: typeof stage;
-    setup: (this: void, play: Play, initial: boolean, done: Callback) => void;
+    setup: (this: void, play: Play & DeckPlay, initial: boolean, done: Callback) => void;
   };
   tanks: { reveal: (this: void, play: Play, done: Callback) => void };
   sharedCase: { dock: (this: void, centered: boolean, animate: boolean, done: Callback) => void };
@@ -289,7 +290,7 @@ export function createLayout(services: Services) {
     }
   }
 
-  function isRevealing(play?: Play) {
+  function isRevealing(play?: Pick<Play, 'count'>) {
     return play !== undefined && revealing === play;
   }
 
@@ -343,7 +344,7 @@ export function createLayout(services: Services) {
   }
 
   // A faction instruction can separate the deck landing from the board reveal.
-  function advance(play: Play, ready: Callback) {
+  function advance(play: Play & DeckPlay, ready: Callback) {
     const docking = !decks.placed() && decks.stage(play) === 'all';
     function placed() {
       reveal(play);

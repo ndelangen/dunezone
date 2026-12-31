@@ -225,9 +225,7 @@ class ModeratorTest(unittest.TestCase):
         self.assertEqual(len(self.game.calls), 1)
 
     def test_back_skips_full_and_flipped_seats_in_storm_order(self):
-        self.table.script = self.table.script.replace(
-            'seats = {"White", "Red"}', 'seats = {"White", "Red", "Orange", "Green", "Blue"}'
-        )
+        self.table.script += '\ngame.session.seats = {"White", "Red", "Orange", "Green", "Blue"}'
         self.execute("""
             play.count = 5
             for seat = 3, 5 do play.tanks[seat] = {seat=seat, name="Faction "..seat} end

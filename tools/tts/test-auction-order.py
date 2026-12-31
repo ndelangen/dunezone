@@ -135,11 +135,12 @@ class AuctionOrderTest(unittest.TestCase):
     def reload_flight(self):
         self.assertTrue(self.game.Decks.dealing())
         # The full onLoad restores a saved flight before starting the deck scripts.
-        self.table.script = self.table.script.replace("return Decks,", """
-            assert(state.play.moving)
-            Motion.restore(state.play.moving)
-            state.play.moving = nil
-            return Decks,""")
+        self.table.script += """
+            local play = game.session.state.play
+            assert(play.moving)
+            Motion.restore(play.moving)
+            play.moving = nil
+        """
         self.table.reload()
 
     def start_prepared(self, color="White"):
@@ -434,11 +435,11 @@ class AuctionOrderTest(unittest.TestCase):
                         self.prepare(9, count, cut=Cut.REVERSED, fresh=fresh)
                         self.game.dealLots(frames)
                         # TTS finishes spawning the halves even though the old Lua callbacks are gone.
-                        self.table.script = self.table.script.replace("return Decks,", """
+                        self.table.script += """
                             Wait.frames(function()
                                 for _, piece in ipairs(getObjects()) do piece.spawning = false end
                             end, 2)
-                            return Decks,""")
+                        """
                         self.table.reload()
                         self.start_prepared()
                         self.assert_offer(0, count)
@@ -468,12 +469,12 @@ class AuctionOrderTest(unittest.TestCase):
         self.prepare(9, 4, cut=Cut.PENDING)
         self.game.dealLots(0)
         self.game.deferSplit = False
-        self.table.script = self.table.script.replace("return Decks,", """
+        self.table.script += """
             local draw = at("treachery")
             local cut = draw.cut
             draw.cut = function() error("Retried the cut while TTS was still splitting the deck") end
             Wait.frames(function() cut(5) end, 4)
-            return Decks,""")
+        """
         self.table.reload()
         self.start_prepared()
         self.assert_offer(0, 4)
