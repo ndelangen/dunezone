@@ -3,10 +3,10 @@ import { v } from 'convex/values';
 import { TOOL_HIDDEN_RULESETS } from '../src/shared/rulesets/hidden';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
-import { DECK_CARD, DECK_CARD_LIMIT } from './assets';
 import { publicQuery } from './functions';
 import { resolveBackHref } from './lib/assetBacks';
 import { assetDisplayName } from './lib/assetInput';
+import { DECK_CARD, DECK_CARD_LIMIT } from './lib/assetReads';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
 
 /* Far more Treachery cards than the catalogue holds. */

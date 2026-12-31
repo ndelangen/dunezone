@@ -1,8 +1,8 @@
 import { RULESET_ASSET_SLOTS } from '../../src/shared/rulesets/assetSlots';
 import type { Id } from '../_generated/dataModel';
-import { DECK_CARD, DECK_CARD_LIMIT } from '../assets';
 import type { QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
+import { DECK_CARD, DECK_CARD_LIMIT } from './assetReads';
 import { readBoardListing } from './boardListing';
 import { rulesetBoardState } from './rulesetBoard';
 

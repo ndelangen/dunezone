@@ -6,9 +6,9 @@ import { factionExtraKey, storedFactionExtrasSchema } from '../src/shared/factio
 import type { FactionExtra } from '../src/shared/factions/extras';
 import type { Doc, Id } from './_generated/dataModel';
 import { publicationStatusFor } from './assetPublishingStatus';
-import { liveAsset } from './assets';
 import { mutation, publicQuery, viewerQuery } from './functions';
 import { isActiveProfile } from './lib/accountLifecycle';
+import { liveAsset } from './lib/assetReads';
 import { backgroundProjection } from './lib/backgroundPresets';
 import { listCardFrontPresets } from './lib/cardFrontPresets';
 import {
