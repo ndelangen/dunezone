@@ -39,7 +39,7 @@ function FeedbackPage() {
         <PageTitle
           breadcrumb={<Breadcrumb to="/admin">Admin tools</Breadcrumb>}
           title="Player feedback"
-          lede="What players sent from the feedback Panel in Play, newest first. Bug reports are on GitHub."
+          lede="What players sent from the feedback Panel in Play, newest first. Each message is also a public GitHub issue without the player's name. Deleting it here leaves the issue as it is."
         />
       </PageLayout.Header>
       <PageLayout.Content>
@@ -71,6 +71,8 @@ function FeedbackEntry({ entry }: Readonly<{ entry: PlayFeedback }>) {
           <StatusBadge>{FEEDBACK_KIND_LABELS[entry.kind]}</StatusBadge>
           <Text size="sm" c="dimmed">
             <Sender sender={entry.sentBy} /> · {formatRelativeDate(new Date(entry.sentAt).toISOString())}
+            {' · '}
+            <IssueLink url={entry.issueUrl} />
           </Text>
         </Group>
         <HoldAction
@@ -96,6 +98,18 @@ function Sender({ sender }: Readonly<{ sender: PlayFeedback['sentBy'] }>) {
       renderRoot={(props) => <Link {...props} to="/profiles/$profileSlug" params={{ profileSlug: sender.slug }} />}
     >
       {sender.username ?? sender.slug}
+    </Anchor>
+  );
+}
+
+/* The link appears once GitHub confirmed the issue, usually seconds after the message. */
+function IssueLink({ url }: Readonly<{ url: string | null }>) {
+  if (!url) {
+    return 'No GitHub issue yet';
+  }
+  return (
+    <Anchor inherit href={url} target="_blank" rel="noopener noreferrer">
+      GitHub issue
     </Anchor>
   );
 }

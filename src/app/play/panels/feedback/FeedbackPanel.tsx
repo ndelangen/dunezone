@@ -8,6 +8,7 @@ import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { Bug, PenLine, Send } from 'lucide-react';
 
+import { PublicRecordNotice } from '../PublicRecordNotice';
 import type { Feedback, FeedbackChoice } from './useFeedback';
 
 const ASKS: Readonly<Record<FeedbackKind, string>> = {
@@ -21,8 +22,8 @@ const CHOICES: readonly { value: FeedbackChoice; label: string }[] = [
   { value: 'bug', label: 'Something is broken' },
 ];
 
-const PRIVACY = helpLines(
-  "Goes privately to Dune Zone's developer and admins, with your account name.",
+const ATTACHED = helpLines(
+  'Your account name is not published. Only the admins of Dune Zone can see who sent it.',
   'Other players are not told, and nothing about this game is attached.'
 );
 
@@ -51,7 +52,7 @@ export function FeedbackPanel({ feedback, onReportBug }: FeedbackPanelProps) {
           </LabeledAction>
         }
       >
-        Thank you for helping to make Play better.
+        Thank you for helping to make Play better. It appears in the public list in a moment.
       </Notice>
     );
   }
@@ -98,7 +99,7 @@ function FeedbackField({ feedback, ask, busy }: Readonly<{ feedback: Feedback; a
     <>
       <ControlBlock
         title={ask}
-        description={PRIVACY}
+        description={ATTACHED}
         input={(field) => (
           <Textarea
             {...field}
@@ -110,6 +111,7 @@ function FeedbackField({ feedback, ask, busy }: Readonly<{ feedback: Feedback; a
           />
         )}
       />
+      <PublicRecordNotice record="feedback">Your account name is left out.</PublicRecordNotice>
       {draft.error && <FormError title="Not sent">{draft.error}</FormError>}
       {draft.status === 'waiting' && (
         <Notice tone="caution" title="Waiting for a connection" live>
@@ -123,7 +125,7 @@ function FeedbackField({ feedback, ask, busy }: Readonly<{ feedback: Feedback; a
         disabledReason={draft.text.trim() === '' ? 'Write your feedback first.' : undefined}
         onClick={send}
       >
-        Send feedback
+        Send public feedback
       </LabeledAction>
     </>
   );

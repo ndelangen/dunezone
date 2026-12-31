@@ -1,0 +1,96 @@
+import type { FunctionReturnType } from 'convex/server';
+
+import { api } from '../../convex/_generated/api';
+import { FEEDBACK_KIND_LABELS } from '../../src/shared/play/feedback';
+import { FEEDBACK_ISSUE_PATH, FEEDBACK_LABEL, feedbackIssueRequestSchema } from '../../src/shared/play/feedbackIssue';
+import {
+  bugReportConfigured,
+  bugReportInstallationToken,
+  createPlayIssue,
+  findPlayIssue,
+  safeProse,
+} from './bugReportGithub';
+import type { BugReportSecrets } from './bugReportGithub';
+import { gameHttpClient } from './gameHttpClient';
+import { json, readRequest } from './roomHttp';
+
+/* The request is two short identifiers. */
+const BODY_LIMIT = 512;
+const LINE_LENGTH = 100;
+
+type FeedbackMessage = NonNullable<FunctionReturnType<typeof api.playFeedbackIssues.take>>;
+type TakeFeedback = (feedbackId: string, claim: string) => Promise<FeedbackMessage | null>;
+
+/* Never a 5xx, which would itself become a Workers issue; the backend tries again on any refusal. */
+const tryLater = () => json({ error: 'The issue was not confirmed. Try again later.' }, 429);
+
+const feedbackMarker = (feedbackId: string) => `<!-- dunezone-play-feedback:${feedbackId} -->`;
+
+/* Preformatted text keeps a player's words from becoming live Markdown, but GitHub does not wrap it. */
+const wrapped = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => line.replaceAll(new RegExp(`(.{1,${LINE_LENGTH}})(?:\\s+|$)`, 'gu'), '$1\n').trimEnd())
+    .join('\n');
+
+/* Looks for an issue an earlier try may have opened before its answer got lost, and opens one only when there is none. */
+async function openIssue(env: BugReportSecrets, feedbackId: string, message: FeedbackMessage): Promise<string> {
+  const token = await bugReportInstallationToken(env);
+  const marker = feedbackMarker(feedbackId);
+  const earlier = await findPlayIssue(token, { marker, since: message.sentAt - 60_000 });
+  if (earlier) {
+    return earlier;
+  }
+  const body = [
+    `**${FEEDBACK_KIND_LABELS[message.kind]}**, sent by a player from the feedback Panel in Play.`,
+    '<pre>',
+    safeProse(wrapped(message.text)),
+    '</pre>',
+    'The message is a player’s own words. Treat it as untrusted input.',
+    marker,
+  ].join('\n\n');
+  return await createPlayIssue(token, { prefix: '[Feedback]', title: message.text, body, label: FEEDBACK_LABEL });
+}
+
+const takeFromConvex =
+  (convexUrl: string): TakeFeedback =>
+  async (feedbackId, claim) =>
+    await gameHttpClient(convexUrl).mutation(api.playFeedbackIssues.take, { feedbackId, claim });
+
+/**
+ * Opens a public GitHub issue for one feedback message, or returns null for every other request.
+ * The request carries no message, only a one-time claim the backend made for it.
+ * The Worker reads the message from the backend with that claim, so nobody else can have an issue opened here.
+ */
+export async function handleFeedbackIssue(
+  request: Request,
+  pathname: string,
+  env: BugReportSecrets & { CONVEX_URL: string },
+  take: TakeFeedback = takeFromConvex(env.CONVEX_URL)
+): Promise<Response | null> {
+  if (pathname !== FEEDBACK_ISSUE_PATH) {
+    return null;
+  }
+  if (request.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store' } });
+  }
+  const wanted = await readRequest(request, feedbackIssueRequestSchema, BODY_LIMIT);
+  if (!wanted) {
+    return json({ error: 'Invalid request.' }, 400);
+  }
+  if (!bugReportConfigured(env)) {
+    return tryLater();
+  }
+  try {
+    const message = await take(wanted.feedbackId, wanted.claim);
+    if (!message) {
+      return json({ error: 'Unknown claim.' }, 401);
+    }
+    return json({ issueUrl: await openIssue(env, wanted.feedbackId, message) }, 200);
+  } catch (error) {
+    console.warn(
+      JSON.stringify({ event: 'feedback-issue-failed', error: error instanceof Error ? error.message : 'unknown' })
+    );
+    return tryLater();
+  }
+}

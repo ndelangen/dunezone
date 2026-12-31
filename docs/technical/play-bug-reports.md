@@ -1,7 +1,7 @@
 # Play bug reports
 
 The compass's **Report a bug** command opens a panel with one required problem description.
-The player must acknowledge that the report publishes hidden game information before sending it.
+A line above the send button says that the report joins a public list and publishes hidden game information.
 The panel shows collection and GitHub progress, then links to the issue labelled `reported-bug` in
 `ndelangen/dunezone`.
 The issue title comes from the first 120 characters of the description, with whitespace collapsed.
@@ -91,6 +91,25 @@ The receipt moves to `creating` before the GitHub POST. If the response is lost 
 restarts, it searches recent labelled issues for the report's marker. It never repeats an ambiguous
 issue POST. A completed receipt retries delivery of its Game log entry until the room acknowledges
 it. Failed collection leaves the description available in the panel.
+
+## Player feedback issues
+
+The feedback Panel uses the same GitHub App. Convex stores the message in `play_feedback` and
+schedules `playFeedbackIssues.open`, which asks the Game Worker at `POST /__play/feedback/issue` to
+open the issue. The request holds only the message's ID and a random claim. The Worker reads the
+message from Convex with that claim (`playFeedbackIssues.take`), which works once, so the route
+needs no shared secret and nobody else can have an issue opened. Convex never tells the Worker who
+sent the message. A page from before the Panel said the words become public sends no `public` flag, and
+its message stays in Convex only.
+
+The issue is titled `[Feedback]`, labelled `player-feedback`, and holds the message as preformatted
+text with credentials and email addresses redacted. Before it opens one, the Worker looks for an
+issue with the message's marker, so a try whose answer got lost does not become a second issue. A
+try without a confirmed issue is repeated after 2 minutes, 15 minutes, 2 hours and 12 hours. After
+that the Player feedback page keeps showing "No GitHub issue yet".
+
+Deleting a message on that page leaves its issue alone. Create the `player-feedback` label before
+the first message.
 
 ## Service setup
 

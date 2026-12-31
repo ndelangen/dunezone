@@ -112,6 +112,7 @@ export const PANEL_INFO = {
     key: 'feedback',
     label: 'Feedback to the developer',
     topic: 'feedback',
+    tall: true,
     description: 'Ideas, praise and annoyances about Play. A bug goes in Report a bug instead.',
     keywords: 'send idea suggestion wish opinion contact',
   },

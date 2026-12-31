@@ -79,6 +79,7 @@ export function PanelFrame({
       data-hides-cursor
       data-bounce={bounce}
       data-peek={entry.peek || undefined}
+      data-tall={entry.tall || undefined}
       style={style}
       onPointerDownCapture={() => {
         pressed();

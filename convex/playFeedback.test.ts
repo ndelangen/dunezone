@@ -1,8 +1,24 @@
-import { expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { FEEDBACK_MAX_LENGTH } from '../src/shared/play/feedback';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+
+const ISSUE = 'https://github.com/ndelangen/dunezone/issues/7';
+
+/* Sending schedules the issue, so time only moves when a test says so. */
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv('SITE_URL', 'https://dune.zone');
+  vi.stubEnv('PLAY_SERVICE_URL', 'https://dune.zone');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const firstPage = { paginationOpts: { numItems: 25, cursor: null } };
 
@@ -53,4 +69,51 @@ test('empty and overlong feedback is refused, and so is more than twenty a day',
     await send(`Thought ${sent}`);
   }
   await expect(send('One more')).rejects.toThrow('enough feedback for one day');
+});
+
+test('a message becomes a GitHub issue: the Worker reads it once with its claim, and never learns who sent it', async () => {
+  const { t, player, admin } = await people();
+  const taken: unknown[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(init.body as string) as { feedbackId: string; claim: string };
+    taken.push(await t.mutation(api.playFeedbackIssues.take, { ...request, claim: 'b'.repeat(64) }));
+    taken.push(await t.mutation(api.playFeedbackIssues.take, request));
+    taken.push(await t.mutation(api.playFeedbackIssues.take, request));
+    return Response.json({ issueUrl: ISSUE });
+  });
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(taken).toEqual([null, { kind: 'idea', text: 'A second board.', sentAt: expect.any(Number) }, null]);
+  await expect(admin.query(api.playFeedback.list, firstPage)).resolves.toMatchObject({ page: [{ issueUrl: ISSUE }] });
+});
+
+test('a page that promised privacy keeps the message off GitHub', async () => {
+  const { t, player } = await people();
+  const worker = vi.fn();
+  vi.stubGlobal('fetch', worker);
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'Between us.' });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(worker).not.toHaveBeenCalled();
+});
+
+test('an issue that was not confirmed is asked for again, a bounded number of times', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { t, player, admin } = await people();
+  const worker = vi.fn(async () => new Response(null, { status: 429 }));
+  vi.stubGlobal('fetch', worker);
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(worker).toHaveBeenCalledTimes(5);
+  await expect(admin.query(api.playFeedback.list, firstPage)).resolves.toMatchObject({ page: [{ issueUrl: null }] });
+});
+
+test('a message an admin deletes before its issue is open gets none', async () => {
+  const { t, player, admin } = await people();
+  const worker = vi.fn();
+  vi.stubGlobal('fetch', worker);
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
+  const { page } = await admin.query(api.playFeedback.list, firstPage);
+  await admin.mutation(api.playFeedback.remove, { feedbackId: page[0]!.id });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(worker).not.toHaveBeenCalled();
 });

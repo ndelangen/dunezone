@@ -9,6 +9,7 @@ import { PenLine, RefreshCw, RotateCcw, Send } from 'lucide-react';
 import { useState } from 'react';
 import type { Dispatch } from 'react';
 
+import { PublicRecordNotice } from '../PublicRecordNotice';
 import { AttachedFacts } from './AttachedFacts';
 import type { AttachedPreview } from './AttachedFacts';
 import type { Draft, Event } from './BugReport';
@@ -33,7 +34,8 @@ export type BugReportFormProps = {
 
 /**
  * One field and one button (Norbert's pick, "Quick note", 2026-12-09).
- * What the report makes public sits behind the (?) beside the field, and the button says the report is public, so there is no box to tick.
+ * A line above the button says the report is public, so there is no box to tick.
+ * The (?) beside the field lists what it makes public.
  * What is attached waits under a closed line for a player who wants to look.
  */
 export function BugReportForm({ draft, canSend, dispatch, send, check, preview }: BugReportFormProps) {
@@ -58,6 +60,9 @@ export function BugReportForm({ draft, canSend, dispatch, send, check, preview }
           />
         )}
       />
+      <PublicRecordNotice record="bugs">
+        It includes the whole game, with every player's hidden cards and plans.
+      </PublicRecordNotice>
       <ReportStatus draft={draft} />
       <ReportActions draft={draft} canSend={canSend} dispatch={dispatch} send={send} check={check} />
       {/* The disclosure's toggle fills its nearest positioned box, so it gets one of its own. */}

@@ -1,8 +1,14 @@
+import type { BugReportSecrets } from './bugReportGithub';
 import { bugReportDownload } from './bugReportHttp';
+import { handleFeedbackIssue } from './feedbackIssues';
 
 /** Service responses do not open a room or invoke its authenticated callbacks. */
-export async function gameServiceResponse(request: Request, env: GameEnv): Promise<Response | undefined> {
-  if (new URL(request.url).pathname === '/__play/health' && request.method === 'GET') {
+export async function gameServiceResponse(
+  request: Request,
+  env: GameEnv & BugReportSecrets
+): Promise<Response | undefined> {
+  const { pathname } = new URL(request.url);
+  if (pathname === '/__play/health' && request.method === 'GET') {
     return Response.json(
       {
         ok: true,
@@ -15,5 +21,5 @@ export async function gameServiceResponse(request: Request, env: GameEnv): Promi
       { headers: { 'Cache-Control': 'no-store' } }
     );
   }
-  return await bugReportDownload(request, env);
+  return (await handleFeedbackIssue(request, pathname, env)) ?? (await bugReportDownload(request, env));
 }

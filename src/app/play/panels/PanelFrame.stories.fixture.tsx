@@ -14,6 +14,7 @@ type FramePlace = 'slot' | 'centre';
 
 /* A pinned slot's default height, as the compass first gives it: in rem, so it steps up on a large screen as the slot does. */
 const SLOT_HEIGHT = '28rem';
+const TALL_SLOT_HEIGHT = '35rem';
 
 /**
  * A panel story's frame: the panel in its own frame, on the table's dark ground, as the compass shows it, without the table.
@@ -37,7 +38,7 @@ export function panelMeta(panel: PanelInfo) {
               }}
               where={where === 'slot' ? 'left' : 'centre'}
               inert={false}
-              style={where === 'slot' ? { height: SLOT_HEIGHT } : undefined}
+              style={where === 'slot' ? { height: shown.tall ? TALL_SLOT_HEIGHT : SLOT_HEIGHT } : undefined}
               onSeat={() => {}}
               onFaction={() => {}}
               actions={null}
