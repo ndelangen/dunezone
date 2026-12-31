@@ -53,16 +53,6 @@ function Welcome.message(message)
     if status and not status.isDestroyed() then status.TextTool.setValue(message) end
 end
 
-function Welcome.loading(label)
-    if heading and not heading.isDestroyed() then
-        heading.TextTool.setValue(label or (active and active.catalogue and "Choose a ruleset" or "Rulesets unavailable"))
-    end
-    for _, item in pairs(entries) do
-        if not item.object.isDestroyed() then item.object.interactable = not label end
-    end
-    if scope and not scope.isDestroyed() then scope.interactable = not label end
-end
-
 function Welcome.reading(title)
     if not active or active.busy then return end
     for _, piece in ipairs({sign, heading}) do
@@ -125,15 +115,28 @@ local function ruleset(rule, index, x, z, delay)
     end
     local o = put(data, item)
     if not data.Locked then return end
+    item.arriving = true
     o.interactable = false
     Motion.run(delay, 0.48, function(t)
         if entries["dz:welcome:book:" .. index] ~= item or o.isDestroyed() then return false end
         o.setPosition({x,item.y + (1-t)*2.1,z+(1-t)*1.25})
         o.setRotation({-18*(1-t),item.yaw,0})
     end, function()
+        item.arriving = nil
         o.setLock(false)
         o.interactable = not active.busy
     end)
+end
+
+function Welcome.landed()
+    local ready, total = 0, 0
+    for _, item in pairs(entries) do
+        if item.index and not item.object.isDestroyed() then
+            total = total + 1
+            if not item.arriving then ready = ready + 1 end
+        end
+    end
+    return ready == total, ready, total
 end
 
 local function coin(title, x, z, step)
@@ -143,6 +146,24 @@ local function coin(title, x, z, step)
     }, {step=step, title=title, x=x, z=z, y=0.96})
     local symbol = step == 0 and "/vector/icon/turn.svg" or "/vector/generic/arrowhead-triangle.svg"
     Pieces.relief(object,symbol,1.27,0.165,Pieces.tint("#261811"),step * 90)
+end
+
+function Welcome.loading(label)
+    if heading and not heading.isDestroyed() then
+        heading.TextTool.setValue(label or (active and active.catalogue and "Choose a ruleset" or "Rulesets unavailable"))
+    end
+    if not label and active and not active.catalogue and not entries["dz:welcome:coin:0"] then
+        coin("Flip to reload the catalogue",0,-1.7,0)
+    end
+    for _, item in pairs(entries) do
+        if not item.object.isDestroyed() then item.object.interactable = not label end
+    end
+    if scope and not scope.isDestroyed() then scope.interactable = not label end
+end
+
+function Welcome.downloading()
+    Welcome.loading("Loading rulesets")
+    Welcome.message("")
 end
 
 local function filter(z)
@@ -192,9 +213,12 @@ function Welcome.create(s)
         put(Flat.caption(title, 0, z))
     end
     if count == 0 then
+        if s.busy then
+            Welcome.loading("Connecting to dune.zone")
+            return Welcome.message("If TTS asks, the host must allow web requests\nto dune.zone so the table can load the rulesets.")
+        end
         coin("Flip to reload the catalogue",0,-1.7,0)
-        if s.busy then Welcome.loading("Loading rulesets") end
-        return Welcome.message(s.busy and "Reading the catalogue" or "No rulesets ready. Flip the coin to check again.")
+        return Welcome.message("No rulesets ready. Flip the coin to check again.")
     end
     for i = 0,count-1 do
         local row, column = math.floor(i / 4), i % 4

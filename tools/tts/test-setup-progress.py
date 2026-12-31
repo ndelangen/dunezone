@@ -10,7 +10,7 @@ from compiled_table import fresh_save
 from test import TABLE, responses, to_python
 
 
-class SetupProgressTest(unittest.TestCase):
+class Starter(unittest.TestCase):
     def setUp(self):
         save = fresh_save()
         lua = self.lua = LuaRuntime()
@@ -43,8 +43,176 @@ class SetupProgressTest(unittest.TestCase):
         for data in save["ObjectStates"]:
             game.spawnObjectData(lua.table_from({"data": data}, recursive=True))
         self.progress, self.prompt = lua.execute(save["LuaScript"] + "\nreturn SetupProgress, Prompt")
-        game.onLoad("")
-        game.flush()
+
+
+class CatalogueStartupTest(Starter):
+    catalogue = "https://dune.zone/api/tts/v1/catalogue.json"
+    retry = "dz:welcome:coin:0"
+
+    def setUp(self):
+        super().setUp()
+        self.requests = []
+
+        def hold(url, callback):
+            request = self.lua.table(download_progress=0)
+            self.requests.append((url, request, callback))
+            return request
+
+        self.game.WebRequest.get = hold
+
+    def table_text(self):
+        return " ".join(piece.data.Text.Text for piece in self.game.getObjects().values()
+                        if piece.getGMNotes() == "dz:welcome:desk" and piece.data.Text).lower()
+
+    def field(self, key):
+        g = self.game
+        panel = ElementTree.fromstring(g.stormXml)
+        return g.changes[key] or panel.find(f".//*[@id='{key}']").text or ""
+
+    def check_waiting(self):
+        text = self.table_text()
+        for word in ("host", "allow", "dune.zone", "rulesets"):
+            self.assertIn(word, text)
+        self.assertNotIn(self.retry, [obj.getGMNotes() for obj in self.game.getObjects().values()])
+
+    def complete(self, code=200):
+        _, request, callback = self.requests[-1]
+        request.response_code, request.is_error = code, code == 0
+        if code == 200:
+            request.text = json.dumps(self.data["catalogue"])
+        callback(request)
+
+    def check_book(self, index):
+        book = self.game.find(f"dz:welcome:book:{index}")
+        self.assertIsNot(book.interactable, False)
+        self.assertFalse(book.getLock())
+
+    def test_wait_for_host_access_then_show_download_progress(self):
+        g = self.game
+        g.UI.loading = True
+        g.onLoad("")
+        self.check_waiting()
+        self.assertFalse(self.requests)
+        g.flush(2)
+        g.tick(60)
+        self.check_waiting()
+        self.assertEqual(g.mounts, 0)
+        self.assertEqual([url for url, _, _ in self.requests], [self.catalogue + "?files=1"])
+        g.UI.loading = False
+        g.tick(30)
+        self.assertEqual(self.field("setupStage"), "Connecting to dune.zone")
+        self.assertEqual(self.field("setupCount"), "")
+        self.requests[0][1].download_progress = .46
+        g.tick(30)
+        self.assertEqual(self.field("setupStage"), "Loading rulesets")
+        self.assertEqual(self.field("setupCount"), "46%")
+        self.assertEqual(g.changes["setupFill.width"], "149")
+        self.assertNotIn("allow", self.table_text())
+        self.complete()
+        g.flush()
+        g.tick(60)
+        self.assertIsNone(g.Time.time)
+        self.check_book(1)
+        self.assertEqual(g.stormXml, "")
+
+    def test_response_without_a_download_fraction_retires_access_instructions(self):
+        g = self.game
+        g.onLoad("")
+        g.flush(2)
+        _, request, _ = self.requests[0]
+        request.download_progress = None
+        g.tick(30)
+        self.check_waiting()
+        request.response_code = 200
+        g.tick(30)
+        self.assertEqual(self.field("setupStage"), "Loading rulesets")
+        self.assertEqual(self.field("setupCount"), "")
+        self.assertNotIn("allow", self.table_text())
+        self.complete()
+        g.flush()
+        g.tick(60)
+        self.check_book(1)
+        self.assertEqual(g.stormXml, "")
+
+    def test_fallback_tracks_the_new_request_without_repeating_the_access_hint(self):
+        g = self.game
+        g.onLoad("")
+        g.flush(2)
+        self.complete(503)
+        self.assertEqual(self.requests[1][0], self.catalogue)
+        g.tick(30)
+        self.assertNotIn("allow", self.table_text())
+        self.assertEqual(self.field("setupStage"), "Loading rulesets")
+        self.requests[1][1].download_progress = .75
+        g.tick(30)
+        self.assertEqual(self.field("setupCount"), "75%")
+        self.complete()
+        g.tick(1)
+        self.check_book(1)
+        self.assertEqual(g.stormXml, "")
+
+    def test_counts_only_books_that_have_landed_then_clears_the_panel(self):
+        g = self.game
+        self.data["catalogue"]["rulesets"] = [
+            dict(id=str(i), slug=f"rule-{i}", name=f"Rule {i}", ready=True) for i in range(1, 9)
+        ]
+        g.onLoad("")
+        g.flush(2)
+        g.tick(30)
+        g.Time.time = 0
+        self.complete()
+        books = [g.find(f"dz:welcome:book:{i}") for i in range(1, 9)]
+        counts = []
+        for frame in range(1, 75):
+            g.Time.time = frame / 60
+            g.flush(1)
+            g.tick(1)
+            if not g.stormXml or self.field("setupStage") != "Setting out rulesets":
+                continue
+            count = self.field("setupCount")
+            if not counts or count != counts[-1]:
+                self.assertEqual(count, f"{sum(not b.getLock() for b in books)} / 8")
+                counts.append(count)
+        self.assertGreater(len(counts), 1)
+        self.assertEqual(g.stormXml, "")
+        self.assertEqual(g.mounts, 2)
+
+    def test_failed_connection_offers_one_retry_and_preserves_saved_page(self):
+        g = self.game
+        saved = dict(stage="welcome", count=2, page=2)
+        self.data["catalogue"]["rulesets"] = [
+            dict(id=str(i), slug=f"rule-{i}", name=f"Rule {i}", ready=True) for i in range(1, 10)
+        ]
+        g.onLoad(json.dumps(saved))
+        g.flush(2)
+        self.assertEqual(json.loads(g.onSave()), saved)
+        self.complete(0)
+        g.tick(45)
+        self.assertEqual([url for url, _, _ in self.requests], [self.catalogue + "?files=1", self.catalogue])
+        self.assertEqual(self.field("setupStage"), "Connecting to dune.zone")
+        self.check_waiting()
+        self.complete(0)
+        self.assertEqual(json.loads(g.onSave()), saved)
+        self.assertEqual(g.stormXml, "")
+        coin = g.find(self.retry)
+        self.assertTrue(coin.interactable)
+        g.flip(coin)
+        g.rotate(coin, 0, True, "Red")
+        self.assertEqual(len(self.requests), 3)
+        self.check_waiting()
+        self.complete()
+        g.flush()
+        g.tick(60)
+        self.assertEqual(json.loads(g.onSave())["page"], 2)
+        self.check_book(9)
+        self.assertEqual(g.stormXml, "")
+
+
+class SetupProgressTest(Starter):
+    def setUp(self):
+        super().setUp()
+        self.game.onLoad("")
+        self.game.flush()
 
     def test_skip_fast_loads_and_keep_private_prompts_intact(self):
         g, p = self.game, self.progress

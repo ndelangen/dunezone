@@ -6,6 +6,17 @@ local job
 function SetupProgress.stage(label, completed, total, finished)
     job = job or {elapsed = 0, update = 0.3}
     job.label, job.completed, job.total, job.finished = label, completed, total, finished
+    job.connection = nil
+end
+
+function SetupProgress.connect(started)
+    SetupProgress.stage("Connecting to dune.zone")
+    local connection = {started = started}
+    job.connection = connection
+    return function(pending, code)
+        connection.request = pending
+        if code and code > 0 then connection.responded = true end
+    end
 end
 
 function SetupProgress.clear()
@@ -17,7 +28,22 @@ local function display()
     local elapsed = math.floor(job.elapsed)
     local clock = string.format("%d:%02d", math.floor(elapsed / 60), elapsed % 60)
     local count, width = "", 0
-    if job.total and job.total > 0 then
+    local connection = job.connection
+    if connection then
+        -- TTS has no approval callback. A response or a partial download
+        -- tells us the host has connected, even if no dialog appeared.
+        local request = connection.request
+        local fraction = request and request.download_progress or 0
+        local status = request and request.response_code or 0
+        if connection.started and (connection.responded or fraction > 0 or status > 0) then
+            connection.started()
+            job.label, connection.started = "Loading rulesets", nil
+        end
+        if fraction > 0 and fraction < 1 then
+            count = math.floor(fraction * 100) .. "%"
+            width = math.floor(324 * fraction)
+        end
+    elseif job.total and job.total > 0 then
         count = job.completed .. " / " .. job.total
         width = math.floor(324 * job.completed / job.total)
     end
@@ -41,7 +67,11 @@ end
 -- stages and send only changed fields, at most four times a second.
 function SetupProgress.tick()
     if not job then return end
-    if job.finished and job.finished() then return SetupProgress.clear() end
+    if job.finished then
+        local finished, ready, total = job.finished()
+        if finished then return SetupProgress.clear() end
+        job.completed, job.total = ready, total
+    end
     job.elapsed = job.elapsed + Time.delta_time
     if job.elapsed < job.update or UI.loading then return end
     job.update = job.elapsed + 0.25

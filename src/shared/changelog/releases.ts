@@ -58,6 +58,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-31',
     title: 'Setup and timers in Tabletop Simulator',
     changes: [
+      { kind: 'improved', area: 'Tools', text: 'Setup explains when the host needs to allow access to dune.zone.' },
       {
         kind: 'improved',
         area: 'Tools',

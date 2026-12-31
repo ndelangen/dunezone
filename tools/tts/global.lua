@@ -23,7 +23,7 @@ local function protect(callback, ...)
 end
 
 -- The Worker shares the cache across tables. A loaded game keeps its own pieces.
-local function get(path, done, openDraft)
+local function get(path, done, openDraft, observe)
     local url, first = api .. path .. ".json", nil
     local owner = state
     local function finish(value, code)
@@ -44,9 +44,12 @@ local function get(path, done, openDraft)
             end
             target = target .. "&snapshot=" .. snapshot
         end
-        WebRequest.get(target, function(request)
+        local answered = false
+        local pending = WebRequest.get(target, function(request)
+            answered = true
             if not done and (state ~= owner or state.rules ~= first) then return end
             local code = request.response_code or 0
+            if observe then observe(nil, code) end
             if request.is_error or code ~= 200 then
                 -- A cold publisher can take longer to prepare files than TTS waits.
                 -- Retry the plain catalogue once. Later pages only add file URLs.
@@ -71,6 +74,8 @@ local function get(path, done, openDraft)
             end
             finish(first, 200)
         end)
+        -- A retry or the next page can start inside a synchronous callback.
+        if observe and not answered then observe(pending) end
     end
     -- Edition PDFs recheck access on each read and have no file map.
     if path:match("^rulebooks/") then return fetch() end
@@ -346,11 +351,15 @@ end
 local function refresh(saved)
     state = {stage = "welcome", busy = true, pending = saved, page = saved and saved.page or 1,
         allRulesets = saved and saved.allRulesets or nil}
-    SetupProgress.stage("Loading rulesets")
+    local opening = state
     Welcome.create(state)
     frameSetup("welcome")
-    get("catalogue", function(data)
+    local function received(data, code)
+        if state ~= opening then return end
         if not data or not data.rulesets or not data.rulesets[1] then
+            if code == 0 then
+                return fail("Could not reach dune.zone. Flip the coin to retry.\nIf prompted, the host must allow web requests.")
+            end
             return fail("Flip the coin to reload the catalogue.")
         end
         state.catalogue, state.busy = data, false
@@ -358,10 +367,15 @@ local function refresh(saved)
         if index then
             return rules(index, false, saved)
         end
-        SetupProgress.clear()
         Welcome.create(state)
+        SetupProgress.stage("Setting out rulesets", nil, nil, Welcome.landed)
         if saved and saved.rule then message("That ruleset is unavailable. Choose a ruleset.") else state.pending = nil end
-    end)
+    end
+    -- Let the instructions render before TTS can open its permission dialog.
+    Wait.frames(function()
+        if state ~= opening then return end
+        get("catalogue", received, nil, SetupProgress.connect(Welcome.downloading))
+    end, 2)
 end
 
 -- Saved locks and runtime interaction are separate in TTS. Apply the same
