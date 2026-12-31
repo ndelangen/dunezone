@@ -52,7 +52,7 @@ local function panel(color, auction, bid, correct)
     end
     BidPanel.heading(xml, 572, top-42, "Bidding options", 26)
     text(-196, 94, 124, 19, "Bid timer", nil, "MiddleLeft")
-    button(-30, 94, 184, "30 seconds", "timed", not auction.untimed)
+    button(-30, 94, 184, Bidder.duration .. " seconds", "timed", not auction.untimed)
     button(164, 94, 184, "Unlimited", "untimed", auction.untimed)
     if not auction.standalone then
         text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft")

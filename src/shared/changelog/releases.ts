@@ -56,12 +56,17 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-31',
-    title: 'Follow setup in Tabletop Simulator',
+    title: 'Setup and timers in Tabletop Simulator',
     changes: [
       {
         kind: 'improved',
         area: 'Tools',
         text: 'Everyone can see what the host is loading, and the draft opens as soon as the starting factions are ready.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Tools',
+        text: 'Guests see fewer gaps in the bidding and movement rings when updates arrive at different times.',
       },
     ],
   },

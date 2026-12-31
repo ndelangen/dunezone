@@ -42,17 +42,24 @@ class BidNeedleTest(unittest.TestCase):
         self.game.bidChoice(self.game.Player[color], "-1", self.button(text))
         self.game.flush()
 
-    def assert_clock_at_hand(self, left):
-        # Reconstruct the visible endpoints from the live model transforms.
-        bearing = self.layer("hand").getRotation().y
+    def assert_clock(self, left, bearing=None, hidden=None):
+        # Reconstruct the visible union, including the sliding overlap.
+        if bearing is None:
+            bearing = self.layer("hand").getRotation().y
         pivot = self.layer("clock").getPosition().y
         covered = 0
-        for key in timer_layers:
+        previous_height = math.inf
+        for key in reversed(timer_layers):
+            if key == hidden:
+                continue
             part = self.layer(key)
             if part.getPosition().y != pivot:
                 self.assertLess(part.getPosition().y + 10, 0)
                 continue
-            mesh = part.getData().ChildObjects[1].CustomMesh
+            child = part.getData().ChildObjects[1]
+            self.assertLess(child.Transform.posY, previous_height)
+            previous_height = child.Transform.posY
+            mesh = child.CustomMesh
             self.assertTrue(mesh.CastShadows)
             self.assertEqual(len(part.lines), 0)
             model = key if key != "tip" else "timer8"
@@ -62,9 +69,11 @@ class BidNeedleTest(unittest.TestCase):
             x, z = scale.x * math.sin(half), scale.z * math.cos(half)
             self.assertAlmostEqual(math.hypot(x, z), 1)
             width = 2 * math.degrees(math.atan2(x, z))
-            gap = bearing - covered - part.getRotation().y - width/2
-            self.assertAlmostEqual(math.remainder(gap, 360), 0)
-            covered += width
+            start = (bearing - part.getRotation().y - width/2) % 360
+            if math.isclose(start, 360):
+                start = 0
+            self.assertLessEqual(start, covered + 1e-7)
+            covered = max(covered, start + width)
         self.assertAlmostEqual(covered, left * 12)
 
     def test_sweep_moves_every_frame_and_flashes_the_bezel_five_times(self):
@@ -81,7 +90,7 @@ class BidNeedleTest(unittest.TestCase):
             left = 30 - frame / 32
             with self.subTest(left=left):
                 self.assertEqual(face.xml, original)
-                self.assert_clock_at_hand(left)
+                self.assert_clock(left)
                 lit = warning.getPosition().y == clock.getPosition().y
                 if lit and not flashing:
                     flashes.append(left)
@@ -90,26 +99,104 @@ class BidNeedleTest(unittest.TestCase):
             self.game.onUpdate()
         self.assertEqual(flashes, [5, 4, 3, 2, 1])
         self.assertEqual(self.game.play.bidder.turn, 2)
-        self.assert_clock_at_hand(30)
+        reset = self.layer("reset")
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.game.flush()
+        # A long host frame must not uncover the ring in the same frame
+        # as the first repaint for the next bidder.
+        self.game.Decks.tick(self.game.play, .30)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.game.Decks.tick(self.game.play, .13)
+        self.assertLess(reset.getPosition().y + 10, 0)
+        self.assert_clock(29.57)
 
-    def test_tip_follows_the_moving_long_hand_even_when_the_short_hand_stays_put(self):
+    def test_guest_receiving_each_hide_100ms_before_smaller_arcs_sees_no_hole(self):
+        for i, key in enumerate(timer_layers[:-1]):
+            cutoff = 30 / 2**(i+1)
+            # Freeze the smaller pieces 50 ms before the join, then apply
+            # just the hide from 50 ms after it. They must already cover it.
+            self.game.Decks.tick(self.game.play, self.game.play.bidder.seconds - (cutoff + .05))
+            self.assert_clock(cutoff + .05)
+            self.assert_clock(cutoff, hidden=key)
+            self.game.Decks.tick(self.game.play, .10)
+            self.assertLess(self.layer(key).getPosition().y + 10, 0)
+            self.assert_clock(cutoff - .05)
+
+    def test_only_one_arc_moves_and_each_retires_once_without_reappearing(self):
+        def poses():
+            return {key: (part.getRotation().y, part.getScale().x, part.getScale().z)
+                    for key in timer_layers if (part := self.layer(key)).getPosition().y > -10}
+
+        before = poses()
+        self.assertEqual(len(before), len(timer_layers))
+        for frame in range(1, 1800):
+            self.game.Decks.tick(self.game.play, 1/60)
+            after = poses()
+            self.assertLessEqual(after.keys(), before.keys())
+            self.assertLessEqual(sum(before[k] != after[k] for k in after), 1)
+            if self.game.play.bidder.seconds * 12 >= 360/256:
+                self.assertTrue(all(pose[1:] == (1, 1) for pose in after.values()))
+            before = after
+        self.assertEqual(list(before), ["tip"])
+
+    def test_reset_covers_both_sides_of_the_handoff_and_cancels_with_the_clock(self):
+        reset, clock = self.layer("reset"), self.layer("clock")
+        halves = reset.getData().ChildObjects
+        self.assertEqual([half.Transform.rotY for half in halves.values()], [0, 180])
+        for half in halves.values():
+            self.assertEqual(half.CustomMesh.MeshURL, static_url("/obj/bidder/timer1.obj"))
+            self.assertTrue(half.CustomMesh.CastShadows)
+        self.game.Decks.tick(self.game.play, 3)
+        self.assert_clock(27)
+        self.click("Pass")
+        self.game.Decks.tick(self.game.play, .10)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.assertAlmostEqual(self.game.play.bidder.seconds, 29.90)
+        self.game.Decks.tick(self.game.play, .05)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.assert_clock(29.85)
+        self.assertTrue(self.game.bidOption("Unlimited", "Red"))
+        self.assertLess(reset.getPosition().y + 10, 0)
+        self.assert_clock(0)
+
+    def test_quick_counterbid_extends_the_cover_but_a_win_clears_it_immediately(self):
+        reset, clock = self.layer("reset"), self.layer("clock")
+        self.click("+")
+        self.click("Confirm")
+        self.game.Decks.tick(self.game.play, .20)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.click("+", "Red")
+        self.click("Confirm", "Red")
+        self.game.Decks.tick(self.game.play, .15)
+        self.assertEqual(reset.getPosition().y, clock.getPosition().y)
+        self.assert_clock(29.85)
+        self.click("Pass")
+        self.assertIn("Take", self.layer("face").xml)
+        self.assertLess(reset.getPosition().y + 10, 0)
+        self.assert_clock(0)
+
+    def test_ring_stays_at_the_next_crest_while_the_hand_travels(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush() enableClock()")
         self.click("+")
         self.game.bidChoice(self.game.Player.White, "-1", self.button("Confirm"))
         self.game.flush(1)
         self.game.Decks.tick(self.game.play, 3.25)
-        angles = set()
+        angles = []
         for _ in range(60):
             self.game.flush(1)
-            angles.add(self.layer("hand").getRotation().y)
-            self.assert_clock_at_hand(26.75)
+            angles.append(self.layer("hand").getRotation().y)
+            self.assert_clock(26.75, 260)
             self.assertAlmostEqual(self.layer("clock").getRotation().y, 0)
             self.assertAlmostEqual(self.layer("high").getRotation().y, 80)
-        self.assertGreater(len(angles), 10)
+        # A guest sampling a half turn at 100 ms intervals used to
+        # see more than 60 degrees of travel in one update.
+        self.assertGreater(len(set(angles)), 10)
+        steps = [abs(math.remainder(b-a, 360)) for a, b in zip(angles, angles[6:])]
+        self.assertLess(max(steps), 30)
         self.assertAlmostEqual(self.layer("hand").getRotation().y, 260)
         self.table.reload()
         self.table.execute("Ring.start(play) Decks.phase(play) flush()")
-        self.assert_clock_at_hand(26.75)
+        self.assert_clock(26.75)
         self.assertAlmostEqual(self.layer("hand").getRotation().y, 260)
 
     def test_disabling_mid_warning_clears_the_arc_and_bezel_until_reenabled(self):
@@ -121,11 +208,11 @@ class BidNeedleTest(unittest.TestCase):
         self.assertEqual(self.game.play.bidder.turn, 1)
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertLess(warning.getPosition().y, clock.getPosition().y)
-        self.assert_clock_at_hand(0)
+        self.assert_clock(0)
         self.assertTrue(self.game.bidOption("30 seconds", "White"))
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertEqual(self.game.play.bidder.seconds, 30)
-        self.assert_clock_at_hand(30)
+        self.assert_clock(30)
 
     def test_face_follows_the_bidder_and_then_the_winner_even_after_crests_move(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
@@ -347,7 +434,7 @@ class BidNeedleTest(unittest.TestCase):
             onObjectSpawn(troop)
             flush()
         """)
-        for key in ("face", "clock", "high", "hand", "warning", *timer_layers):
+        for key in ("face", "clock", "high", "hand", "warning", "reset", *timer_layers):
             layer = self.layer(key)
             self.assertFalse(layer.solid)
             self.assertFalse(layer.use_gravity)

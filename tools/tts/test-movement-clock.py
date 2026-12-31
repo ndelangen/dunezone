@@ -60,6 +60,123 @@ class MovementClockTest(unittest.TestCase):
         self.assertLess(abs(steps[0]), peak / 2)
         self.assertLess(abs(steps[-1]), peak / 2)
 
+    def test_only_the_endpoint_changes_at_five_updates_per_second(self):
+        rim = self.game.find("dz:movement:rim")
+        stroke = self.game.find("dz:movement:stroke")
+        self.assertEqual(len(rim.getVectorLines()), 18)
+        self.assertFalse(stroke.interactable)
+        self.assertTrue(stroke.getLock())
+        self.assertEqual(stroke.data.ColorDiffuse.a, 0)
+        self.assertEqual(stroke.getRotation().y, rim.getRotation().y)
+        writes = []
+        for layer in (rim, stroke):
+            def record(lines, name=layer.getGMNotes(), paint=layer.setVectorLines):
+                writes.append((name, len(lines)))
+                paint(lines)
+            layer.setVectorLines = record
+
+        def points():
+            return [tuple(point.values()) for point in stroke.getVectorLines()[1].points.values()]
+
+        full = points()
+        self.sweep(121)
+        shorter = points()
+        self.assertEqual(writes, [("dz:movement:stroke", 1)] * 10)
+        self.assertEqual(shorter[:-1], full[:len(shorter)-1])
+        self.assertNotEqual(shorter[-1], full[len(shorter)-1])
+        self.assertAlmostEqual(shorter[-1][0], -1.418 * math.sin(math.radians(4)), delta=.001)
+        self.assertAlmostEqual(self.game.play.turns.elapsed["2"], 121/60)
+
+    def test_paused_clock_travels_on_one_pivot_even_when_redirected(self):
+        rim = self.game.find("dz:movement:rim")
+        stroke = self.game.find("dz:movement:stroke")
+        self.coin.menu["Pause timer"]("Orange")
+        for _ in range(2):
+            self.flip(2)
+            self.sweep(12)
+            self.assertEqual(len(stroke.getVectorLines()), 0)
+            self.assertEqual(len(rim.getVectorLines()), 19)
+            self.assertEqual(sum(line.thickness == .114 for line in rim.getVectorLines().values()), 1)
+        self.sweep()
+        self.assertEqual(len(rim.getVectorLines()), 18)
+        self.assertEqual(len(stroke.getVectorLines()), 1)
+        self.assertEqual(stroke.getRotation().y, rim.getRotation().y)
+
+    def test_departing_strokes_overlap_without_losing_time_or_leaving_a_trail(self):
+        rim = self.game.find("dz:movement:rim")
+        stroke = self.game.find("dz:movement:stroke")
+        origin = rim.getRotation().y
+        self.flip(2)
+        for _ in range(6):
+            self.sweep(1)
+            self.assertEqual(len(rim.getVectorLines()), 19)
+            self.assertEqual(len(stroke.getVectorLines()), 1)
+            self.assertEqual(rim.getRotation().y, origin)
+            self.assertEqual(stroke.getRotation().y, origin)
+        self.assertAlmostEqual(self.game.play.turns.elapsed["3"], .1)
+        self.sweep(3)
+        self.assertEqual(len(stroke.getVectorLines()), 0)
+        self.assertNotEqual(rim.getRotation().y, origin)
+        self.assertAlmostEqual(self.game.play.turns.elapsed["3"], .15)
+
+    def test_arriving_stroke_precedes_the_end_of_the_travelling_one(self):
+        rim = self.game.find("dz:movement:rim")
+        stroke = self.game.find("dz:movement:stroke")
+        origin = stroke.getRotation().y
+        self.flip(2)
+        self.sweep(12)
+        self.assertEqual(stroke.getRotation().y, origin)
+        self.assertEqual(len(stroke.getVectorLines()), 0)
+        for _ in range(90):
+            self.sweep(1)
+            if len(stroke.getVectorLines()):
+                break
+        self.assertEqual(len(stroke.getVectorLines()), 1)
+        self.assertEqual(stroke.getRotation().y, rim.getRotation().y)
+        self.sweep(6)
+        self.assertEqual(len(rim.getVectorLines()), 19)
+        self.sweep(3)
+        self.assertEqual(len(rim.getVectorLines()), 18)
+
+    def test_repair_and_reload_leave_one_countdown_at_the_active_seat(self):
+        g = self.game
+        self.sweep(1)
+        for key in ("stroke", "rim"):
+            g.find("dz:movement:" + key).destruct()
+            g.onUpdate()
+            self.assertEqual(len(g.find("dz:movement:stroke").getVectorLines()), 1)
+            self.assertEqual(len(g.find("dz:movement:rim").getVectorLines()), 18)
+        self.flip(2)
+        self.sweep(5)
+        self.table.reload()
+        for key in ("stroke", "rim"):
+            layer, = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:movement:" + key]
+            self.assertAlmostEqual(layer.getRotation().y, g.find("dz:faction:3").getRotation().y)
+        self.assertEqual(len(g.find("dz:movement:stroke").getVectorLines()), 1)
+
+    def test_last_half_minute_pause_and_reset_change_only_the_countdown(self):
+        g = self.game
+        stroke = g.find("dz:movement:stroke")
+
+        def color():
+            ink = stroke.getVectorLines()[1].color
+            return tuple(round(255*component) for component in (ink.r, ink.g, ink.b))
+
+        g.elapse(149.75)
+        self.assertEqual(color(), (255, 208, 115))
+        g.elapse(.25)
+        self.assertEqual(color(), (252, 146, 60))
+        self.coin.menu["Pause timer"]("Orange")
+        g.elapse(.25)
+        self.assertEqual(color(), (175, 133, 83))
+        self.coin.menu["Reset timer"]("Orange")
+        g.elapse(.25)
+        self.assertEqual(len(stroke.getVectorLines()[1].points), 97)
+        self.assertEqual(color(), (175, 133, 83))
+        self.coin.menu["Resume timer"]("Orange")
+        g.elapse(.25)
+        self.assertEqual(color(), (255, 208, 115))
+
     def test_skip_and_reopen_take_the_long_way_around_the_storm(self):
         # Red sits at 60°, White at 180° and the storm at 100°.
         self.flip(3)
@@ -90,9 +207,25 @@ class MovementClockTest(unittest.TestCase):
         self.assert_sweep(-120)
         self.assertEqual(self.game.play.turns.elapsed["3"], 0)
 
-    def test_undo_mid_sweep_returns_from_the_current_angle(self):
+    def test_undo_during_departure_keeps_one_dial_at_the_original_crest(self):
+        rim = self.game.find("dz:movement:rim")
+        stroke = self.game.find("dz:movement:stroke")
+        origin = rim.getRotation().y
         self.flip(2)
-        start, *_, middle = self.sweep(6)
+        self.sweep(4)
+        self.flip(2)
+        self.assertTrue(all(yaw == origin for yaw in self.sweep(12)))
+        self.assertEqual(len(rim.getVectorLines()), 18)
+        self.assertEqual(len(stroke.getVectorLines()), 1)
+        self.assertAlmostEqual(self.game.play.turns.elapsed["2"], .2)
+
+    def start_sweep(self):
+        self.flip(2)
+        # Include the starting angle and six frames of motion after the overlap.
+        return self.sweep(14)
+
+    def test_undo_mid_sweep_returns_from_the_current_angle(self):
+        start, *_, middle = self.start_sweep()
         self.assertLess(middle, start)
         self.assertGreater(middle, start - 120)
         self.flip(2)
@@ -102,8 +235,7 @@ class MovementClockTest(unittest.TestCase):
         self.assertTrue(all(middle <= yaw <= start for yaw in back))
 
     def test_an_out_of_order_flip_keeps_the_current_sweep_at_speed(self):
-        self.flip(2)
-        before = self.sweep(6)
+        before = self.start_sweep()
         self.flip(1)
         after = self.sweep()
         self.assertAlmostEqual(after[0], before[-1])
@@ -111,8 +243,7 @@ class MovementClockTest(unittest.TestCase):
         self.assertGreater(after[0] - after[1], (before[-2] - before[-1]) / 2)
 
     def test_moving_the_storm_mid_sweep_reroutes_to_the_same_faction(self):
-        self.flip(2)
-        mid = self.sweep(6)[-1]
+        mid = self.start_sweep()[-1]
         # The new storm lies between the moving marker and Orange at 300°.
         self.assertGreater(mid, 0)
         self.game.play.storm = 13  # 0°

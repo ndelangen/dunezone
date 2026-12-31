@@ -1,11 +1,11 @@
 -- The case stays aligned with the sectors. The face follows the player's
--- seat, while the countdown follows the long hand to their movable crest.
+-- seat, while the countdown starts at their movable crest.
 local BidNeedle = {}
 local layers, headings, restored = {}, {}, false
 -- Mesh and XML share the same buried pivot. The case extends .32 below
 -- its origin. Leave .18 above a full stack on the .68 board surface.
 local tau, y = 2 * math.pi, 10
-local pivot, won, span
+local pivot, won
 local arcs, parked = {}, {}
 local revision = 0
 local function clearance()
@@ -51,7 +51,7 @@ function BidNeedle.stack(piece)
     Wait.frames(measure, 12)
 end
 
-local function model(name)
+local function model(name, inset)
     return {
         Name = "Custom_Model", Locked = true, Hands = false, Tooltip = false,
         Sticky = false, DragSelectable = false, Snap = false, Grid = false,
@@ -62,15 +62,20 @@ local function model(name)
             MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = name:match("^timer") ~= nil,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
         },
-        Transform = {posX=0, posY=y, posZ=0, rotX=0, rotY=0, rotZ=0, scaleX=.01, scaleY=.01, scaleZ=.01}
+        Transform = {posX=0, posY=y-(inset or 0), posZ=0, rotX=0, rotY=0, rotZ=0, scaleX=.01, scaleY=.01, scaleZ=.01}
     }
 end
 
-local function layer(tag, mesh, yaw, height)
+local function layer(tag, mesh, yaw, height, inset)
+    local children = mesh and {model(mesh, inset)} or nil
+    if tag == "reset" then
+        children[2] = model(mesh, inset)
+        children[2].Transform.rotY = 180
+    end
     local object = spawnObjectData({data = {
         Name = "BlockSquare", GMNotes = "dz:auction:" .. tag, Locked = true, Hands = false,
         Tooltip = false, Sticky = false, DragSelectable = false, Snap = false, Grid = false,
-        ChildObjects = mesh and {model(mesh)} or nil,
+        ChildObjects = children,
         Transform = {posX = 0, posY = height or pivot, posZ = 0,
             rotX = 0, rotY = yaw or 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
     }})
@@ -87,7 +92,7 @@ local function layer(tag, mesh, yaw, height)
     -- TTS can attach the child MeshCollider after reporting its parent loaded.
     if mesh and object.getComponentsInChildren then
         local function attached()
-            return object.isDestroyed() or #object.getComponentsInChildren("MeshCollider") > 0
+            return object.isDestroyed() or #object.getComponentsInChildren("MeshCollider") >= #children
         end
         Wait.condition(disable, attached, 30, disable)
     end
@@ -124,25 +129,27 @@ function BidNeedle.clear()
         if not object.isDestroyed() then object.destruct() end
     end
     layers, headings, arcs, parked = {}, {}, {}, {}
-    won, span = nil, nil
+    won = nil
     revision = revision + 1
 end
 
--- Lay closed brass sections backwards from the long hand. Each is half
--- the length of the previous one. Only the last, partial section needs
--- to change size between joins. Its two end caps meet the same radii
--- as the neighbouring section at every angle.
+-- From the crest out, each arc is as long as all the smaller pieces
+-- together. Slide it beneath them, then hide it once fully covered.
+-- A guest can receive the hide late without seeing a hole in the ring.
 local sizes = bidPointer.timerArcs
-local half = math.rad(sizes[#sizes]/2)
-local function sweep()
-    local remaining = span or 0
-    local yaw = headings.hand and headings.hand.angle or 0
+local smallest = sizes[#sizes]
+local half = math.rad(smallest/2)
+local function sweep(span)
+    -- Anchor the ring once per turn. Only the hand and face travel to the
+    -- next player, so the nine timer pieces needn't turn in lockstep.
+    local yaw = headings.hand and headings.hand.yaw or 0
     for i, arc in ipairs(arcs) do
-        local tip = i > #sizes
-        local width = tip and remaining or sizes[i]
-        if remaining > 0 and remaining >= width then
-            local angle = (yaw - width/2) % 360
-            if tip and arc.width ~= width then
+        local start = sizes[i] or 0
+        if span > start then
+            local width = sizes[i] or math.min(span, smallest)
+            local angle = (yaw - math.min(span, start + width) + width/2) % 360
+            -- Only the last fraction of a second has nothing to slide under.
+            if start == 0 and arc.width ~= width then
                 local a = math.rad(width/2)
                 arc.object.setScale({math.sin(a)/math.sin(half), 1, math.cos(a)/math.cos(half)})
                 arc.width = width
@@ -152,19 +159,34 @@ local function sweep()
                 arc.angle = angle
             end
             display(arc.key, true)
-            yaw, remaining = yaw - width, remaining - width
         else
             display(arc.key, false)
         end
     end
 end
 
+-- The two halves of the backing ring share a single transform. Show it
+-- before reorienting the sections, then keep it underneath for the same
+-- interval so a late update can't expose half an empty track at handoff.
+local settle = .125
 function BidNeedle.time(left)
     if not layers.warning or layers.warning.isDestroyed() then return end
     local tick = left and math.ceil(left*2) or 0
     display("warning", tick > 0 and tick <= 10 and tick%2 == 0)
-    span = left and left*12 or 0
-    sweep()
+    local hand = headings.hand
+    if hand and hand.reset and left and left > Bidder.duration - settle then
+        display("reset", true)
+        return
+    end
+    sweep(left and left*(360/Bidder.duration) or 0)
+    if hand and hand.reset and left and left > 5 then
+        -- Count from the actual redraw, even if a slow frame skipped
+        -- the whole first interval.
+        hand.uncover = hand.uncover or left - settle
+        if left > hand.uncover then return end
+    end
+    if hand then hand.reset = nil end
+    display("reset", false)
 end
 
 -- Always turn from the visible angle, even if a player passes mid-turn.
@@ -172,23 +194,19 @@ end
 local function rotate(key, target)
     local previous, object = headings[key], layers[key]
     if previous and previous.yaw == target then return end
-    local move = {yaw=target}
+    local move = {yaw=target, reset=key == "hand" and previous ~= nil}
     headings[key] = move
-    local function turn(angle)
-        move.angle = angle
-        object.setRotation({0,angle,0})
-        if key == "hand" then sweep() end
-    end
     if not previous then
-        turn(target)
+        object.setRotation({0,target,0})
         display(key, true)
         return
     end
     local start = object.getRotation().y
     local delta = (target - start + 180) % 360 - 180
-    Motion.run(0, .34 + math.abs(delta)/420, function(t)
+    -- Use raw time here. Motion.sweep applies the same easing as the movement dial.
+    Motion.run(0, .34 + math.abs(delta)/310, function(_, t)
         if headings[key] ~= move or object.isDestroyed() then return false end
-        turn((start + delta*t) % 360)
+        object.setRotation({0,Motion.sweep(start, delta, t),0})
     end)
 end
 
@@ -251,10 +269,14 @@ function BidNeedle.show(play, bid, left)
         layer("face", nil, yaw).setVectorLines(dial())
         layer("clock", "case")
         layer("warning", "warning", 0, -15)
+        layer("reset", "timer1", 0, -15, .012)
         for i = 1, #sizes+1 do
             local mesh = "timer" .. math.min(i, #sizes)
             local key = i > #sizes and "tip" or mesh
-            arcs[i] = {key=key, object=layer(key, mesh, 0, -15)}
+            -- Stagger the brass faces by a thousandth of an inch to avoid
+            -- coplanar surfaces while keeping every base inside the dial.
+            local inset = (#sizes + 1 - i) * .001
+            arcs[i] = {key=key, object=layer(key, mesh, 0, -15, inset), width=smallest}
         end
     end
     rotate("face", yaw)
