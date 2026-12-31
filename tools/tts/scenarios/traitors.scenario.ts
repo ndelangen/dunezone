@@ -54,16 +54,28 @@ export const test_private_traitor_returns = scenario((game) => {
   const { host, players, piece } = startOpening(game);
   const spectator = game.createPlayer({ name: 'Observer' }).join(game);
   const viewers = [...players, spectator];
-  game.step('Deal four private traitors to each player');
+  game.step('Red clicks their crest to deal four private traitors');
   const deck = game.piece({ notes: 'dz:traitors', type: 'Deck' });
   deck.expectQuantity(30);
   const search = host.search(deck);
   const original: string[] = search.items().map((card) => card.guid);
   search.close();
+  const red = players[1];
+  red.clickButton(piece('opening:seat2'), 0);
+  game.settle();
+  const firstHand = privateHand(red, viewers, 4).map((card) => card.guid);
+  for (const player of players) {
+    if (player !== red) {
+      player.expectHand(0);
+    }
+  }
+
+  game.step('The host deals to the five remaining players');
   host.click(piece('opening:deal'));
   game.settle();
   const hands = players.map((owner) => privateHand(owner, viewers, 4));
   const dealt: string[][] = hands.map((cards) => cards.map((card) => card.guid));
+  assert.deepEqual(new Set(dealt[1]), new Set(firstHand));
   const allDealt = new Set(dealt.flat());
   assert.equal(allDealt.size, 24);
   const undealt = original.filter((id) => !allDealt.has(id)).sort(byGuid);

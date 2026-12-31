@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Table } from 'tts-simulator';
 import { scenario } from 'tts-simulator';
 
-import { startOpening } from './opening.ts';
+import { confirmStorm, faction, startOpening } from './opening.ts';
 
 function startAuction(game: Table) {
   const table = startOpening(game);
@@ -32,15 +32,7 @@ function startAuction(game: Table) {
   }
   host.flip(coin);
   game.settle();
-  game.step('Both storm players confirm the initial placement');
-  const buttons = game.uiIds().filter((id) => /^storm_\d+_\w+_confirm$/.test(id));
-  assert.equal(buttons.length, 2);
-  for (const id of buttons) {
-    const player = players.find((p) => p.color === id.split('_')[2]);
-    assert.ok(player);
-    player.clickUi(id);
-    game.settle();
-  }
+  confirmStorm(game, table);
   for (const step of [2, 3]) {
     host.rotate(piece('phase:' + step), 30);
     game.settle();
@@ -107,6 +99,45 @@ function checkTimer(game: Table, { piece, host, players }: ReturnType<typeof sta
   game.expect(elapsed + ' > ' + paused, true);
 }
 
+function finishRound(game: Table, { players, host, piece }: ReturnType<typeof startAuction>) {
+  game.step('Declare an alliance victory during Mentat Pause');
+  host.rotate(piece('phase:8'), 30);
+  game.settle();
+  game.expect('JSON.decode(onSave()).phaseStep', 8);
+  const wreath = piece('result:coin');
+  const red = players[1];
+  const first = faction(game, piece('faction:2'));
+  const second = faction(game, piece('faction:1'));
+  host.drag(piece('order:2'), wreath);
+  game.settle();
+  red.drag(piece('order:1'), wreath);
+  game.settle();
+  red.flip(wreath);
+  game.settle();
+  const announcement = `${first} and ${second} won as an alliance. Red declared the result.`;
+  assert.equal(host.chatHistory().at(-1), announcement);
+  const description = announcement + ' Flip to continue playing.';
+  wreath.expectDescription(description);
+
+  game.step('Reload the result and continue into turn two');
+  game.reload();
+  game.settle();
+  game.expect('JSON.decode(onSave()).result.seats', [2, 1]);
+  wreath.expectName('Alliance won');
+  wreath.expectDescription(description);
+  host.flip(wreath);
+  game.settle();
+  game.expect('JSON.decode(onSave()).result == nil', true);
+  for (const [i, player] of players.entries()) {
+    player.flip(piece('order:' + (i + 1)));
+    game.settle();
+  }
+  host.rotate(piece('phase:9'), 30);
+  game.settle();
+  game.expect('JSON.decode(onSave()).phaseStep', 9);
+  wreath.expectAbsent();
+}
+
 export const test_movement_and_battle_passes = scenario((game) => {
   const table = startAuction(game);
   const { players, host, piece } = table;
@@ -135,4 +166,5 @@ export const test_movement_and_battle_passes = scenario((game) => {
       piece('faction:' + (i + 1)).expectFaceDown(false);
     }
   }
+  finishRound(game, table);
 });

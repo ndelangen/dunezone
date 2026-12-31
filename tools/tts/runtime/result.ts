@@ -1,3 +1,5 @@
+import { describeResult, resultKindForCount } from '../../../src/shared/play/resultRules';
+import type { GameResultKind } from '../../../src/shared/play/resultRules';
 import { hasHolder } from './hands';
 import * as motion from './motion';
 import { phaseAt } from './order';
@@ -11,7 +13,7 @@ import type { createRing } from './ring';
 import type { createTabletop } from './tabletop';
 import { vector } from './vector';
 
-export type Declaration = { seats: number[]; kind: 'none' | 'faction' | 'alliance'; by: PlayerColor; turns?: Turns };
+export type Declaration = { seats: number[]; kind: GameResultKind; by: PlayerColor; turns?: Turns };
 type Play = Omit<OrderPlay, 'result'> & { result?: Declaration; ending?: object };
 type Services = {
   axis: number;
@@ -30,16 +32,6 @@ export function available(play: OrderPlay) {
     return false;
   }
   return !!play.suddenDeath || (phase.id === 'mentat-pause' && !phase.before);
-}
-
-export function sentence(names: string[]) {
-  if (names.length === 0) {
-    return 'No winner';
-  }
-  if (names.length === 1) {
-    return names[0] + ' won';
-  }
-  return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' won as an alliance';
 }
 
 // Follow the rim from the wreath toward the treachery bay.
@@ -108,7 +100,8 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     const names = chosen.map((seat) => name(seat));
     if (result) {
       caption = result.kind === 'alliance' ? 'Alliance won' : result.kind === 'faction' ? 'Winner' : 'No winner';
-      hint = `${sentence(names)}. ${result.by} declared the result. Flip to continue playing.`;
+      const sentence = describeResult(resultKindForCount(names.length)!, names);
+      hint = `${sentence}. ${result.by} declared the result. Flip to continue playing.`;
     } else if (chosen.length > 0) {
       caption = chosen.length === 1 ? 'One faction' : chosen.length + ' allies';
       hint = 'Add crests, flip to declare victory or turn to cancel.';
@@ -292,11 +285,15 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     } else if (play.battle) {
       table.notify('Finish the battle before declaring a result.', color);
     } else {
-      const kind = nominees.length === 0 ? 'none' : nominees.length === 1 ? 'faction' : 'alliance';
+      const kind = resultKindForCount(nominees.length)!;
       play.result = { seats: nominees, kind, by: color, turns: play.suddenDeath ? play.turns : undefined };
       nominees = [];
       order.phase(play);
-      printToAll(`${sentence(play.result.seats.map((seat) => name(seat)))}. ${color} declared the result.`, gold);
+      const sentence = describeResult(
+        kind,
+        play.result.seats.map((seat) => name(seat))
+      );
+      printToAll(`${sentence}. ${color} declared the result.`, gold);
     }
   }
 

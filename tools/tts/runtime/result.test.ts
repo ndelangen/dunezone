@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
 import type { OrderPlay } from './order';
-import { available, sentence } from './result';
+import { available } from './result';
 
 test('the wreath appears during the standard pause or sudden death once setup ends', () => {
   const play: OrderPlay = {
@@ -23,11 +23,4 @@ test('the wreath appears during the standard pause or sudden death once setup en
   expect(available(play)).toBe(true);
   play.order = [];
   expect(available(play)).toBe(false);
-});
-
-test('a declared alliance names the winners in nomination order', () => {
-  expect(sentence([])).toBe('No winner');
-  expect(sentence(['Red'])).toBe('Red won');
-  expect(sentence(['Red', 'White'])).toBe('Red and White won as an alliance');
-  expect(sentence(['Red', 'White', 'Orange'])).toBe('Red, White and Orange won as an alliance');
 });

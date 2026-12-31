@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
-import type { Piece, Table } from 'tts-simulator';
+import type { Table } from 'tts-simulator';
 import { scenario } from 'tts-simulator';
 
-import { startOpening } from './opening.ts';
+import { confirmStorm, faction, startOpening } from './opening.ts';
 
 function startBattle(game: Table, territory: 'Hill' | 'Valley') {
   const table = startOpening(game);
@@ -18,14 +18,7 @@ function startBattle(game: Table, territory: 'Hill' | 'Valley') {
   game.settle();
   host.rotate(coin, 30);
   game.settle();
-  const buttons = game.uiIds().filter((id) => /^storm_\d+_\w+_confirm$/.test(id));
-  assert.equal(buttons.length, 2);
-  for (const id of buttons) {
-    const player = players.find((p) => p.color === id.split('_')[2]);
-    assert.ok(player);
-    player.clickUi(id);
-    game.settle();
-  }
+  confirmStorm(game, table);
 
   game.step('All six players pass in Shipment and Movement');
   for (let phase = 2; phase <= 5; phase++) {
@@ -48,13 +41,6 @@ function startBattle(game: Table, territory: 'Hill' | 'Valley') {
   game.settle();
   piece('battle:right').expectDescription('Click to plan, flip to claim or drop a faction token here. ' + territory);
   return table;
-}
-
-// The draft shuffles factions. Read the name printed on the player's crest.
-function faction(game: Table, crest: Piece) {
-  const name = game.run(`return getObjectFromGUID('${crest.guid}').getName()`);
-  assert.ok(typeof name === 'string');
-  return name.split(' / ')[0]!;
 }
 
 export const test_private_battle_plans = scenario((game) => {
