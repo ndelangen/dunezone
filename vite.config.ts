@@ -291,7 +291,7 @@ const config = defineConfig({
       {
         find: 'application-ssr-runtime',
         /* The package's own `server-entry` export, so a move inside its dist folder cannot break the alias. */
-        replacement: fileURLToPath(import.meta.resolve('@tanstack/react-start/server-entry')),
+        replacement: '@tanstack/react-start/server-entry',
       },
       {
         find: 'rulebook-html-renderer-runtime',
