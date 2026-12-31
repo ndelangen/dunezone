@@ -636,10 +636,11 @@ Use `bun run tts:api --types` to list the declared API names and codes as JSON a
 Neither command needs TTS.
 
 `package.json` pins the [fork](https://github.com/ndelangen/tts-typescript)
-to a commit that combines the [TTS 2.0 types](https://github.com/stevenlafl/tts-typescript/pull/14)
-and the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15).
-Once both land, pin the upstream commit instead. The checker runs from the
-Git checkout because the npm package only ships declarations.
+to a commit that combines [TTS 2.0 support](https://github.com/stevenlafl/tts-typescript/pull/14),
+the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15)
+and [typed events, examples and corrections](https://github.com/stevenlafl/tts-typescript/pull/16).
+Once all three land, pin the upstream commit instead. The checker runs from
+the Git checkout because the npm package only ships declarations.
 
 The starter uses the 16 regular colors. Black identifies the Game Master.
 Grey covers all spectators, so use `Player.getSpectators()` for that group.
