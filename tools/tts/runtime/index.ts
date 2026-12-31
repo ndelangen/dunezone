@@ -1,6 +1,5 @@
 export { seatColors } from '../seatColors';
 export * as hands from './hands';
-export { createMoveClock } from './moveClock';
 export { createInventory } from './openingInventory';
 export { createReturns } from './returns';
 export * as treachery from './treachery';
@@ -8,3 +7,9 @@ export * as deal from './deal';
 export * as bidHistory from './bidHistory';
 export { createPaymentLabel } from './paymentLabel';
 export { createTurnOrder } from './turnOrder';
+export * as dialRules from '../../../src/shared/play/battleDialing';
+export * as dialing from './dialing';
+export { createMoveClock } from './moveClock';
+export * as battlePlace from './battlePlace';
+export { createRevealSpace } from './revealSpace';
+export { createRevealFan } from './revealFan';

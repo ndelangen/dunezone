@@ -1,3 +1,4 @@
+import { battleCardOffset } from '@shared/play/battleFan';
 import clsx from 'clsx';
 import type { ComponentProps, ReactNode } from 'react';
 
@@ -5,6 +6,11 @@ import { Token } from '../faction/token/Token';
 import { TroopToken } from '../faction/troop/Troop';
 import { BackgroundRenderer } from '../utils/BackgroundRenderer';
 import styles from './BattleWheel.module.css';
+
+export function battleCardTransform(index: number, count: number) {
+  const { x, degrees } = battleCardOffset(index, count);
+  return `translateX(calc(-50% + ${x}px)) rotate(${degrees}deg)`;
+}
 
 type Revealed = {
   state: 'revealed';
@@ -111,13 +117,7 @@ function RevealedWheel({
     <>
       <div className={styles.cards}>
         {cards.map((card, index) => (
-          <div
-            key={index}
-            className={styles.card}
-            style={{
-              transform: `translateX(calc(-50% + ${(index - (cards.length - 1) / 2) * 32}px)) rotate(${(index - (cards.length - 1) / 2) * 14}deg)`,
-            }}
-          >
+          <div key={index} className={styles.card} style={{ transform: battleCardTransform(index, cards.length) }}>
             {card}
           </div>
         ))}

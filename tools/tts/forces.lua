@@ -204,8 +204,8 @@ function Forces.edit(binding, dial, index, number, step, flip)
         for _, n in ipairs(counts) do if n > 0 then empty = false break end end
         if empty then support = nil end
     end
-    local result, reason = Dialing.calculate(mode, faces, counts, spend, support, index ~= 0)
-    if not result then return nil, reason end
+    local result = Dialing.calculate(mode, faces, counts, spend, support, index ~= 0)
+    if type(result) == "string" then return nil, result end
     -- In Play a strength adjustment belongs to the plan, even when its
     -- troop count or spice allocation changes. A bare dial has no modifier.
     local adjustment = dial.strength and (dial.value - dial.strength) or 0

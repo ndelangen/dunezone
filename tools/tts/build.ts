@@ -21,7 +21,7 @@ import { TRAITORS_PER_PLAYER } from '../../src/shared/play/setup';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
 import { TABLE_FILE_PREFIX } from '../../src/shared/tableFiles';
-import { battleDialingLua, luaLicense, runtimeLua } from './compileLua';
+import { luaLicense, runtimeLua } from './compileLua';
 import { seatColors as colors } from './seatColors';
 import { strongholdFootprints } from './strongholdFootprints';
 
@@ -85,6 +85,7 @@ const script = [
   /* The bundle resolves imports internally. Leave its fallback require unset. */
   'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
   'local available = runtime.seatColors',
+  'local BattlePlace = runtime.battlePlace',
   `local traitorsPerPlayer = ${TRAITORS_PER_PLAYER}`,
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
@@ -94,7 +95,7 @@ const script = [
   'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',
   'local bidLetters = JSON.decode([====[' + JSON.stringify(await bidType()) + ']====])',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
-  'local dialRules = (function()\n' + battleDialingLua() + '\nend)()',
+  'local dialRules = runtime.dialRules',
   'local guidePages = JSON.decode([====[' +
     JSON.stringify(Object.fromEntries(guidePages.map(({ id }, index) => [id, index]))) +
     ']====])',
@@ -123,14 +124,18 @@ const script = [
     'SpiceDelivery',
     'Payments',
     'Alliance',
-    'Dialing',
+  ),
+  'local Dialing = runtime.dialing',
+  ...modules(
     'Forces',
     'Readout',
     'Plan',
     'Leaders',
-    'Kit',
-    'RevealSpace',
-    'RevealFan',
+    'Kit'
+  ),
+  'local RevealSpace = runtime.createRevealSpace(function() return Tabletop.publicRadius(#seats) end)',
+  'local RevealFan = runtime.createRevealFan({find=Motion.find, tint=Pieces.tint, seats=function() return seats end})',
+  ...modules(
     'PlanPieces',
     'BattleSpice',
     'Wheel',
@@ -167,7 +172,6 @@ const script = [
     'Revival',
     'Beacon',
     'Strike',
-    'BattlePlace',
     'BattleRail',
     'Battle',
     'PredictionView',

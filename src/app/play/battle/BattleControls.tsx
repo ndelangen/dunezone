@@ -20,7 +20,7 @@ import type { Camera } from 'three';
 import { Vector3 } from 'three';
 
 import { useMotionAllowed } from '@app/styles/motion';
-import { BattleWheel as BattleWheelAsset } from '@game/assets/generic/BattleWheel';
+import { battleCardTransform, BattleWheel as BattleWheelAsset } from '@game/assets/generic/BattleWheel';
 import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 
 import type { TableSession, TableProjection } from '../../db/tabletop/TableSession';
@@ -500,18 +500,15 @@ function EarlyRevealWheel({
       <div className={clsx(styles.wheel, styles.earlyLayer)} data-motion={motion ? 'ok' : 'reduce'}>
         {cards.length ? (
           <ul className={styles.earlyCards} aria-label={`${factionName} cards revealed early`}>
-            {cards.map((piece, index) => {
-              const offset = index - (cards.length - 1) / 2;
-              return (
-                <li
-                  key={piece.id}
-                  className={styles.earlyCard}
-                  style={{ transform: `translateX(calc(-50% + ${offset * 32}px)) rotate(${offset * 14}deg)` }}
-                >
-                  <PieceImage piece={piece} />
-                </li>
-              );
-            })}
+            {cards.map((piece, index) => (
+              <li
+                key={piece.id}
+                className={styles.earlyCard}
+                style={{ transform: battleCardTransform(index, cards.length) }}
+              >
+                <PieceImage piece={piece} />
+              </li>
+            ))}
           </ul>
         ) : null}
         {dial ? (

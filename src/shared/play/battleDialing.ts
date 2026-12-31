@@ -1,5 +1,4 @@
-import type { BattleDialing } from '../rulesets/battleDialing';
-import type { BattleFace, BattlePlanInput } from './battle';
+import type { BattleDialing } from '../rulesets/battleDialingModes';
 
 /**
  * The room, the Battle plan window and Tabletop Simulator share these dialing rules.
@@ -18,9 +17,12 @@ export const KISS_FREE_TROOPS = 2;
 /** KISS: the dial never shows more than this, elite troops included. */
 export const KISS_DIAL_CAP = 20;
 
-type Troops = BattlePlanInput['troops'];
+/* Both the Play plan and the TTS wheel supply these values. The rules need no board state. */
+type Troops = readonly { faceId: string; dialed: number; undialed: number }[];
+type BattleFace = { id: string; supportedStrength: number; supportCost: number };
 
-type SupportGroup = Pick<BattleFace, 'strength' | 'supportedStrength' | 'supportCost'> & { count: number };
+type Strengths = { strength: number; supportedStrength: number };
+type SupportGroup = Strengths & { supportCost: number; count: number };
 type Allocation = { spice: number; gain: number } & (
   | { previous: undefined }
   | { previous: Allocation; index: number; quantity: number }
@@ -112,6 +114,11 @@ export function supportedTroops(allocation: Allocation, faceCount: number) {
   return supported;
 }
 
+/** Add each contribution in order. With fractional strengths, regrouping can change a half point. */
+export function addTroopStrength(total: number, face: Strengths, unsupported: number, supported: number) {
+  return total + unsupported * face.strength + supported * face.supportedStrength;
+}
+
 /** Whether the mechanism counts every troop at full strength, with no per-troop support to choose. */
 export function dialsFlat(dialing: BattleDialing) {
   return dialing !== 'advanced';
@@ -170,4 +177,46 @@ export function kissSpice(troops: Troops, faces: readonly BattleFace[]) {
     spice += (count - free) * cost;
   }
   return spice;
+}
+
+function tier(dial: number, free: boolean, requested: number, lower: boolean) {
+  const choices = spiceStrengthChoices(dial, free);
+  let spice = 0;
+  for (const choice of choices) {
+    if (choice <= requested) {
+      spice = choice;
+    }
+  }
+  if (!lower && spice !== requested) {
+    return { invalidTier: true } as const;
+  }
+  const bonus = spiceStrength(dial, spice, free);
+  return { strength: dial + bonus, spice, bonus };
+}
+
+/** Both tables use the same caps and spice costs. A troop edit can lower a previous GF9 choice. */
+export function flatDial(
+  mode: BattleDialing,
+  troops: Troops,
+  faces: readonly BattleFace[],
+  requested: number,
+  lower: boolean
+) {
+  const strength = flatStrength(troops, faces);
+  if (strength === undefined) {
+    return 'The troop strength is unavailable.';
+  }
+  if (mode === 'gf92') {
+    return tier(strength, dialsFree(troops, faces), requested, lower);
+  }
+  if (mode === 'kiss') {
+    if (strength > KISS_DIAL_CAP) {
+      return `The dial stops at ${KISS_DIAL_CAP}.`;
+    }
+    return { strength, spice: kissSpice(troops, faces), bonus: 0 };
+  }
+  if (mode === 'basic') {
+    return { strength, spice: 0, bonus: 0 };
+  }
+  return 'Unknown battle dialing rule.';
 }
