@@ -3,7 +3,7 @@ local inside, outside, row = 19.03, 21.36, 3.34
 local busy, pending, centering, reserve
 local flips = {}
 local move = 0
-local treachery = "dz:supply:treachery"
+local treachery = runtime.treachery.role
 
 -- Each eye sits directly above the spice pile it forecasts. Leave the second
 -- treachery stack available for a faction effect, even during automatic deals.
@@ -110,9 +110,7 @@ local function dialOpen(play)
     return bidding(play) or (extra and extra.step == play.phaseStep)
 end
 
-local function counts(tag)
-    return tag == treachery or tag == "dz:treachery"
-end
+local counts = runtime.treachery.counts
 
 local function card(object)
     return object.type == "Card" or object.type == "Deck"
@@ -195,37 +193,16 @@ end
 -- native hand can confirm delivery of an auction win.
 local carried = {}
 local function held(color, wanted, play)
-    local player = Player[color]
-    local n, found = 0, false
-    if not player or not player.getHandObjects then return n end
-    local seen = {}
-    local function count(guid)
-        if guid and guid ~= "" then
-            if seen[guid] then return end
-            seen[guid] = true
-        end
-        n = n + 1
-    end
-    for zone = 1, player.getHandCount() do
-        for _, object in ipairs(player.getHandObjects(zone)) do
-            if object.type == "Card" and counts(object.getGMNotes()) then
-                count(object.getGUID())
-                if wanted and object.getGUID() == wanted then found = true end
-            elseif object.type == "Deck" then
-                for _, entry in ipairs(object.getObjects()) do
-                    if counts(entry.gm_notes) then
-                        count(entry.guid)
-                        if wanted and entry.guid == wanted then found = true end
-                    end
-                end
-            end
-        end
-    end
+    local hand = runtime.treachery.held(color, wanted)
+    local seen, n = hand.seen, hand.total
     if play then
         local function privateCard(guid)
             if seen[guid] then return end
             local piece = Motion.find(guid)
-            if piece and piece.type == "Card" and counts(piece.getGMNotes()) then count(guid) end
+            if piece and piece.type == "Card" and counts(piece.getGMNotes()) then
+                seen[guid] = true
+                n = n + 1
+            end
         end
         for _, item in ipairs(PlanPieces.list(play, color)) do
             if item.kind == "card" then privateCard(item.guid) end
@@ -240,7 +217,7 @@ local function held(color, wanted, play)
             end
         end
     end
-    return n, found
+    return n, hand.found
 end
 
 -- A drop can arrive before TTS has updated getZones(). Check where the card
@@ -344,8 +321,7 @@ function Decks.handDrop(piece, play, color)
         local _, alreadyInHand = held(seat, guid)
         if alreadyInHand then return false end
     end
-    local hand = Player[owner]
-    if not recipient or not hand or not hand.getHandCount or hand.getHandCount() == 0 then return false end
+    if not recipient or runtime.hands.zoneCount(owner) == 0 then return false end
     for _, zone in ipairs(piece.getZones()) do
         if zone.type == "Hand" or zone.type == "HandTrigger" then return false end
     end
@@ -430,22 +406,7 @@ end
 
 -- A freshly built deck has empty member GUIDs. CardID survives the first
 -- draw. Once TTS assigns a GUID, it distinguishes copies of the same card.
-local function faceAt(data, index)
-    local card = data.ContainedObjects and data.ContainedObjects[index]
-    return card and card.CardID or data.DeckIDs and data.DeckIDs[index]
-end
-
-local function cardsIn(pile)
-    if not pile then return {} end
-    local data = pile.getData()
-    if pile.type == "Card" then return {{guid=pile.getGUID(), id=data.CardID}} end
-    local result = {}
-    for i, member in ipairs(pile.getObjects()) do
-        local index = member.index and member.index+1 or i
-        result[index] = {guid=member.guid, id=faceAt(data, index)}
-    end
-    return result
-end
+local cardsIn = runtime.treachery.cardsIn
 
 local function inOrder(pile, order, first, last)
     local cards = cardsIn(pile)
@@ -1043,32 +1004,7 @@ local function offer(play, pile)
         rotation={0,180,180}, smooth=false, callback_function=deliver})
 end
 
--- Some newly built decks assign a GUID only after extraction. In that case
--- distinguish the new card from copies of its face already in the hand.
-local function bonusCopies(owner, top)
-    local player, matching = Player[owner], {}
-    local function consider(guid, id)
-        if not guid or guid == "" then return end
-        if top.guid and top.guid ~= "" then
-            if guid == top.guid then matching[guid] = true end
-        elseif top.id and top.id == id then matching[guid] = true end
-    end
-    for zone = 1, player.getHandCount() do
-        for _, piece in ipairs(player.getHandObjects(zone)) do
-            if piece.type == "Card" and counts(piece.getGMNotes()) then
-                consider(piece.getGUID(), piece.getData().CardID)
-            elseif piece.type == "Deck" then
-                local data = piece.getData()
-                for i, member in ipairs(piece.getObjects()) do
-                    if counts(member.gm_notes or member.GMNotes) then
-                        consider(member.guid, faceAt(data, member.index and member.index+1 or i))
-                    end
-                end
-            end
-        end
-    end
-    return matching
-end
+local bonusCopies = runtime.treachery.bonusCopies
 
 local function receivedBonus(award, top)
     for guid in pairs(bonusCopies(award.owner, top)) do
@@ -1184,8 +1120,7 @@ end
 
 local function awardCard(play, owner, color, bonus)
     if busy or play.queue or not automated(play) then return end
-    local player = Player[owner]
-    if not player or not player.getHandObjects or player.getHandCount() == 0 then
+    if runtime.hands.zoneCount(owner) == 0 then
         return printToColor("Check the winner's hand zone before taking the card.", color)
     end
     local count, received = held(owner, play.bidder.lot, play)
@@ -1577,8 +1512,7 @@ function Decks.number(object, color, number, play)
         if owner then
             if number == 1 and PlanPieces.canPick(play, owner, color) and not object.getLock()
                 and object.interactable ~= false then
-                local hand = object.use_hands ~= false and Player[owner].getHandCount() > 0
-                    and Player[owner].getHandTransform(1)
+                local hand = object.use_hands ~= false and runtime.hands.firstHand(owner)
                 if hand then sendToHand(object, play, owner, hand)
                 else Tabletop.notify("This card can't go into your hand. Pick it up to remove it.", owner) end
             end

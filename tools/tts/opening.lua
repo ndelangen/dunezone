@@ -12,7 +12,7 @@ local stormHelp = "The two players closest to the storm each choose a number fro
 -- A card keeps its role after TTS merges two decks or changes the last card's GUID.
 -- Never give the card a tooltip that tells another player what is in a hand.
 function Opening.prepare(kits, plan, issues)
-    local s = {players = {}, steps = {}, cardsFirst = true, index = 1, count = 4, traitors = 0, treachery = 0}
+    local s = {players = {}, steps = {}, cardsFirst = true, index = 1, count = traitorsPerPlayer, traitors = 0, treachery = 0}
     local extras = {traitors = {}, forces = {}}
     local firstBack, wanted, leaders = nil, 0, 0
     for _, kit in ipairs(kits) do

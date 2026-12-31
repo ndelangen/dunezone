@@ -404,34 +404,6 @@ class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
         self.act("reset", error="original")
         self.assertEqual(g.traits(), (5, 1))
 
-    def test_a_single_traitor_never_suggests_typing_zero(self):
-        self.g.begin(0)
-        self.execute('pile("dz:traitors", 1)')
-        self.act("deal", error="The traitor deck has 1 card.")
-        self.assertIn("skip this deck", self.g.problem)
-        self.assertNotIn("Type", self.g.problem)
-
-    def test_short_starting_decks_report_the_public_count_without_dealing(self):
-        g = self.g
-        g.begin(6, 1, 1)
-        g.showTreachery()
-        for action in ("treachery", "fate"):
-            self.act(action, error=f"The {action.title()} deck has 1 card.")
-            self.assertIn("Deal by hand", g.problem)
-            self.assertEqual(len(g.calls), 0)
-
-    def test_missing_hand_zone_or_insufficient_pile_never_partially_deals(self):
-        g = self.g
-        g.begin(4)
-        g.Player.Red.getHandCount = lambda: 0
-        self.act("deal", error="hand zone")
-        self.assertEqual(len(g.calls), 0)
-        g.Player.Red.getHandCount = lambda: 1
-        g.play.opening.count = 3
-        self.act("deal", error="too few cards")
-        self.assertEqual(len(g.calls), 0)
-        self.assertEqual(g.traits(), (4, 2))
-
 
 if __name__ == "__main__":
     unittest.main()

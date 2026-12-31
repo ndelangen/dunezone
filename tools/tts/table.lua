@@ -3,19 +3,9 @@ local tableRoot = "/obj/table/"
 local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
 
-function Tabletop.isHandOrHidden(zone)
-    return zone.type == "Hand" or zone.type == "HandTrigger" or zone.type == "Fog"
-        or zone.type == "FogOfWar" or zone.type == "FogOfWarTrigger" or zone.type == "FogOfWarZone"
-        or zone.getGMNotes() == "dz:private" or zone.getGMNotes() == "dz:hand"
-end
-
--- A table can have extra hands or hidden zones beyond the faction shields.
-function Tabletop.inHandOrHidden(piece)
-    for _, zone in ipairs(piece.getZones()) do
-        if Tabletop.isHandOrHidden(zone) then return true end
-    end
-    return false
-end
+Tabletop.isHandOrHidden = runtime.hands.isHandOrHidden
+Tabletop.inHandOrHidden = runtime.hands.inHandOrHidden
+Tabletop.handHasItems = runtime.hands.handHasItems
 
 function Tabletop.covers(zone, spot, inset)
     local p, size = zone.getPosition(), zone.getScale()
@@ -276,16 +266,6 @@ local function matches(t, expected)
         if math.abs(delta) > 0.02 then return false end
     end
     return true
-end
-
-function Tabletop.handHasItems(color)
-    if not color then return false end
-    local player = Player[color]
-    if not player or not player.getHandObjects then return false end
-    for index = 1, player.getHandCount() do
-        if #player.getHandObjects(index) > 0 then return true end
-    end
-    return false
 end
 
 local function handZones()

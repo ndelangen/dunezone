@@ -85,71 +85,9 @@ function OpeningCards.centralize(s, plan)
     s.centralTraitors = true
 end
 
-local function count(piece, role)
-    -- TTS can still list a destroyed deck for a few frames after it enters the case.
-    if piece.isDestroyed() then return 0 end
-    if role == skills and (piece.type == "Card" or piece.type == "Deck") then
-        local data = piece.getData()
-        if Extras.isSkill(data) then return math.max(1, piece.getQuantity()) end
-        -- A discarded skill may be grouped with a different type of card.
-        for _, card in ipairs(data.ContainedObjects or {}) do
-            if Extras.isSkill(card) then return 1 end
-        end
-        return 0
-    end
-    if piece.type == "Card" then return piece.getGMNotes() == role and 1 or 0 end
-    if piece.type ~= "Deck" then return 0 end
-    local n = 0
-    for _, entry in ipairs(piece.getObjects()) do
-        if entry.gm_notes == role then n = n + 1 end
-    end
-    return n
-end
-
-local function hands(role)
-    local private, held = {}, {}
-    for _, color in ipairs(available) do
-        local player = Player[color]
-        if player and player.getHandObjects then
-            for i = 1, player.getHandCount() do
-                for _, object in ipairs(player.getHandObjects(i)) do
-                    local id = object.getGUID()
-                    if not private[id] then
-                        private[id] = true
-                        local n = count(object, role)
-                        if n > 0 then held[color] = (held[color] or 0) + n end
-                    end
-                end
-            end
-        end
-    end
-    return private, held
-end
-
--- Count only traitors. A card inside a hand can also be inside its shield,
--- and a hand can contain both loose cards and stacks.
-function OpeningCards.kept()
-    local private, held = hands(traitor)
-    for _, piece in ipairs(getObjects()) do
-        if (piece.type == "Card" or piece.type == "Deck") and not private[piece.getGUID()] then
-            local n = count(piece, traitor)
-            if n > 0 then
-                -- Keep a hand withdrawal with its owner until release. Other
-                -- players can still finish their own choices in the meantime.
-                local owner = Returns.inTransit(piece)
-                for _, zone in ipairs(piece.getZones()) do
-                    if owner then break end
-                    if Tabletop.isHandOrHidden(zone) then
-                        local data = zone.getData()
-                        if not data.FogReverseHiding then owner = data.FogColor end
-                    end
-                end
-                if owner then held[owner] = (held[owner] or 0) + n end
-            end
-        end
-    end
-    return held
-end
+local inventory = runtime.createInventory(Extras.isSkill, Returns.inTransit)
+local count = inventory.count
+OpeningCards.kept = inventory.kept
 
 local function inBag(data, role)
     for _, member in ipairs(data.ContainedObjects or {}) do
@@ -158,7 +96,7 @@ local function inBag(data, role)
 end
 
 local function carried(piece)
-    return piece.held_by_color and piece.held_by_color ~= ""
+    return runtime.hands.hasHolder(piece.held_by_color)
 end
 
 -- Only unopened faction packs may leave a shield automatically. Old saves
@@ -176,7 +114,8 @@ end
 -- A role on the deck itself can be lost when the last two cards separate.
 -- Check every member instead, and refuse to disturb an unrelated card.
 local function scan(role, action, original, returned)
-    local private, held = hands(role)
+    local hand = inventory.hands(role)
+    local private, held = hand.privateIds, hand.held
     local piles, total = {}, 0
     local firstDeal = action == "deal" and original and next(held) == nil
     for _, piece in ipairs(getObjects()) do
@@ -417,46 +356,6 @@ local function reset(play, done)
     end, 12)
 end
 
-local function recipients(s, kind, seat, held)
-    local orders, wanted, found = {}, 0, false
-    local dealt = s.dealt[kind]
-    for _, row in ipairs(s.players) do
-        local key, color = tostring(row.seat), seats[row.seat]
-        local n = row.count
-        if kind == "traitors" then n = s.count
-        elseif kind == "skills" then n = 2
-        elseif kind == "fate" then n = 1 end
-        if not seat or seat == row.seat then
-            found = true
-            if n > 0 and not dealt[key] then
-                local player = Player[color]
-                if not player or not player.getHandCount or player.getHandCount() < 1 then
-                    return nil, "A player has no hand zone."
-                end
-                local present = held[color] or 0
-                if present >= n then dealt[key] = present
-                elseif present > 0 then return nil, "Check the deal and finish by hand."
-                else
-                    orders[#orders+1] = {count=n, color=color, key=key}
-                    wanted = wanted + n
-                end
-            end
-        end
-    end
-    if not found then return nil, "Choose a faction at this table." end
-    return orders, wanted
-end
-
-local function shortDeck(role, count, players)
-    local names = {[traitor]="traitor", [skills]="Leader Skill", [treachery]="Treachery", [fate]="Fate"}
-    local supply = "The " .. names[role] .. " deck has " .. count .. (count == 1 and " card. " or " cards. ")
-    if role == traitor and count >= players then
-        local each = math.floor(count / players)
-        return supply .. "Type " .. each .. " over the gold phase icon, then click Deal."
-    end
-    return supply .. "Deal by hand or skip this deck."
-end
-
 function OpeningCards.act(play, action, seat, done)
     local s = play.opening
     if s.skillsJoining then return done("Wait for the deck to land.") end
@@ -469,66 +368,12 @@ function OpeningCards.act(play, action, seat, done)
     local dealt = s.dealt[key]
     local cards, issue = scan(role, action, not s.traitorsPlaced and not next(dealt), s.returned)
     if not cards then return done(issue) end
-    local orders, wanted = recipients(s, key, seat, cards.held)
-    if not orders then return done(wanted) end
-    if wanted == 0 then return done() end
-    if wanted > cards.count then
-        -- Quote only a public pile before the first deal. Older tables can
-        -- start with private packs, and remaining orders can reveal hands.
-        if not seat and not next(dealt) and #cards.piles == 1
-            and not Tabletop.inHandOrHidden(cards.piles[1]) then
-            return done(shortDeck(role, cards.count, #s.players))
-        end
-        return done("There are too few cards. Check the deck and finish by hand.")
-    end
-    if role == treachery and #cards.piles ~= 1 then return done("Stack the treachery deck first.") end
-    local pile, total = stack(cards, role), cards.count
-    if not pile then return done("Stack the cards together first.") end
-    local wasDeck = total > 1
-    local function ready()
-        return pile and not pile.isDestroyed() and not pile.getLock() and pile.is_face_down
-            and not carried(pile)
-            and count(pile, role) == total and math.max(1, pile.getQuantity()) == total
-    end
-    local function send(target)
-        if not ready() then return done("Check the last deal and finish by hand.") end
-        -- A save can outlive the native deal callback. Reserve the seat
-        -- before issuing it, even if the player immediately discards.
-        dealt[target.key] = target.count
-        if pile.deal(target.count, target.color) == false then
-            dealt[target.key] = nil
-            return done("The hand transfer failed. Check the deck before dealing again.")
-        end
-        total = total - target.count
-        return true
-    end
-    local function complete() Wait.frames(function() done() end, 30) end
-    local function distribute()
-        if not ready() then return done("Check the deck before continuing.") end
-        if role ~= treachery and wasDeck then pile.shuffle() end
-        for _, target in ipairs(orders or {}) do
-            if total == 1 and wasDeck then
-                -- Native deal can retire the deck before its last Card exists.
-                -- Let the other hands settle, then recheck the public card.
-                return Wait.frames(function()
-                    local last, problem = scan(role, action, false, s.returned)
-                    if last and last.count == 1 and not last.held[target.color] then
-                        pile = last.piles[1]
-                        if send(target) then complete() end
-                    else
-                        done(problem or "Check the last card and finish by hand.")
-                    end
-                end, 30)
-            end
-            if not send(target) then return end
-        end
-        complete()
-    end
-    if role == treachery then return distribute() end
-    Wait.frames(function()
-        if not ready() then return done("Stack the cards face down first.") end
-        Motion.home(pile, center(s, role), {0, 180, 180}, function() Wait.frames(distribute, 12) end)
-    end, 4)
+    return runtime.deal.start({
+        opening=s, seat=seat, seats=seats, kind=key, role=role, dealt=dealt, cards=cards,
+        stack=stack, count=count, done=done,
+        rescan=function() return scan(role, action, false, s.returned) end,
+        home=function(pile, landed) Motion.home(pile, center(s, role), {0, 180, 180}, landed) end,
+    })
 end
 
 return OpeningCards

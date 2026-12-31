@@ -581,6 +581,21 @@ progress under a different name. Loading the starter opens ruleset selection.
 Loading a saved game restores that game's pieces and its copy of the Lua script.
 Rebuilding the starter leaves existing saves unchanged.
 
+Write table behavior in strict TypeScript under `tools/tts/runtime`. Its
+`tsconfig.json` limits the TTS globals to the mod. The build compiles the imports
+of `runtime/index.ts` into the starter, so players need only the JSON file.
+Use the same rule as Play wherever the two games agree. For example, both
+start with the same traitor count, and TTS lets players change it before dealing.
+
+Keep unit tests beside the TypeScript they exercise. When replacing a Lua
+module, move its unit cases to Vitest and keep the compiled-save checks for
+TTS events, object lifetimes and reloads.
+
+```sh
+bun run typecheck
+bun run test tools/tts/runtime scripts/tts
+```
+
 The site build generates the models. To test them locally, generate the images
 and vectors first. The battle wheel uses a texture from the image generator.
 
@@ -601,6 +616,21 @@ do
   python "$test_file" || break
 done
 ```
+
+### Run a six-player table offline
+
+With an installed checkout of `tts-simulator`, Node 24 or later and Lupa 2.9
+on the Python path, run the generated save through setup. The runner uses
+synthetic factions and leaves desktop TTS alone.
+
+```sh
+node tools/tts/scenarios/run.ts /path/to/tts-simulator "Dune Zone.json" --seed 42 --output test-results/tts-scenarios
+```
+
+The scenario checks what each player and a spectator can see, mixes flips
+and manual returns, and reloads before and after the piles form. It matches
+cards by GUID through packing. Use the same seed on both builds to compare
+the actions in `trace.html`.
 
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 

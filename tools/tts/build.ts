@@ -17,16 +17,23 @@ import { PLANET } from '../../src/shared/assetIds';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
+import { TRAITORS_PER_PLAYER } from '../../src/shared/play/setup';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
 import { TABLE_FILE_PREFIX } from '../../src/shared/tableFiles';
-import { battleDialingLua } from './battleDialingLua';
+import { battleDialingLua, luaLicense, runtimeLua } from './compileLua';
 import { seatColors as colors } from './seatColors';
 import { strongholdFootprints } from './strongholdFootprints';
 
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
 function source(name: string) {
   return readFileSync(new URL(name + '.lua', import.meta.url), 'utf8');
+}
+
+function modules(...names: string[]) {
+  return names.map((name) =>
+    'local ' + name + ' = (function()\n' + source(name === 'Tabletop' ? 'table' : name.toLowerCase()) + '\nend)()'
+  );
 }
 
 const host = {
@@ -74,7 +81,11 @@ const script = [
   'local setupAxis = 13.95',
   `local bankX, bankZ = ${bank.position[0]*bankScale}, ${-bank.position[2]*bankScale}`,
   'local api = "https://dune.zone/api/tts/v1/"',
-  'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
+  luaLicense,
+  /* The bundle resolves imports internally. Leave its fallback require unset. */
+  'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
+  'local available = runtime.seatColors',
+  `local traitorsPerPlayer = ${TRAITORS_PER_PLAYER}`,
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
@@ -89,7 +100,7 @@ const script = [
     ']====])',
   'local sheetId = 100',
   'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
-  ...[
+  ...modules(
     'Files',
     'Motion',
     'Tabletop',
@@ -158,7 +169,10 @@ const script = [
     'PredictionView',
     'Prediction',
     'FirstStorm',
-    'Returns',
+  ),
+  'local Returns = runtime.createReturns({seats=function() return seats end, radius=ringRadius, ' +
+    'snap=Ring.snap, busy=Motion.busy, isSkill=Extras.isSkill})',
+  ...modules(
     'OpeningCards',
     'OpeningRail',
     'Opening',
@@ -168,9 +182,6 @@ const script = [
     'Draft',
     'Rulebooks',
     'Swapping',
-  ].map(
-    (name) =>
-      'local ' + name + ' = (function()\n' + source(name === 'Tabletop' ? 'table' : name.toLowerCase()) + '\nend)()'
   ),
   source('global'),
 ].join('\n');
