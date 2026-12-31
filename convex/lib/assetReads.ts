@@ -34,14 +34,18 @@ export const CONTAINER_KINDS: Record<string, { kind: string; holds: (type: strin
   bundle: { kind: BUNDLE_TOKEN, holds: holdsBundleMembership, noun: 'tokens' },
 };
 
+async function liveAssetById(ctx: QueryCtx, id: Id<'assets'>) {
+  const asset = await ctx.db.get('assets', id);
+  return asset?.is_deleted ? null : asset;
+}
+
 /** Return the live token supplying the back, or null. Deleting the target leaves its reference in place. */
 export async function tokenBackFor(ctx: QueryCtx, data: unknown) {
   const back = tokenBackOf(data);
   if (back?.mode !== 'reference' || typeof back.asset_id !== 'string') {
     return null;
   }
-  const target = await ctx.db.get('assets', back.asset_id as Id<'assets'>);
-  return target && !target.is_deleted ? target : null;
+  return liveAssetById(ctx, back.asset_id as Id<'assets'>);
 }
 
 /**
@@ -63,21 +67,26 @@ export async function referencedCardbackDeck(ctx: QueryCtx, row: Doc<'assets'>) 
 /** The maximum number of distinct members in a deck or bundle. */
 export const CONTAINER_MEMBER_LIMIT = 500;
 
+/* Both views read the same links. The preview counts all of them, while the member list skips deleted assets. */
+async function membershipPage(ctx: QueryCtx, containerId: Id<'assets'>, kind: string) {
+  const rows = await ctx.db
+    .query('asset_relations')
+    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', containerId).eq('kind', kind))
+    .take(CONTAINER_MEMBER_LIMIT + 1);
+  const truncated = rows.length > CONTAINER_MEMBER_LIMIT;
+  return { relations: truncated ? rows.slice(0, CONTAINER_MEMBER_LIMIT) : rows, truncated };
+}
+
 /**
  * A container's member rows with their counts, soft-deleted members filtered out at read time.
  * The asset page and Play's capture read the same members and project them differently.
  */
 export async function membersOf(ctx: QueryCtx, containerId: Id<'assets'>, kind: string) {
-  const relations = await ctx.db
-    .query('asset_relations')
-    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', containerId).eq('kind', kind))
-    .take(CONTAINER_MEMBER_LIMIT + 1);
-  const truncated = relations.length > CONTAINER_MEMBER_LIMIT;
-  const page = truncated ? relations.slice(0, CONTAINER_MEMBER_LIMIT) : relations;
+  const { relations, truncated } = await membershipPage(ctx, containerId, kind);
   const entries = [];
-  for (const relation of page) {
-    const member = await ctx.db.get('assets', relation.to_asset_id);
-    if (member && !member.is_deleted) {
+  for (const relation of relations) {
+    const member = await liveAssetById(ctx, relation.to_asset_id);
+    if (member) {
       entries.push({ row: member, count: relation.count });
     }
   }
@@ -87,8 +96,9 @@ export async function membersOf(ctx: QueryCtx, containerId: Id<'assets'>, kind: 
 export const DECKS_PER_CARD_LIMIT = 100;
 
 async function cardbackTarget(ctx: QueryCtx, id: Id<'assets'>, memo?: Map<Id<'assets'>, Doc<'assets'> | null>) {
-  if (memo?.has(id)) {
-    return memo.get(id) ?? null;
+  const cached = memo?.get(id);
+  if (cached !== undefined) {
+    return cached;
   }
   const target = await ctx.db.get('assets', id);
   memo?.set(id, target);
@@ -116,8 +126,8 @@ export async function presentedAppearance(
   }
   const cardback = deckCardbackOf(row.data);
   if (cardback?.mode === 'preset') {
-    const preset = await presetFromKey(ctx, cardback.key, presets);
-    return { data: { ...row.data, cardback: preset?.cardback ?? null }, href: preset?.href ?? null };
+    const preset = (await presetFromKey(ctx, cardback.key, presets)) ?? { cardback: null, href: null };
+    return { data: { ...row.data, cardback: preset.cardback }, href: preset.href };
   }
   if (cardback?.mode !== 'reference') {
     return { data: row.data, href };
@@ -149,19 +159,13 @@ export async function containerSummary(ctx: QueryCtx, row: Doc<'assets'>) {
   if (!kind) {
     return null;
   }
-  /* Counted from the relation rows alone, so a summary costs one index range however large the container: a deleted member still counts until it is unlinked. */
-  const relations = await ctx.db
-    .query('asset_relations')
-    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', row._id).eq('kind', kind))
-    .take(CONTAINER_MEMBER_LIMIT + 1);
-  const truncated = relations.length > CONTAINER_MEMBER_LIMIT;
-  const counted = truncated ? relations.slice(0, CONTAINER_MEMBER_LIMIT) : relations;
-  const count = counted.reduce((total, relation) => total + relation.count, 0);
+  const { relations, truncated } = await membershipPage(ctx, row._id, kind);
+  const count = relations.reduce((total, relation) => total + relation.count, 0);
   if (row.type === 'deck') {
     const appearance = await presentedAppearance(ctx, row, new Map(), new Map());
     return { name: assetDisplayName(row), count, truncated, face: appearance.href, faceType: 'deck' };
   }
-  const first = await firstLiveMember(ctx, counted);
+  const first = await firstLiveMember(ctx, relations);
   return {
     name: assetDisplayName(row),
     count,
@@ -176,8 +180,8 @@ const FACE_SCAN_LIMIT = 5;
 /* The first member that is not deleted, from a few relations at most, to show as a bundle's face. */
 async function firstLiveMember(ctx: QueryCtx, relations: Doc<'asset_relations'>[]) {
   for (const relation of relations.slice(0, FACE_SCAN_LIMIT)) {
-    const member = await ctx.db.get('assets', relation.to_asset_id);
-    if (member && !member.is_deleted) {
+    const member = await liveAssetById(ctx, relation.to_asset_id);
+    if (member) {
       return member;
     }
   }

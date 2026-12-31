@@ -10,6 +10,7 @@ import { publishingSpiceCard } from '../src/shared/assets/fixtures/publishingSpi
 import { parseFormattedText } from '../src/shared/formattedText';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+import { containerSummary } from './lib/assetReads';
 import { assetPageAs } from './viewerAccess.test.fixture';
 
 const cardData = (name: string) => ({
@@ -764,6 +765,26 @@ describe('bundles', () => {
     await expect(
       owner.mutation(api.assets.setMemberCount, { container_id: bundle.id, member_id: created.id, count: 1 })
     ).rejects.toThrow('holds tokens, not card-treachery');
+  });
+
+  test('the bundle preview counts all links but shows only a live token', async () => {
+    const t = applicationTest();
+    const { ownerId } = await seedCard(t);
+    const owner = t.withIdentity({ subject: ownerId });
+    const bundle = await owner.mutation(api.assets.create, { type: 'bundle', data: bundleData('Tech Tokens') });
+    const disc = await owner.mutation(api.assets.create, { type: 'token-disc', data: tokenData('Shield') });
+    const gear = await owner.mutation(api.assets.create, { type: 'token-tech', data: tokenData('Ornithopter') });
+    await owner.mutation(api.assets.setMemberCount, { container_id: bundle.id, member_id: disc.id, count: 2 });
+    await owner.mutation(api.assets.setMemberCount, { container_id: bundle.id, member_id: gear.id, count: 1 });
+    const preview = (id = bundle.id) => t.run(async (ctx) => containerSummary(ctx, (await ctx.db.get('assets', id))!));
+
+    expect(await preview(gear.id)).toBeNull();
+    await owner.mutation(api.assets.softDelete, { id: disc.id });
+    expect(await preview()).toMatchObject({ count: 3, faceType: 'token-tech', face: expect.stringContaining(gear.id) });
+    const page = await assetPageAs(t, { type: 'bundle', slug: 'tech-tokens' });
+    expect(page?.members.map((entry) => entry.count)).toEqual([1]);
+    await owner.mutation(api.assets.softDelete, { id: gear.id });
+    expect(await preview()).toMatchObject({ count: 3, face: null, faceType: 'token-disc' });
   });
 
   test('a browse tile carries the faces of the first three live members, and a type that holds nothing carries none', async () => {

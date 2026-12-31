@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import { arrakisBoard, blankBoard } from './geometry';
-import { BoardAsset, territoryId } from './schema';
+import { BoardAsset, territoryId, territoryNameError } from './schema';
 
 describe('Saved boards', () => {
   it('loads retired outlined glyph references as the plain city and sietch', () => {
@@ -64,6 +64,12 @@ it.each(['', '   ', '---'])('rejects a territory name that cannot produce an ID:
   const board = blankBoard();
   Object.values(board.properties)[0].name = name;
   expect(BoardAsset.safeParse({ name: 'Board', about: '', board }).success).toBe(false);
+});
+
+it('uses the same name rules while editing a single territory', () => {
+  expect(territoryNameError('---', ['!!!'])).toBe('Include a letter or number in the territory name');
+  expect(territoryNameError('DúnES', ['Dunes'])).toBe('Another territory already has this name');
+  expect(territoryNameError('Dunes', ['Cliff'])).toBeUndefined();
 });
 
 it('reports field errors first, then each invalid or repeated name in territory order', () => {
