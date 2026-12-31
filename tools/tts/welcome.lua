@@ -1,4 +1,5 @@
 local Welcome = {}
+Welcome.permission = "If TTS asks, the host must allow web requests\nto dune.zone so the table can load the rulesets."
 local brass, parchment = "#BD9D62", "#DACDAF"
 local entries, status, active, sign, heading = {}, nil, nil, nil, nil
 local bannerZ, capacity, pages = 6.9, 8, 1
@@ -215,7 +216,7 @@ function Welcome.create(s)
     if count == 0 then
         if s.busy then
             Welcome.loading("Connecting to dune.zone")
-            return Welcome.message("If TTS asks, the host must allow web requests\nto dune.zone so the table can load the rulesets.")
+            return Welcome.message(Welcome.permission)
         end
         coin("Flip to reload the catalogue",0,-1.7,0)
         return Welcome.message("No rulesets ready. Flip the coin to check again.")

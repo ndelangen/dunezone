@@ -375,6 +375,8 @@ local function refresh(saved)
     local observe = SetupProgress.connect(Welcome.downloading)
     Wait.frames(function()
         if state ~= opening then return end
+        -- Native chat is available even while TTS is still building the panel.
+        if UI.loading then printToAll((Welcome.permission:gsub("\n", " "))) end
         get("catalogue", received, nil, observe)
     end, 2)
 end

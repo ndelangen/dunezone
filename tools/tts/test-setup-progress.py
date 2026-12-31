@@ -89,6 +89,8 @@ class CatalogueStartupTest(Starter):
 
     def test_unseated_host_sees_the_hint_before_the_first_request(self):
         g = self.game
+        notices = []
+        g.printToAll = notices.append
         g.Player.White.seated = False
         g.onLoad("")
         g.flush(1)
@@ -98,9 +100,12 @@ class CatalogueStartupTest(Starter):
         self.assertEqual(self.field("setupStage"), "Allow dune.zone if asked")
         g.flush(1)
         self.assertEqual(len(self.requests), 1)
+        self.assertEqual(notices, [])
 
     def test_wait_for_host_access_then_show_download_progress(self):
         g = self.game
+        notices = []
+        g.printToAll = lambda text: notices.append((len(self.requests), text))
         g.UI.loading = True
         g.onLoad("")
         self.check_waiting()
@@ -109,6 +114,9 @@ class CatalogueStartupTest(Starter):
         g.tick(60)
         self.check_waiting()
         self.assertEqual(g.mounts, 0)
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0][0], 0)
+        self.assertIn("host must allow web requests to dune.zone", notices[0][1])
         self.assertEqual([url for url, _, _ in self.requests], [self.catalogue + "?files=1"])
         g.UI.loading = False
         g.tick(30)
