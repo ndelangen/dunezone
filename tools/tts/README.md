@@ -21,6 +21,12 @@ the Dune phase.
 
 ## Choose a ruleset and deal factions
 
+Watch **Table setup** below the toolbar after you choose a ruleset. Everyone
+sees what the host is loading, how long it has taken and, when there is a
+count, how many items the host has finished. You can move the camera while
+you wait. On a slow connection, your artwork may take a little longer to
+appear. You only need to choose once.
+
 1. The welcome table shows rulesets ready to play. **Show all rulesets** includes
    those that need a map or decks. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.

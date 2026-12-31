@@ -361,6 +361,7 @@ finish = function(play, problem)
         if completed or stepOf(play.opening) ~= step then return end
         completed, busy = true, false
         if issue then
+            SetupProgress.clear()
             printToAll(issue .. " Flip or turn the setup medallion to retry.", gold)
             return show(play)
         end
@@ -370,10 +371,12 @@ finish = function(play, problem)
         if not stepOf(play.opening) then Phase.prepareFirstTurn(play) end
         busy = true
         Opening.loadStep(play, function()
+            SetupProgress.stage("Arranging the table")
             Layout.stations(play)
             if not Decks.placed() and Decks.stage(play) == "all" then OpeningRail.show(play, nil) end
             Layout.advance(play, function()
                 busy = false
+                SetupProgress.clear()
                 Snaps.refresh(play)
                 if not stepOf(play.opening) then return Phase.beginPlay(play) end
                 show(play)
@@ -382,6 +385,7 @@ finish = function(play, problem)
     end
     if step.kind == "traitors" or (step.kind == "treachery" and play.opening.fate) then
         busy = true
+        SetupProgress.stage("Gathering cards")
         local ok, err = pcall(OpeningCards.pack, play, advance)
         if not ok then
             log(tostring(err))
@@ -406,9 +410,11 @@ end
 cards = function(play, action, seat, color)
     local step = stepOf(play.opening)
     busy = true
+    SetupProgress.stage(action == "reset" and "Replacing decks" or "Dealing cards")
     local function done(problem)
         if stepOf(play.opening) ~= step then return end
         busy = false
+        SetupProgress.clear()
         if problem then Tabletop.notify(problem, color, gold) end
         OpeningRail.show(play, step)
     end
@@ -446,6 +452,7 @@ function Opening.press(play, object, color)
     if key == "reset" or
         (step.kind == "treachery" and (key == "treachery" or (key == "fate" and play.opening.fate and not seat))) or
         (step.kind == "traitors" and (key == "deal" or (key == "skills" and not seat))) then
+        if not seat then Flat.flash(object) end
         cards(play, key, seat, color)
     end
 end

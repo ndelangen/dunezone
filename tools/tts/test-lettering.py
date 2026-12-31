@@ -35,6 +35,45 @@ class LetteringTest(unittest.TestCase):
             self.game.spawnObjectData(self.lua.table_from(dict(data=tile), recursive=True))
         return self.lua.table_from(dict(labels=labels, details=details), recursive=True)
 
+    def blocks(self):
+        return [p for p in self.game.getObjects().values() if p.getGMNotes().startswith("dz:letters:")]
+
+    def test_preload_paces_445_glyphs_and_keeps_view_changes_under_cover(self):
+        play = self.board(["Plain"] * 89)
+        play.hideNames = True
+        self.lettering.start(play, True, 15)
+        self.assertEqual(len(self.blocks()), 1)
+        self.lettering.toggleNames(play, "Red")
+        for count in range(2, 10):
+            self.game.flush(1)
+            self.assertEqual(len(self.blocks()), count)
+            piece = self.game.find(f"dz:letters:{count}")
+            self.assertLess(piece.getPosition().y, -3)
+            self.assertIn("Red", piece.hidden.values())
+            self.assertNotIn("Red", piece.hiders["dz:names"].values())
+            self.assertIn("Grey", piece.hiders["dz:names"].values())
+        self.assertEqual(sum(len(p.data.ChildObjects) for p in self.blocks()), 445)
+
+    def test_saved_preload_reuses_placed_blocks_and_finishes_within_the_window(self):
+        play = self.board(["Plain"] * 191)
+        self.lettering.start(play, True, 15)
+        first = self.game.find("dz:letters:1")
+        self.game.discardCallbacks()
+        restored = self.game.decode(json.dumps(to_python(play)))
+        self.lua.execute(self.script).start(restored, True, 15)
+        self.game.flush(14)
+        self.assertEqual(len(self.blocks()), 20)
+        self.assertFalse(first.isDestroyed())
+        self.assertTrue(all(p.getPosition().y < -3 for p in self.blocks()))
+
+    def test_reveal_cancels_pending_preload(self):
+        play = self.board(["Plain"] * 25)
+        self.lettering.start(play, True, 15)
+        self.lettering.start(play)
+        self.game.flush()
+        self.assertEqual(len(self.blocks()), 3)
+        self.assertTrue(all(p.getPosition().y == -0.5 for p in self.blocks()))
+
     def test_personal_view_covers_all_batches_through_preload_and_reveal(self):
         play = self.board(["Plain"] * 10 + ["Cárthag"])
         self.lettering.toggleNames(play, "White")

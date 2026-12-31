@@ -126,12 +126,28 @@ local function loaded(well, owner)
     end, function() return well.isDestroyed() or not (well.spawning or well.loading_custom) end)
 end
 
+-- Snaps and restored tiles need every position now. The brass can arrive
+-- four wells per frame, at the same pace as the deal.
+local function spawnWells(roster, missing, first)
+    if slots ~= roster then return end
+    local last = math.min(first + 3, #missing)
+    for i = first, last do
+        local slot, key = missing[i].slot, missing[i].key
+        local well = spawnObjectData({data=blank(slot, key),
+            callback_function=function(piece) loaded(piece, slot.owner) end})
+        protect(well, slot.owner)
+    end
+    if last < #missing then
+        Wait.frames(function() spawnWells(roster, missing, last + 1) end, 1)
+    end
+end
+
 function Leaders.start(play)
     slots = {}
     -- Plan.prepare preserves the original order while leaders are away.
     local prints = play.previews and play.previews.leaders
     if not prints then return end
-    local existing = {}
+    local existing, missing = {}, {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         if tag:match("^dz:leaderSlot:") then
@@ -160,14 +176,14 @@ function Leaders.start(play)
                     p.previous = Tabletop.station(play.count, seat,
                         (previous - (extra and 4 or 3)) * 2, extra and -0.46 or 3.48)
                 end
-                well = spawnObjectData({data=blank(p, key),
-                    callback_function=function(piece) loaded(piece, p.owner) end})
+                missing[#missing+1] = {slot=p, key=key}
             else
                 loaded(well, owner)
+                protect(well, owner)
             end
-            protect(well, owner)
         end
     end
+    spawnWells(slots, missing, 1)
 end
 
 return Leaders

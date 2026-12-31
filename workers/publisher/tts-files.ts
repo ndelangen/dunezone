@@ -7,6 +7,8 @@ import { cancelBody, TTS_HEADERS } from './tts-media';
 
 /* Leave room for cold image reads, conversion, and storage within one Worker invocation. */
 const TTS_FILE_PAGE_SIZE = 96;
+export const MAX_TTS_FILE_PAGES = 32;
+const MIN_HIDDEN_CRESTS = 32;
 export type TtsFileSources = {
   resolve: ResolveTableArt;
   shield: (path: string, signal: AbortSignal) => Promise<Response>;
@@ -96,12 +98,41 @@ async function shieldFiles(
   }
 }
 
+/* The fresh draft shows linked families. Each crest can carry every variant as an alternate
+ * state. Defer only hidden crests, keeping board skins and other setup files on page one. */
+function draftFiles(data: Catalogue, paths: string[]) {
+  if (!data.ruleset || !Array.isArray(data.factions)) {
+    return null;
+  }
+  const rows = data.factions.filter(isObject);
+  const family = (row: Catalogue) => row.familyId ?? row.id;
+  const linked = new Set(rows.filter((row) => row.linked && row.token).map(family));
+  const hidden = new Set(rows.filter((row) => !linked.has(family(row))).map((row) => row.token));
+  const later = paths.filter((path) => hidden.has(path));
+  /* Avoid an extra request for small drafts or pushing any files beyond the page limit. */
+  if (
+    !linked.size ||
+    later.length < MIN_HIDDEN_CRESTS ||
+    later.length > (MAX_TTS_FILE_PAGES - 1) * TTS_FILE_PAGE_SIZE
+  ) {
+    return null;
+  }
+  const first = paths.filter((path) => !hidden.has(path));
+  return first.length <= TTS_FILE_PAGE_SIZE ? { first, later } : null;
+}
+
 function artworkPage(data: Catalogue, page: number) {
-  const paths = artworkPaths(data);
-  const end = page * TTS_FILE_PAGE_SIZE;
+  const all = artworkPaths(data);
+  const draft = draftFiles(data, all);
+  if (draft && page === 1) {
+    return { paths: draft.first, more: true, firstDraftPage: true };
+  }
+  const paths = draft?.later ?? all;
+  const end = (draft ? page - 1 : page) * TTS_FILE_PAGE_SIZE;
   return {
     paths: paths.slice(end - TTS_FILE_PAGE_SIZE, end),
-    more: end < paths.length && page < 32,
+    more: end < paths.length && page < MAX_TTS_FILE_PAGES,
+    firstDraftPage: false,
   };
 }
 
@@ -114,7 +145,7 @@ export async function withTtsFiles(
   { page, snapshot, deadline, geometry }: FilePage
 ) {
   const data = page === 1 ? value : {};
-  const { paths, more } = artworkPage(geometry ? { front: value.front } : value, page);
+  const { paths, more, firstDraftPage } = artworkPage(geometry ? { front: value.front } : value, page);
   const models = shieldPaths(data);
   const files: FileMap = {};
   const start = Date.now();
@@ -151,7 +182,8 @@ export async function withTtsFiles(
   /* A failed lookup can leave later pages usable. Stop at the deadline so setup can finish. */
   const nextFilePage = more && !timedOut ? page + 1 : undefined;
   const fileSnapshot = page > 1 || nextFilePage ? snapshot : undefined;
-  return Response.json({ ...data, files, nextFilePage, fileSnapshot }, { headers });
+  const draftReady = firstDraftPage && complete ? true : undefined;
+  return Response.json({ ...data, files, nextFilePage, fileSnapshot, draftReady }, { headers });
 }
 
 /** A redraw can change one territory. Keep the others addressable by their own exported OBJ bytes. */

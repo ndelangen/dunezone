@@ -6,7 +6,7 @@ import unittest
 from lupa.lua52 import LuaRuntime
 
 from compiled_table import fresh_save, static_url
-from test import TABLE, responses, to_python
+from test import TABLE, check_control, responses, to_python
 
 
 CARD_IMAGES = "https://dune.zone/api/tts/v1/images/cards"
@@ -84,6 +84,9 @@ class SuppliesTest(unittest.TestCase):
     def check_retry(self, name):
         self.assertEqual(json.loads(self.game.onSave())["stage"], "swap")
         self.assertIn(name, self.game.find("dz:swap:status").data.Text.Text)
+        self.assertIn("reopen", self.game.find("dz:swap:help").data.Text.Text)
+        for action, label in (("start", "startTitle"), ("redraft", "back")):
+            check_control(self.game.find("dz:swap:" + action), self.game.find("dz:swap:" + label), action.title())
         self.assertFalse(any(obj.getGMNotes() == "dz:map" for obj in self.game.getObjects().values()))
 
     def card_order(self, data):

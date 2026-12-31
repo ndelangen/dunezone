@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vite-plus/test';
 
+import { arrakisBoardCapture } from '../../src/shared/boards/arrakisPreset';
 import { arrakisBoard, blankBoard } from '../../src/shared/boards/geometry';
 import { boardTerritories } from '../../src/shared/boards/territories';
 import { sha256Hex } from './media-upload';
@@ -416,7 +417,7 @@ test('both terrain finishes retain their exact OBJ bytes without the original ge
   }
 });
 
-function draft(size: number) {
+function draft(size: number, board: typeof arrakisBoardCapture | null = null) {
   const { read, fetcher, sources, storage } = setup();
   const variants = Array.from({ length: size }, (_, index) => ({
     id: String(index).padStart(32, '0'),
@@ -434,7 +435,7 @@ function draft(size: number) {
     const end = offset + 128;
     const value =
       path === 'playCatalogue:rulesetSupply'
-        ? { ruleset: rule, slots: [], board: null }
+        ? { ruleset: rule, slots: [], board }
         : { page: variants.slice(offset, end), isDone: end >= variants.length, continueCursor: String(end) };
     return Response.json({ status: 'success', value });
   });
@@ -442,6 +443,99 @@ function draft(size: number) {
   sources.resolve.mockImplementation(async (paths) => Object.fromEntries(paths.map((path) => [path, file])));
   return { variants, read, fetcher, storage, resolve: sources.resolve, path, file };
 }
+
+test.each([
+  { linked: 7, siblings: 26, firstFiles: 36 },
+  { linked: 12, siblings: 38, firstFiles: 53 },
+])(
+  'a draft with $linked linked families can open after $firstFiles of 87 artwork lookups',
+  async ({ linked, siblings, firstFiles }) => {
+    const { read, path, variants, resolve } = draft(84, arrakisBoardCapture);
+    const start = variants.length - linked;
+    for (const [index, row] of variants.entries()) {
+      row.linked = index >= start;
+      if (index < siblings) {
+        Object.assign(row, { familyId: variants[start + (index % linked)]!.id });
+      }
+    }
+    const first = (await (await read(`${path}?files=1`)).json()) as {
+      factions: { id: string; token: string }[];
+      board: { skins: { shading: string }[] };
+      files: Record<string, string>;
+      fileSnapshot: string;
+    };
+    expect(first).toMatchObject({ draftReady: true, nextFilePage: 2 });
+    expect(first.factions.map((row) => row.id)).toEqual(variants.map((row) => row.id));
+    const crests = first.factions.map((row) => row.token);
+    const skins = first.board.skins.map((skin) => `/api/tts/v1/${skin.shading}`);
+    expect(Object.keys(first.files)).toEqual([...skins, ...crests.slice(0, siblings), ...crests.slice(start)]);
+    expect(resolve.mock.calls[0]![0]).toHaveLength(firstFiles);
+    const second = await read(`${path}?files=2&snapshot=${first.fileSnapshot}`);
+    const rest = (await second.json()) as { files: Record<string, string> };
+    expect(Object.keys(rest.files)).toEqual(crests.slice(siblings, start));
+    expect(rest).not.toHaveProperty('draftReady');
+    expect(rest).not.toHaveProperty('nextFilePage');
+    expect(resolve.mock.calls.flatMap(([paths]) => paths)).toHaveLength(87);
+    expect(await (await read(`${path}?files=2`)).json()).toEqual(rest);
+  }
+);
+
+test('older starters can follow every hidden crest page without a snapshot parameter', async () => {
+  const { read, path, variants, resolve } = draft(500);
+  for (const row of variants.slice(0, -7)) {
+    row.linked = false;
+  }
+  const files = [];
+  for (let page = 1; page <= 7; page++) {
+    const response = await read(`${path}?files=${page}`);
+    const data = (await response.json()) as { files: object; nextFilePage?: number };
+    files.push(...Object.keys(data.files));
+    expect(data.nextFilePage).toBe(page < 7 ? page + 1 : undefined);
+  }
+  expect(resolve.mock.calls.map(([paths]) => paths.length)).toEqual([7, 96, 96, 96, 96, 96, 13]);
+  expect(new Set(files).size).toBe(500);
+});
+
+test('a missing linked crest delays early opening until a complete retry', async () => {
+  const { read, path, variants, resolve } = draft(84);
+  variants.slice(1).forEach((row) => {
+    row.linked = false;
+  });
+  resolve.mockResolvedValueOnce({});
+  const first = await read(`${path}?files=1`);
+  const partial = await first.json();
+  expect(partial).toHaveProperty('nextFilePage', 2);
+  expect(partial).not.toHaveProperty('draftReady');
+  const retry = await read(`${path}?files=1`);
+  expect(retry.headers.get('X-Public-Cache')).toBe('miss');
+  expect(await retry.json()).toHaveProperty('draftReady', true);
+});
+
+test.each([
+  { linked: 7, hidden: 8 },
+  { linked: 0, hidden: 84 },
+  { linked: 97, hidden: 84 },
+])('ordinary paging stays intact with $linked linked and $hidden hidden crests', async ({ linked, hidden }) => {
+  const { read, path, variants, resolve } = draft(linked + hidden);
+  variants.slice(0, hidden).forEach((row) => {
+    row.linked = false;
+  });
+  const first = await read(`${path}?files=1`);
+  expect(await first.json()).not.toHaveProperty('draftReady');
+  expect(resolve.mock.calls[0]![0]).toHaveLength(Math.min(96, variants.length));
+});
+
+test('an older catalogue-order snapshot cannot select a page of hidden crests', async () => {
+  const { read, path, variants, resolve } = draft(84);
+  variants.slice(1).forEach((row) => {
+    row.linked = false;
+  });
+  const old = await sha256Hex(await (await read(path)).bytes());
+  const first = (await (await read(`${path}?files=1`)).json()) as { fileSnapshot: string };
+  expect(first.fileSnapshot).not.toBe(old);
+  expect((await read(`${path}?files=2&snapshot=${old}`)).status).toBe(409);
+  expect(resolve).toHaveBeenCalledTimes(1);
+});
 
 test('six pages of files and the plain draft share one snapshot and one pass over the faction catalogue', async () => {
   const { read, fetcher, path, resolve, variants } = draft(500);

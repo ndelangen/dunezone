@@ -249,7 +249,22 @@ function Lettering.toggleNames(play, color)
     end
 end
 
-function Lettering.start(play, preload)
+-- Fit missing blocks into the deal's existing wait. A reveal or reload
+-- supersedes any placements still waiting for their frame.
+local revision = 0
+local function place(blocks, frames, prepare)
+    revision = revision + 1
+    local current = revision
+    for i, data in ipairs(blocks) do
+        local delay = math.floor((i - 1) * math.min(1, frames / #blocks))
+        local function spawn()
+            if revision == current then prepare(spawnObjectData({data=data})) end
+        end
+        if delay == 0 then spawn() else Wait.frames(spawn, delay) end
+    end
+end
+
+function Lettering.start(play, preload, frames)
     local existing, origins = {}, {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
@@ -262,9 +277,16 @@ function Lettering.start(play, preload)
         local id = tag:match("^dz:letters:(%d+)$")
         if id then existing[tonumber(id)] = piece end
     end
-    local hidden, y = nameView(play)
+    local _, y = nameView(play)
     local x, z = 0, 0
     if preload then x, y, z = table.unpack(Motion.below) end
+    local function prepare(piece)
+        local hidden = nameView(play)
+        piece.attachInvisibleHider("dz:names", #hidden > 0, hidden)
+        if preload then Tabletop.onlyFor(piece) else piece.setInvisibleTo({}) end
+        piece.interactable = false
+    end
+    local missing = {}
     local children, batch, refit = {}, 0, false
     local function add()
         batch = batch + 1
@@ -273,18 +295,16 @@ function Lettering.start(play, preload)
         -- batches with a name that needed more clearance, once per save.
         if piece and not refit then
             piece.setPosition({x, y, z})
+            prepare(piece)
         else
             if piece then piece.destruct() end
-            piece = spawnObjectData({data = {
+            missing[#missing+1] = {
                 Name = "BlockSquare", Locked = true, Tooltip = false, Sticky = false, DragSelectable = false,
                 GMNotes = "dz:letters:" .. batch, ChildObjects = children,
                 Transform = {posX = x, posY = y, posZ = z, rotX = 0, rotY = 0, rotZ = 0,
                     scaleX = 1, scaleY = 1, scaleZ = 1}
-            }})
+            }
         end
-        piece.attachInvisibleHider("dz:names", #hidden > 0, hidden)
-        if preload then Tabletop.onlyFor(piece) else piece.setInvisibleTo({}) end
-        piece.interactable = false
         children, refit = {}, false
     end
     for i, label in ipairs(play.labels) do
@@ -306,6 +326,7 @@ function Lettering.start(play, preload)
         end
         if #children >= 50 or i == #play.labels then add() end
     end
+    place(missing, preload and frames or 0, prepare)
     play.insetLabels = 2
 end
 return Lettering

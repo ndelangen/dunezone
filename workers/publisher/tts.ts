@@ -8,7 +8,7 @@ import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 import type { TtsQuery } from './tts-data';
-import { withTtsFiles } from './tts-files';
+import { MAX_TTS_FILE_PAGES, withTtsFiles } from './tts-files';
 import type { TtsFileSources } from './tts-files';
 import { cancelBody, readTarget, refusal, serveRead, TTS_HEADERS } from './tts-media';
 
@@ -199,7 +199,11 @@ async function filePage(
 ) {
   const { url, bucket, cache } = store;
   const bytes = await base.bytes();
-  const snapshot = await sha256Hex(bytes);
+  /* A pin covers the page order too. Older edges grouped crests in catalogue order. */
+  const digest = await sha256Hex(bytes);
+  const snapshot = url.pathname.startsWith('/api/tts/v1/rulesets/')
+    ? await sha256Hex(new TextEncoder().encode(`linked-families-v1:${digest}`))
+    : digest;
   const pin = url.searchParams.get('snapshot');
   if (page > 1 && pin !== null && pin !== snapshot) {
     return refusal(409);
@@ -247,7 +251,7 @@ export async function handleTtsRequest(
     () => target.seconds
   );
   const page = Number(url.searchParams.get('files'));
-  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : 32;
+  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : MAX_TTS_FILE_PAGES;
   const include = url.pathname.endsWith('.json') && Number.isInteger(page) && page >= 1 && page <= last;
   if (fileSources && response.ok && include) {
     const store = { url, cache, bucket: env.ASSET_BUCKET };

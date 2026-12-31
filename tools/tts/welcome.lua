@@ -53,6 +53,16 @@ function Welcome.message(message)
     if status and not status.isDestroyed() then status.TextTool.setValue(message) end
 end
 
+function Welcome.loading(label)
+    if heading and not heading.isDestroyed() then
+        heading.TextTool.setValue(label or (active and active.catalogue and "Choose a ruleset" or "Rulesets unavailable"))
+    end
+    for _, item in pairs(entries) do
+        if not item.object.isDestroyed() then item.object.interactable = not label end
+    end
+    if scope and not scope.isDestroyed() then scope.interactable = not label end
+end
+
 function Welcome.reading(title)
     if not active or active.busy then return end
     for _, piece in ipairs({sign, heading}) do
@@ -122,7 +132,7 @@ local function ruleset(rule, index, x, z, delay)
         o.setRotation({-18*(1-t),item.yaw,0})
     end, function()
         o.setLock(false)
-        o.interactable = true
+        o.interactable = not active.busy
     end)
 end
 
@@ -183,6 +193,7 @@ function Welcome.create(s)
     end
     if count == 0 then
         coin("Flip to reload the catalogue",0,-1.7,0)
+        if s.busy then Welcome.loading("Loading rulesets") end
         return Welcome.message(s.busy and "Reading the catalogue" or "No rulesets ready. Flip the coin to check again.")
     end
     for i = 0,count-1 do
@@ -212,7 +223,9 @@ function Welcome.held(except)
 end
 
 local function returnHome(object, item)
-    Motion.home(object, {item.x,item.y,item.z}, {0,item.yaw or 0,0})
+    Motion.home(object, {item.x,item.y,item.z}, {0,item.yaw or 0,0}, function()
+        if active and not object.isDestroyed() then object.interactable = not active.busy end
+    end)
 end
 
 local function choose(s, item, color, direction)
