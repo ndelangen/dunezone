@@ -15,7 +15,12 @@ const limiter = new RateLimiter(components.rateLimiter, {
 
 /** Keeps a player's feedback for the developer and opens a public GitHub issue with its words. Only an admin can read who sent it. */
 export const send = mutation({
-  args: { kind: feedbackKindValidator, text: v.string() },
+  args: {
+    kind: feedbackKindValidator,
+    text: v.string(),
+    /** Sent by a Panel that told the player the words become public; a page from before that keeps them private. */
+    public: v.optional(v.literal(true)),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
@@ -32,7 +37,9 @@ export const send = mutation({
       sent_by: userId,
       created_at: Date.now(),
     });
-    await ctx.scheduler.runAfter(0, internal.playFeedbackIssues.open, { feedbackId });
+    if (args.public) {
+      await ctx.scheduler.runAfter(0, internal.playFeedbackIssues.open, { feedbackId });
+    }
     return null;
   },
 });

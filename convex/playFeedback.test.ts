@@ -81,10 +81,19 @@ test('a message becomes a GitHub issue: the Worker reads it once with its claim,
     taken.push(await t.mutation(api.playFeedbackIssues.take, request));
     return Response.json({ issueUrl: ISSUE });
   });
-  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.' });
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
   await t.finishAllScheduledFunctions(() => vi.runAllTimers());
   expect(taken).toEqual([null, { kind: 'idea', text: 'A second board.', sentAt: expect.any(Number) }, null]);
   await expect(admin.query(api.playFeedback.list, firstPage)).resolves.toMatchObject({ page: [{ issueUrl: ISSUE }] });
+});
+
+test('a page that promised privacy keeps the message off GitHub', async () => {
+  const { t, player } = await people();
+  const worker = vi.fn();
+  vi.stubGlobal('fetch', worker);
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'Between us.' });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(worker).not.toHaveBeenCalled();
 });
 
 test('an issue that was not confirmed is asked for again, a bounded number of times', async () => {
@@ -92,7 +101,7 @@ test('an issue that was not confirmed is asked for again, a bounded number of ti
   const { t, player, admin } = await people();
   const worker = vi.fn(async () => new Response(null, { status: 429 }));
   vi.stubGlobal('fetch', worker);
-  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.' });
+  await player.mutation(api.playFeedback.send, { kind: 'idea', text: 'A second board.', public: true });
   await t.finishAllScheduledFunctions(() => vi.runAllTimers());
   expect(worker).toHaveBeenCalledTimes(5);
   const { page } = await admin.query(api.playFeedback.list, firstPage);

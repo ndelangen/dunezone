@@ -103,22 +103,39 @@ export async function createPlayIssue(token: string, { prefix, title, body, labe
     throw new Error('GitHub did not confirm the issue.');
   }
   const issue = issueSchema.parse(await response.json());
+  /* The issue exists either way, and a caller that took this for a failure could open it twice. */
   if (!issue.labels.some((entry) => entry.name === label)) {
-    throw new Error('GitHub did not confirm the report label.');
+    console.warn(JSON.stringify({ event: 'play-issue-unlabelled', issue: issue.html_url }));
   }
   return issue.html_url;
 }
 
-/** The recent issue that carries a marker, or null when there is none; throws when GitHub does not say. */
+const PAGE_SIZE = 100;
+const PAGE_LIMIT = 10;
+
+/** The issue since a moment that carries a marker, or null when there is none; throws when GitHub does not say for certain. */
 export async function findPlayIssue(token: string, sought: { label: string; marker: string; since: number }) {
-  const response = await github(
-    `/repos/${BUG_REPORT_REPOSITORY}/issues?state=all&labels=${sought.label}&since=${encodeURIComponent(new Date(sought.since).toISOString())}&per_page=100&sort=created&direction=desc`,
-    token
-  );
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error('GitHub did not list the issues.');
+  const since = encodeURIComponent(new Date(sought.since).toISOString());
+  for (let page = 1; page <= PAGE_LIMIT; page += 1) {
+    const response = await github(
+      `/repos/${BUG_REPORT_REPOSITORY}/issues?state=all&labels=${sought.label}&since=${since}&per_page=${PAGE_SIZE}&page=${page}&sort=created&direction=desc`,
+      token
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('GitHub did not list the issues.');
+    }
+    const entries = z.array(z.unknown()).parse(await response.json());
+    /* The list also holds pull requests with the label, which do not read as issues. */
+    const found = entries
+      .map((entry) => issueSchema.safeParse(entry).data)
+      .find((issue) => issue?.body?.includes(sought.marker));
+    if (found) {
+      return found.html_url;
+    }
+    if (entries.length < PAGE_SIZE) {
+      return null;
+    }
   }
-  const issues = z.array(issueSchema).parse(await response.json());
-  return issues.find((issue) => issue.body?.includes(sought.marker))?.html_url ?? null;
+  throw new Error('GitHub lists too many issues to search.');
 }

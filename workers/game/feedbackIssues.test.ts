@@ -17,12 +17,7 @@ const ISSUE = 'https://github.com/ndelangen/dunezone/issues/7';
 const issue = (body: string) => ({ html_url: ISSUE, labels: [{ name: FEEDBACK_LABEL }], body });
 
 function ask(body: unknown = wanted) {
-  const text = JSON.stringify(body);
-  return new Request(`https://dune.zone${FEEDBACK_ISSUE_PATH}`, {
-    method: 'POST',
-    headers: { 'Content-Length': String(text.length) },
-    body: text,
-  });
+  return new Request(`https://dune.zone${FEEDBACK_ISSUE_PATH}`, { method: 'POST', body: JSON.stringify(body) });
 }
 
 /* GitHub as the route sees it: a token, the labelled issues so far, and an answer to a new one. */
@@ -33,7 +28,8 @@ function github(existing: unknown[], created: () => Response = () => Response.js
       return Response.json({ token: 'installation' }, { status: 201 });
     }
     if (init.method === 'GET') {
-      return Response.json(existing);
+      const page = Number(new URL(url).searchParams.get('page'));
+      return Response.json(existing.slice((page - 1) * 100, page * 100));
     }
     posted.push(JSON.parse(init.body as string));
     return created();
@@ -68,10 +64,19 @@ test('opens a labelled issue with the words made safe', async () => {
 });
 
 test('answers with the issue an earlier try opened instead of opening another', async () => {
-  const posted = github([issue('text <!-- dunezone-play-feedback:feedback1 -->')]);
+  const pullRequest = { ...issue(''), html_url: 'https://github.com/ndelangen/dunezone/pull/8' };
+  const newer = Array.from({ length: 100 }, () => pullRequest);
+  const posted = github([...newer, issue('text <!-- dunezone-play-feedback:feedback1 -->')]);
   const response = await handleFeedbackIssue(ask(), FEEDBACK_ISSUE_PATH, env, take('Again.'));
   await expect(response?.json()).resolves.toEqual({ issueUrl: ISSUE });
   expect(posted).toHaveLength(0);
+});
+
+test('counts an issue GitHub left unlabelled as opened, so it is not opened twice', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  github([], () => Response.json({ ...issue(''), labels: [] }, { status: 201 }));
+  const response = await handleFeedbackIssue(ask(), FEEDBACK_ISSUE_PATH, env, take('Hello.'));
+  expect(response?.status).toBe(200);
 });
 
 test('opens nothing without a claim the backend knows, or for a malformed request', async () => {

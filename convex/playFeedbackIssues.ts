@@ -54,34 +54,26 @@ export const open = internalAction({
   args: { feedbackId: v.id('play_feedback'), attempt: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const attempt = args.attempt ?? 0;
     const claim = playCredential();
     const wanted = await ctx.runMutation(internal.playFeedbackIssues.prepare, {
       feedbackId: args.feedbackId,
       claimDigest: await playCredentialDigest(claim),
+      attempt: args.attempt ?? 0,
     });
-    if (!wanted) {
-      return null;
-    }
-    const issueUrl = await requestIssue(args.feedbackId, claim);
+    const issueUrl = wanted ? await requestIssue(args.feedbackId, claim) : null;
     if (issueUrl) {
       await ctx.runMutation(internal.playFeedbackIssues.settle, { feedbackId: args.feedbackId, issueUrl });
-      return null;
-    }
-    const delay = RETRY_DELAYS_MS[attempt];
-    if (delay !== undefined) {
-      await ctx.scheduler.runAfter(delay, internal.playFeedbackIssues.open, {
-        feedbackId: args.feedbackId,
-        attempt: attempt + 1,
-      });
     }
     return null;
   },
 });
 
-/** Stores the claim the Worker will present. False when the message is gone or already has its issue. */
+/**
+ * Stores the claim the Worker will present, and books the next try before this one starts, so a try that dies halfway is still followed by another.
+ * False when the message is gone or already has its issue, which also ends the tries.
+ */
 export const prepare = internalMutation({
-  args: { feedbackId: v.id('play_feedback'), claimDigest: v.string() },
+  args: { feedbackId: v.id('play_feedback'), claimDigest: v.string(), attempt: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const feedback = await ctx.db.get('play_feedback', args.feedbackId);
@@ -89,6 +81,13 @@ export const prepare = internalMutation({
       return false;
     }
     await ctx.db.patch('play_feedback', feedback._id, { issue_claim: args.claimDigest });
+    const delay = RETRY_DELAYS_MS[args.attempt];
+    if (delay !== undefined) {
+      await ctx.scheduler.runAfter(delay, internal.playFeedbackIssues.open, {
+        feedbackId: feedback._id,
+        attempt: args.attempt + 1,
+      });
+    }
     return true;
   },
 });

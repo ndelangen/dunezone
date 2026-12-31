@@ -11,6 +11,7 @@ import {
 } from './bugReportGithub';
 import type { BugReportSecrets } from './bugReportGithub';
 import { gameHttpClient } from './gameHttpClient';
+import { json, readRequest } from './roomHttp';
 
 /* The request is two short identifiers. */
 const BODY_LIMIT = 512;
@@ -19,11 +20,8 @@ const LINE_LENGTH = 100;
 type FeedbackMessage = { kind: FeedbackKind; text: string; sentAt: number };
 type TakeFeedback = (feedbackId: string, claim: string) => Promise<FeedbackMessage | null>;
 
-const answer = (status: number, body: Record<string, string>) =>
-  Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-
 /* Never a 5xx, which would itself become a Workers issue; the backend tries again on any refusal. */
-const tryLater = () => answer(429, { error: 'The issue was not confirmed. Try again later.' });
+const tryLater = () => json({ error: 'The issue was not confirmed. Try again later.' }, 429);
 
 const feedbackMarker = (feedbackId: string) => `<!-- dunezone-play-feedback:${feedbackId} -->`;
 
@@ -33,15 +31,6 @@ const wrapped = (text: string) =>
     .split('\n')
     .map((line) => line.replaceAll(new RegExp(`(.{1,${LINE_LENGTH}})(?:\\s+|$)`, 'gu'), '$1\n').trimEnd())
     .join('\n');
-
-async function requestedFeedback(request: Request) {
-  if (Number(request.headers.get('Content-Length') ?? Number.POSITIVE_INFINITY) > BODY_LIMIT) {
-    await request.body?.cancel();
-    return null;
-  }
-  const body: unknown = await request.json().catch(() => null);
-  return feedbackIssueRequestSchema.safeParse(body).data ?? null;
-}
 
 /* Looks for an issue an earlier try may have opened before its answer got lost, and opens one only when there is none. */
 async function openIssue(env: BugReportSecrets, feedbackId: string, message: FeedbackMessage): Promise<string> {
@@ -84,9 +73,9 @@ export async function handleFeedbackIssue(
   if (request.method !== 'POST') {
     return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store' } });
   }
-  const wanted = await requestedFeedback(request);
+  const wanted = await readRequest(request, feedbackIssueRequestSchema, BODY_LIMIT);
   if (!wanted) {
-    return answer(400, { error: 'Invalid request.' });
+    return json({ error: 'Invalid request.' }, 400);
   }
   if (!bugReportConfigured(env)) {
     return tryLater();
@@ -94,9 +83,9 @@ export async function handleFeedbackIssue(
   try {
     const message = await take(wanted.feedbackId, wanted.claim);
     if (!message) {
-      return answer(401, { error: 'Unknown claim.' });
+      return json({ error: 'Unknown claim.' }, 401);
     }
-    return answer(200, { issueUrl: await openIssue(env, wanted.feedbackId, message) });
+    return json({ issueUrl: await openIssue(env, wanted.feedbackId, message) }, 200);
   } catch (error) {
     console.warn(
       JSON.stringify({ event: 'feedback-issue-failed', error: error instanceof Error ? error.message : 'unknown' })

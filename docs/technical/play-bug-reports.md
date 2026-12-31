@@ -99,7 +99,8 @@ schedules `playFeedbackIssues.open`, which asks the Game Worker at `POST /__play
 open the issue. The request holds only the message's ID and a random claim. The Worker reads the
 message from Convex with that claim (`playFeedbackIssues.take`), which works once, so the route
 needs no shared secret and nobody else can have an issue opened. Convex never tells the Worker who
-sent the message.
+sent the message. A page from before the Panel said the words become public sends no `public` flag, and
+its message stays in Convex only.
 
 The issue is titled `[Feedback]`, labelled `player-feedback`, and holds the message as preformatted
 text with credentials and email addresses redacted. Before it opens one, the Worker looks for an
