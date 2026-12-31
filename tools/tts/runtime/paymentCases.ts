@@ -1,3 +1,4 @@
+import type { StarterSettings } from '../starterSettings';
 import { wrap } from './animation';
 import { hasHolder } from './hands';
 import { busy } from './motion';
@@ -10,7 +11,7 @@ import { vector } from './vector';
 type Point = { x: number; z: number };
 type Services = Pick<ReturnType<typeof createTableKit>, 'pieces' | 'table' | 'seats' | 'delivery'>;
 type Confirm = (this: void, delivered: number) => void;
-export type BankSettings = { bankX: number; bankZ: number; bankRadius: number; spiceSpawnMax: number };
+export type BankSettings = Pick<StarterSettings, 'bankX' | 'bankZ' | 'bankRadius' | 'spiceSpawnMax'>;
 
 const bankTag = 'dz:bank';
 const spiceTag = 'dz:spice';

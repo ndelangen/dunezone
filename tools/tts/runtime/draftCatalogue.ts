@@ -1,15 +1,7 @@
 import { familyOf } from '../../../src/shared/play/draftFamily';
+import type { TtsDraftFaction as DraftRow } from '../../../src/shared/play/ttsDraft';
 import { asciiWords } from './label';
 
-export type DraftRow = {
-  id: string;
-  familyId?: string;
-  slug: string;
-  name: string;
-  published?: boolean;
-  linked?: boolean;
-  token?: string | null;
-};
 type Choice = { id: string; enabled: boolean };
 type Family<T> = { rows: T[]; linked: boolean; enabled: boolean; index: number };
 type ByKey<T> = Partial<Record<string, T>>;

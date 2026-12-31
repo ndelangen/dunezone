@@ -1,8 +1,11 @@
-type Mark = { image: string; ratio: number };
-type Marks = Record<string, Mark>;
-export type BidKind = 'title' | 'price' | 'action';
+import type { StarterSettings } from '../starterSettings';
+
+type Letters = StarterSettings['bidLetters'];
+export type BidKind = keyof Letters;
+type Marks = Letters[BidKind];
+type Mark = Marks[string];
 type Services = {
-  letters: Record<BidKind, Marks>;
+  letters: Letters;
   url: (this: void, path: string) => string;
 };
 

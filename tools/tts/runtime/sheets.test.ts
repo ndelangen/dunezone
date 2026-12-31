@@ -1,5 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
+import type { Faction } from './draftSearch';
 import { createSheets } from './sheets';
 import { currentUrl, draftUrl, savedId } from './sheetUrls';
 
@@ -9,10 +10,12 @@ const url = 'https://dune.zone' + path;
 
 test('a draft accepts a cache key only for its own published sheet', () => {
   const edition = '?v=A9.~_%-';
-  expect(draftUrl({ id })).toBe(url);
+  const legacy: Faction = { id, slug: 'atreides', name: 'Atreides', published: true };
+  const noPdf: Faction = { ...legacy, sheet: false };
+  expect(draftUrl(legacy)).toBe(url);
+  expect(draftUrl(noPdf)).toBeUndefined();
   expect(draftUrl({ id, sheet: path + edition })).toBe(url + edition);
   for (const sheet of [
-    false,
     path,
     path + '?v=',
     url + edition,

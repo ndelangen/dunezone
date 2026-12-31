@@ -1,4 +1,5 @@
 import { startingTreacheryCards } from '../../../src/shared/factions/treacheryCards';
+import type { StarterSettings } from '../starterSettings';
 import { stripMarkup } from './label';
 import type { createOpeningCards } from './openingCards';
 import type { Sources } from './openingSources';
@@ -24,11 +25,7 @@ export type Kit = {
   definition: { data: { rules: { treacheryCount?: number }; leaders: unknown[]; extraPhases?: Declaration[] } };
 };
 
-type Rules = {
-  traitorsPerPlayer: number;
-  priority: number;
-  symbols: { traitors: string; forces: string; storm: string };
-};
+type Rules = StarterSettings['openingRules'];
 export type Preparation = {
   rules: Rules;
   pieces: Pick<Sources['pieces'], 'cardFaces'>;

@@ -16,7 +16,7 @@ import { normalizeSvg } from '../../src/shared/vectorNormalize';
  */
 export function strongholdFootprints() {
   Object.assign(globalThis, { DOMParser });
-  const result: Record<string, number[][]> = {};
+  const result: Record<string, [number, number][]> = {};
   for (const symbol of ['icon/city', 'icon/seitch', 'decal/metro']) {
     const source = readFileSync(new URL('../../media/vector/' + symbol + '.svg', import.meta.url), 'utf8');
     const shapes = outlineShapes(normalizeSvg(source, linkedomDom), symbol.startsWith('decal/') ? 2 : 6);

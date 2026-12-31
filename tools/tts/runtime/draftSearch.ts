@@ -1,10 +1,10 @@
+import type { TtsDraftFaction as Faction } from '../../../src/shared/play/ttsDraft';
 import { draftCatalogue } from './draftCatalogue';
-import type { DraftRow } from './draftCatalogue';
 import { stripMarkup } from './label';
 import type { createCharacters } from './letterFit';
 
 type Letters = Pick<ReturnType<typeof createCharacters>, 'characters' | 'short'>;
-export type Faction = DraftRow & { variantName?: string; color?: string; sheet?: string };
+export type { Faction };
 type Catalogue = ReturnType<typeof draftCatalogue<Faction>>;
 type Entry = { label: string; edition: string; slug: string };
 export type Family = Catalogue['families'][number] & {

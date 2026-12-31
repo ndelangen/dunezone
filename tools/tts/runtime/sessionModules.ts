@@ -1,3 +1,4 @@
+import type { StarterSettings } from '../starterSettings';
 import { createAuction } from './auction';
 import { createBattle } from './battle';
 import { createBeacon } from './beacon';
@@ -30,33 +31,15 @@ import { createWeather } from './weather';
 import { createWelcome } from './welcome';
 
 type KitOptions = Parameters<typeof createTableKit>[0];
-type AuctionOptions = Parameters<typeof createAuction>[0];
 type OpeningOptions = Parameters<typeof createOpening>[0];
-type Options = Parameters<typeof createTableStations>[1] &
-  Pick<KitOptions, 'letters' | 'unicode'> & {
-    tableFiles: KitOptions['files'];
-    tableSizes: KitOptions['sizes'];
-    sceneryVersion: string;
-    ringRadius: number;
-    rimTints: KitOptions['rim'];
-    wellTints: KitOptions['well'];
-    tanksPad: KitOptions['pad'];
-    planetArt: KitOptions['planets'];
-    defaultPlanetArt: KitOptions['fallback'];
-    stormArt: KitOptions['storm'];
-    strongholdFootprints: KitOptions['footprints'];
-    bidLetters: AuctionOptions['letters'];
-    bidPointer: AuctionOptions['pointer'];
-    setupAxis: number;
-    defaultCovers: readonly string[];
-    guidePages: Parameters<typeof createRulebooks>[1]['guidePages'];
-    math: { random: (this: void, low: number, high?: number) => number };
-    boardFrameSize: number;
-    lastTurn: number;
-    battleSeconds: number;
-    setupTargets: readonly string[];
-    openingRules: OpeningOptions['rules'];
-  };
+type Options = StarterSettings & {
+  tableFiles: KitOptions['files'];
+  tableSizes: KitOptions['sizes'];
+  sceneryVersion: string;
+  defaultPlanetArt: KitOptions['fallback'];
+  unicode: KitOptions['unicode'];
+  math: { random: (this: void, low: number, high?: number) => number };
+};
 
 type Hooks = {
   request: Parameters<typeof createPhase>[0]['request'];

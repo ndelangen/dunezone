@@ -1,3 +1,4 @@
+import type { StarterSettings } from '../starterSettings';
 import { run, shortestTurn, sweep, wrap } from './animation';
 import type { Bid } from './bidHistory';
 import { hasHolder } from './hands';
@@ -5,7 +6,7 @@ import type { DialServices } from './moveDial';
 import { dialData, spawnDialPiece } from './moveDial';
 import { vector } from './vector';
 
-type Pointer = { tip: number; depth: number; start: number; slope: number; timerArcs: readonly number[] };
+type Pointer = StarterSettings['bidPointer'];
 type Services = Pick<DialServices, 'tint' | 'snap'> & {
   pointer: Pointer;
   duration: number;

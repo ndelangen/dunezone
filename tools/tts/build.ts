@@ -25,6 +25,7 @@ import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '.
 import { TABLE_FILE_PREFIX } from '../../src/shared/tableFiles';
 import { luaLicense, runtimeLua } from './compileLua';
 import { seatColors as colors } from './seatColors';
+import type { StarterSettings } from './starterSettings';
 import { strongholdFootprints } from './strongholdFootprints';
 
 const host = {
@@ -57,12 +58,16 @@ const planetArt = Object.fromEntries(
     return [key, { path: resolveAsset(key, 'large'), aspect: width / height }];
   })
 );
+const symbols = Object.fromEntries(
+  [...SETUP_PHASE_TARGETS, ...TABLE_PHASES.filter((step) => step.id === 'storm')].map(({ id, symbol }) => [id, symbol])
+);
+if (!symbols.traitors || !symbols.forces || !symbols.storm) {
+  throw new Error('The TTS starter needs the traitor, troop placement and storm icons.');
+}
 const openingRules = {
   traitorsPerPlayer: TRAITORS_PER_PLAYER,
   priority: DEFAULT_PHASE_PRIORITY,
-  symbols: Object.fromEntries(
-    [...SETUP_PHASE_TARGETS, ...TABLE_PHASES.filter((step) => step.id === 'storm')].map(({ id, symbol }) => [id, symbol])
-  ),
+  symbols: { traitors: symbols.traitors, forces: symbols.forces, storm: symbols.storm },
 };
 const settings = {
   defaultCovers: fallbackCoverPaths,
@@ -89,7 +94,7 @@ const settings = {
   lastTurn: DEFAULT_LAST_TURN,
   battleSeconds: BATTLE_COUNTDOWN_MS / 1000,
   openingRules,
-};
+} satisfies StarterSettings;
 
 /* The save supplies data and native Lua utilities. The compiled entry owns all TTS handlers. */
 const script = [
