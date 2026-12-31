@@ -14,8 +14,8 @@ import type { RulesetCatalogueSort } from '../src/shared/rulesets/catalogueSearc
 import { rulesetCoverThumbUrl } from '../src/shared/rulesets/cover';
 import { rulesetInputSchema } from '../src/shared/rulesets/validation';
 import type { Doc, Id } from './_generated/dataModel';
-import { DECK_CARD } from './assets';
 import { mutation, publicQuery, viewerQuery } from './functions';
+import { DECK_CARD } from './lib/assetReads';
 import {
   ALL_PARTITION,
   catalogueSearchLimit,

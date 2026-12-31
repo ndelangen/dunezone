@@ -5,7 +5,7 @@ import { expect, test } from 'vite-plus/test';
 
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
-import { DECK_CARD } from './assets';
+import { DECK_CARD } from './lib/assetReads';
 
 const at = '2026-10-21T00:00:00.000Z';
 const paginationOpts = { numItems: 12, cursor: null };

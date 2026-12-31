@@ -29,6 +29,8 @@ import { DEFAULT_STORM_DECK_ID } from '../src/shared/rulesets/assetSlots';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { publicationHrefFor } from './assetPublishingStatus';
+import { CARD_DRAWN_TOKEN_TYPES, resolveBackHref, TOKEN_ASSET_TYPES } from './lib/assetBacks';
+import { assetDisplayName } from './lib/assetInput';
 import {
   CONTAINER_KINDS,
   DECK_CARD,
@@ -37,10 +39,7 @@ import {
   membersOf,
   referencedCardbackDeck,
   tokenBackFor,
-} from './assets';
-import { publicQuery } from './functions';
-import { CARD_DRAWN_TOKEN_TYPES, resolveBackHref, TOKEN_ASSET_TYPES } from './lib/assetBacks';
-import { assetDisplayName } from './lib/assetInput';
+} from './lib/assetReads';
 import { resolveBackgrounds } from './lib/backgroundPresets';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
 import { catalogueSearchLimit, catalogueSearchReach, selectCatalogueSearch } from './lib/catalogueOrder';
@@ -49,6 +48,7 @@ import { profileSummaryReader } from './lib/profileSummary';
 import { rulesetBoard } from './lib/rulesetBoard';
 import { RULESET_FACTION_LIMIT } from './lib/rulesetFactionLinks';
 import { listRulesetAssetSlots } from './lib/rulesetSlots';
+import { publicQuery } from './queryAudience';
 
 /*
  * What Play reads of the catalogue when a game captures it or drafts from it.

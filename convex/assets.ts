@@ -3,7 +3,6 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import type { Infer } from 'convex/values';
 import { ConvexError, v } from 'convex/values';
 
-import { NO_DECK_BACK_HREF } from '../src/shared/asset-publishing/fallbacks';
 import {
   isPublicationAssetType,
   PUBLICATION_TARGETS,
@@ -34,7 +33,6 @@ import { internalMutation, mutation, publicQuery, viewerQuery } from './function
 import {
   assertReferenceableDeckCardback,
   assertReferenceableTokenBack,
-  authoredDeckCardback,
   deckCardbackOf,
   resolveBackHref,
   CARD_DRAWN_TOKEN_TYPES,
@@ -44,9 +42,21 @@ import {
 } from './lib/assetBacks';
 import { assetCatalogueOrderOf } from './lib/assetCatalogue';
 import { assertKnownAssetType, assetDisplayName } from './lib/assetInput';
-import { backgroundProjection, resolveBackgrounds } from './lib/backgroundPresets';
+import {
+  BUNDLE_TOKEN,
+  CONTAINER_KINDS,
+  DECK_CARD,
+  CONTAINER_MEMBER_LIMIT,
+  DECKS_PER_CARD_LIMIT,
+  liveAsset,
+  membersOf,
+  presentedAppearance,
+  referencedCardbackDeck,
+  tokenBackFor,
+} from './lib/assetReads';
+import { backgroundProjection } from './lib/backgroundPresets';
 import { listAssetListingRows, readBoardListing } from './lib/boardListing';
-import { listCardbackPresets, presetFromKey } from './lib/cardbackPresets';
+import { listCardbackPresets } from './lib/cardbackPresets';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
 import { listCardFrontPresets } from './lib/cardFrontPresets';
 import {
@@ -161,50 +171,6 @@ async function toListEntry(
       TOKEN_ASSET_TYPES.has(row.type) && isPublicationAssetType(row.type) && tokenBackOf(row.data)?.mode === 'custom'
         ? publishedHref(row.type, publicationFaceId(row._id, 'back'), row.updated_at)
         : null,
-  };
-}
-
-/**
- * Resolve a saved face and its listing data without changing the editor's stored data.
- * A referenced deck uses its target's authored cardback and publication, including the target's cache token.
- * Target reads are memoized within the query, and references are only one level deep.
- * A dangling reference uses the shared no-cardback image and presents `cardback: null` to existing callers.
- */
-async function presentedAppearance(
-  ctx: QueryCtx,
-  row: Doc<'assets'>,
-  deckBacks: Map<Id<'assets'>, Doc<'assets'> | null>,
-  presets: CardbackPresetMemo
-) {
-  const href = ownPublishedFace(row);
-  if (row.type === 'bundle') {
-    return { data: await resolveBackgrounds(ctx, row.data), href };
-  }
-  if (row.type !== 'deck') {
-    return { data: row.data, href };
-  }
-  const cardback = deckCardbackOf(row.data);
-  if (cardback?.mode === 'preset') {
-    const preset = await presetFromKey(ctx, cardback.key, presets);
-    return { data: { ...row.data, cardback: preset?.cardback ?? null }, href: preset?.href ?? null };
-  }
-  if (!cardback || cardback.mode !== 'reference') {
-    return { data: row.data, href };
-  }
-  const targetId = typeof cardback.asset_id === 'string' ? (cardback.asset_id as Id<'assets'>) : null;
-  let target: Doc<'assets'> | null = null;
-  if (targetId) {
-    if (deckBacks.has(targetId)) {
-      target = deckBacks.get(targetId) ?? null;
-    } else {
-      target = await ctx.db.get('assets', targetId);
-      deckBacks.set(targetId, target);
-    }
-  }
-  const composition = target ? authoredDeckCardback(target) : null;
-  return {
-    data: { ...(row.data as Record<string, unknown>), cardback: composition },
-    href: target && composition ? publishedHref('deck', target._id, target.updated_at) : NO_DECK_BACK_HREF,
   };
 }
 
@@ -504,16 +470,6 @@ export const detailPage = publicQuery({
     return { ...related, page: [{ detail, context, items: related.page }] };
   },
 });
-
-/** The live asset at one address; a soft-deleted asset keeps its slug reserved and reads as absent. */
-export async function liveAsset(ctx: QueryCtx, type: string, slug: string) {
-  /* The type is part of the index range, so assets of other types that share the slug are never read. */
-  const holders = await ctx.db
-    .query('assets')
-    .withIndex('by_type_and_slug', (q) => q.eq('type', type).eq('slug', slug))
-    .take(50);
-  return holders.find((candidate) => !candidate.is_deleted) ?? null;
-}
 
 /**
  * Slugs are unique per Asset type (see CONTEXT.md): the slug's job is URL identity and URLs are `/assets/{type}/{slug}`.
@@ -938,49 +894,8 @@ export const setGroup = mutation({
   },
 });
 
-/** The relation kinds this file writes. Both live in one table, distinguished only by this string. */
-export const DECK_CARD = 'deck-card';
-const BUNDLE_TOKEN = 'bundle-token';
-
-/** Which kind a container's membership rows carry, and therefore what it is allowed to hold. */
-export const CONTAINER_KINDS: Record<string, { kind: string; holds: (type: string) => boolean; noun: string }> = {
-  deck: { kind: DECK_CARD, holds: (type) => type.startsWith('card-'), noun: 'cards' },
-  bundle: { kind: BUNDLE_TOKEN, holds: holdsBundleMembership, noun: 'tokens' },
-};
-
 /** Token Asset types, from the module every back rule shares. */
 const TOKEN_TYPES = TOKEN_ASSET_TYPES;
-
-/**
- * The token a given token uses as its backside, or null.
- * Reads the reference from `data.back`.
- * Filters a soft-deleted target at read time rather than cascading on delete, the rule «Deck→card reference mechanism and deletion semantics» set for every kind in this table.
- */
-export async function tokenBackFor(ctx: QueryCtx, data: unknown) {
-  const back = tokenBackOf(data);
-  if (back?.mode !== 'reference' || typeof back.asset_id !== 'string') {
-    return null;
-  }
-  const target = await ctx.db.get('assets', back.asset_id as Id<'assets'>);
-  return target && !target.is_deleted ? target : null;
-}
-
-/**
- * The deck a reference cardback points at, when the target still qualifies;
- * the deck sibling of `tokenBackFor`.
- * Qualification is `authoredDeckCardback`, the same judgement the browse presentation and the resolver apply, so the page cannot call a deck referenced that a tile would call dangling.
- */
-export async function referencedCardbackDeck(ctx: QueryCtx, row: Doc<'assets'>) {
-  if (row.type !== 'deck') {
-    return null;
-  }
-  const cardback = deckCardbackOf(row.data);
-  if (!cardback || cardback.mode !== 'reference' || typeof cardback.asset_id !== 'string') {
-    return null;
-  }
-  const target = await ctx.db.get('assets', cardback.asset_id as Id<'assets'>);
-  return target && authoredDeckCardback(target) ? target : null;
-}
 
 function assertMemberCount(count: number) {
   if (!Number.isInteger(count) || count < 0 || count > 99) {
@@ -1025,9 +940,9 @@ async function requireRoomForMember(
   const held = await ctx.db
     .query('asset_relations')
     .withIndex('by_from_kind', (q) => q.eq('from_asset_id', container._id).eq('kind', rules.kind))
-    .take(DECK_CARD_LIMIT);
-  if (held.length >= DECK_CARD_LIMIT) {
-    throw new ConvexError(`A ${container.type} holds at most ${DECK_CARD_LIMIT} different ${rules.noun}.`);
+    .take(CONTAINER_MEMBER_LIMIT);
+  if (held.length >= CONTAINER_MEMBER_LIMIT) {
+    throw new ConvexError(`A ${container.type} holds at most ${CONTAINER_MEMBER_LIMIT} different ${rules.noun}.`);
   }
 }
 
@@ -1116,33 +1031,6 @@ export async function replaceAssetMembers(
   }
   await ctx.db.patch('assets', containerId, { updated_at: nowIso() });
 }
-
-/** Bounds a deck's composition read; a deck far below this is the ordinary case. */
-export const DECK_CARD_LIMIT = 500;
-
-/**
- * A container's member rows with their counts, soft-deleted members filtered out at read time.
- * The asset page and Play's capture read the same members and project them differently.
- * Editor-scoped: the bulk, many-decks-at-once read the detail and browse pages want is «Build the relation read paths for the asset detail page», which this deliberately does not pre-empt.
- */
-export async function membersOf(ctx: QueryCtx, containerId: Id<'assets'>, kind: string) {
-  const relations = await ctx.db
-    .query('asset_relations')
-    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', containerId).eq('kind', kind))
-    .take(DECK_CARD_LIMIT + 1);
-  const truncated = relations.length > DECK_CARD_LIMIT;
-  const page = truncated ? relations.slice(0, DECK_CARD_LIMIT) : relations;
-  const entries = [];
-  for (const relation of page) {
-    const member = await ctx.db.get('assets', relation.to_asset_id);
-    if (member && !member.is_deleted) {
-      entries.push({ row: member, count: relation.count });
-    }
-  }
-  return { entries, truncated };
-}
-
-export const DECKS_PER_CARD_LIMIT = 100;
 
 /**
  * A deck as a card's membership line cites it.
@@ -1497,51 +1385,6 @@ export const customCardTokens = publicQuery({
   returns: zodToConvex(CustomCardTokenResolution),
   handler: async (ctx, args) => await resolveCustomCardTokens(ctx, args.ids),
 });
-
-/**
- * One deck or token bundle as a summary line cites it: its name, how many pieces it holds and one face to show for it.
- * A deck shows its Cardback, a bundle its first token, with that token's type so the caller cuts it to its shape.
- * Shared with the create page's ruleset preview, which lists what a ruleset puts on the table.
- */
-export async function containerSummary(ctx: QueryCtx, row: Doc<'assets'>) {
-  const kind = CONTAINER_KINDS[row.type]?.kind;
-  if (!kind) {
-    return null;
-  }
-  /* Counted from the relation rows alone, so a summary costs one index range however large the container: a deleted member still counts until it is unlinked. */
-  const relations = await ctx.db
-    .query('asset_relations')
-    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', row._id).eq('kind', kind))
-    .take(DECK_CARD_LIMIT + 1);
-  const truncated = relations.length > DECK_CARD_LIMIT;
-  const counted = truncated ? relations.slice(0, DECK_CARD_LIMIT) : relations;
-  const count = counted.reduce((total, relation) => total + relation.count, 0);
-  if (row.type === 'deck') {
-    const appearance = await presentedAppearance(ctx, row, new Map(), new Map());
-    return { name: nameOf(row), count, truncated, face: appearance.href, faceType: 'deck' };
-  }
-  const first = await firstLiveMember(ctx, counted);
-  return {
-    name: nameOf(row),
-    count,
-    truncated,
-    face: first && isPublicationAssetType(first.type) ? publishedHref(first.type, first._id, first.updated_at) : null,
-    faceType: first?.type ?? 'token-disc',
-  };
-}
-
-const FACE_SCAN_LIMIT = 5;
-
-/* The first member that is not deleted, from a few relations at most, to show as a bundle's face. */
-async function firstLiveMember(ctx: QueryCtx, relations: Doc<'asset_relations'>[]) {
-  for (const relation of relations.slice(0, FACE_SCAN_LIMIT)) {
-    const member = await ctx.db.get('assets', relation.to_asset_id);
-    if (member && !member.is_deleted) {
-      return member;
-    }
-  }
-  return null;
-}
 
 async function linkedBackRow(ctx: QueryCtx, args: { type: string; targetId?: string; referenceId: string }) {
   const ownId = args.targetId ? ctx.db.normalizeId('assets', args.targetId) : null;

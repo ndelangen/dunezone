@@ -35,6 +35,16 @@ export function arcParameters(board: Board, edge: Edge) {
   return { rx, ry, co, si, center, start, delta };
 }
 export function at(board: Board, edge: Edge, t: number): Point {
+  return pointAt(board, edge, t);
+}
+
+/** Sample a boundary including both endpoints. Compute the ellipse once per arc. */
+export function sampleEdge(board: Board, edge: Edge, divisions: number): Point[] {
+  const arc = edge.kind === 'arc' ? arcParameters(board, edge) : undefined;
+  return Array.from({ length: divisions + 1 }, (_, index) => pointAt(board, edge, index / divisions, arc));
+}
+
+function pointAt(board: Board, edge: Edge, t: number, arc?: ReturnType<typeof arcParameters>): Point {
   const a = board.nodes[edge.a],
     b = board.nodes[edge.b];
   if (t === 0) {
@@ -44,7 +54,7 @@ export function at(board: Board, edge: Edge, t: number): Point {
     return b;
   }
   if (edge.kind === 'arc') {
-    const p = arcParameters(board, edge),
+    const p = arc ?? arcParameters(board, edge),
       angle = p.start + p.delta * t;
     const x = p.rx * Math.cos(angle),
       y = p.ry * Math.sin(angle);
