@@ -604,6 +604,41 @@ done
 
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 
+### Check the TTS API
+
+Start TTS 2.0 with AI Assistant Access enabled. From the main menu, run
+`bun run tts:api` in the terminal. The checker starts a single-player session.
+You can also host an empty table with its default hand zones. The checker
+stops before spawning anything if it finds pieces or a custom Global script.
+It uses `~/.tts/tts`. Set `TTS_CLI` if you installed the CLI elsewhere.
+The command prints JSON and exits with an error if the game and the declarations
+disagree. `package.json` pins the [fork](https://github.com/ndelangen/tts-typescript)
+to a commit that combines the [TTS 2.0 types](https://github.com/stevenlafl/tts-typescript/pull/14)
+and the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15).
+Once both land, pin the upstream commit instead. The checker runs from the
+Git checkout because the npm package only ships declarations.
+
+The probe lists the colors and device codes the game exposes. It checks which
+colors identify a single player. It spawns one object at a time, records its
+behaviors and removes it. It checks names from the declarations and the
+installed API docs, and exercises calls such as incrementing a counter and
+reading its new value. These tests cover specific inputs. They can't verify
+every signature or find methods missing from both sources.
+
+Save a snapshot to compare several revisions against the same game. Only the
+first command needs TTS. Run `bun run tts:api --lua` for the offline test
+harness, which checks the declared global methods without spawning objects.
+
+```sh
+bun run tts:api --extract > /tmp/tts-api.json
+bun run tts:api --check /tmp/tts-api.json
+```
+
+The starter uses the 16 regular colors. Black identifies the Game Master.
+Grey covers all spectators, so use `Player.getSpectators()` for that group.
+
+### Table data
+
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker
 caches the catalogue, rulesets, rulebook lists and board manifests for 15 minutes,
 faction kits and assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
