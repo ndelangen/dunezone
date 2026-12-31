@@ -40,6 +40,7 @@ const config: KnipConfig = {
         'scripts/play-load/run.ts',
         /* Node starts the runner. The headless simulator discovers each scenario by filename. */
         'tools/tts/scenarios/run.ts',
+        'tools/tts/scenarios/upgrade.ts',
         'tools/tts/scenarios/*.scenario.ts',
         /* A service worker, registered by its URL from .storybook/storyImages.ts. */
         'workers/storybook/story-images.sw.ts',

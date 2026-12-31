@@ -660,6 +660,12 @@ with Lupa 2.9. It uses synthetic factions and leaves desktop TTS alone.
 node tools/tts/scenarios/run.ts /path/to/tts-simulator "Dune Zone.json" --seed 42 --output test-results/tts-scenarios
 ```
 
+To check compatibility, add `--upgrade-from "Older starter.json"` to that command.
+Five scenarios start on the older script and switch to the new one at the first
+reload. One restores a four-seat draft, accepts a pending trade and continues
+to the traitor deal. Use two fresh starters. The runner works on a temporary
+copy and leaves both files untouched.
+
 In the traitor scenario, Red deals four cards to their own hand. The host
 then deals to everyone. Red must keep the same four cards. The scenario
 checks what each player and a spectator can see, mixes flips and manual

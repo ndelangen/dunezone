@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import type { Piece, Table } from 'tts-simulator';
+import type { Piece, Player, Table } from 'tts-simulator';
 
 import { smokeCatalogue } from './catalogue.ts';
 
@@ -13,19 +13,23 @@ function responses() {
   };
 }
 
-export function startOpening(game: Table) {
-  const players = game.seat('White', 'Red', 'Orange', 'Green', 'Blue', 'Purple');
+export function draft(game: Table, players: readonly [Player, ...Player[]], seats = players.length) {
   const host = players[0];
   const piece = (notes: string) => game.piece({ notes: 'dz:' + notes });
-  game.step('Six players choose KISS and draft a faction each');
+  game.step('Choose KISS and draft one faction per seat');
   game.load(undefined, { responses: responses() });
   game.settle();
   game.expect('JSON.decode(onSave()).stage', 'welcome');
   host.flip(game.piece({ name: 'KISS' }));
   game.settle();
   game.expect('JSON.decode(onSave()).stage', 'draft');
-  piece('hand').expectCount(players.length);
-  for (const [i, player] of players.entries()) {
+  if (seats !== players.length) {
+    host.number(piece('draft:count'), seats);
+    game.settle();
+  }
+  piece('hand').expectCount(seats);
+  const drafters = Array.from({ length: seats }, (_, i) => players[i] ?? host);
+  for (const [i, player] of drafters.entries()) {
     const crest = piece('draft:crest:' + (i + 1));
     if (player === host) {
       player.click(crest);
@@ -37,16 +41,25 @@ export function startOpening(game: Table) {
   host.click(piece('draft:start'));
   game.settle();
   game.expect('JSON.decode(onSave()).stage', 'swap');
+  function confirm() {
+    game.step('Confirm every seat');
+    for (const [i, player] of drafters.entries()) {
+      player.flip(piece('swap:crest:' + (i + 1)));
+      game.settle();
+    }
+    game.expect('#JSON.decode(onSave()).order', seats);
+  }
+  return { piece, host, confirm };
+}
+
+export function startOpening(game: Table) {
+  const players = game.seat('White', 'Red', 'Orange', 'Green', 'Blue', 'Purple');
+  const { host, piece, confirm } = draft(game, players);
   game.expect(
     'JSON.decode(onSave()).seats',
     players.map((player) => player.color)
   );
-  game.step('Each player confirms their seat');
-  for (const [i, player] of players.entries()) {
-    player.flip(piece('swap:crest:' + (i + 1)));
-    game.settle();
-  }
-  game.expect('#JSON.decode(onSave()).order', players.length);
+  confirm();
   return { players, host, piece };
 }
 
