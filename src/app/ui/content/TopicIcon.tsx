@@ -22,6 +22,7 @@ import {
   Image as ImageIcon,
   Info,
   Keyboard,
+  MessageSquareHeart,
   Signature,
   SlidersHorizontal,
   Type,
@@ -87,6 +88,8 @@ const TOPIC_ICON_DEFINITIONS = {
   controls: { kind: 'component', component: SlidersHorizontal },
   /* The keys that play the table, listed in its keyboard shortcuts cheat sheet. */
   keyboard: { kind: 'component', component: Keyboard },
+  /* What a player tells the developer about Play, apart from a bug report. */
+  feedback: { kind: 'component', component: MessageSquareHeart },
   /* The glossary's topics that no editor had named yet: the turn's phases, the map, and the decks. */
   turn: { kind: 'mask', src: '/vector/icon/turn.svg' },
   board: { kind: 'mask', src: '/vector/icon/landscape.svg' },

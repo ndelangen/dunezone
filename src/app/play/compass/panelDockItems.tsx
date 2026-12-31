@@ -42,10 +42,15 @@ const GROUP_OF: Readonly<Record<string, DockGroup>> = {
 };
 
 /*
- * The chats are the chat bar's tokens, the cheat sheet is the bar's key button and ?, and the bug report is the game menu's;
+ * The chats are the chat bar's tokens, the cheat sheet is the bar's key button and ?, and the bug report and the feedback are the game menu's;
  * none is a Panel to discover here.
  */
-const ELSEWHERE: ReadonlySet<string> = new Set([PANEL_INFO.tableChat.key, PANEL_INFO.shortcuts.key, 'report-bug']);
+const ELSEWHERE: ReadonlySet<string> = new Set([
+  PANEL_INFO.tableChat.key,
+  PANEL_INFO.shortcuts.key,
+  PANEL_INFO.feedback.key,
+  'report-bug',
+]);
 
 function docked(panel: CompassPanel) {
   return !panel.player && !ELSEWHERE.has(panel.key);

@@ -29,6 +29,7 @@ const REGION = { width: 960, height: 600 };
 
 sb.mock(import('../src/app/db/core/index.ts'));
 sb.mock(import('../src/app/db/playBugReports.ts'));
+sb.mock(import('../src/app/db/playFeedback.ts'));
 
 /* The parameters are a constant both previews name. The sidebar order lives in `storySort.ts`, which the main config reads. */
 const parameters = {

@@ -61,9 +61,16 @@ test('orders the Panels by kind, keeping the table’s order within a kind', () 
   ]);
 });
 
-test('leaves the chats to the chat bar, the cheat sheet to its key, and the bug report to the game menu', () => {
+test('leaves the chats to the chat bar, the cheat sheet to its key, and the bug report and feedback to the game menu', () => {
   const items = dockItemsOf(
-    [panel('hand'), panel('table-chat'), panel('player:seat-4', { player }), panel('shortcuts'), panel('report-bug')],
+    [
+      panel('hand'),
+      panel('table-chat'),
+      panel('player:seat-4', { player }),
+      panel('shortcuts'),
+      panel('report-bug'),
+      panel('feedback'),
+    ],
     table(),
     closed
   );

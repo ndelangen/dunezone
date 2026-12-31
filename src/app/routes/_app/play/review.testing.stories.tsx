@@ -61,6 +61,11 @@ export const RecallFooter = meta.story({
       })
     );
     await expect(commands()).toHaveLength(0);
+    /* The recall has no Panel for a report or feedback, so the game menu offers neither. */
+    await userEvent.click(page.getByRole('button', { name: 'Game menu' }));
+    await page.findByRole('menuitem', { name: 'Back to the lobby' });
+    await expect(page.queryByRole('menuitem', { name: 'Report a bug' })).toBeNull();
+    await expect(page.queryByRole('menuitem', { name: 'Send feedback' })).toBeNull();
   },
 });
 

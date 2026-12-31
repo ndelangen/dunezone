@@ -180,6 +180,7 @@ import type * as playDiscordNudges from "../playDiscordNudges.js";
 import type * as playDiscordRateLimits from "../playDiscordRateLimits.js";
 import type * as playDiscordVoice from "../playDiscordVoice.js";
 import type * as playDiscordVoiceActions from "../playDiscordVoiceActions.js";
+import type * as playFeedback from "../playFeedback.js";
 import type * as playGameDirectory from "../playGameDirectory.js";
 import type * as playGameNameAvailability from "../playGameNameAvailability.js";
 import type * as playGameNamesTesting from "../playGameNamesTesting.js";
@@ -399,6 +400,7 @@ const fullApi: ApiFromModules<{
   playDiscordRateLimits: typeof playDiscordRateLimits;
   playDiscordVoice: typeof playDiscordVoice;
   playDiscordVoiceActions: typeof playDiscordVoiceActions;
+  playFeedback: typeof playFeedback;
   playGameDirectory: typeof playGameDirectory;
   playGameNameAvailability: typeof playGameNameAvailability;
   playGameNamesTesting: typeof playGameNamesTesting;

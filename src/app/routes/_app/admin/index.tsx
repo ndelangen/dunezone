@@ -95,6 +95,16 @@ function AdminIndex() {
             </Section>
             <Divider />
             <Section
+              title="Player feedback"
+              action={<Anchor renderRoot={(props) => <Link {...props} to="/admin/feedback" />}>Open feedback</Anchor>}
+            >
+              <Text>
+                Read the ideas, praise and annoyances players sent from Play, and delete what is dealt with. Only
+                administrators see them.
+              </Text>
+            </Section>
+            <Divider />
+            <Section
               title="Publication jobs"
               action={
                 <Anchor renderRoot={(props) => <Link {...props} to="/admin/jobs" />}>Open publication jobs</Anchor>

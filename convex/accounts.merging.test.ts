@@ -673,3 +673,25 @@ test("a merge keeps a live video flag over the kept account's answered one, and 
     await expect(ctx.db.get('videos', videoId)).resolves.toMatchObject({ open_flags: 1 });
   });
 });
+
+test('a merge moves the feedback a player sent to the kept account', async () => {
+  const t = setup();
+  roomAcknowledgesCutoffs(t);
+  const source = await account(t, 'source', 'discord');
+  const target = await account(t, 'target', 'google', true);
+  await t.run(async (ctx) => {
+    await ctx.db.insert('play_feedback', {
+      kind: 'idea',
+      text: 'A second board.',
+      sent_by: source.userId,
+      created_at: Date.now(),
+    });
+  });
+  const admin = t.withIdentity({ subject: `${target.userId}|${target.sessionId}` });
+  await admin.mutation(api.accounts.merge, { sourceUserId: source.userId, targetUserId: target.userId });
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  await t.run(async (ctx) => {
+    const feedback = await ctx.db.query('play_feedback').collect();
+    expect(feedback.map((row) => row.sent_by)).toEqual([target.userId]);
+  });
+});
