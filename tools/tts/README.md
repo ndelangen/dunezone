@@ -606,36 +606,41 @@ Check the artwork, physics, multiplayer visibility and save recovery in TTS itse
 
 ### Check the TTS API
 
-Start TTS 2.0 with AI Assistant Access enabled. From the main menu, run
-`bun run tts:api` in the terminal. The checker starts a single-player session.
-You can also host an empty table with its default hand zones. The checker
-stops before spawning anything if it finds pieces or a custom Global script.
-It uses `~/.tts/tts`. Set `TTS_CLI` if you installed the CLI elsewhere.
-The command prints JSON and exits with an error if the game and the declarations
-disagree. `package.json` pins the [fork](https://github.com/ndelangen/tts-typescript)
-to a commit that combines the [TTS 2.0 types](https://github.com/stevenlafl/tts-typescript/pull/14)
-and the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15).
-Once both land, pin the upstream commit instead. The checker runs from the
-Git checkout because the npm package only ships declarations.
+From the TTS 2.0 main menu, enable AI Assistant Access and run `bun run tts:api`.
+The checker starts a single-player game and returns to the main menu when it
+finishes. If a game is already open, the checker stops before spawning anything.
+The copy and paste tests replace the in-game clipboard. Close any external
+editor listening on port 39998. Set `TTS_CLI` to the executable path if it
+differs from `~/.tts/tts` or `~/.tts/tts.exe` on Windows.
 
-The checker compares seat colors, device codes and player actions with the
-running game. It spawns sample objects one at a time, records their behaviors
-and removes them. It checks method names from the declarations and the
-installed API docs, including methods on vectors, colors and Unity components.
-
-It also tests specific calls. For example, `v:heading()` should return three
-numbers and `v:heading("z")` should return one. The checker can't verify every
-signature or find methods missing from both the docs and the declarations.
-It warns you when an older snapshot lacks the newer checks.
-
-Save a snapshot to compare several revisions against the same game. Only the
-first command needs TTS. Run `bun run tts:api --lua` for the offline test
-harness, which checks the declared global methods without spawning objects.
+The command prints JSON and exits with an error if the declarations disagree
+with the results. To compare several revisions, save the report once. Only
+the first command needs TTS.
 
 ```sh
 bun run tts:api --extract > /tmp/tts-api.json
 bun run tts:api --check /tmp/tts-api.json
 ```
+
+The [checker guide](https://github.com/ndelangen/tts-typescript/blob/482ed842cd72e71e57504425cb3b2516de64281c/scripts/README.md)
+explains how to read the report. The checker tries each spawn name, records
+calls and compares the arguments and results with the TypeScript signatures.
+It checks event names against the installed docs. A method can return `false`
+and still match its type. Check `coverage.falseReturns` and `session` before
+drawing conclusions about what happened in the game. The checker samples
+inputs and can miss methods absent from both the docs and the declarations.
+It warns when an older report lacks data for the newer checks.
+
+Use `bun run tts:api --types` to list the declared API names and codes as JSON and
+`bun run tts:api --lua` for the offline tests of global and player methods.
+Neither command needs TTS.
+
+`package.json` pins the [fork](https://github.com/ndelangen/tts-typescript)
+to a commit that combines [TTS 2.0 support](https://github.com/stevenlafl/tts-typescript/pull/14),
+the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15)
+and [typed events, examples and corrections](https://github.com/stevenlafl/tts-typescript/pull/16).
+Once all three land, pin the upstream commit instead. The checker runs from
+the Git checkout because the npm package only ships declarations.
 
 The starter uses the 16 regular colors. Black identifies the Game Master.
 Grey covers all spectators, so use `Player.getSpectators()` for that group.
