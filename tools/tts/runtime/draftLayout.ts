@@ -43,7 +43,10 @@ function place<F>(plan: Plan<F>, tile: Crest<F>) {
 }
 
 /* Keep every pick on this page. Start the slice of other picks 24 places earlier when possible. */
-function pickWindow(picks: readonly Family[], page: number) {
+function visiblePicks<F extends Family>(picks: readonly F[], page: number) {
+  if (picks.length <= maxOffPage) {
+    return picks;
+  }
   let offPage = 0;
   let before = 0;
   for (const family of picks) {
@@ -56,31 +59,32 @@ function pickWindow(picks: readonly Family[], page: number) {
   }
 
   const first = Math.max(0, Math.min(offPage - maxOffPage, before - 24));
-  const count = picks.length - Math.max(0, offPage - maxOffPage);
-  return { first, count };
+  let hidden = 0;
+  return picks.filter((family) => {
+    if (family.page === page) {
+      return true;
+    }
+    hidden++;
+    return hidden > first && hidden <= first + maxOffPage;
+  });
 }
 
 function draw<F extends Family>(draft: Draft<F>, plan: Plan<F>) {
   const picks = draft.families.filter((family) => family.enabled);
   plan.count = picks.length;
-  const { first, count } = pickWindow(picks, draft.page);
+  const visible = visiblePicks(picks, draft.page);
+  const count = visible.length;
   const rows = Math.max(1, Math.ceil(count / 16));
   const columns = Math.max(1, Math.ceil(count / rows));
   const pitch = Math.min(4.32, width / columns, 5.2 / rows);
   const diameter = Math.min(3.5, pitch * 0.86);
-  let hidden = 0;
-  for (const family of picks) {
+  for (const family of visible) {
     const here = family.page === draft.page;
-    if (!here) {
-      hidden++;
-    }
-    if (here || (hidden > first && hidden <= first + maxOffPage)) {
-      const { x, line } = centre(plan.shown, count, columns, pitch);
-      const z = drawZ + ((rows - 1) / 2 - line) * pitch;
-      const key = here ? `crest:${family.slot}` : `pool:${family.rows[0].id}`;
-      plan.shown++;
-      place(plan, { family, key, x, z, diameter, offPage: !here, name: count <= 16 ? plan.shown : undefined });
-    }
+    const { x, line } = centre(plan.shown, count, columns, pitch);
+    const z = drawZ + ((rows - 1) / 2 - line) * pitch;
+    const key = here ? `crest:${family.slot}` : `pool:${family.rows[0].id}`;
+    plan.shown++;
+    place(plan, { family, key, x, z, diameter, offPage: !here, name: count <= 16 ? plan.shown : undefined });
   }
 }
 

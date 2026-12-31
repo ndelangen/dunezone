@@ -41,7 +41,7 @@ function preferred(a: DraftRow, b: DraftRow) {
   return a.slug < b.slug ? -1 : 1;
 }
 
-function groupFamilies<T extends DraftRow>(rows: readonly T[]) {
+function familyRoots(rows: readonly DraftRow[]) {
   const parent: ByKey<string> = {};
   function root(key: string) {
     let next = parent[key];
@@ -64,6 +64,11 @@ function groupFamilies<T extends DraftRow>(rows: readonly T[]) {
     }
   }
 
+  return root;
+}
+
+function groupFamilies<T extends DraftRow>(rows: readonly T[]) {
+  const root = familyRoots(rows);
   const families: Family<T>[] = [];
   const groups: ByKey<Family<T>> = {};
   for (const row of rows) {
@@ -86,18 +91,22 @@ function restoreFamily<T extends DraftRow>(
   lookup: ByKey<{ family: Family<T>; index: number }>
 ) {
   family.rows.sort((a, b) => preferred(a, b));
-  let restored: Choice | undefined;
+  /* Old saves can select several copies. Keep the first enabled edition in preference order. */
+  let firstSaved: number | undefined;
+  let firstEnabled: number | undefined;
   for (let i = 0; i < family.rows.length; i++) {
     const row = family.rows[i];
-    /* Old saves can select several copies. Keep an enabled pick, preferring a linked edition. */
     const choice = choices[row.id];
-    if (choice && (!restored || (choice.enabled && !restored.enabled))) {
-      restored = choice;
-      family.index = i + 1;
+    if (choice) {
+      firstSaved ??= i + 1;
+    }
+    if (choice?.enabled) {
+      firstEnabled ??= i + 1;
     }
     lookup[row.slug] = { family, index: i + 1 };
   }
-  family.enabled = restored?.enabled ?? false;
+  family.index = firstEnabled ?? firstSaved ?? family.index;
+  family.enabled = firstEnabled !== undefined;
 }
 
 export function draftCatalogue<T extends DraftRow>(rows: readonly T[], saved?: { draft?: Choice[] }) {

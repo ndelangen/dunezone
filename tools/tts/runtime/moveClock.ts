@@ -131,8 +131,12 @@ export function createMoveClock(services: Services) {
     dial.draw(elapsed, false);
   }
 
+  function isCurrent(timer: Active | undefined, play: ClockPlay): timer is Active {
+    return timer !== undefined && play.turns === timer.turns;
+  }
+
   function tick(play: ClockPlay, delta?: number) {
-    if (!clock || play.turns !== clock.turns || delta === undefined) {
+    if (!isCurrent(clock, play) || delta === undefined) {
       return;
     }
     if (!clock.dial.hasRim()) {
@@ -153,10 +157,13 @@ export function createMoveClock(services: Services) {
   }
 
   function activeTimer(play: ClockPlay, step: number | undefined, color: PlayerColor) {
-    if (!clock?.turns.movement || play.turns !== clock.turns) {
+    if (!clock?.turns.movement || !isCurrent(clock, play)) {
       return;
     }
-    if (step === play.phaseStep && !play.queue && table.participating(color)) {
+    if (step !== play.phaseStep || play.queue) {
+      return;
+    }
+    if (table.participating(color)) {
       return clock;
     }
   }

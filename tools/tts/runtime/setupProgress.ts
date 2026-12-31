@@ -28,7 +28,8 @@ const barWidth = 324;
 function downloadProgress(job: Job, connection: Connection) {
   const fraction = connection.request?.download_progress ?? 0;
   const status = connection.request?.response_code ?? 0;
-  if (connection.started && (connection.responded || fraction > 0 || status > 0)) {
+  const confirmed = connection.responded || fraction > 0 || status > 0;
+  if (connection.started && confirmed) {
     connection.started();
     connection.started = undefined;
     job.label = 'Loading rulesets';
@@ -36,22 +37,24 @@ function downloadProgress(job: Job, connection: Connection) {
   return fraction;
 }
 
-function display(job: Job) {
-  const elapsed = Math.floor(job.elapsed);
-  const seconds = elapsed % 60;
-  const { connection, completed, total } = job;
-  let count = '';
-  let width = 0;
+function meter(job: Job) {
+  const { connection, completed, total = 0 } = job;
   if (connection) {
     const fraction = downloadProgress(job, connection);
     if (fraction > 0 && fraction <= 1) {
-      count = `${Math.floor(fraction * 100)}%`;
-      width = Math.floor(barWidth * fraction);
+      return { count: `${Math.floor(fraction * 100)}%`, width: Math.floor(barWidth * fraction) };
     }
-  } else if (completed !== undefined && total !== undefined && total > 0) {
-    count = `${completed} / ${total}`;
-    width = Math.floor((barWidth * completed) / total);
+  } else if (completed !== undefined && total > 0) {
+    return { count: `${completed} / ${total}`, width: Math.floor((barWidth * completed) / total) };
   }
+  return { count: '', width: 0 };
+}
+
+function display(job: Job) {
+  const elapsed = Math.floor(job.elapsed);
+  const seconds = elapsed % 60;
+  const { connection } = job;
+  const { count, width } = meter(job);
   return {
     setupHeading: connection?.started ? 'HOST APPROVAL' : 'TABLE SETUP',
     setupClock: `${Math.floor(elapsed / 60)}:${seconds < 10 ? '0' : ''}${seconds}`,
@@ -59,6 +62,15 @@ function display(job: Job) {
     setupCount: count,
     setupFill: String(width),
   };
+}
+
+/* Show host instructions immediately. Skip brief loads and throttle later updates. */
+function refreshDue(job: Job) {
+  if (UI.loading) {
+    return false;
+  }
+  const firstHint = job.connection && !job.shown;
+  return firstHint || job.elapsed >= job.update;
 }
 
 type Fields = ReturnType<typeof display>;
@@ -151,9 +163,7 @@ export function createSetupProgress(prompt: Prompt = tablePrompt) {
       job.total = total;
     }
     job.elapsed += Time.delta_time;
-    /* Show host instructions immediately. Skip brief loads and throttle later updates. */
-    const firstHint = job.connection && !job.shown;
-    if (UI.loading || (job.elapsed < job.update && !firstHint)) {
+    if (!refreshDue(job)) {
       return;
     }
     job.update = job.elapsed + 0.25;

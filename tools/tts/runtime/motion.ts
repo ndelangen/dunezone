@@ -95,6 +95,15 @@ function settle(piece: GObject, move: Destination) {
   piece.interactable = move.interactive;
 }
 
+function destination(piece: GObject, prev?: Flight, position?: Point, rotation?: Point): Destination {
+  return {
+    locked: prev?.locked ?? piece.getLock(),
+    interactive: prev?.interactive ?? piece.interactable !== false,
+    position: position ? xyz(position) : prev?.position,
+    rotation: rotation ? xyz(rotation) : prev?.rotation,
+  };
+}
+
 function begin(piece: GObject, position?: Point, rotation?: Point) {
   if (piece.isDestroyed() || hasHolder(piece.held_by_color)) {
     return;
@@ -104,12 +113,7 @@ function begin(piece: GObject, position?: Point, rotation?: Point) {
   if (prev?.staged) {
     piece.memo = prev.memo;
   }
-  const move: Destination = {
-    locked: prev?.locked ?? piece.getLock(),
-    interactive: prev?.interactive ?? piece.interactable !== false,
-    position: position ? xyz(position) : prev?.position,
-    rotation: rotation ? xyz(rotation) : prev?.rotation,
-  };
+  const move = destination(piece, prev, position, rotation);
   moves.delete(piece);
   hold(piece, id, move);
   return { id, move };
@@ -137,13 +141,18 @@ function startGlide(piece: GObject, move: Destination) {
   return Time?.time !== undefined && piece.isSmoothMoving !== undefined ? Time.time + 4 : undefined;
 }
 
-export function home(
-  piece: GObject,
-  position?: Point,
-  rotation?: Point,
-  done?: Callback,
-  canRelease?: (this: void, piece: GObject) => boolean
-) {
+type ReleaseCheck = (this: void, piece: GObject) => boolean;
+
+function readyToLand(piece: GObject, deadline: number | undefined, canRelease?: ReleaseCheck) {
+  const beforeDeadline = deadline !== undefined && Time.time < deadline;
+  if (beforeDeadline && piece.isSmoothMoving()) {
+    return false;
+  }
+  /* The landing surface can still be downloading after the flight ends. */
+  return !canRelease || canRelease(piece);
+}
+
+export function home(piece: GObject, position?: Point, rotation?: Point, done?: Callback, canRelease?: ReleaseCheck) {
   const flight = begin(piece, position, rotation);
   if (!flight) {
     return;
@@ -154,11 +163,7 @@ export function home(
     if (!active(piece, id, move)) {
       return;
     }
-    /* The landing surface can still be downloading after the flight ends. */
-    if (
-      (deadline !== undefined && Time.time < deadline && piece.isSmoothMoving()) ||
-      (canRelease && !canRelease(piece))
-    ) {
+    if (!readyToLand(piece, deadline, canRelease)) {
       Wait.frames(finish, 2);
       return;
     }
@@ -317,7 +322,10 @@ export function park(piece: GObject) {
   piece.setPosition(below);
   /* A native turn can finish after the script has parked the crest. */
   function check() {
-    if (parking.get(id) === ticket && !piece.isDestroyed() && piece.getPosition().y > -4) {
+    if (parking.get(id) !== ticket || piece.isDestroyed()) {
+      return;
+    }
+    if (piece.getPosition().y > -4) {
       piece.setPosition(below);
     }
   }

@@ -63,7 +63,8 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
   function changed(color: PlayerColor) {
     // Snapshot first. Deleting a key breaks the next link in TypeScriptToLua's Map iterator.
     for (const request of Array.from(requests.values())) {
-      if (color === request.from || color === request.to || !present(request)) {
+      const seatChanged = color === request.from || color === request.to;
+      if (seatChanged || !present(request)) {
         requests.delete(request.from);
       }
     }
@@ -75,7 +76,8 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     const sender = seating.occupant(color);
     const recipient = seating.occupant(target);
     requests.delete(color);
-    if (typeof sender === 'boolean' || from === to || typeof recipient === 'boolean') {
+    const unoccupied = typeof sender === 'boolean' || typeof recipient === 'boolean';
+    if (unoccupied || from === to) {
       return table.notify("Whisper unavailable. Choose another seated player's crest. Ordinary chat is public.", color);
     }
     requests.set(color, { from: color, sender, to: target, recipient, started: Time?.time });
@@ -96,6 +98,21 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     );
   }
 
+  function destination(color: PlayerColor, sender: Sender, request?: Request) {
+    const from = seatOf(seats(), color);
+    if (!request) {
+      return;
+    }
+    const to = seatOf(seats(), request.to);
+    if (from === undefined || to === undefined) {
+      return;
+    }
+    if (staleRequest(request, sender)) {
+      return;
+    }
+    return { from, to, recipient: request.to };
+  }
+
   function deliver(sender: Sender, cancel: boolean, text?: string) {
     const { color } = sender;
     const request = requests.get(color);
@@ -103,9 +120,8 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
       requests.delete(color);
       return table.notify('Whisper cancelled.', color);
     }
-    const from = seatOf(seats(), color);
-    const to = request && seatOf(seats(), request.to);
-    if (!request || from === undefined || to === undefined || staleRequest(request, sender)) {
+    const target = destination(color, sender, request);
+    if (!target) {
       requests.delete(color);
       return table.notify("Whisper not sent. Right-click a player's crest and choose Whisper again.", color);
     }
@@ -114,8 +130,8 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     }
     requests.delete(color);
     const message = chatText(text);
-    printToColor('Whisper from ' + title(from) + '   /   ' + message, request.to);
-    table.notify('Whisper to ' + title(to) + '   /   ' + message, color);
+    printToColor('Whisper from ' + title(target.from) + '   /   ' + message, target.recipient);
+    table.notify('Whisper to ' + title(target.to) + '   /   ' + message, color);
   }
 
   function chat(text: string, sender: Sender) {

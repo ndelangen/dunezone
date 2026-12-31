@@ -42,17 +42,15 @@ function separator(code: number) {
 
 export function asciiWords(text: string) {
   let name = '';
-  let gap = false;
+  let gap = '';
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (separator(code)) {
-      gap = name !== '';
+      gap = name === '' ? '' : ' ';
     } else {
-      if (gap) {
-        name += ' ';
-        gap = false;
-      }
-      name += code >= 65 && code <= 90 ? text[i].toLowerCase() : text[i];
+      const char = text[i];
+      name += gap + (inRange(code, 65, 90) ? char.toLowerCase() : char);
+      gap = '';
     }
   }
   return name;

@@ -192,13 +192,20 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     item.press = { color, x: p.x, z: p.z, at: Time.time };
   }
 
-  function inspect(item: Crest, color: PlayerColor, x: number, z: number) {
+  function inspect(item: Crest, color: PlayerColor, p: Vector) {
+    const x = -layout.sideX;
+    const z = layout.sideZ;
+    const overSheet = Math.abs(p.x - x) <= 4.4 && Math.abs(p.z - z) <= 6.1;
+    if (!overSheet) {
+      return false;
+    }
     home(item);
     const row = variant(item.family);
     kit.sheets.inspect(row, color, { at: vector(x, 1.21, z), yaw: 180, scale: layout.sheetScale }, (ready) => {
       const name = short(row.name, 16) + '   /   ' + short(row.variantName ?? 'Original', 14);
       write('sheet', ready ? name : '');
     });
+    return true;
   }
 
   function drag(s: Draft, item: Crest, p: Vector) {
@@ -218,6 +225,10 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     home(item);
   }
 
+  function canDropCrest(s: Draft, item: Item, color: PlayerColor): item is Crest {
+    return !s.busy && crest(item) && kit.table.participating(color);
+  }
+
   function drop(s: Draft, color: PlayerColor, object: GObject) {
     const item = locate(object);
     if (!item) {
@@ -233,17 +244,15 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
       return home(item);
     }
     const p = object.getPosition();
-    if (s.busy || !crest(item) || !kit.table.participating(color)) {
+    if (!canDropCrest(s, item, color)) {
       return home(item);
     }
     if (table.held()) {
       home(item);
       return message('Set all crests down first.');
     }
-    const x = -layout.sideX;
-    const z = layout.sideZ;
-    if (Math.abs(p.x - x) <= 4.4 && Math.abs(p.z - z) <= 6.1) {
-      return inspect(item, color, x, z);
+    if (inspect(item, color, p)) {
+      return;
     }
     if (clicked(press, color, p)) {
       return change(s, item, !item.family.enabled, 0);
@@ -293,6 +302,25 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     return true;
   }
 
+  function rotateTarget(s: Draft, item: Item, flipped: boolean, step: number): LuaMultiReturn<[string?, number?]> {
+    const key = item.key;
+    if ((key === 'prev' || key === 'next') && s.pages.length === 1) {
+      rotateArrow(s, flipped, step);
+      return $multi();
+    }
+    if (crest(item)) {
+      rotateCrest(s, item, flipped, step);
+      return $multi();
+    }
+    if (key === 'start' && flipped) {
+      return $multi('start');
+    }
+    if (key in controls) {
+      return $multi(key, step);
+    }
+    return $multi();
+  }
+
   function rotate(
     s: Draft,
     object: GObject,
@@ -316,21 +344,7 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     if (key === 'supply' && flipped && s.failedExtra) {
       return $multi(key, 0);
     }
-    if ((key === 'prev' || key === 'next') && s.pages.length === 1) {
-      rotateArrow(s, flipped, step);
-      return $multi();
-    }
-    if (crest(item)) {
-      rotateCrest(s, item, flipped, step);
-      return $multi();
-    }
-    if (key === 'start' && flipped) {
-      return $multi('start');
-    }
-    if (key in controls) {
-      return $multi(key, step);
-    }
-    return $multi();
+    return rotateTarget(s, item, flipped, step);
   }
 
   return {

@@ -226,13 +226,19 @@ export function startDial(art: ReturnType<typeof dialArtwork>, untimed: boolean,
     stroke?.setVectorLines([line]);
   }
 
-  /* At rest TTS replaces only the countdown stroke. In flight the rim carries the whole dial. */
-  function draw(elapsed: number, paused: boolean) {
-    const moving = move !== undefined;
-    if (!moving && !present(stroke)) {
+  function ensureStroke() {
+    if (!present(stroke)) {
       stroke = layer(prefix + 'stroke', angle);
       strokeYaw = angle;
       painted = undefined;
+    }
+  }
+
+  /* At rest TTS replaces only the countdown stroke. In flight the rim carries the whole dial. */
+  function draw(elapsed: number, paused: boolean) {
+    const moving = move !== undefined;
+    if (!moving) {
+      ensureStroke();
     }
     const frame = Math.floor(elapsed * 5);
     const stamp = paused ? -1 - frame : frame;
