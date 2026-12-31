@@ -39,6 +39,8 @@ export type CompassPanel = Readonly<{
   layout: PanelLayout;
   /** The content may peek over the panel's top edge, as the Battle plan's cards do; it then scrolls its own parts. */
   peek?: boolean;
+  /** A pinned slot opens taller for this panel, until the player drags it. */
+  tall?: boolean;
   /** The panel's own buttons, in its title bar ahead of the frame's. */
   actions?: ReactNode;
   /** The places the panel can be opened at, as the Logs Panel's logs: the search finds each by its own name. */
@@ -61,6 +63,7 @@ function flatPanels(panels: readonly TablePanel[]): CompassPanel[] {
       content: item.content,
       layout: item.fill ? 'fill' : item.padding === false ? 'flush' : 'stack',
       peek: item.peek,
+      tall: item.tall,
       actions: item.actions,
       targets: item.targets,
     }))

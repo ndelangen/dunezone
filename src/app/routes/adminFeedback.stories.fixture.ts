@@ -19,6 +19,7 @@ export const playerFeedback = {
         text: 'The spice blow is lovely to watch.\nEverybody at the table went quiet for it.',
         sent_by: sender,
         created_at: hoursAgo(30),
+        issue_url: 'https://github.com/ndelangen/dunezone/issues/1',
       },
       {
         kind: 'friction',

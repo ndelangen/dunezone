@@ -62,8 +62,9 @@ export const RELEASES: Release[] = [
       {
         kind: 'new',
         area: 'Play',
-        text: 'Tell the developer privately what you like, miss or find annoying: pick “Send feedback” in the game menu.',
+        text: 'Tell the developer what you like, miss or find annoying: pick “Send feedback” in the game menu. It joins a public list on GitHub, without your name.',
       },
+      { kind: 'improved', area: 'Play', text: 'A bug report says up front that anyone can read it on GitHub.' },
       { kind: 'improved', area: 'Tools', text: 'Setup explains when the host needs to allow access to dune.zone.' },
       {
         kind: 'improved',

@@ -1,15 +1,15 @@
 import { DurableObject } from 'cloudflare:workers';
 
-import { BUG_REPORT_ERROR_LEVELS } from '../../src/shared/play/bugReports';
+import { BUG_REPORT_ERROR_LEVELS, BUG_REPORT_LABEL } from '../../src/shared/play/bugReports';
 import type { BugReportBrowser, BugReportDescription, BugReportProgress } from '../../src/shared/play/bugReports';
-import { redactReportText } from '../../src/shared/play/reportRedaction';
 import {
   bugReportConfigured,
   bugReportInstallationToken,
   BugReportIssueRejected,
-  createBugReportIssue,
-  findBugReportIssue,
+  createPlayIssue,
+  findPlayIssue,
   reportMarker,
+  safeProse,
 } from './bugReportGithub';
 import type { BugReportSecrets } from './bugReportGithub';
 
@@ -32,12 +32,6 @@ type Report = {
   issue_url: string | null;
   logged: number;
 };
-const safeProse = (value: string) =>
-  redactReportText(value)
-    .replaceAll('@', '@\u200b')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
 
 /**
  * The reporter's browser, screen, graphics and game menu choices, readable in the issue without downloading the export.
@@ -220,7 +214,12 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
       /* Persist before the non-idempotent GitHub POST, so a restart never repeats a possibly successful request. */
       this.setStage(input.requestId, 'creating');
       creating = true;
-      const issueUrl = await createBugReportIssue(token, input.description, body);
+      const issueUrl = await createPlayIssue(token, {
+        prefix: '[Play]',
+        title: input.description,
+        body,
+        label: BUG_REPORT_LABEL,
+      });
       this.setStage(input.requestId, 'complete', issueUrl);
       await this.logCompletion(this.report(input.requestId)!);
     } catch (error) {
@@ -233,7 +232,10 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
   private async reconcile(report: Report) {
     try {
       const token = await bugReportInstallationToken(this.env);
-      const issueUrl = await findBugReportIssue(token, report.export_id, report.created_at - 60_000);
+      const issueUrl = await findPlayIssue(token, {
+        marker: reportMarker(report.export_id),
+        since: report.created_at - 60_000,
+      });
       if (issueUrl) {
         this.setStage(report.id, 'complete', issueUrl);
         await this.logCompletion(this.report(report.id)!);

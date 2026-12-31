@@ -18,7 +18,7 @@ export const Sends = meta.story({
     mocked(sendPlayFeedback).mockResolvedValue(undefined);
   },
   play: async ({ canvas }) => {
-    const send = canvas.getByRole('button', { name: 'Send feedback' });
+    const send = canvas.getByRole('button', { name: 'Send public feedback' });
     await expect(send).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(canvas.getByRole('radio', { name: 'Something I like' }));
     await userEvent.type(canvas.getByRole('textbox', { name: 'What do you like?' }), 'The storm.');
@@ -37,7 +37,7 @@ export const KeepsWhatWasWrittenWhenRefused = meta.story({
   play: async ({ canvas }) => {
     const field = canvas.getByRole('textbox', { name: 'What would you add or change?' });
     await userEvent.type(field, 'A second board.');
-    await userEvent.click(canvas.getByRole('button', { name: 'Send feedback' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Send public feedback' }));
     await expect(await canvas.findByText('Your feedback could not be sent. Try again in a moment.')).toBeVisible();
     await expect(field).toHaveValue('A second board.');
   },
@@ -50,7 +50,7 @@ export const SaysItWaitsForAConnection = meta.story({
     await userEvent.type(canvas.getByRole('textbox', { name: 'What would you add or change?' }), 'A second board.');
     const clock = install({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
     try {
-      canvas.getByRole('button', { name: 'Send feedback' }).click();
+      canvas.getByRole('button', { name: 'Send public feedback' }).click();
       await expect(canvas.queryByText('Waiting for a connection')).toBeNull();
       await clock.tickAsync(6000);
     } finally {
@@ -67,7 +67,7 @@ export const SendsBugsToTheirOwnReport = meta.story({
   play: async ({ args, canvas }) => {
     await userEvent.click(canvas.getByRole('radio', { name: 'Something is broken' }));
     await expect(canvas.queryByRole('textbox')).toBeNull();
-    await expect(canvas.queryByRole('button', { name: 'Send feedback' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Send public feedback' })).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Report a bug' }));
     await expect(args.onReportBug).toHaveBeenCalledOnce();
   },
