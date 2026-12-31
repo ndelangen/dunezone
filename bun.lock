@@ -99,7 +99,7 @@
         "svgo": "4.1.0",
         "svgpath": "2.8.0",
         "three-mesh-bvh": "0.10.1",
-        "tts-types": "github:ndelangen/tts-typescript#cd60c5b13c66858989b30d8cf1a26b30307a2483",
+        "tts-types": "github:ndelangen/tts-typescript#5d345423ee22903c8d7cf6eadce386e8ecfb08dc",
         "typescript": "^6.0.3",
         "typescript-plugin-css-modules": "^5.3.1",
         "typescript-to-lua": "1.37.6",
@@ -2008,7 +2008,7 @@
 
     "tsrs": ["tsrs@7.1.0", "", { "optionalDependencies": { "@tsrs/darwin-arm64": "7.1.0", "@tsrs/darwin-x64": "7.1.0", "@tsrs/linux-arm64-gnu": "7.1.0", "@tsrs/linux-arm64-musl": "7.1.0", "@tsrs/linux-x64-gnu": "7.1.0", "@tsrs/linux-x64-musl": "7.1.0", "@tsrs/win32-arm64": "7.1.0", "@tsrs/win32-x64": "7.1.0" }, "bin": { "tsrs": "./bin/tsrs", "tsrs-lint": "./bin/tsrs-lint" } }, "sha512-6jCusprYTL125HEU/mbIkbNgGSz7WUCS5Hc6hWdRMffyNhJLOp/C0g83wl6To6woL+zIc7PKpHbMWSkQU+1DFA=="],
 
-    "tts-types": ["tts-types@github:ndelangen/tts-typescript#cd60c5b", { "dependencies": { "@typescript-to-lua/language-extensions": "^1.19.0" } }, "ndelangen-tts-typescript-cd60c5b", "sha512-V/MGfze1r4qyGp/l4rSkjcHSTnYovrEqScagZWROEYXpexaUT3vPVDi9IPd/G4Icf13LaX50hUAlA6EXVE5fMQ=="],
+    "tts-types": ["tts-types@github:ndelangen/tts-typescript#5d34542", { "dependencies": { "@typescript-to-lua/language-extensions": "^1.19.0" } }, "ndelangen-tts-typescript-5d34542", "sha512-EOgW3rUna5WsofFAg+MbCAsRE/RKjrr1BnUNt/zQoUVjuBx5bnj+4BLx/s1+Numcmb8UGL1IuL4go/6bA63Xsg=="],
 
     "tunnel": ["tunnel@0.0.6", "", {}, "sha512-1h/Lnq9yajKY2PEbBadPXj3VxsDDu844OnaAo52UVmIzIvwwtBPIuNvkjuzBlTWpfJyUbG3ez0KSBibQkj4ojg=="],
 

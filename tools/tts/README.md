@@ -618,12 +618,15 @@ and the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15).
 Once both land, pin the upstream commit instead. The checker runs from the
 Git checkout because the npm package only ships declarations.
 
-The probe lists the colors and device codes the game exposes. It checks which
-colors identify a single player. It spawns one object at a time, records its
-behaviors and removes it. It checks names from the declarations and the
-installed API docs, and exercises calls such as incrementing a counter and
-reading its new value. These tests cover specific inputs. They can't verify
-every signature or find methods missing from both sources.
+The checker compares seat colors, device codes and player actions with the
+running game. It spawns sample objects one at a time, records their behaviors
+and removes them. It checks method names from the declarations and the
+installed API docs, including methods on vectors, colors and Unity components.
+
+It also tests specific calls. For example, `v:heading()` should return three
+numbers and `v:heading("z")` should return one. The checker can't verify every
+signature or find methods missing from both the docs and the declarations.
+It warns you when an older snapshot lacks the newer checks.
 
 Save a snapshot to compare several revisions against the same game. Only the
 first command needs TTS. Run `bun run tts:api --lua` for the offline test

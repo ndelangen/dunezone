@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { seatColors } from '../../tools/tts/seatColors';
 
-test('the starter uses each regular TTS seat once', () => {
+test('the TTS declarations match the starter seats and observed player action codes', () => {
   const checker = createRequire(import.meta.url).resolve('tts-types/scripts/check-api.cjs');
   const output = execFileSync(process.execPath, [checker, '--types'], { encoding: 'utf8' });
   const api = z
@@ -14,9 +14,11 @@ test('the starter uses each regular TTS seat once', () => {
       seats: z.array(z.string()),
       addressable: z.array(z.string()),
       colors: z.array(z.string()),
+      actions: z.record(z.string(), z.number()),
     })
     .parse(JSON.parse(output));
   expect([...seatColors].sort()).toEqual(api.seats.toSorted());
   expect(api.addressable.toSorted()).toEqual([...api.seats, 'Black'].sort());
   expect(api.colors.toSorted()).toEqual([...api.addressable, 'Grey'].sort());
+  expect(api.actions).toMatchObject({ FlipOver: 5, PickUp: 8, RevealHand: 15, ConcealHand: 16 });
 });
