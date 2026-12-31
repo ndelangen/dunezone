@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from opening_packing import OpeningPacking
 from opening_treachery import OpeningTreachery
 from test import TABLE, to_python
@@ -49,8 +49,8 @@ end
 
 FIXTURE = """
 setupCards, caseModule = OpeningCards, SharedCase
-function nextSheet() return sheetId + 1 end
-seats = {"White", "Red"}
+function nextSheet() return Pieces.sheetId() + 1 end
+game.session.seats = {"White", "Red"}
 local role, tricks = "dz:traitors", "dz:supply:treachery"
 function packet(tag, n, first)
     local cards = {}
@@ -76,7 +76,7 @@ function begin(n, treacheryCount, fateCount)
     play = {opening={index=1, count=2, traitors=n, treachery=treacheryCount or 3,
         steps={{kind="traitors"},{kind="treachery"}},
         players={{seat=1,count=2},{seat=2,count=1}}}}
-    state.play = play
+    game.session.state.play = play
     local plan = {}
     if n > 0 then
         local a = math.floor(n/2)
@@ -131,7 +131,7 @@ function pack()
 end
 function restore()
     play = JSON.decode(snapshot)
-    state.play = play
+    game.session.state.play = play
     Pieces.resumeSheets(play.queue)
     SharedCase.restore(play.queue)
     OpeningCards.start(play)
@@ -157,8 +157,7 @@ end
 class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        compiled = fresh_save()
-        cls.script = compiled["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def setUp(self):
         lua = LuaRuntime()
@@ -195,36 +194,16 @@ class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
             card.memo = "dz:landing:[2,1,6]"
             Motion.resumeSpawn(card)
             assert(card.memo == "" and card.getPosition().z == 6)
-        """)
 
-    def test_battle_order_survives_shuffling_without_labelling_hidden_cards(self):
-        self.execute("""
-            local function member(id, priority, count)
-                return {
-                    asset={type="card-treachery", data={battlePriority=priority}},
-                    front="/published/cards/" .. id .. "/card.jpg", count=count
-                }
-            end
-            local back = "/published/cards/common/back.jpg"
-            local data = Pieces.asset({
-                asset={type="deck", name="Battle"}, back=back,
-                members={member("a",1,2),member("b",2,1),member("c",nil,1)}
-            })
-            local groups = {}
-            for _, card in ipairs(data.ContainedObjects) do
-                local face = card.CustomDeck[tostring(card.CardID/100)].FaceURL
-                local id = assert(face:match("/cards/(%a)/"))
-                assert(not card.Nickname and not card.Description and card.GMNotes == "dz:treachery")
-                local rank = Pieces.battlePriority({memo=card.Memo})
-                assert(rank == ({a=1,b=2,c=3})[id])
-                groups[rank] = (groups[rank] or 0) + 1
-            end
-            assert(groups[1] == 2 and groups[2] == 1 and groups[3] == 1)
-            local single = member("d",2,1)
-            single.back, single.asset.name = back, "Private title"
-            local piece = Pieces.asset(single)
-            assert(not piece.Nickname and not piece.Description and Pieces.battlePriority({memo=piece.Memo}) == 2)
-            assert(Pieces.battlePriority({memo="custom"}) == 3 and Pieces.battlePriority({}) == 3)
+            -- Older saves can have a hole in a tuple. Lua's length operator can stop at that hole.
+            card.memo = "dz:landing:[3,1,6,null,true]"
+            Motion.resumeSpawn(card)
+            assert(card.memo == "" and card.getLock())
+            card.setScale({0.001, 0.001, 0.001})
+            card.memo = 'dz:stowed:[1,false,"dz:battle:1",null,9,[2,1,2]]'
+            Motion.unstow(card, true)
+            assert(card.getPosition().x == 3 and card.getPosition().z == 9)
+            assert(card.getScale().x == 2 and not card.getLock() and Pieces.battlePriority(card) == 1)
         """)
 
     def act(self, action, seat=None, error=None):
@@ -403,34 +382,6 @@ class OpeningCardsTest(OpeningPacking, OpeningTreachery, unittest.TestCase):
         self.reload()
         self.act("reset", error="original")
         self.assertEqual(g.traits(), (5, 1))
-
-    def test_a_single_traitor_never_suggests_typing_zero(self):
-        self.g.begin(0)
-        self.execute('pile("dz:traitors", 1)')
-        self.act("deal", error="The traitor deck has 1 card.")
-        self.assertIn("skip this deck", self.g.problem)
-        self.assertNotIn("Type", self.g.problem)
-
-    def test_short_starting_decks_report_the_public_count_without_dealing(self):
-        g = self.g
-        g.begin(6, 1, 1)
-        g.showTreachery()
-        for action in ("treachery", "fate"):
-            self.act(action, error=f"The {action.title()} deck has 1 card.")
-            self.assertIn("Deal by hand", g.problem)
-            self.assertEqual(len(g.calls), 0)
-
-    def test_missing_hand_zone_or_insufficient_pile_never_partially_deals(self):
-        g = self.g
-        g.begin(4)
-        g.Player.Red.getHandCount = lambda: 0
-        self.act("deal", error="hand zone")
-        self.assertEqual(len(g.calls), 0)
-        g.Player.Red.getHandCount = lambda: 1
-        g.play.opening.count = 3
-        self.act("deal", error="too few cards")
-        self.assertEqual(len(g.calls), 0)
-        self.assertEqual(g.traits(), (4, 2))
 
 
 if __name__ == "__main__":

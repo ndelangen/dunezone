@@ -1,5 +1,5 @@
-import { contains } from '../boards/geometry';
-import type { Board, Point } from '../boards/schema';
+import { contains, nearestFraction } from '../boards/contains';
+import type { Board } from '../boards/schema';
 import { propertyId } from '../boards/schema';
 import { boardPointToTable } from '../boards/tableTerritories';
 import { boardTerritories } from '../boards/territories';
@@ -65,14 +65,9 @@ export function tableTerritories(board: Board): TableTerritory[] {
   return result;
 }
 
-/* Odd-even crossings over every ring, so a ring enclosed in another cuts a hole in it. */
-function insideRings(rings: readonly (readonly Plane[])[], point: Plane): boolean {
-  return contains(rings as Point[][], point as Point);
-}
-
 /** Ring parity keeps a territory enclosed in another out of the one around it. */
 export function territoryContains(territory: TableTerritory, point: Plane): boolean {
-  return insideRings(territory.rings, point);
+  return contains(territory.rings, point);
 }
 
 /** The territory a table point falls in, if any. */
@@ -81,17 +76,18 @@ export function territoryShapeAt(board: Board, point: Plane): TableTerritory | u
 }
 
 /* The point of the territory's border nearest `point`, and how far away it is. */
-function nearestBorder(territory: Pick<TableTerritory, 'rings'>, [x, z]: Plane): { at: Plane; distance: number } {
+function nearestBorder(
+  territory: { rings: readonly (readonly Plane[])[] },
+  point: Plane
+): { at: Plane; distance: number } {
+  const [x, z] = point;
   let best: { at: Plane; distance: number } = { at: [x, z], distance: Infinity };
   for (const ring of territory.rings) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const a = ring[j]!;
       const b = ring[i]!;
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const length = dx * dx + dz * dz;
-      const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length));
-      const at: Plane = [a[0] + t * dx, a[1] + t * dz];
+      const t = nearestFraction(point, a, b);
+      const at: Plane = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
       const distance = Math.hypot(x - at[0], z - at[1]);
       if (distance < best.distance) {
         best = { at, distance };
@@ -158,7 +154,7 @@ function depthsOf(rings: readonly (readonly Plane[])[]): number[] {
   let depths = ringDepths.get(rings);
   if (!depths) {
     const encloses = (other: readonly Plane[], ring: readonly Plane[]) =>
-      ring.filter((corner) => insideRings([other], corner)).length * 2 > ring.length;
+      ring.filter((corner) => contains([other], corner)).length * 2 > ring.length;
     depths = rings.map((ring, i) => rings.filter((other, j) => j !== i && encloses(other, ring)).length);
     ringDepths.set(rings, depths);
   }
@@ -182,11 +178,6 @@ export function shareOutside(territory: Pick<TableTerritory, 'rings'>, [x, z]: P
 /** Whether a stack with a footprint of `radius` rests in the territory: its centre inside, and no more than 30% of it over the outline. */
 export function restsInside(territory: TableTerritory, at: Plane, radius: number): boolean {
   return territoryContains(territory, at) && shareOutside(territory, at, radius) <= MOST_OUTSIDE + 1e-9;
-}
-
-/** Whether a round footprint lies wholly inside the territory, clear of its border. */
-function fitsInside(territory: TableTerritory, at: Plane, radius: number): boolean {
-  return territoryContains(territory, at) && nearestBorder(territory, at).distance >= radius;
 }
 
 /* Moves a footprint the least distance that brings it inside the territory with its clearance, or keeps it where it is. */
@@ -271,8 +262,8 @@ function standoff(point: Plane, obstacle: FitObstacle, tie: number): { clear: nu
       away: distance < 1e-9 ? tieDirection(tie) : [dx / distance, dz / distance],
     };
   }
-  const edge = nearestBorder({ rings: [obstacle.outline as Plane[]] }, point);
-  const inside = insideRings([obstacle.outline], point);
+  const edge = nearestBorder({ rings: [obstacle.outline] }, point);
+  const inside = contains([obstacle.outline], point);
   const sign = inside ? -1 : 1;
   const away: Plane =
     edge.distance < 1e-9
@@ -323,7 +314,7 @@ function clearAt(input: FitInput, at: readonly Spot[], i: number, point: Plane):
   return (
     bodies.every((other, j) => j === i || apart(at[j]!, other.radius)) &&
     obstacles.every((obstacle) => standoff(point, obstacle, i).clear >= radius) &&
-    fitsInside(territory, point, reachOf(input, bodies[i]!.radius) + GAP / 2) &&
+    contains(territory.rings, point, reachOf(input, bodies[i]!.radius) + GAP / 2) &&
     (narrow || restsInside(territory, point, bodies[i]!.radius))
   );
 }
@@ -633,7 +624,7 @@ function narrowInset(part: TableTerritory, radius: number): number {
 
 /** Whether a stack with a footprint of `radius` rests at `at` in a part by the narrow rule: its centre as far inside as the packing keeps it there. */
 export function restsNarrowly(part: TableTerritory, at: Plane, radius: number): boolean {
-  return fitsInside(part, at, narrowInset(part, radius) + GAP / 2);
+  return contains(part.rings, at, narrowInset(part, radius) + GAP / 2);
 }
 
 /**
@@ -670,7 +661,7 @@ export function overlappingSpot(
       )
     );
   const allowed = (point: Plane) =>
-    fitsInside(part, point, inset) &&
+    contains(part.rings, point, inset) &&
     obstacles.every((obstacle, index) => standoff(point, obstacle, index).clear >= radius + GAP / 2) &&
     stacks.every(
       (stack) =>

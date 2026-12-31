@@ -1,6 +1,8 @@
 """Fixture catalogue and gestures shared by the compiled table tests."""
 
 import json
+import subprocess
+from pathlib import Path
 from xml.etree import ElementTree
 
 from lupa.lua52 import lua_type
@@ -13,107 +15,15 @@ SECOND_FACTION = "dz:faction:2"
 FIRST_PURSE = "dz:purse:1"
 SECOND_ORDER = "dz:order:2"
 
-PHASES = {
-    "storm": "icon/storrm_standalone",
-    "spice-blow": "icon/spice-blow_standalone",
-    "choam-charity": "generic/choam",
-    "bidding": "icon/bidding_standalone",
-    "revival": "icon/revival_standalone",
-    "shipment-and-movement": "icon/shipment_disc",
-    "battle": "icon/combat",
-    "spice-collection": "icon/collection_standalone",
-    "mentat-pause": "icon/mentat",
-}
-
-
-def _board(asset):
-    return {
-        **asset, "front": "/published/boards/b/board.jpg", "sectors": [[[0, 0], [1, 1]]],
-        "territories": [
-            {"name": "Hill", "type": "rock", "model": "boards/b/0.obj", "x": 0, "z": 0},
-            {"name": "Valley", "type": "sand", "model": "boards/b/1.obj", "x": 6, "z": 0},
-        ],
-        "labels": [
-            {"name": "Hill", "key": "hill", "x": 0.5, "y": 0.5},
-            {"name": "Valley", "key": "valley", "x": 0.7, "y": 0.5},
-        ],
-        "details": [
-            {"boundaries": [[[-3, -3], [3, -3], [3, 3], [-3, 3], [-3, -3]]], "width": 0.02, "decals": []},
-            {"boundaries": [[[-2, -2], [2, -2], [0, 2], [-2, -2]]], "width": 0.02, "decals": []},
-        ],
-    }
-
-
-def _add_decks(fixtures):
-    # One card per deck exercises the last card without simulating a physics-driven merge.
-    blow = {"amount": 1, "territories": ["valley", "hill"], "boardId": "b", "spots": [[276, 244]]}
-    for role, data in (("storm", {"sectors": 5}), ("spice", {"spiceBlow": blow}), ("treachery", {})):
-        asset = {"type": "deck", "slug": role, "name": role}
-        fixtures["rulesets/r"]["slots"].append({"slot": role, "asset": asset})
-        fixtures["assets/deck/" + role] = {
-            "asset": asset, "back": "/published/cards/test/back.jpg",
-            "members": [{
-                "count": 1, "front": f"/published/cards/test/{role}.jpg",
-                "asset": {"type": "card-" + role, "data": data},
-            }],
-        }
-
-
-def _add_factions(fixtures, variants):
-    extra = {
-        "id": "vote", "label": "Vote", "symbol": "/vector/icon/balance.svg", "before": "storm",
-        "priority": 1, "allPlayersMustBeReady": True,
-    }
-    forecast = {
-        "id": "guess", "label": "Forecast", "type": "prediction", "before": "forces",
-        "symbol": "/vector/icon/mentat.svg",
-    }
-    face = {"side": "front", "name": "Guard", "strength": 0.5, "supportedStrength": 1, "supportCost": 1}
-    for variant in variants:
-        fixtures["factions/" + variant["id"]] = {
-            "token": variant["token"], "tokenBack": variant["token"], "shieldRevision": "d" * 64,
-            "troops": [{"troopId": "t", "front": "/published/faction-troops/v/t.jpg"}],
-            "data": {
-                "rules": {"spiceCount": 3, "treacheryCount": 0, "startText": ""},
-                "leaders": [], "extras": [],
-                "extraPhases": [forecast, extra] if variant["slug"] == "amber" else [],
-                "troops": [{"troopId": "t", "name": "Guards", "count": 4, "faces": [face]}],
-                "themeColor": "#775522",
-            },
-        }
+# Decode a fresh copy for each test. A test can change any nested response.
+_CATALOGUE = subprocess.check_output(["bun", "scenarios/catalogue.ts"], cwd=Path(__file__).resolve().parent)
 
 
 def responses():
-    rule = {"id": "r", "slug": "kiss", "name": "KISS", "ready": True}
-    board = {"id": "b", "slug": "plain", "name": "Plain"}
-    variants = [
-        {
-            "id": name[0].lower() * 32, "slug": name.lower(), "familyId": name, "name": name,
-            "variantName": "Gold", "published": True, "linked": True,
-            "token": f"/published/faction-tokens/{name}/token.jpg",
-        }
-        for name in ("Amber", "Blue")
-    ]
-    phases = [{"id": key, "label": key, "symbol": f"/vector/{icon}.svg"} for key, icon in PHASES.items()]
-    skins = [
-        {"id": "custom", "name": "Test", "front": "/published/custom-board-skins/x/skin.jpg?v=one"},
-        {"id": "other", "name": "Other", "front": "/published/custom-board-skins/y/skin.jpg"},
-    ]
-    fixtures = {
-        "catalogue": {"rulesets": [rule], "phases": phases},
-        "rulesets/r": {
-            "ruleset": rule, "board": {"asset": board, "skins": skins}, "slots": [], "battleDialing": "advanced",
-            "factions": variants + [
-                {**variants[0], "id": "c" * 32, "slug": "amber-silver", "variantName": "Silver"},
-                {**variants[0], "id": "d" * 32, "slug": "jade", "name": "Jade", "familyId": "Jade", "linked": False},
-            ],
-        },
-        "boards/plain": _board(board),
-        "assets/token-disc/spice": {"front": "/published/token-discs/s/spice.jpg"},
-    }
-    _add_decks(fixtures)
-    _add_factions(fixtures, variants)
-    return fixtures
+    return json.loads(_CATALOGUE)
+
+
+PHASES = [phase["id"] for phase in responses()["catalogue"]["phases"]]
 
 
 def to_python(value):

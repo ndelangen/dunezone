@@ -1,7 +1,8 @@
 /* @jsxImportSource @app/widgets/tabletop/three-jsx */
 
 import { factionTokenFaceUp, factionTokenOf } from '@shared/play/factionToken';
-import { handCountGrid, handCountsShowing } from '@shared/play/handCounts';
+import { handCountGrid } from '@shared/play/handCountGrid';
+import { handCountsShowing } from '@shared/play/handCounts';
 import { stormOrder } from '@shared/play/stormSector';
 import { CARD_SLOT_OUTER_SIZE, cardBaySlotPositions } from '@shared/play/tableFurnitureLayout';
 import { playUiColors, withAlpha } from '@shared/uiPalette';

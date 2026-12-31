@@ -7,7 +7,7 @@ from itertools import permutations, product
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, to_python
 
 
@@ -68,8 +68,7 @@ def world_vertices(piece, side):
 class StrikeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + "\nreturn Strike"
+        cls.script = fixture_script() + "\nreturn Strike"
 
     def setUp(self):
         self.lua = LuaRuntime()

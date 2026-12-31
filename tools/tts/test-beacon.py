@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, responses, to_python
 
 
@@ -38,8 +38,7 @@ end
 class BeaconTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + "\nreturn Phase, Beacon, state"
+        cls.script = fixture_script() + "\nreturn Phase, Beacon, game.session, game.events"
 
     def setUp(self):
         self.lua = LuaRuntime()
@@ -58,7 +57,7 @@ class BeaconTest(unittest.TestCase):
 
     def reload(self):
         self.game.discardCallbacks()
-        self.phase, self.beacon, self.state = self.lua.execute(self.script)
+        self.phase, self.beacon, self.session, self.events = self.lua.execute(self.script)
         self.phase.start(self.play)
 
     def parts(self):
@@ -210,9 +209,9 @@ class BeaconTest(unittest.TestCase):
 
     def test_turn_keys_reach_the_battle_coin_only_while_the_beacon_is_idle(self):
         disc = self.show()
-        self.state.play = self.play
+        self.session.state.play = self.play
         requests = []
-        self.phase.request = lambda play, coin, color, delta: requests.append((coin.getGUID(), color, delta))
+        self.events.request = lambda play, coin, color, delta: requests.append((coin.getGUID(), color, delta))
         for spin in (-15, 15):
             self.assertFalse(self.game.tryObjectRotate(disc, spin, 0, "White", 0, 0))
         self.assertEqual(requests, [(self.coin.getGUID(), "White", direction) for direction in (-1, 1)])
@@ -222,7 +221,7 @@ class BeaconTest(unittest.TestCase):
         self.assertEqual(len(requests), 2)
 
     def test_beacon_turns_the_replacement_coin(self):
-        self.state.play = self.play
+        self.session.state.play = self.play
         disc = self.show()
         tag = self.coin.getGMNotes()
         self.coin.destruct()
@@ -230,7 +229,7 @@ class BeaconTest(unittest.TestCase):
         self.coin = self.game.find(tag)
         self.assertEqual(self.assert_over_coin().getGUID(), disc.getGUID())
         requests = []
-        self.phase.request = lambda play, coin, color, delta: requests.append(coin.getGUID())
+        self.events.request = lambda play, coin, color, delta: requests.append(coin.getGUID())
         self.assertFalse(self.game.tryObjectRotate(disc, 15, 0, "White", 0, 0))
         self.assertEqual(requests, [self.coin.getGUID()])
 

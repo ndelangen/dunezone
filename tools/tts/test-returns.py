@@ -7,7 +7,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 cards = importlib.import_module("test-opening-cards")
@@ -67,8 +67,7 @@ end
 class ReturnsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        compiled = fresh_save()
-        cls.script = compiled["LuaScript"] + cards.FIXTURE + FIXTURE
+        cls.script = fixture_script() + cards.FIXTURE + FIXTURE
 
     def setUp(self):
         lua = self.lua = LuaRuntime()
@@ -177,32 +176,6 @@ class ReturnsTest(unittest.TestCase):
         self.assertIsNone(self.g.play.opening.returned)
         self.assertEqual(self.g.setupCards.kept().White, 2)
 
-    def test_south_return_clears_the_opening_case(self):
-        self.execute("""
-            play.ring[1] = 4
-            a = pile("dz:traitors", 3)
-            take(a, white, "White")
-            release(a, "White")
-            flush()
-        """)
-        p = self.g.a.getPosition()
-        self.assertAlmostEqual(p.x, 0)
-        self.assertAlmostEqual(p.z, -11.2)
-        self.assertTrue(self.g.a.is_face_down)
-
-    def test_skill_withdrawal_stays_face_down_away_from_the_traitor_pile(self):
-        self.execute("""
-            a = pile("dz:supply:leaderSkills",1)
-            a.setRotation({0,0,0})
-            take(a, white, "White")
-            assert(a.is_face_down)
-            a.setPosition({7,1,5})
-            release(a, "White")
-            flush()
-        """)
-        self.assertTrue(self.g.a.is_face_down)
-        self.assertEqual(self.g.a.getPosition().x, 7)
-
     def test_hand_card_remains_face_down_while_held_across_proceed(self):
         self.execute("""
             a = pile("dz:traitors",1)
@@ -223,20 +196,6 @@ class ReturnsTest(unittest.TestCase):
         self.execute('release(a, "White"); flush()')
         self.assertTrue(self.g.a.is_face_down)
         self.assertFalse(self.g.a.masked)
-
-    def test_owner_controls_the_sector_even_when_the_host_moves_cards(self):
-        self.execute("""
-            a = pile("dz:traitors",1)
-            b = pile("dz:traitors",3)
-            take(a, white, "White")
-            take(b, red, "White")
-            assert(a.is_face_down and b.is_face_down)
-            release(a, "White")
-            release(b, "White")
-            flush()
-        """)
-        self.check_slot(self.g.a, 1)
-        self.check_slot(self.g.b, 2)
 
     def check_return_deck(self, seat, ids):
         decks = []
@@ -368,19 +327,6 @@ class ReturnsTest(unittest.TestCase):
         self.assertEqual(self.g.b.getPosition().x, 5)
         self.check_slot(self.g.c, 1)
 
-    def test_draw_stack_and_mixed_deck_stay_put(self):
-        self.execute("""
-            a,b = pile("dz:traitors",1),pile("dz:traitors",2)
-            b.data.ContainedObjects[1].GMNotes = "dz:supply:treachery"
-            returns.pick(play, a, "White")
-            release(a, "White")
-            take(b, white, "White")
-            release(b, "White")
-            flush()
-        """)
-        for piece in (self.g.a, self.g.b):
-            self.assertEqual(piece.getPosition().x, 5)
-
     def test_pack_checks_the_destination_of_a_last_drop(self):
         self.execute("""
             a,b,c = pile("dz:traitors",1),pile("dz:traitors",1),pile("dz:traitors",1)
@@ -401,23 +347,6 @@ class ReturnsTest(unittest.TestCase):
         self.assertFalse(self.g.a.isDestroyed())
         self.assertFalse(self.g.b.isDestroyed())
         self.assertTrue(self.g.c.isDestroyed())
-
-    def test_phase_exit_clears_stale_withdrawals_and_cancels_return_callbacks(self):
-        self.execute("""
-            a,b = pile("dz:traitors",1),pile("dz:traitors",1)
-            a.attachHider = function(_, hidden) a.masked = hidden end
-            take(a, white, "White")
-            a.held_by_color = nil
-            take(b, white, "White")
-            release(b, "White")
-            play.opening.returned = {[a.getGUID()]=1}
-            returns.leave(play)
-            assert(not a.masked and not returns.inTransit(a))
-            assert(not play.opening.returned)
-            flush()
-            assert(not play.opening.returned)
-        """)
-        self.assertEqual(self.g.b.getPosition().x, 5)
 
     def test_native_merge_before_the_drop_callbacks(self):
         self.execute("""

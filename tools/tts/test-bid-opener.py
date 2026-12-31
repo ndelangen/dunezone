@@ -56,13 +56,6 @@ class BidOpenerTest(unittest.TestCase):
         self.game.win("Red")
         self.assertNotIn("Start bid at", self.game.find("dz:auction:face").xml)
 
-    def test_winner_spending_their_last_slot_is_not_offered_as_next_opener(self):
-        self.table.execute('receive(card(30), "White") flush()')
-        self.game.win("White")
-        xml = self.game.find("dz:auction:face").xml
-        self.assertNotIn("Start bid at Amber", xml)
-        self.assertIn(">Start bid at Blue</Text>", xml)
-
     def test_choosing_preserves_payment_picker_and_the_choice_survives_reload(self):
         self.table.sale("White")
         self.assertTrue(self.game.bidClick("Pay", "White"))
@@ -140,6 +133,9 @@ class BidOpenerTest(unittest.TestCase):
         self.game.win("White")
         self.click(self.crest("Amber"))
         self.table.execute('receive(card(30), "White") flush()')
+        xml = self.game.find("dz:auction:face").xml
+        self.assertNotIn("Start bid at Amber", xml)
+        self.assertIn(">Start bid at Blue</Text>", xml)
         self.game.finishBid("White")
         self.assertEqual(len(self.game.hands.White), 2)
         self.assert_opener(2)

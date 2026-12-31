@@ -1,3 +1,5 @@
+import { battlePanelDepth } from '@shared/play/battlePlacement';
+
 /** Half the battle callout's height (a 180px side, the 38px actions and the surface padding), plus a small gap, at the laptop size. */
 const CALLOUT_HALF_HEIGHT = 140;
 
@@ -10,10 +12,11 @@ export function battleCapsuleY(anchorY: number, height: number, topInset: number
   const verticalMidpoint = height / 2;
   const clearOfHeader = topInset + CALLOUT_HALF_HEIGHT * scale;
   if (anchorY < verticalMidpoint) {
-    return Math.max(clearOfHeader, verticalMidpoint + 1, Math.min(height - 150 * scale, anchorY + 250 * scale));
+    const depth = battlePanelDepth(anchorY - verticalMidpoint, 1, scale, verticalMidpoint - 150 * scale);
+    return Math.max(clearOfHeader, verticalMidpoint + depth);
   }
   const highest = Math.max(160 * scale, clearOfHeader);
-  return Math.max(highest, Math.min(verticalMidpoint - 1, anchorY - 250 * scale));
+  return Math.max(highest, verticalMidpoint - battlePanelDepth(verticalMidpoint - anchorY, 1, scale));
 }
 
 /** How far the seated header reaches down over the top of the table canvas, in pixels. */

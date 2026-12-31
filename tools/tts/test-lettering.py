@@ -5,15 +5,14 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
 class LetteringTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        script = fresh_save()["LuaScript"]
-        cls.script = script + "\nreturn Lettering"
+        cls.script = fixture_script() + "\nreturn Lettering"
 
     def setUp(self):
         self.lua = LuaRuntime()

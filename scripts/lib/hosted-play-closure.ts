@@ -65,7 +65,7 @@ const HOSTED_PLAY_CLOSURE: readonly string[] = [
   'scripts/assemble-publisher-assets.ts',
   'scripts/tts/**',
   'tools/tts/*.ts',
-  'tools/tts/*.lua',
+  'tools/tts/runtime/**',
   'scripts/verify-rulebook-html-runtime.ts',
   'scripts/workerd-exit-record.ts',
   'publisher-capture.html',

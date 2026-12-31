@@ -1,0 +1,215 @@
+import { isFileDigest } from '../../../src/shared/tableFilePath';
+import type { Draft } from './draftTable';
+import { api } from './files';
+import type { Get, Rules, SetupSession } from './sessionCatalogue';
+import type { SessionModules } from './sessionModules';
+import type { BuildRequest } from './sessionSupplies';
+import type { SwapState } from './swappingOffers';
+
+type Page = {
+  files?: Record<string, string>;
+  fileSnapshot?: string;
+  nextFilePage?: number;
+  draftReady?: boolean;
+  factions?: Rules['factions'];
+};
+type Observe = Parameters<Get>[3];
+type Delivered<T> = (this: void, value: T | undefined, code: number) => void;
+
+function decode(text: string) {
+  try {
+    const page = JSON.decode<Page>(text);
+    if (page && typeof page === 'object') {
+      return page;
+    }
+  } catch {
+    /* A cached first page can still open the table if a later page failed. */
+  }
+}
+
+function nextPage(page?: number, more?: number) {
+  if (page && typeof more === 'number' && more > page && more <= 32 && more % 1 === 0) {
+    return more;
+  }
+}
+
+export function createPageReader(
+  files: Pick<SessionModules['kit']['files'], 'include'>,
+  draft: Pick<SessionModules['draft'], 'hasArtwork' | 'artworkLoaded'>,
+  session: SetupSession,
+  protect: (this: void, callback: (this: void) => void) => void
+) {
+  /*
+   * The first page carries the publication.
+   * Later pages add file URLs only.
+   */
+  function get<T>(path: string, done: Delivered<T>, openDraft?: boolean, observe?: Observe) {
+    const url = api + path + '.json';
+    const owner = session.state;
+    /*
+     * A book lookup can follow its reader into the draft or play.
+     * Setup responses belong to one table.
+     */
+    const book = path.startsWith('rulebooks/');
+    let first: (Page & T) | undefined;
+    let delivered = false;
+    function finish(code: number) {
+      if (!delivered) {
+        delivered = true;
+        protect(() => done(first, code));
+      } else if (session.state === owner && owner.rules === first) {
+        protect(() => draft.artworkLoaded(owner as Draft));
+      }
+    }
+    function failedPage(page: number | undefined, code: number): void {
+      if (first) {
+        return finish(200);
+      }
+      /*
+       * A cold publisher can exceed the TTS timeout.
+       * Retry the plain URL once.
+       */
+      if (page && (code < 400 || code === 408 || code >= 500)) {
+        return fetch();
+      }
+      return finish(code);
+    }
+
+    function receive(request: WebRequest, page?: number, snapshot?: string): void {
+      if ((!book && session.state !== owner) || (delivered && owner.rules !== first)) {
+        return;
+      }
+      const code = request.response_code ?? 0;
+      observe?.(undefined, code);
+      if (request.is_error || code !== 200) {
+        return failedPage(page, code);
+      }
+      const value = decode(request.text ?? '');
+      if (!value || (snapshot && value.fileSnapshot !== snapshot)) {
+        return finish(first ? 200 : 502);
+      }
+      first ??= value as Page & T;
+      files.include(value.files);
+      const more = nextPage(page, value.nextFilePage);
+      if (more !== undefined) {
+        if (page === 1 && openDraft && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {
+          owner.fetchingCrests = true;
+          finish(200);
+        }
+        return fetch(more);
+      }
+      finish(200);
+    }
+
+    function fetch(page?: number) {
+      let target = page ? url + '?files=' + page : url;
+      const snapshot = first?.fileSnapshot;
+      if (snapshot !== undefined) {
+        if (!isFileDigest(snapshot)) {
+          return finish(200);
+        }
+        target += '&snapshot=' + snapshot;
+      }
+      let answered = false;
+      const pending = WebRequest.get(target, (request) => {
+        answered = true;
+        receive(request, page, snapshot);
+      });
+      /* A synchronous reply may have already started a newer request. */
+      if (!answered) {
+        observe?.(pending);
+      }
+    }
+    fetch(book ? undefined : 1);
+  }
+  return get;
+}
+
+export function createSessionRequests(
+  { kit: { files }, draft, swapping, welcome, setupProgress }: SessionModules,
+  session: SetupSession
+) {
+  function message(text: string) {
+    switch (session.state.stage) {
+      case 'welcome':
+        return welcome.message(text);
+      case 'draft':
+        return draft.message(text);
+      case 'swap':
+        return swapping.message(text);
+      default:
+        printToAll(text);
+    }
+  }
+
+  function fail(text: string) {
+    const state = session.state;
+    state.busy = false;
+    setupProgress.clear();
+    if (state.stage === 'swap') {
+      swapping.loading(false);
+    }
+    if (state.stage === 'welcome') {
+      welcome.loading();
+    }
+    message(text);
+  }
+
+  function protect(callback: (this: void) => void) {
+    try {
+      callback();
+    } catch (error_) {
+      log(String(error_));
+      fail('Could not read the setup. Check the game log and try again.');
+    }
+  }
+
+  const get = createPageReader(files, draft, session, protect);
+
+  function building(attempt: object) {
+    const state = session.state;
+    if (state.busy !== attempt) {
+      return false;
+    }
+    swapping.check(state as SwapState);
+    return session.state.busy === attempt;
+  }
+
+  function batch(requests: BuildRequest[], label: string, done: (this: void, data: Record<string, unknown>) => void) {
+    const busy = session.state.busy;
+    if (typeof busy !== 'object') {
+      return;
+    }
+    const attempt = busy;
+    const values: Record<string, unknown> = {};
+    let remaining = requests.length;
+    let next = 0;
+    let stopped = false;
+    setupProgress.stage(label, 0, remaining);
+    function step() {
+      if (stopped || next >= requests.length) {
+        return;
+      }
+      const item = requests[next++];
+      get(item.path, (value, code) => {
+        if (stopped || !building(attempt)) {
+          return;
+        }
+        if (!value && !item.fallback && !(item.allowMissing && code === 404)) {
+          stopped = true;
+          return fail('Could not load ' + item.name + '. Try setting up again.');
+        }
+        values[item.path] = value;
+        if (--remaining === 0) {
+          return done(values);
+        }
+        setupProgress.stage(label, requests.length - remaining, requests.length);
+        step();
+      });
+    }
+    for (let i = 0; i < Math.min(3, requests.length); i++) {
+      step();
+    }
+  }
+  return { get, batch, building, fail, protect, message };
+}

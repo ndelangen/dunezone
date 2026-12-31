@@ -5,6 +5,7 @@ import math
 import unittest
 from importlib import import_module
 
+from compiled_table import fixture_script
 from test import to_python
 
 supplies = import_module("test-supplies")
@@ -46,7 +47,7 @@ class LeaderSkillTest(unittest.TestCase):
         self.table = supplies.SuppliesTest()
         self.table.setUp()
         self.table.save = dict(self.table.save)
-        self.table.save["LuaScript"] += PROBE
+        self.table.save["LuaScript"] = fixture_script(self.table.save) + PROBE
         self.table.data.update({path: item for path, item in setup.setup_data().items()
                                 if path.startswith("factions/")})
 

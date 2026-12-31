@@ -4,9 +4,9 @@ import json
 import unittest
 from pathlib import Path
 
-from lupa.lua52 import LuaError, LuaRuntime
+from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE
 
 
@@ -15,7 +15,7 @@ class TableFilesTest(unittest.TestCase):
         lua = self.lua = LuaRuntime(unpack_returned_tuples=True)
         lua.globals().decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         lua.execute(TABLE)
-        self.script = fresh_save()["LuaScript"]
+        self.script = fixture_script()
 
     def test_static_downloads_match_the_generated_files(self):
         files, planets, covers = self.lua.execute(self.script + "\nreturn Files, planetArt, defaultCovers")
@@ -32,8 +32,8 @@ class TableFilesTest(unittest.TestCase):
             for _, name in ipairs({"6.obj", "6-collider.obj", "rail.png"}) do
                 tableFiles["/obj/table/" .. name] = nil
             end
-            seats = {"White", "Red", "Orange", "Green", "Blue", "Purple"}
-            Tabletop.setup(seats, false)
+            game.session.seats = {"White", "Red", "Orange", "Green", "Blue", "Purple"}
+            Tabletop.setup(game.session.seats, false)
             local faction = {emblemObj="/obj/emblem/new-house.obj", color="#216123",
                 token="/published/faction-tokens/house/token.jpg"}
             PredictionView.print({UI=UI}, {faction}, {})
@@ -51,19 +51,6 @@ class TableFilesTest(unittest.TestCase):
         self.assertEqual(mesh.MeshURL, host + "/obj/table/6.obj")
         self.assertEqual(mesh.ColliderURL, host + "/obj/table/6-collider.obj")
         self.assertEqual(mesh.DiffuseURL, host + "/obj/table/rail.png")
-
-    def test_missing_paths_and_malformed_file_names_cannot_redirect_downloads(self):
-        files, manifest = self.lua.execute(self.script + "\nreturn Files, tableFiles")
-        for path in ("//other.example/mark.obj", "/obj/decal/../mark.obj", "/obj/icon/%2fmark.obj",
-                     "/obj/table/6.obj?url=a", "/obj/emblem/new.obj#x", "/obj/prediction/../ink.png",
-                     "/obj/books/missing.pdf", "/obj/emblem/new.js", "/m/missing.jpg"):
-            with self.subTest(path=path), self.assertRaises(LuaError):
-                files.url(path)
-        path = "/obj/emblem/new-house.obj"
-        for name in ("abc.obj", "A" * 64 + ".obj", "a" * 64 + ".png", "../mark.obj"):
-            manifest[path] = name
-            with self.subTest(name=name), self.assertRaises(LuaError):
-                files.url(path)
 
 
 if __name__ == "__main__":

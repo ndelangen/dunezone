@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, to_python
 
 
@@ -30,12 +30,13 @@ function prepare(count, save)
         {id="mentat-pause", before="mentat-pause", label="Vote", symbol="/vector/icon/balance.svg"},
         {id="mentat-pause", label="Mentat Pause", symbol="/vector/icon/mentat.svg"}
     }}
-    state.play = play
+    game.session.state.play = play
     for i=1,play.count do
-        seats[i] = available[i]
-        Player[seats[i]].seated = true
+        local color = available[i]
+        game.session.seats[i] = color
+        Player[color].seated = true
         if not save then
-            play.order[i] = {seat=i, name=seats[i].." house", color="#C27E25",
+            play.order[i] = {seat=i, name=color.." house", color="#C27E25",
                 token="/published/faction-tokens/"..i.."/token.jpg"}
         end
     end
@@ -56,8 +57,7 @@ end
 class ResultTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def setUp(self):
         lua = LuaRuntime()

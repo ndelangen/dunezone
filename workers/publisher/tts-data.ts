@@ -19,6 +19,7 @@ import {
 } from '../../src/shared/play/drafting';
 import type { DraftFaction } from '../../src/shared/play/drafting';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
+import type { TtsDraftFaction } from '../../src/shared/play/ttsDraft';
 import { rulebookEditionArtifactPath } from '../../src/shared/rulebooks/editionArtifacts';
 import { rulebookNameSchema, rulebookRevisionSchema } from '../../src/shared/rulebooks/metadata';
 import { matchUserImagePath, USER_IMAGE_DELIVERY_ORIGIN } from '../../src/shared/user-images/contract';
@@ -231,7 +232,7 @@ function draftVariant({ emblem, sheet, ...row }: Variant, date: Date) {
     token: draftToken(row, date),
     /* Lua reads JSON null as an absent field. Reserve absence for older catalogues. */
     ...(sheet !== undefined && { sheet: revisionedPreview(publishedPath('faction_sheet', row.id), sheet) ?? false }),
-  };
+  } satisfies TtsDraftFaction;
 }
 
 export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.now()) {

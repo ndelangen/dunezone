@@ -1,16 +1,20 @@
 import { z } from 'zod';
 
 import { actionKindGuard } from './actionKinds';
+import { GAME_RESULT_KINDS, resultKindForCount } from './resultRules';
+import type { GameResultKind } from './resultRules';
 import { tableCountSchema, tableIdentitySchema } from './schema';
 import { TABLE_SEAT_COUNTS } from './tableSettings';
+
+export { describeResult } from './resultRules';
+export type { GameResultKind } from './resultRules';
 
 /**
  * The end of a real game: Determine winner opens the sequence during Mentat Pause, its player declares one faction, an alliance or no winner, and Continue playing drops the result again.
  * One seated player acts each time;
  * nobody votes or confirms.
  */
-export const gameResultKindSchema = z.enum(['faction', 'alliance', 'none']);
-export type GameResultKind = z.infer<typeof gameResultKindSchema>;
+export const gameResultKindSchema = z.enum(GAME_RESULT_KINDS);
 
 const factionIdsSchema = z.array(tableIdentitySchema).max(TABLE_SEAT_COUNTS[TABLE_SEAT_COUNTS.length - 1]!);
 
@@ -47,30 +51,6 @@ export const resultActionSchema = z.discriminatedUnion('kind', [
 export type ResultAction = z.infer<typeof resultActionSchema>;
 export const isResultAction = actionKindGuard(resultActionSchema);
 
-/** How many factions each kind names: one winner, an alliance of two or more, or none. */
 export function resultFactionCountFits(kind: GameResultKind, count: number): boolean {
-  switch (kind) {
-    case 'faction':
-      return count === 1;
-    case 'alliance':
-      return count >= 2;
-    case 'none':
-      return count === 0;
-  }
-}
-
-/** The result as one sentence, with the factions already named. */
-export function describeResult(kind: GameResultKind, factions: string[]): string {
-  switch (kind) {
-    case 'faction':
-      return `${factions[0]} won`;
-    case 'alliance':
-      return `${listNames(factions)} won as an alliance`;
-    case 'none':
-      return 'No winner';
-  }
-}
-
-function listNames(names: string[]): string {
-  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return resultKindForCount(count) === kind;
 }

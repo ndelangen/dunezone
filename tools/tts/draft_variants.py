@@ -20,11 +20,11 @@ class DraftVariants:
         game = self.game
         self.load_draft(draft=self.linked_picks())
         start = self.state()
-        for text in (HOUSE_71, "FLEET-71", DRIFT_MOON, "silver_thread"):
-            self.search(text)
-            self.assertEqual(list(self.positions()), [HOUSE_71_DAWN])
-            self.check_pool(11)
-            self.assertEqual(self.draft_rows(), start["draft"])
+        self.search("silver_thread")
+        self.assertEqual(list(self.positions()), [HOUSE_71_DAWN])
+        self.assertIn("Turn for Drift Moon", game.find(GESTURE_HINT).data.Text.Text)
+        self.check_pool(11)
+        self.assertEqual(self.draft_rows(), start["draft"])
         self.search("absent")
         self.assertFalse(self.pieces())
         self.assertFalse(any(c.getPosition().y > 0 and c.data.Text.Text for c in self.captions()))

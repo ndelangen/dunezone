@@ -1,5 +1,4 @@
-import type { BattleDialing } from '../rulesets/battleDialing';
-import type { BattleFace, BattlePlanInput } from './battle';
+import type { BattleDialing } from '../rulesets/battleDialingModes';
 
 /**
  * The room, the Battle plan window and Tabletop Simulator share these dialing rules.
@@ -18,9 +17,15 @@ export const KISS_FREE_TROOPS = 2;
 /** KISS: the dial never shows more than this, elite troops included. */
 export const KISS_DIAL_CAP = 20;
 
-type Troops = BattlePlanInput['troops'];
+/* Both the Play plan and the TTS wheel supply these values. The rules need no board state. */
+type Troops = readonly { faceId: string; dialed: number; undialed: number }[];
+type BattleFace = { id: string; supportedStrength: number; supportCost: number };
 
-type SupportGroup = Pick<BattleFace, 'strength' | 'supportedStrength' | 'supportCost'> & { count: number };
+type Strengths = { strength: number; supportedStrength: number };
+const maxAllocations = 100_000;
+
+type SupportCost = { supportCost: number; count: number };
+type SupportGroup = Strengths & SupportCost;
 type Allocation = { spice: number; gain: number } & (
   | { previous: undefined }
   | { previous: Allocation; index: number; quantity: number }
@@ -47,7 +52,7 @@ function offerSupport(choices: SupportChoices, from: Allocation, batch: SupportB
     return true;
   }
   if (!current) {
-    if (choices.amounts.length >= 100_000) {
+    if (choices.amounts.length >= maxAllocations) {
       return false;
     }
     choices.amounts.push(spice);
@@ -65,9 +70,68 @@ function addSupportBatch(choices: SupportChoices, face: SupportGroup, index: num
     cost: quantity * face.supportCost,
     gain: quantity * (face.supportedStrength - face.strength),
   };
+  if (batch.cost > choices.limit) {
+    return true;
+  }
   /* Snapshot the previous choices so even free troops count only once per batch. */
   const previous = amounts.map((spent) => bySpice[spent]!);
-  return previous.every((from) => offerSupport(choices, from, batch));
+  for (const from of previous) {
+    if (!offerSupport(choices, from, batch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Batches of 1, 2, 4 and the remainder can represent every count up to the total. */
+function supportBatches(remaining: number) {
+  const batches: number[] = [];
+  let size = 1;
+  while (remaining > 0) {
+    const quantity = Math.min(size, remaining);
+    batches.push(quantity);
+    remaining -= quantity;
+    size *= 2;
+  }
+  return batches;
+}
+
+/* Merge the current costs with those that include this batch. The engine considers
+   all cheaper spends too. An amount beyond the first maxAllocations cannot pass,
+   and adding later batches with nonnegative costs cannot make it eligible. */
+function includeCost(amounts: readonly number[], cost: number, limit: number) {
+  const next: number[] = [];
+  let plain = 0;
+  let extra = 0;
+  while (extra < amounts.length && next.length < maxAllocations) {
+    const added = amounts[extra] + cost;
+    const keep = amounts[plain];
+    if (plain < amounts.length && keep <= added) {
+      next.push(keep);
+      plain++;
+      if (keep === added) {
+        extra++;
+      }
+    } else if (added <= limit) {
+      next.push(added);
+      extra++;
+    } else {
+      break;
+    }
+  }
+  return next;
+}
+
+/** List the exact spends the engine can allocate, lowest first. */
+export function supportSpends(groups: readonly SupportCost[], limit: number) {
+  let amounts = [0];
+  for (const { count, supportCost } of groups) {
+    const payable = supportCost > 0 ? Math.min(count, Math.floor(limit / supportCost)) : 0;
+    for (const quantity of supportBatches(payable)) {
+      amounts = includeCost(amounts, quantity * supportCost, limit);
+    }
+  }
+  return amounts;
 }
 
 /** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */
@@ -84,15 +148,10 @@ export function supportAllocations(groups: readonly SupportGroup[], limit: numbe
   };
   for (let index = 0; index < groups.length; index++) {
     const face = groups[index];
-    let remaining = face.count;
-    let batch = 1;
-    while (remaining > 0) {
-      const quantity = Math.min(batch, remaining);
+    for (const quantity of supportBatches(face.count)) {
       if (!addSupportBatch(choices, face, index, quantity)) {
         return undefined;
       }
-      remaining -= quantity;
-      batch *= 2;
     }
   }
   return { bySpice: choices.bySpice, highest: choices.highest };
@@ -110,6 +169,11 @@ export function supportedTroops(allocation: Allocation, faceCount: number) {
     step = step.previous;
   }
   return supported;
+}
+
+/** Add each contribution in order. With fractional strengths, regrouping can change a half point. */
+export function addTroopStrength(total: number, face: Strengths, unsupported: number, supported: number) {
+  return total + unsupported * face.strength + supported * face.supportedStrength;
 }
 
 /** Whether the mechanism counts every troop at full strength, with no per-troop support to choose. */
@@ -170,4 +234,50 @@ export function kissSpice(troops: Troops, faces: readonly BattleFace[]) {
     spice += (count - free) * cost;
   }
   return spice;
+}
+
+/** Both tables list reachable costs in ascending order. Some troops skip whole spice amounts. */
+export function highestSpend(choices: readonly number[], limit: number) {
+  for (let i = choices.length - 1; i >= 0; i--) {
+    if (choices[i] <= limit) {
+      return choices[i];
+    }
+  }
+  return 0;
+}
+
+function tier(dial: number, free: boolean, requested: number, lower: boolean) {
+  const spice = highestSpend(spiceStrengthChoices(dial, free), requested);
+  if (!lower && spice !== requested) {
+    return { invalidTier: true } as const;
+  }
+  const bonus = spiceStrength(dial, spice, free);
+  return { strength: dial + bonus, spice, bonus };
+}
+
+/** Both tables use the same caps and spice costs. A troop edit can lower a previous GF9 choice. */
+export function flatDial(
+  mode: BattleDialing,
+  troops: Troops,
+  faces: readonly BattleFace[],
+  requested: number,
+  lower: boolean
+) {
+  const strength = flatStrength(troops, faces);
+  if (strength === undefined) {
+    return 'The troop strength is unavailable.';
+  }
+  if (mode === 'gf92') {
+    return tier(strength, dialsFree(troops, faces), requested, lower);
+  }
+  if (mode === 'kiss') {
+    if (strength > KISS_DIAL_CAP) {
+      return `The dial stops at ${KISS_DIAL_CAP}.`;
+    }
+    return { strength, spice: kissSpice(troops, faces), bonus: 0 };
+  }
+  if (mode === 'basic') {
+    return { strength, spice: 0, bonus: 0 };
+  }
+  return 'Unknown battle dialing rule.';
 }

@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script, fresh_save
 from test import TABLE, responses, to_python
 
 
@@ -42,7 +42,7 @@ class Starter(unittest.TestCase):
         """)
         for data in save["ObjectStates"]:
             game.spawnObjectData(lua.table_from({"data": data}, recursive=True))
-        self.progress, self.prompt = lua.execute(save["LuaScript"] + "\nreturn SetupProgress, Prompt")
+        self.progress, self.prompt = lua.execute(fixture_script(save) + "\nreturn SetupProgress, Prompt")
 
 
 class CatalogueStartupTest(Starter):
@@ -174,6 +174,7 @@ class CatalogueStartupTest(Starter):
         self.complete()
         g.tick(1)
         self.check_book(1)
+        self.assertEqual(g.find("dz:welcome:book:1").getName(), "KISS")
         self.assertEqual(g.stormXml, "")
 
     def test_counts_only_books_that_have_landed_then_clears_the_panel(self):

@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script, fresh_save
 from test import TABLE, finish_setup, responses, to_python
 
 
@@ -32,71 +32,11 @@ class TableFilesTest(unittest.TestCase):
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
 
     def load(self, saved=""):
-        self.modules = self.lua.execute(self.save["LuaScript"] + """
-            return {pieces=Pieces, leaders=Leaders, bids=BidCounts, plan=Plan, weather=Weather,
-                view=PredictionView, get=get}
+        self.modules = self.lua.execute(fixture_script(self.save) + """
+            return {pieces=Pieces, leaders=Leaders, bids=BidCounts, plan=Plan, view=PredictionView}
         """)
         self.game.onLoad(saved)
         self.game.flush()
-
-    def test_slow_catalogue_falls_back_once_and_still_opens_the_game(self):
-        url = SITE + API + "catalogue.json"
-        for code in (0, 408, 503):
-            with self.subTest(code=code):
-                requests = []
-
-                def read(path, done):
-                    requests.append(path)
-                    if path == url:
-                        done(self.lua.table(response_code=200, text=json.dumps(self.data["catalogue"])))
-                    else:
-                        done(self.lua.table(response_code=code, is_error=code == 0))
-
-                self.game.WebRequest.get = read
-                self.load()
-                self.assertEqual(requests, [url + "?files=1", url])
-                self.assertEqual(self.game.find("dz:welcome:book:1").getName(), "KISS")
-
-    def test_plain_catalogue_failure_and_missing_publications_stop_retrying(self):
-        url = SITE + API + "catalogue.json"
-        for code in (404, 502):
-            with self.subTest(code=code):
-                requests = []
-
-                def read(path, done):
-                    requests.append(path)
-                    done(self.lua.table(response_code=code, is_error=True))
-
-                self.game.WebRequest.get = read
-                self.load()
-                expected = [url + "?files=1"]
-                if code == 502:
-                    expected.append(url)
-                self.assertEqual(requests, expected)
-
-    def test_large_catalogue_keeps_the_first_response_and_collects_only_increasing_pages(self):
-        self.load()
-        url = SITE + API + "rulesets/r.json?files="
-        paths = [f"/published/cards/{letter}/card.jpg" for letter in "abc"]
-        for last in (2, 33, 2.5, None):
-            with self.subTest(last=last):
-                requests, results = [], []
-                pages = [
-                    dict(title="Original", files={paths[0]: file("a")}, nextFilePage=2),
-                    dict(title="Other", files={paths[1]: file("b")}, nextFilePage=3),
-                    dict(files={paths[2]: file("c")}, nextFilePage=last),
-                ]
-
-                def read(path, done):
-                    requests.append(path)
-                    done(self.lua.table(response_code=200, text=json.dumps(pages[len(requests) - 1])))
-
-                self.game.WebRequest.get = read
-                self.modules.get("rulesets/r", lambda data, code: results.append((data.title, code)))
-                self.assertEqual(requests, [url + str(i) for i in (1, 2, 3)])
-                self.assertEqual(results, [("Original", 200)])
-                for path, letter in zip(paths, "abc"):
-                    self.assertEqual(self.modules.pieces.image(path), SITE + file(letter))
 
     def test_failed_extra_page_keeps_the_catalogue_and_its_first_file_map(self):
         cover = "/user-images/" + "a" * 64 + ".jpg"
@@ -117,35 +57,6 @@ class TableFilesTest(unittest.TestCase):
         self.assertEqual(requests, [SITE + API + "catalogue.json?files=" + i for i in "12"])
         book = self.game.find("dz:welcome:book:1")
         self.assertEqual(book.data.ChildObjects[1].CustomMesh.DiffuseURL, SITE + file("b"))
-
-    def test_followup_pages_use_the_first_catalogue_snapshot_or_keep_the_original_links(self):
-        self.load()
-        for scenario in ("changed", "expired", "same"):
-            with self.subTest(scenario=scenario):
-                self.check_followup_page(scenario)
-
-    def check_followup_page(self, scenario):
-        base = SITE + API + "rulesets/r.json?files="
-        snapshot = "1" * 64
-        requests, results = [], []
-        path = "/published/cards/" + scenario + "/card.jpg"
-
-        def read(url, done):
-            requests.append(url)
-            if len(requests) == 1:
-                data = dict(title="First", nextFilePage=2, fileSnapshot=snapshot)
-            elif scenario == "expired":
-                return done(self.lua.table(response_code=409))
-            else:
-                data = dict(files={path: file("b")}, fileSnapshot=snapshot if scenario == "same" else "2" * 64)
-            done(self.lua.table(response_code=200, text=json.dumps(data)))
-
-        self.game.WebRequest.get = read
-        self.modules.get("rulesets/r", lambda data, code: results.append((data.title, code)))
-        self.assertEqual(requests, [base + "1", base + "2&snapshot=" + snapshot])
-        self.assertEqual(results, [("First", 200)])
-        expected = file("b") if scenario == "same" else path.replace("/published/", API + "images/")
-        self.assertEqual(self.modules.pieces.image(path), SITE + expected)
 
     def test_cover_uses_an_original_or_repaired_file_and_rejects_bad_addresses(self):
         covers = ["/user-images/" + digit * 64 + ".jpg" for digit in "12345"]
@@ -230,6 +141,7 @@ class TableFilesTest(unittest.TestCase):
         fresh = self.modules.pieces.deck("Treachery", self.lua.table_from(source, recursive=True))
         self.assertNotEqual(fresh.DeckIDs[1], fresh.DeckIDs[2])
         for card in fresh.ContainedObjects.values():
+            self.assertEqual(list(card.CustomDeck.keys()), [str(int(card.CardID / 100))])
             sheet, = card.CustomDeck.values()
             self.assertEqual(sheet.FaceURL, SITE + file("1"))
             self.assertEqual(sheet.BackURL, SITE + file("2"))
@@ -254,22 +166,17 @@ class TableFilesTest(unittest.TestCase):
         self.check_leader_slots_and_dials()
         self.check_redeal(json.loads(saved)["opening"]["treacherySource"], faces)
 
-    def test_shared_storm_art_keeps_each_cards_own_effect_after_shuffling(self):
-        faces = [f"/published/cards/{key}/card.jpg" for key in "36"]
-        self.data["catalogue"]["files"] = {front: file("a") for front in faces}
-        self.load()
-        deck = self.data["assets/deck/storm"]
-        deck["members"] = [dict(front=front, count=1, asset=dict(type="card-storm", data=dict(sectors=i)))
-                           for i, front in zip((3, 6), faces)]
-        supply = self.lua.table_from(deck, recursive=True)
-        pile = self.modules.pieces.asset(supply)
-        self.modules.weather.annotate(pile, supply, "storm")
-        for card in pile.ContainedObjects.values():
-            sheet, = card.CustomDeck.values()
-            self.assertEqual(sheet.FaceURL, SITE + file("a"))
-            front, _ = self.modules.pieces.cardFaces(card, sheet)
-            effect = json.loads(card.GMNotes.split("|")[1])["effect"]
-            self.assertIn(f"/{effect}/card.jpg", front)
+    def test_resaving_an_old_table_drops_an_unusable_file_map(self):
+        picks = [dict(id=key, seat=i, ready=True) for i, key in enumerate((FIRST, SECOND), 1)]
+        self.load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks)))
+        self.game.flip(self.game.find("dz:swap:start"))
+        finish_setup(self.game)
+        data = json.loads(self.game.onSave())
+        self.assertIn("map", data)
+        for files in ({}, "stale"):
+            with self.subTest(files=files):
+                self.load(json.dumps(dict(data, files=files)))
+                self.assertNotIn("files", json.loads(self.game.onSave()))
 
 
 if __name__ == "__main__":

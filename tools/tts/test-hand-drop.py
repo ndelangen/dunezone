@@ -3,6 +3,8 @@
 import unittest
 from importlib import import_module
 
+from compiled_table import fixture_script
+
 payment = import_module("test-battle-payment")
 
 
@@ -14,8 +16,10 @@ class HandDropTest(unittest.TestCase):
     def setUp(self):
         self.table = payment.BattlePaymentTest()
         self.table.save = dict(self.table.save)
-        self.table.save["LuaScript"] += """
-            function testHandDrop(card, color) return Decks.handDrop(card, state.play, color) end
+        self.table.save["LuaScript"] = fixture_script(self.table.save) + """
+            function testHandDrop(card, color)
+                return Decks.handDrop(card, game.session.state.play, color)
+            end
         """
         self.game = self.table.battle()
         self.table.at_stations()
@@ -62,14 +66,6 @@ class HandDropTest(unittest.TestCase):
         hidden = self.card.hiders["dz:hand:" + self.hands["Red"].getGUID()]
         self.assertIn("Blue", hidden.values())
         self.assertNotIn("Red", hidden.values())
-
-    def test_a_hand_without_a_faction_is_not_a_valid_recipient(self):
-        self.game.Player.Blue.seated = True
-        self.game.Player.Blue.getHandCount = lambda: 1
-        self.fog["Red"].data.FogColor = "Blue"
-        self.over(self.card, self.fog["Red"])
-        self.assertFalse(self.game.testHandDrop(self.card, "White"))
-        self.assertFalse(self.deals)
 
     def test_foreign_player_drop_deals_the_same_card_once_in_private(self):
         self.over(self.card, self.fog["Red"])

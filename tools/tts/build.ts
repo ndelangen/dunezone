@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 
 import rasterLock from '../../media/raster.lock.json';
 import { pointer, timerArcs } from '../../scripts/tts/bidDial';
@@ -14,20 +13,20 @@ import { tableDimensions } from '../../scripts/tts/table';
 import { fallbackCoverPaths, tableFileManifest } from '../../scripts/tts/table-file-manifest';
 import { tanksPad } from '../../scripts/tts/vats';
 import { PLANET } from '../../src/shared/assetIds';
+import { BOARD_FRAME_SIZE } from '../../src/shared/boards/markup';
+import { DEFAULT_PHASE_PRIORITY, SETUP_PHASE_TARGETS } from '../../src/shared/factions/extraPhases';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
-import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
+import { DEFAULT_LAST_TURN } from '../../src/shared/play/lastTurn';
+import { TABLE_PHASES } from '../../src/shared/play/phases';
+import { TRAITORS_PER_PLAYER } from '../../src/shared/play/setup';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
 import { TABLE_FILE_PREFIX } from '../../src/shared/tableFiles';
-import { battleDialingLua } from './battleDialingLua';
+import { luaLicense, runtimeLua } from './compileLua';
 import { seatColors as colors } from './seatColors';
+import type { StarterSettings } from './starterSettings';
 import { strongholdFootprints } from './strongholdFootprints';
-
-/* A save contains one Global chunk. Its modules share no globals with imported objects. */
-function source(name: string) {
-  return readFileSync(new URL(name + '.lua', import.meta.url), 'utf8');
-}
 
 const host = {
   Name: 'HandTrigger',
@@ -59,120 +58,54 @@ const planetArt = Object.fromEntries(
     return [key, { path: resolveAsset(key, 'large'), aspect: width / height }];
   })
 );
+const symbols = Object.fromEntries(
+  [...SETUP_PHASE_TARGETS, ...TABLE_PHASES.filter((step) => step.id === 'storm')].map(({ id, symbol }) => [id, symbol])
+);
+if (!symbols.traitors || !symbols.forces || !symbols.storm) {
+  throw new Error('The TTS starter needs the traitor, troop placement and storm icons.');
+}
+const openingRules = {
+  traitorsPerPlayer: TRAITORS_PER_PLAYER,
+  priority: DEFAULT_PHASE_PRIORITY,
+  symbols: { traitors: symbols.traitors, forces: symbols.forces, storm: symbols.storm },
+};
+const settings = {
+  defaultCovers: fallbackCoverPaths,
+  planetArt,
+  bidPointer: { ...pointer, timerArcs },
+  rimTints,
+  stormArt,
+  wellTints,
+  tanksPad,
+  ringRadius: stationDistance / 100,
+  ringTop: (50 + rimHeight) / 100,
+  bankRadius,
+  spiceSpawnMax: SPICE_SPAWN_MAX,
+  setupAxis: 13.95,
+  bankX: bank.position[0] * bankScale,
+  bankZ: -bank.position[2] * bankScale,
+  boardFrameSize: BOARD_FRAME_SIZE,
+  crestTurnSeconds: 0.16,
+  strongholdFootprints: strongholdFootprints(),
+  bidLetters: await bidType(),
+  letters: await copperplate(),
+  guidePages: Object.fromEntries(guidePages.map(({ id }, index) => [id, index])),
+  setupTargets: SETUP_PHASE_TARGETS.map(({ id }) => id),
+  lastTurn: DEFAULT_LAST_TURN,
+  battleSeconds: BATTLE_COUNTDOWN_MS / 1000,
+  openingRules,
+} satisfies StarterSettings;
+
+/* The save supplies data and native Lua utilities. The compiled entry owns all TTS handlers. */
 const script = [
-  'local defaultCovers = JSON.decode([====[' + JSON.stringify(fallbackCoverPaths) + ']====])',
-  'local planetArt = JSON.decode([====[' + JSON.stringify(planetArt) + ']====])',
-  'local defaultPlanetArt = planetArt[' + JSON.stringify(PLANET.options[0]) + ']',
-  'local bidPointer = JSON.decode([====[' + JSON.stringify({ ...pointer, timerArcs }) + ']====])',
-  'local rimTints = JSON.decode([====[' + JSON.stringify(rimTints) + ']====])',
-  'local stormArt = JSON.decode([====[' + JSON.stringify(stormArt) + ']====])',
-  'local wellTints = JSON.decode([====[' + JSON.stringify(wellTints) + ']====])',
-  'local tanksPad = JSON.decode([====[' + JSON.stringify(tanksPad) + ']====])',
-  `local ringSectors = ${TABLE_SECTOR_COUNT}`,
-  `local ringRadius, ringTop = ${stationDistance / 100}, ${(50 + rimHeight) / 100}`,
-  `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
-  'local setupAxis = 13.95',
-  `local bankX, bankZ = ${bank.position[0]*bankScale}, ${-bank.position[2]*bankScale}`,
-  'local api = "https://dune.zone/api/tts/v1/"',
-  'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
-  'local seats = {}',
-  'local tableSizes = JSON.decode([====[' + tableJson + ']====])',
-  'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
-  'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
-  'local crestTurnSeconds = 0.16',
-  'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',
-  'local bidLetters = JSON.decode([====[' + JSON.stringify(await bidType()) + ']====])',
-  'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
-  'local dialRules = (function()\n' + battleDialingLua() + '\nend)()',
-  'local guidePages = JSON.decode([====[' +
-    JSON.stringify(Object.fromEntries(guidePages.map(({ id }, index) => [id, index]))) +
-    ']====])',
-  'local sheetId = 100',
-  'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
-  ...[
-    'Files',
-    'Motion',
-    'Tabletop',
-    'Pieces',
-    'Ring',
-    'Seating',
-    'Inlay',
-    'Planets',
-    'Medal',
-    'Vats',
-    'Discoveries',
-    'Rack',
-    'Sheets',
-    'Shield',
-    'PaymentLabel',
-    'SpiceSpot',
-    'SpiceDelivery',
-    'Payments',
-    'Alliance',
-    'Dialing',
-    'Forces',
-    'Readout',
-    'Plan',
-    'Leaders',
-    'Kit',
-    'RevealSpace',
-    'RevealFan',
-    'PlanPieces',
-    'BattleSpice',
-    'Wheel',
-    'Tanks',
-    'Terrain',
-    'Weather',
-    'Lettering',
-    'Flat',
-    'Storm',
-    'Prompt',
-    'SetupProgress',
-    'BidPeeks',
-    'BidHistory',
-    'BidPanel',
-    'BidJournal',
-    'BidType',
-    'BidCounts',
-    'Bidder',
-    'BidNeedle',
-    'BidPowers',
-    'BidModerator',
-    'BidBoard',
-    'SharedCase',
-    'Extras',
-    'Decks',
-    'Layout',
-    'Snaps',
-    'MoveClock',
-    'Order',
-    'CrestMenu',
-    'Result',
-    'Phase',
-    'Revival',
-    'Beacon',
-    'Strike',
-    'BattlePlace',
-    'BattleRail',
-    'Battle',
-    'PredictionView',
-    'Prediction',
-    'FirstStorm',
-    'Returns',
-    'OpeningCards',
-    'OpeningRail',
-    'Opening',
-    'Welcome',
-    'Families',
-    'DraftLayout',
-    'Draft',
-    'Rulebooks',
-    'Swapping',
-  ].map(
-    (name) =>
-      'local ' + name + ' = (function()\n' + source(name === 'Tabletop' ? 'table' : name.toLowerCase()) + '\nend)()'
-  ),
-  source('global'),
+  luaLicense,
+  'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
+  'local options = JSON.decode([====[' + JSON.stringify(settings) + ']====])',
+  'options.tableFiles, options.sceneryVersion = tableFiles, sceneryVersion',
+  'options.tableSizes = JSON.decode([====[' + tableJson + ']====])',
+  'options.defaultPlanetArt = options.planetArt[' + JSON.stringify(PLANET.options[0]) + ']',
+  'options.unicode, options.math = string.unicode, math',
+  'local game = runtime.createSession(options)',
 ].join('\n');
 
 const starter = {

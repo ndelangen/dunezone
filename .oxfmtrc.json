@@ -68,7 +68,8 @@
     "**/workers/game/worker-configuration.d.ts",
     "**/convex/_generated",
     "docs/research/**",
-    "tools/**",
+    "tools/svg-authoring/**",
+    "tools/tts/*.*",
     "**/*.md",
     "**/*.svg"
   ]

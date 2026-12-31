@@ -1,10 +1,17 @@
+import { battleCardOffset } from '@shared/play/battleFan';
 import clsx from 'clsx';
+import { isValidElement } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { Token } from '../faction/token/Token';
 import { TroopToken } from '../faction/troop/Troop';
 import { BackgroundRenderer } from '../utils/BackgroundRenderer';
 import styles from './BattleWheel.module.css';
+
+export function battleCardTransform(index: number, count: number) {
+  const { x, degrees } = battleCardOffset(index, count);
+  return `translateX(calc(-50% + ${x}px)) rotate(${degrees}deg)`;
+}
 
 type Revealed = {
   state: 'revealed';
@@ -96,6 +103,11 @@ export function BattleWheel(props: Props) {
   );
 }
 
+/* Play supplies keyed pieces. Unkeyed artwork belongs to the slot where it was drawn. */
+function cardKey(card: ReactNode, slot: number) {
+  return isValidElement(card) && card.key !== null ? 'card:' + card.key : 'slot:' + slot;
+}
+
 function RevealedWheel({
   background,
   strength,
@@ -112,11 +124,9 @@ function RevealedWheel({
       <div className={styles.cards}>
         {cards.map((card, index) => (
           <div
-            key={index}
+            key={cardKey(card, index)}
             className={styles.card}
-            style={{
-              transform: `translateX(calc(-50% + ${(index - (cards.length - 1) / 2) * 32}px)) rotate(${(index - (cards.length - 1) / 2) * 14}deg)`,
-            }}
+            style={{ transform: battleCardTransform(index, cards.length) }}
           >
             {card}
           </div>

@@ -1,8 +1,30 @@
 import { expect, test } from 'vite-plus/test';
 
-import { supportAllocations, supportedTroops } from './battleDialing';
+import { supportAllocations, supportedTroops, supportSpends } from './battleDialing';
 
 const troop = { count: 3, supportCost: 2, strength: 1, supportedStrength: 2 };
+
+test('a large reserve and costly troops still leave gaps between spends', () => {
+  const cost = 2 ** 40;
+  const groups = [
+    { count: Number.MAX_SAFE_INTEGER, supportCost: cost },
+    { count: 2, supportCost: 3 },
+    { count: 1, supportCost: 6 },
+  ];
+  expect(supportSpends(groups, cost + 7)).toEqual([0, 3, 6, 9, 12, cost, cost + 3, cost + 6]);
+});
+
+test('late cheap troops displace costs that would exceed the allocation limit', () => {
+  const groups = [
+    { ...troop, count: 100_000 },
+    { ...troop, count: 1, supportCost: 1 },
+  ];
+  const amounts = supportSpends(groups, 200_001);
+  expect(amounts).toHaveLength(100_000);
+  const max = amounts.at(-1)!;
+  expect(max).toBe(99_999);
+  expect(supportAllocations(groups, max)?.highest).toBe(max);
+});
 
 test('free troops fight alongside the strongest paid combination at each reachable spend', () => {
   const groups = [troop, { ...troop, count: 1, supportedStrength: 4 }, { ...troop, supportCost: 0 }];

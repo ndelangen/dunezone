@@ -70,6 +70,7 @@ describe('publisher Static Assets assembly', () => {
     expect(starter).not.toContain('file://');
     const save = JSON.parse(starter);
     expect(save.LuaScriptState).toBeUndefined();
+    expect(starter.split('Copyright (c) TypeScriptToLua Contributors')).toHaveLength(2);
     expect(save.Hands.Enable).toBe(true);
     expect(save.ObjectStates).toEqual([expect.objectContaining({ Name: 'HandTrigger' })]);
     expect(readFileSync(path.join(publisher, '_headers'), 'utf8')).toContain(

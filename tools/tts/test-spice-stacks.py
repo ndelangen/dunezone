@@ -7,7 +7,7 @@ from itertools import combinations
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
@@ -21,15 +21,15 @@ local function bag(data, p)
         assert(not o.menu[name])
         o.menu[name] = callback
     end
-    Payments.bind(o, state.play)
+    Payments.bind(o, game.session.state.play)
     return o
 end
 function initSpice(count, seat, balance, old)
-    seats = Seating.resize(count)
-    color = seats[seat]
+    game.session.seats = Seating.resize(count)
+    color = game.session.seats[seat]
     Player[color].seated = true
-    state.play = {count=count}
-    Tabletop.privacy(seats)
+    game.session.state.play = {count=count}
+    Tabletop.privacy(game.session.seats)
     local definition = {data={rules={spiceCount=balance}}}
     Payments.place(function(data, x, z)
         purse = bag(data, Tabletop.station(count, seat, x, z))
@@ -50,13 +50,13 @@ function initSpice(count, seat, balance, old)
         bank = bag(data, {x=x, z=z})
     end)
 end
-function reload() Payments.start(state.play) end
+function reload() Payments.start(game.session.state.play) end
 function tracks(count)
-    seats = Seating.resize(count)
-    local play = state.play
+    game.session.seats = Seating.resize(count)
+    local play = game.session.state.play
     play.count, play.phases, play.order, play.storm = count, {}, {}, 0
     play.map = play.map or spawnObjectData({data={GMNotes="dz:map", Transform={posX=0,posY=0.5,posZ=0}}}).getGUID()
-    for i, color in ipairs(seats) do
+    for i, color in ipairs(game.session.seats) do
         play.order[i] = {seat=i, name=color, color="#C27E25", token="/published/faction-tokens/"..i.."/token.jpg"}
     end
     for i=1,11 do
@@ -75,7 +75,7 @@ function tracks(count)
     flush()
 end
 function page(kind, length, index)
-    local play, steps = state.play, {}
+    local play, steps = game.session.state.play, {}
     for i=1,length do
         steps[i] = {id="battle", label="Battle", title="Place troops", kind="forces", symbol="/vector/icon/combat_disc.svg"}
     end
@@ -91,20 +91,20 @@ function page(kind, length, index)
     flush()
 end
 function queueBank()
-    state.play.queue = {bank.getData()}
+    game.session.state.play.queue = {bank.getData()}
     bank.destruct()
     page("setup", 4, 1)
-    bank = spawnObjectData({data=state.play.queue[1]})
-    state.play.queue = nil
+    bank = spawnObjectData({data=game.session.state.play.queue[1]})
+    game.session.state.play.queue = nil
 end
 function completeTurns()
-    local play = state.play
+    local play = game.session.state.play
     play.turns.done = play.turns.sequence
     Order.phase(play)
     flush()
 end
 function closeTurns()
-    local play = state.play
+    local play = game.session.state.play
     play.phases[1].id = "battle"
     Order.phase(play)
     flush()
@@ -126,7 +126,7 @@ end
 function printToColor(message, who) notice, recipient = message, who end
 function printToAll(message) error(message) end
 function charity(n)
-    state.play.phases = {{id="choam-charity"}}
+    game.session.state.play.phases = {{id="choam-charity"}}
     local crest = spawnObjectData({data={GMNotes="dz:faction:1"}})
     onObjectNumberTyped(crest, "White", n)
     flush()
@@ -137,8 +137,7 @@ end
 class SpiceStackTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def setUp(self):
         lua = self.lua = LuaRuntime()

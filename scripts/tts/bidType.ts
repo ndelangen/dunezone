@@ -45,7 +45,7 @@ const sets = [
       'Close',
     ],
   },
-];
+] as const;
 
 /**
  * Copperplate has a short hyphen and no minus sign.
@@ -66,10 +66,14 @@ export async function bidType(directory?: string) {
   if (directory) {
     mkdirSync(directory, { recursive: true });
   }
-  const result: Record<string, Record<string, { image: string; ratio: number }>> = {};
+  const result: Record<(typeof sets)[number]['name'], Record<string, { image: string; ratio: number }>> = {
+    title: {},
+    price: {},
+    action: {},
+  };
   for (const { name, font, labels } of sets) {
     const data = readFileSync(new URL(font, import.meta.url));
-    const metrics: Record<string, { image: string; ratio: number }> = {};
+    const metrics = result[name];
     for (const [index, label] of labels.entries()) {
       const width = 256 * label.length;
       const style = {
@@ -100,7 +104,6 @@ export async function bidType(directory?: string) {
           .toFile(join(directory, image + '.png'));
       }
     }
-    result[name] = metrics;
   }
   return result;
 }

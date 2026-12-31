@@ -581,6 +581,62 @@ progress under a different name. Loading the starter opens ruleset selection.
 Loading a saved game restores that game's pieces and its copy of the Lua script.
 Rebuilding the starter leaves existing saves unchanged.
 
+### Check a migration locally
+
+Use Node 24 or later and an installed checkout of `tts-simulator` with
+Lupa 2.9 in its Python environment. On a fresh checkout, build the assets
+from the repository root before running the checks.
+
+```sh
+bun run generate:images
+bun run generate:vectors
+bun run generate:objs
+bun run tts:check /path/to/tts-simulator
+```
+
+This runs the type checker and Vitest, then builds one starter for both
+the Python tests and the six-player scenarios. Each run gets its own
+directory under `test-results/tts/`. Open `Dune Zone.json` in TTS to play
+the tested build or `scenarios/trace.html` in a browser to inspect the actions.
+The checks leave desktop TTS and existing saves alone. A stale cache can
+cause the build to fetch missing images from dune.zone. Let the checks
+finish before building the publisher. That build replaces the models
+the tests read from `public/obj`.
+
+### Write and test table behavior
+
+Write table behavior in strict TypeScript under `tools/tts/runtime`. The build
+compiles the imports of `runtime/index.ts` into the starter, so players need
+only the JSON file.
+Use the same rule as Play wherever the two games agree. For example, both
+start with the same traitor count, and TTS lets players change it before dealing.
+
+Start with `runtime/session.ts`. It connects the table modules and registers
+the TTS callbacks. `sessionSave.ts` reads existing games and writes the next
+save. The starter includes a short Lua preamble that passes table data and
+native functions to the compiled code.
+
+Keep unit tests beside the TypeScript they exercise. Use the compiled save to
+check TTS events, object lifetimes and reloads. When a test needs to inspect a
+module inside the save, `compiled_table.py` adds its name to the test script
+only. Players load the same starter without those extra names.
+
+Use the simulator's piece and player checks first. For details they can't
+read, such as the cards inside a packed deck, add a read-only function to
+`scenarios/table/observe.ts`. The runner compiles that file separately with
+the same TTS types. It can import types from the mod. The runner leaves
+the mod's implementation out so the same checks can run against older saves.
+
+Both test suites use the catalogue in `scenarios/catalogue.ts`. The Python
+tests ask Bun for the two-seat version once and decode a fresh copy for each
+test. The simulator uses six seats with five leaders each, so six traitors
+remain in the deck after the deal.
+
+```sh
+bun x tsc --noEmit -p tools/tts/runtime
+bun run test tools/tts/runtime scripts/tts/compileLua.test.ts
+```
+
 The site build generates the models. To test them locally, generate the images
 and vectors first. The battle wheel uses a texture from the image generator.
 
@@ -596,11 +652,46 @@ simulated objects. The tests include interrupted deals, missing attachments and
 the starting troop guide.
 
 ```sh
-for test_file in tools/tts/test.py tools/tts/test-*.py
-do
-  python "$test_file" || break
-done
+(cd tools/tts && python3 -B test.py && python3 -B -m unittest -f test-*.py)
 ```
+
+### Run a six-player table offline
+
+Run the generated save through setup with Node 24 or later and an installed
+checkout of `tts-simulator`. The runner uses that checkout's `.venv/bin/python3`
+with Lupa 2.9. It uses synthetic factions and leaves desktop TTS alone.
+
+```sh
+node tools/tts/scenarios/run.ts /path/to/tts-simulator "Dune Zone.json" --seed 42 --output test-results/tts-scenarios
+```
+
+To check compatibility, add `--upgrade-from "Older starter.json"` to that command.
+Five scenarios start on the older script and switch to the new one at the first
+reload. One restores a four-seat draft, accepts a pending trade and continues
+to the traitor deal. Use two fresh starters. The runner works on a temporary
+copy and leaves both files untouched.
+
+In the traitor scenario, Red deals four cards to their own hand. The host
+then deals to everyone. Red must keep the same four cards. The scenario
+checks what each player and a spectator can see, mixes flips and manual
+returns, and tracks each card by GUID across reloads.
+
+The Redo scenario resets a partial deal after two traitors have been returned.
+It checks that one deck holds all 30 cards, then deals again. After a reload,
+another player resets the Treachery deck. Each player keeps the same private
+traitor when the new Treachery cards arrive.
+
+The auction scenario follows one bid and five passes until the winner takes
+the card. In the movement scenario, a guest pauses the clock and the host
+resumes it after a reload. The scenario checks that Battle has no timer and
+all six crests turn face up after each phase. Two players then declare an
+alliance victory, reload the table and continue into turn two.
+
+The battle scenarios check that each plan stays private until both players
+are ready. One reloads during the countdown, then checks the reveal, spice
+payment and votes. The other cancels a battle and checks the refund.
+
+Use the same seed on both builds to compare the actions in `trace.html`.
 
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 

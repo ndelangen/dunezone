@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script, fresh_save
 from test import TABLE, responses, to_python
 
 
@@ -51,7 +51,7 @@ class ShieldTest(unittest.TestCase):
         self.other = game.find("dz:shield:2")
 
     def load(self, state):
-        self.decks = self.lua.execute(self.save["LuaScript"] + "\nreturn Decks")
+        self.decks = self.lua.execute(fixture_script(self.save) + "\nreturn Decks")
         self.game.onLoad(json.dumps(state))
         self.game.flush()
 

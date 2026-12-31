@@ -4,6 +4,8 @@ import unittest
 from importlib import import_module
 from xml.etree import ElementTree
 
+from compiled_table import fixture_script
+
 
 battle_stage = import_module("test-battle-stage")
 
@@ -117,7 +119,7 @@ class PhaseCompletionTest(unittest.TestCase):
         self.pass_both()
         saved = self.game.onSave()
         table = self.stage.table
-        layout = table.lua.execute(table.save["LuaScript"] + "\nreturn Layout")
+        layout = table.lua.execute(fixture_script(table.save) + "\nreturn Layout")
         pending = []
         layout.restoreBase = lambda play, ready: pending.append(ready)
         self.game.onLoad(saved)

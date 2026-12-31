@@ -6,6 +6,7 @@ import type { TablePiece } from './model';
 import type { TableRoster } from './schema';
 import { tableCountSchema as count, tableIdSchema as id } from './schema';
 import { stormOrder } from './stormSector';
+import { bidChallengers, nextBidder } from './turnOrder';
 
 /** The countdown drains for twenty seconds, then flashes once per second before passing. */
 export const BID_COUNTDOWN_MS = 20_000;
@@ -78,21 +79,6 @@ export function biddingFactions(
   return stormOrder(stormSectorIndex, roster, pieces).filter((factionId) => factionTokenFaceUp(pieces, factionId));
 }
 
-/** The next faction after `from` in storm order that is still bidding; `from` itself when it is the only one. */
-function nextBidder(order: readonly string[], eligible: readonly string[], from: string | null): string | null {
-  if (!eligible.length) {
-    return null;
-  }
-  const start = from === null ? -1 : order.indexOf(from);
-  for (let step = 1; step <= order.length; step += 1) {
-    const candidate = order[(start + step + order.length) % order.length]!;
-    if (eligible.includes(candidate)) {
-      return candidate;
-    }
-  }
-  return eligible[0]!;
-}
-
 export type BiddingContext = {
   factionId: string | null;
   order: readonly string[];
@@ -135,7 +121,7 @@ function roundEnds(state: BiddingState, next: string | null, passed: readonly st
   if (next === null) {
     return true;
   }
-  return eligible.every((factionId) => factionId === state.bid?.factionId || passed.includes(factionId));
+  return bidChallengers(eligible, state.bid?.factionId, (id) => passed.includes(id)).length === 0;
 }
 
 function turnDeadline(state: BiddingState, now: number): number | null {

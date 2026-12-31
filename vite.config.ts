@@ -140,7 +140,7 @@ const config = defineConfig({
     /* Standalone HTML exports need the compiled CSS Module classes and declarations, as they have no browser module loader. */
     css: { include: [/\.module\.css(?:\?.*)?$/, /\.css\?inline$/], modules: { classNameStrategy: 'scoped' } },
     /* The script tests that launch Chromium run through vitest.browser-launch.config.ts, where a browser is installed. */
-    exclude: [...configDefaults.exclude, 'e2e/**', '.claude/**', 'tools/**', ...browserLaunchTests],
+    exclude: [...configDefaults.exclude, 'e2e/**', '.claude/**', 'tools/svg-authoring/**', ...browserLaunchTests],
     /* The game engine reads its clock and randomness from a host; the unit tests run it on the Worker's (#2856). */
     setupFiles: ['workers/game/engineHost.ts'],
     coverage: {

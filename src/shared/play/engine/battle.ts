@@ -2,17 +2,9 @@ import type { Board } from '../../boards/schema';
 import { emptyBattlePlan, BATTLE_COUNTDOWN_MS } from '../battle';
 import type { BattleAction, BattlePlanInput, BattleFace, Disclosure, StoredBattlePlan } from '../battle';
 import { isBattleCard, isBattleLeader } from '../battle';
-import {
-  dialsFlat,
-  dialsFree,
-  flatStrength,
-  KISS_DIAL_CAP,
-  kissSpice,
-  spiceStrength,
-  spiceStrengthChoices,
-  supportAllocations,
-  supportedTroops,
-} from '../battleDialing';
+import { resolveCalls } from '../battleCalls';
+import type { BattleOutcome } from '../battleCalls';
+import { addTroopStrength, dialsFlat, flatDial, supportAllocations, supportedTroops } from '../battleDialing';
 import { nextSnapshot, requireAccepted } from '../commands';
 import type { StoredPiece, Vector3Tuple } from '../model';
 import { phaseAt } from '../phases';
@@ -84,7 +76,7 @@ function supportMaxTroops(
 function declaredStrength(troops: BattlePlanInput['troops'], faces: Map<string, BattleFace>, adjustment: number) {
   const strength = troops.reduce((total, troop) => {
     const face = faces.get(troop.faceId)!;
-    return total + troop.undialed * face.strength + troop.dialed * face.supportedStrength;
+    return addTroopStrength(total, face, troop.undialed, troop.dialed);
   }, adjustment);
   if (!Number.isFinite(strength)) {
     return refuse('The declared strength is too large.');
@@ -126,29 +118,20 @@ function flatPlan(input: BattlePlanInput, before: StoredBattlePlan, declared: Ba
     undialed: sum(undialed, dialed),
     dialed: 0,
   }));
-  const free = dialsFree(troops, before.faces);
-  const dial = flatStrength(troops, before.faces);
-  let spice = 0;
-  let bonus = 0;
-  if (before.dialing === 'gf92') {
-    const choices = spiceStrengthChoices(dial, free);
-    spice = input.spice;
-    if (!choices.includes(spice)) {
-      /* A smaller dial takes the spice strength down with it, as far as the dial still reaches. */
-      const troopEdit = JSON.stringify(troops) !== JSON.stringify(before.troops) && spice === before.spice;
-      if (!troopEdit) {
-        return refuse('Spice strength costs 2, 4 or 8 spice, and the dial must reach as much.');
-      }
-      spice = choices.findLast((choice) => choice <= spice) ?? 0;
-    }
-    bonus = spiceStrength(dial, spice, free);
-  } else if (before.dialing === 'kiss') {
-    if (dial > KISS_DIAL_CAP) {
-      return refuse(`The dial stops at ${KISS_DIAL_CAP}.`);
-    }
-    spice = kissSpice(troops, before.faces);
+  /* A smaller dial takes an unchanged spice choice down with it. */
+  const lower =
+    before.dialing === 'gf92' &&
+    input.spice === before.spice &&
+    JSON.stringify(troops) !== JSON.stringify(before.troops);
+  const result = flatDial(before.dialing, troops, before.faces, input.spice, lower);
+  if (typeof result === 'string') {
+    return refuse(result);
   }
-  const strength = dial + bonus + input.adjustment;
+  if ('invalidTier' in result) {
+    return refuse('Spice strength costs 2, 4 or 8 spice, and the dial must reach as much.');
+  }
+  const { spice } = result;
+  const strength = result.strength + input.adjustment;
   if (!Number.isFinite(strength)) {
     return refuse('The declared strength is too large.');
   }
@@ -276,10 +259,10 @@ function disclose(
 }
 
 function cancelBattle(snapshot: StoredSnapshot, battle: StoredBattle) {
-  /* Revealed plans are already public and on the table, so ending the battle settles it: with the winner a side called, or as nobody's win when the sides called different winners or none. */
+  /* Ending a battle after the reveal settles the plans already on the table. */
   if (battle.stage === 'revealed') {
-    const calls = new Set(battle.sides.flatMap((side) => (side?.choice ? [side.choice] : [])));
-    return resolveBattle(snapshot, battle, calls.size === 1 ? [...calls][0]! : 'none');
+    const [left, right] = battle.sides;
+    return resolveBattle(snapshot, battle, resolveCalls(left?.choice, right?.choice));
   }
   if (battle.stage !== 'preparing') {
     return refuse('The battle can only be cancelled during preparation or after the reveal.');
@@ -534,7 +517,7 @@ function settleOverlayPiece(piece: StoredPiece, battle: StoredBattle, placed: St
   return moved;
 }
 
-function resolveBattle(snapshot: StoredSnapshot, battle: StoredBattle, outcome: 'left' | 'none' | 'right') {
+function resolveBattle(snapshot: StoredSnapshot, battle: StoredBattle, outcome: BattleOutcome) {
   const result = {
     id: battle.id,
     anchor: battle.anchor,

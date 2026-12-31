@@ -7,7 +7,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE, to_python
 
 
@@ -50,16 +50,16 @@ function step(index)
     flush()
 end
 function prepare(count, text, multiple, saved)
-    seats = Seating.resize(count)
+    game.session.seats = Seating.resize(count)
     play = saved and JSON.decode(saved) or {count=count, order={}, tanks={}, phases={
         {id="revival",label="Custom",symbol=icon,before="revival"},
         {id="revival",label="Revival",symbol=icon},
         {id="battle",label="Battle",symbol=icon}
     }, phaseStep=1, storm=0}
-    state.play = play
+    game.session.state.play = play
     if not saved then
         play.map = tile("dz:map", 1, 0, 0).getGUID()
-        for i, color in ipairs(seats) do
+        for i, color in ipairs(game.session.seats) do
             Player[color].seated = true
             local row = {seat=i, name=color, token=token, color="#C27E25", revival=text, troops={}}
             play.order[i], play.tanks[i] = row, row
@@ -108,8 +108,7 @@ function printToColor(message, color) notice = message end
 class RevivalTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + FIXTURE
+        cls.script = fixture_script() + FIXTURE
 
     def init_table(self, before="", after=""):
         self.lua = LuaRuntime()
@@ -193,7 +192,7 @@ class RevivalTest(RevivalTable):
                 check()
             end
         """, after="""
-            seats = {"White", "Red"}
+            game.session.seats = {"White", "Red"}
             play = {count=2, tanks={{seat=1}, {seat=2}}, inlays={
                 {seat=1, color="#AA1200", emblemObj="/obj/emblem/atreides.obj"}
             }}
@@ -414,6 +413,26 @@ class RevivalTest(RevivalTable):
         self.assertTrue(g.onObjectNumberTyped(pile, "White", 1))
         g.flush()
         self.assertEqual(self.quantity(1, 2), 4)
+
+    def test_a_lone_spectating_host_can_revive_a_troop_without_a_grey_seat(self):
+        g = self.start()
+        self.lua.execute("""
+            Player.Grey = nil
+            local prior = getmetatable(Player).__index
+            getmetatable(Player).__index = function(_, key)
+                if key == 'Grey' then error('Grey has no seat') end
+                return prior[key]
+            end
+            function Player.getSpectators()
+                return {{color='Grey', host=true, seated=false, steam_id='host'}}
+            end
+        """)
+        pile = next(o for o in g.getObjects().values()
+                    if o.getGMNotes() == "dz:troop:1:1" and o.getQuantity() == 6)
+        self.assertTrue(g.onObjectNumberTyped(pile, "Grey", 1))
+        g.flush()
+        self.assert_status("Taken")
+        self.assertEqual(self.quantity(), 3)
 
     def test_replacing_the_helper_during_a_split_returns_the_troops(self):
         g = self.start()

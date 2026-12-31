@@ -357,6 +357,30 @@ class SetupTest(OpeningDeals, SetupDecks, SetupStorm, unittest.TestCase):
         self.check_deal()
         self.assertNotIn("moving", json.loads(game.onSave()))
 
+    def test_save_omits_phase_step_until_the_track_starts(self):
+        for has_phases in (True, False):
+            with self.subTest(has_phases=has_phases):
+                if not has_phases:
+                    fixtures = setup_data()
+                    fixtures["catalogue"]["phases"] = []
+                    self.new_table(fixtures)
+                for _ in range(500):
+                    self.game.flush(1)
+                    saved = json.loads(self.game.onSave())
+                    if "map" in saved:
+                        break
+                else:
+                    self.fail("The board never appeared in the save")
+                self.assertNotIn("phaseStep", list(saved))
+                self.game.flush(1)
+                started = json.loads(self.game.onSave())
+                self.assertNotIn("lotStep", started["auction"])
+                self.assertNotIn("number", started["auction"])
+                if has_phases:
+                    self.assertEqual(started["phaseStep"], 0)
+                else:
+                    self.assertNotIn("phaseStep", list(started))
+
     def test_reload_during_deal(self):
         game = self.game
         halfway = len(inventory()) // 2

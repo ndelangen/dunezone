@@ -6,7 +6,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save, static_url
+from compiled_table import fixture_script, static_url
 from test import TABLE
 
 
@@ -63,14 +63,14 @@ end
 
 SETUP = """
 function setTable(count, playing)
-    seats = {}
-    for i = 1, count do seats[i] = available[i] end
-    Tabletop.setup(seats, playing)
-    return seats
+    game.session.seats = {}
+    for i = 1, count do game.session.seats[i] = available[i] end
+    Tabletop.setup(game.session.seats, playing)
+    return game.session.seats
 end
 function setColors(colors, reload)
-    seats = colors
-    if reload then Tabletop.setup(seats, true) else Tabletop.assignHands(seats) end
+    game.session.seats = colors
+    if reload then Tabletop.setup(game.session.seats, true) else Tabletop.assignHands(game.session.seats) end
 end
 return Tabletop
 """
@@ -79,7 +79,7 @@ return Tabletop
 class TableSupport(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.script = fresh_save()["LuaScript"]
+        cls.script = fixture_script()
 
     def setUp(self):
         self.lua = LuaRuntime()

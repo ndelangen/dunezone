@@ -5,7 +5,7 @@ import unittest
 
 from lupa.lua52 import LuaRuntime
 
-from compiled_table import fresh_save
+from compiled_table import fixture_script
 from test import TABLE, to_python
 
 
@@ -15,10 +15,9 @@ SPICE = "dz:supply:spice"
 class WeatherTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        save = fresh_save()
-        cls.script = save["LuaScript"] + """
-            seats = {"White", "Red"}
-            play = {phases={{id="spice-blow"}, {id="storm"}}, roster=seats}
+        cls.script = fixture_script() + """
+            game.session.seats = {"White", "Red"}
+            play = {phases={{id="spice-blow"}, {id="storm"}}, roster=game.session.seats}
             Decks.start(play)
             flush()
             function turnCoin() Decks.weatherTurn(play) end

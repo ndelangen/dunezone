@@ -82,6 +82,16 @@ class BattleOutlineTest(unittest.TestCase):
         self.reload()
         self.assertFalse(self.card.highlighted)
 
+    def test_fog_zone_clears_the_public_highlight_even_without_a_seat(self):
+        self.game.onObjectPickUp("White", self.card)
+        self.check_color()
+        fog = self.game.spawnObjectData(self.lua.table(data=self.lua.table(Name="FogOfWarTrigger", Transform=self.lua.table())))
+        self.game.onObjectEnterZone(fog, self.card)
+        self.assertFalse(self.card.highlighted)
+        self.assertFalse(self.card.registered)
+        self.reload()
+        self.assertFalse(self.card.highlighted)
+
     def test_deck_entry_during_countdown_forgets_the_card(self):
         self.battle.flip("control")
         self.game.onObjectCollisionEnter(self.card)
