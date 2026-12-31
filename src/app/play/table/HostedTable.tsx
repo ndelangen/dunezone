@@ -1335,6 +1335,8 @@ function ConnectedTable({
   /* The territory under the battle marker while it is carried, which the board lights. */
   const [markerTerritory, setMarkerTerritory] = useState<string | null>(null);
   const { readOnly, normal, compassTable } = useHostedControls(client, table, error, discordNudgesAvailable);
+  /* A recall shows only its own Panels, so the menu offers neither of these until it closes: one asked for meanwhile would open over the live game later. */
+  const menuPanels = compassTable.recall ? null : { onReportBug: reportBug, onSendFeedback: sendFeedback };
   const stage = table.snapshot.stage;
   const predictionEmblems = usePredictionEmblems(table);
   /* Both kept here, above the panels, so closing and reopening the Phase panel does not forget the rest. */
@@ -1388,8 +1390,7 @@ function ConnectedTable({
                     error={error}
                     onClearConfetti={celebration.hasConfetti ? celebration.clear : undefined}
                     onOpenSeats={() => openPanel(PANEL_INFO.seats.key)}
-                    onReportBug={reportBug}
-                    onSendFeedback={sendFeedback}
+                    {...menuPanels}
                   />
                 }
                 stageStatus={stageStatus({ client, table, identity })}

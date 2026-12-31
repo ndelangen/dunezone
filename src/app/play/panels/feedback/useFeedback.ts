@@ -1,5 +1,5 @@
 import type { FeedbackKind } from '@shared/play/feedback';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { serverRefusal } from '@db/core/mutationError';
 import { sendPlayFeedback } from '@db/playFeedback';
@@ -10,9 +10,13 @@ export type FeedbackChoice = FeedbackKind | 'bug';
 type Draft = Readonly<{
   choice: FeedbackChoice;
   text: string;
-  status: 'writing' | 'sending' | 'sent';
+  /** `waiting` is a send that is taking long: without a connection the message is held and goes out once, when the connection is back. */
+  status: 'writing' | 'sending' | 'waiting' | 'sent';
   error: string | null;
 }>;
+
+/* A send normally takes well under a second; past this the player is told it is waiting for a connection. */
+const SLOW_AFTER_MS = 6000;
 
 const EMPTY: Draft = { choice: 'idea', text: '', status: 'writing', error: null };
 
@@ -45,6 +49,17 @@ export function useFeedback() {
       setDraft({ ...draft, status: 'writing', error: refusal(error) });
     }
   };
+  const sending = draft.status === 'sending';
+  useEffect(() => {
+    if (!sending) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setDraft((current) => (current.status === 'sending' ? { ...current, status: 'waiting' } : current)),
+      SLOW_AFTER_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [sending]);
   return {
     draft,
     choose: (choice: FeedbackChoice) => setDraft((current) => ({ ...current, choice, error: null })),

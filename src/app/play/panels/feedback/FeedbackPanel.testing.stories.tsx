@@ -1,4 +1,5 @@
 import { testingPreview } from '@sb/preview';
+import { install } from '@sinonjs/fake-timers';
 import { expect, fn, mocked, userEvent } from 'storybook/test';
 
 import { sendPlayFeedback } from '@db/playFeedback';
@@ -39,6 +40,26 @@ export const KeepsWhatWasWrittenWhenRefused = meta.story({
     await userEvent.click(canvas.getByRole('button', { name: 'Send feedback' }));
     await expect(await canvas.findByText('Your feedback could not be sent. Try again in a moment.')).toBeVisible();
     await expect(field).toHaveValue('A second board.');
+  },
+});
+
+export const SaysItWaitsForAConnection = meta.story({
+  play: async ({ canvas }) => {
+    const sent = Promise.withResolvers<void>();
+    mocked(sendPlayFeedback).mockReturnValue(sent.promise);
+    await userEvent.type(canvas.getByRole('textbox', { name: 'What would you add or change?' }), 'A second board.');
+    const clock = install({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
+    try {
+      canvas.getByRole('button', { name: 'Send feedback' }).click();
+      await expect(canvas.queryByText('Waiting for a connection')).toBeNull();
+      await clock.tickAsync(6000);
+    } finally {
+      clock.uninstall();
+    }
+    await expect(await canvas.findByText('Waiting for a connection')).toBeVisible();
+    sent.resolve();
+    await expect(await canvas.findByText('Feedback sent')).toBeVisible();
+    await expect(mocked(sendPlayFeedback)).toHaveBeenCalledOnce();
   },
 });
 

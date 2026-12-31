@@ -26,6 +26,9 @@ const PRIVACY = helpLines(
   'Other players are not told, and nothing about this game is attached.'
 );
 
+/* While a message is on its way, nothing in the form changes under it. */
+const BUSY: ReadonlySet<Feedback['draft']['status']> = new Set(['sending', 'waiting']);
+
 type FeedbackPanelProps = Readonly<{ feedback: Feedback; onReportBug: () => void }>;
 
 /**
@@ -35,6 +38,7 @@ type FeedbackPanelProps = Readonly<{ feedback: Feedback; onReportBug: () => void
  */
 export function FeedbackPanel({ feedback, onReportBug }: FeedbackPanelProps) {
   const { draft } = feedback;
+  const busy = BUSY.has(draft.status);
   if (draft.status === 'sent') {
     return (
       <Notice
@@ -60,7 +64,7 @@ export function FeedbackPanel({ feedback, onReportBug }: FeedbackPanelProps) {
             aria-label="What is it about?"
             value={draft.choice}
             onChange={(choice) => feedback.choose(choice as FeedbackChoice)}
-            disabled={draft.status === 'sending'}
+            disabled={busy}
           >
             <Stack gap="xs">
               {CHOICES.map(({ value, label }) => (
@@ -82,15 +86,14 @@ export function FeedbackPanel({ feedback, onReportBug }: FeedbackPanelProps) {
           It attaches what is needed to find and fix the problem.
         </Notice>
       ) : (
-        <FeedbackField feedback={feedback} ask={ASKS[draft.choice]} />
+        <FeedbackField feedback={feedback} ask={ASKS[draft.choice]} busy={busy} />
       )}
     </Stack>
   );
 }
 
-function FeedbackField({ feedback, ask }: Readonly<{ feedback: Feedback; ask: string }>) {
+function FeedbackField({ feedback, ask, busy }: Readonly<{ feedback: Feedback; ask: string; busy: boolean }>) {
   const { draft, write, send } = feedback;
-  const sending = draft.status === 'sending';
   return (
     <>
       <ControlBlock
@@ -102,16 +105,21 @@ function FeedbackField({ feedback, ask }: Readonly<{ feedback: Feedback; ask: st
             maxLength={FEEDBACK_MAX_LENGTH}
             minRows={4}
             value={draft.text}
-            disabled={sending}
+            disabled={busy}
             onChange={(event) => write(event.currentTarget.value)}
           />
         )}
       />
       {draft.error && <FormError title="Not sent">{draft.error}</FormError>}
+      {draft.status === 'waiting' && (
+        <Notice tone="caution" title="Waiting for a connection" live>
+          Your feedback goes out as soon as you are back online. Keep this page open until then.
+        </Notice>
+      )}
       <LabeledAction
         emphasis="strong"
         icon={<Send size={16} />}
-        busy={sending}
+        busy={busy}
         disabledReason={draft.text.trim() === '' ? 'Write your feedback first.' : undefined}
         onClick={send}
       >

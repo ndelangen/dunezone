@@ -26,7 +26,6 @@ export const Route = createFileRoute('/_app/admin/feedback')({
 /** Mounted only for an administrator, so the admin-only query is never asked by anyone else. */
 function FeedbackPage() {
   const { feedback, hasMore, loadingMore, loadMore } = usePlayFeedbackList();
-  const remove = useRemovePlayFeedback();
   if (!feedback) {
     return (
       <AdminPageLoading size="compact" title="Player feedback">
@@ -45,19 +44,14 @@ function FeedbackPage() {
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="md">
-          <ActionError subject="the feedback" verb="delete" error={remove.error} />
-          {feedback.length === 0 && (
+          {feedback.length === 0 && !hasMore && (
             <Surface padding="xl">
               <EmptyResults title="No feedback yet">Players send it from the game menu in Play.</EmptyResults>
             </Surface>
           )}
           {feedback.map((entry) => (
             <Surface key={entry.id} padding="lg">
-              <FeedbackEntry
-                entry={entry}
-                removing={remove.isPending}
-                onRemove={() => remove.mutate({ feedbackId: entry.id })}
-              />
+              <FeedbackEntry entry={entry} />
             </Surface>
           ))}
           {hasMore && <LoadMoreButton loading={loadingMore} onLoadMore={loadMore} />}
@@ -67,11 +61,9 @@ function FeedbackPage() {
   );
 }
 
-function FeedbackEntry({
-  entry,
-  removing,
-  onRemove,
-}: Readonly<{ entry: PlayFeedback; removing: boolean; onRemove: () => void }>) {
+/* Each entry deletes itself, so a failed delete says so on that entry and can be held again. */
+function FeedbackEntry({ entry }: Readonly<{ entry: PlayFeedback }>) {
+  const remove = useRemovePlayFeedback();
   return (
     <Stack gap="sm">
       <Group justify="space-between">
@@ -81,8 +73,14 @@ function FeedbackEntry({
             <Sender sender={entry.sentBy} /> · {formatRelativeDate(new Date(entry.sentAt).toISOString())}
           </Text>
         </Group>
-        <HoldAction label="Delete feedback" verb="delete" disabled={removing} onConfirm={onRemove} />
+        <HoldAction
+          label="Delete feedback"
+          verb="delete"
+          pending={remove.isPending}
+          onConfirm={() => remove.mutate({ feedbackId: entry.id })}
+        />
       </Group>
+      <ActionError subject="the feedback" verb="delete" error={remove.error} />
       <Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{entry.text}</Text>
     </Stack>
   );
