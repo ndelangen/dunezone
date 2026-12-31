@@ -606,17 +606,28 @@ Check the artwork, physics, multiplayer visibility and save recovery in TTS itse
 
 ### Check the TTS API
 
-With a table open in TTS 2.0, run `bun run tts:api`. It reads the active table
+With a table you host open in TTS 2.0, run `bun run tts:api`. It reads the active table
 through `~/.tts/tts`. Set `TTS_CLI` if you installed the CLI elsewhere.
 The command prints JSON and exits with an error if the game and the declarations
 disagree. `package.json` pins the [fork](https://github.com/ndelangen/tts-typescript)
-to a commit from [upstream PR 14](https://github.com/stevenlafl/tts-typescript/pull/14).
+to a commit that combines the [TTS 2.0 types](https://github.com/stevenlafl/tts-typescript/pull/14)
+and the [API checker](https://github.com/stevenlafl/tts-typescript/pull/15).
+Once both land, pin the upstream commit instead. The checker runs from the
+Git checkout because the npm package only ships declarations.
 
 The probe lists the colors and device codes the game exposes. It checks which
-colors identify a single player and looks up the declared Player and Visual UI
-methods without invoking them. It cannot discover extra methods on userdata or
-verify their signatures. Use `bun run tts:api --lua` to get the same read-only
-script for a test harness without opening TTS.
+colors identify a single player. It looks up methods from the declarations and
+the installed API docs without invoking them. This checks which names exist.
+It can't verify signatures or find methods missing from both sources.
+
+Save a snapshot to compare several revisions against the same game. Only the
+first command needs TTS. Run `bun run tts:api --lua` for the offline test
+harness, which uses just the declared method names.
+
+```sh
+bun run tts:api --extract > /tmp/tts-api.json
+bun run tts:api --check /tmp/tts-api.json
+```
 
 The starter uses the 16 regular colors. Black identifies the Game Master.
 Grey covers all spectators, so use `Player.getSpectators()` for that group.

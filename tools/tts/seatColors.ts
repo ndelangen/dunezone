@@ -1,4 +1,4 @@
-// Order determines the chair assigned to each faction in the starter.
+/* Order determines the chair assigned to each faction in the starter. */
 export const seatColors = [
   'White',
   'Red',

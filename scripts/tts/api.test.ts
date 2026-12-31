@@ -1,22 +1,22 @@
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
 import { expect, test } from 'vite-plus/test';
+import { z } from 'zod';
 
 import { seatColors } from '../../tools/tts/seatColors';
-import { declaredApi, inspectScript } from './api';
 
 test('the starter uses each regular TTS seat once', () => {
-  const api = declaredApi();
-  expect([...seatColors].sort()).toEqual(api.seats);
-  expect(api.addressable).toEqual([...api.seats, 'Black'].sort());
-  expect(api.colors).toEqual([...api.addressable, 'Grey'].sort());
-});
-
-test('the probe gets its candidate methods and device codes from the pinned declarations', () => {
-  const api = declaredApi();
-  expect(api.devices).toEqual({ Desktop: 0, VR: 1 });
-  expect(api.methods.manager).toContain('getSpectators');
-  expect(api.methods.player).toContain('getHandObjects');
-  expect(api.methods.visualUI).toContain('getDocument');
-  const lua = inspectScript(api);
-  expect(lua).toContain('getHandObjects');
-  expect(lua).toContain('getDocument');
+  const checker = createRequire(import.meta.url).resolve('tts-types/scripts/check-api.cjs');
+  const output = execFileSync(process.execPath, [checker, '--types'], { encoding: 'utf8' });
+  const api = z
+    .object({
+      seats: z.array(z.string()),
+      addressable: z.array(z.string()),
+      colors: z.array(z.string()),
+    })
+    .parse(JSON.parse(output));
+  expect([...seatColors].sort()).toEqual(api.seats.toSorted());
+  expect(api.addressable.toSorted()).toEqual([...api.seats, 'Black'].sort());
+  expect(api.colors.toSorted()).toEqual([...api.addressable, 'Grey'].sort());
 });

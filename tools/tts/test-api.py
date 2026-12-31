@@ -21,19 +21,21 @@ class TestApi(unittest.TestCase):
         Player = {
           getColors = function() return {'White', 'Grey', 'Black', 'Plum'} end,
           Medium = {Desktop = 0, VR = 1},
-          White = setmetatable({color = 'White', drawHandStash = neverCall}, {__index = unsupported}),
+          White = setmetatable({
+            color = 'White', drawHandStash = neverCall, getHandObjects = neverCall
+          }, {__index = unsupported}),
           Black = {color = 'Black'},
           Plum = {color = 'Plum'},
         }
         setmetatable(Player, {__index = unsupported})
-        VisualUI = {loading = false, reset = neverCall}
+        VisualUI = {loading = false, reset = neverCall, getDocument = neverCall}
         """)
         result = lua.execute(source)
         self.assertEqual(list(result.seats.values()), ["Plum", "White"])
         self.assertEqual(list(result.addressable.values()), ["Black", "Plum", "White"])
         self.assertEqual(list(result.methods.manager.values()), ["getColors"])
-        self.assertEqual(list(result.methods.player.values()), ["drawHandStash"])
-        self.assertEqual(list(result.methods.visualUI.values()), ["reset"])
+        self.assertEqual(list(result.methods.player.values()), ["drawHandStash", "getHandObjects"])
+        self.assertEqual(list(result.methods.visualUI.values()), ["getDocument", "reset"])
         self.assertEqual(result.devices.Desktop, 0)
 
 
