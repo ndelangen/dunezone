@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import subprocess
 from functools import cache
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 
 @cache
 def _starter_bytes():
+    if path := os.environ.get("DUNE_TTS_TEST_SAVE"):
+        return Path(path).read_bytes()
     root = Path(__file__).resolve().parents[2]
     return subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root)
 

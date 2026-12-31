@@ -581,6 +581,25 @@ progress under a different name. Loading the starter opens ruleset selection.
 Loading a saved game restores that game's pieces and its copy of the Lua script.
 Rebuilding the starter leaves existing saves unchanged.
 
+### Check a migration locally
+
+Use Node 24 or later and an installed checkout of `tts-simulator` with
+Lupa 2.9 in its Python environment. Run this from the repository root.
+
+```sh
+bun run tts:check /path/to/tts-simulator
+```
+
+This runs the type checker and Vitest, then builds one starter for both
+the Python tests and the six-player scenarios. Each run gets its own
+directory under `test-results/tts/`. Open `Dune Zone.json` in TTS to play
+the tested build or `scenarios/trace.html` in a browser to inspect the actions.
+The checks leave desktop TTS and existing saves alone. For an offline
+run, generate the table assets first. A stale cache can cause the build
+to fetch missing images from dune.zone.
+
+### Write and test table behavior
+
 Write table behavior in strict TypeScript under `tools/tts/runtime`. Its
 `tsconfig.json` limits the TTS globals to the mod. The build compiles the imports
 of `runtime/index.ts` into the starter, so players need only the JSON file.
@@ -611,10 +630,7 @@ simulated objects. The tests include interrupted deals, missing attachments and
 the starting troop guide.
 
 ```sh
-for test_file in tools/tts/test.py tools/tts/test-*.py
-do
-  python "$test_file" || break
-done
+(cd tools/tts && python3 -B test.py && python3 -B -m unittest -f test-*.py)
 ```
 
 ### Run a six-player table offline
