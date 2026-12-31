@@ -40,7 +40,7 @@ local function display()
             connection.started()
             job.label, connection.started = "Loading rulesets", nil
         end
-        if fraction > 0 and fraction < 1 then
+        if fraction > 0 and fraction <= 1 then
             count = math.floor(fraction * 100) .. "%"
             width = math.floor(324 * fraction)
         end

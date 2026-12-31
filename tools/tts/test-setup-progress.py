@@ -129,6 +129,10 @@ class CatalogueStartupTest(Starter):
         self.assertEqual(self.field("setupCount"), "46%")
         self.assertEqual(g.changes["setupFill.width"], "149")
         self.assertNotIn("allow", self.table_text())
+        self.requests[0][1].download_progress = 1
+        g.tick(30)
+        self.assertEqual(self.field("setupCount"), "100%")
+        self.assertEqual(g.changes["setupFill.width"], "324")
         self.complete()
         g.flush()
         g.tick(60)
