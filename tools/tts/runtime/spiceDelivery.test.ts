@@ -15,7 +15,7 @@ test('older receipts can still be collected without merging them into the curren
   for (const suffix of ['', 'old', `2:-3:${group}`, `2.0:3:${group}`, `2:3:${group}Red`]) {
     const memo = `dz:payment:012:${suffix}`;
     expect(recipient({ memo })).toBe(12);
-    expect(sameGroup(memo, group)).toBe(false);
+    expect(sameGroup({ memo }, group)).toBe(false);
   }
   expect(recipient({ memo: 'dz:payment:12' })).toBeUndefined();
   expect(recipient({ memo: 'dz:payment: 12:3' })).toBeUndefined();
@@ -31,7 +31,7 @@ test('a sliding pile wins over the first gap and keeps the plate number on its o
   vi.stubGlobal('getObjects', () => []);
   const label = createPaymentLabel(() => ['White', 'Red', 'Blue', 'Yellow']);
   const play = { count: 4, phaseStep: 0, paymentSerial: 9 };
-  const memo = paymentMemo(4, 6, 8, label.group(play, 1));
+  const memo = paymentMemo({ seat: 4, index: 6, serial: 8, group: label.group(play, 1) });
   const pile = { memo, isDestroyed: () => false, getLock: () => true } as GObject;
   vi.spyOn(motion, 'busy').mockImplementation((piece) => piece === pile);
   const row = [
@@ -44,13 +44,13 @@ test('a sliding pile wins over the first gap and keeps the plate number on its o
     deposit: vi.fn(),
     label,
   });
-  expect(delivery.plan(play, 1, 4, 'White')).toMatchObject({
+  expect(delivery.plan(play, { from: 1, to: 4, color: 'White' })).toMatchObject({
     index: 2,
     memo: 'dz:payment:4:6:8:1:0:0:0:0:0:0:',
     rotation: [0, 270, 0],
   });
   expect(play.paymentSerial).toBe(9);
-  expect(delivery.plan(play, 2, 4, 'Red')).toMatchObject({
+  expect(delivery.plan(play, { from: 2, to: 4, color: 'Red' })).toMatchObject({
     index: 1,
     memo: 'dz:payment:4:1:10:2:0:0:0:0:0:0:',
   });

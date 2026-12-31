@@ -41,12 +41,15 @@ export function plateIndex(tag: string, seat: number) {
   }
 }
 
-export function paymentMemo(seat: number, index: number, serial: number, group: string) {
+type PaymentTag = { seat: number; index: number; serial: number; group: string };
+
+export function paymentMemo({ seat, index, serial, group }: PaymentTag) {
   return `${payment}${seat}:${index}:${serial}:${group}`;
 }
 
 /* A payment can slide into a gap. Its receipt keeps the original plate and serial. */
-export function sameGroup(memo: string, group: string) {
+export function sameGroup(piece: Pick<GObject, 'memo'>, group: string) {
+  const memo = piece.memo ?? '';
   if (!memo.startsWith(payment)) {
     return false;
   }

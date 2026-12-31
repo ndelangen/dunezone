@@ -7,6 +7,8 @@ import { nearPlate, quantity } from './spiceSpot';
 import { paymentMemo, recipient, sameGroup } from './spiceTags';
 
 type Play = SpiceTable & PaymentPlay & { paymentSerial?: number };
+type Transfer = { from: number; to: number; color: PlayerColor; moving?: GObject };
+type Withdrawal = { source: GObject; indices: number[]; amount: number };
 type Plan = Spot & { memo: string; name: string; rotation: VectorTuple };
 type Confirm = (this: void, delivered: number, unsettled: boolean) => void;
 type Receipt = { amount: number; confirm: Confirm };
@@ -43,15 +45,19 @@ export function settleReceipts(batch: Batch, count: number, unsettled: boolean) 
   }
 }
 
+function movingOrHeld(piece: GObject) {
+  return motion.busy(piece) || hasHolder(piece.held_by_color);
+}
+
 function free(piece: GObject) {
-  return !piece.isDestroyed() && !piece.getLock() && !motion.busy(piece) && !hasHolder(piece.held_by_color);
+  return !piece.isDestroyed() && !piece.getLock() && !movingOrHeld(piece);
 }
 
 function recipientCase(seat: number) {
   let purse: GObject | undefined;
   for (const piece of getObjects()) {
     if (piece.getGMNotes() === `dz:purse:${seat}`) {
-      if (purse || motion.busy(piece) || hasHolder(piece.held_by_color)) {
+      if (purse || movingOrHeld(piece)) {
         return "Check the recipient's spice case. The spice is still on the table.";
       }
       purse = piece;
@@ -101,7 +107,10 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
   }
 
   function collect(coins: GObject, seat: number, color: PlayerColor) {
-    if (!table.participating(color) || !free(coins) || inTransit(coins)) {
+    if (!table.participating(color)) {
+      return;
+    }
+    if (!free(coins) || inTransit(coins)) {
       return;
     }
     const purse = recipientCase(seat);
@@ -146,7 +155,7 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
   }
 
   function accepts(pile: GObject, group: string) {
-    return sameGroup(pile.memo ?? '', group) && (inTransit(pile) || free(pile) || motion.busy(pile));
+    return sameGroup(pile, group) && (inTransit(pile) || free(pile) || motion.busy(pile));
   }
 
   /* A matching payment wins over an empty plate, even while the first coin is moving. */
@@ -164,7 +173,7 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     return empty;
   }
 
-  function plan(play: Play, from: number, to: number, color: PlayerColor, moving?: GObject): Plan | undefined {
+  function plan(play: Play, { from, to, color, moving }: Transfer): Plan | undefined {
     const group = label.group(play, from);
     const spot = destination(spots.row(play, to, getObjects(), moving), group);
     if (!spot) {
@@ -174,7 +183,7 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     let memo = spot.pile?.memo;
     if (memo === undefined) {
       play.paymentSerial = (play.paymentSerial ?? 0) + 1;
-      memo = paymentMemo(to, spot.index, play.paymentSerial, group);
+      memo = paymentMemo({ seat: to, index: spot.index, serial: play.paymentSerial, group });
     }
     const yaw = wrap(180 - ((to - 1) * 360) / play.count);
     return { ...spot, memo, name: label.name(play, from), rotation: [0, yaw, 0] };
@@ -238,7 +247,7 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     spots.move(coins, target, 0.68 + 0.13 * target.count, target.rotation);
   }
 
-  function draw(source: GObject, indices: number[], amount: number, target: Plan, confirm: Confirm) {
+  function draw({ source, indices, amount }: Withdrawal, target: Plan, confirm: Confirm) {
     let taken = 0;
     for (let i = amount; i > 0; i--) {
       const position: VectorTuple = [target.x, 0.65 + 0.13 * (target.count + i), target.z];

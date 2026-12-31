@@ -22,15 +22,20 @@ function clean(text = '') {
   return cleanName(text, 'collapse');
 }
 
+function matchesLot(auction: PaymentAuction, bid: PaymentBid, step?: number) {
+  const { lot } = bid;
+  if (lot === undefined || lot !== auction.current) {
+    return false;
+  }
+  return auction.lotStep === step && auction.lotGuid === lot;
+}
+
 /* A winning bid still identifies the card until another lot opens. */
 function bidderForLot(auction: PaymentAuction, bid: PaymentBid, step?: number) {
   if (bid.unsold || auction.prepared !== undefined) {
     return;
   }
-  if (bid.lot === undefined || bid.lot !== auction.current) {
-    return;
-  }
-  if (auction.lotStep === step && auction.lotGuid === bid.lot) {
+  if (matchesLot(auction, bid, step)) {
     return bid.turn ?? bid.high;
   }
 }
@@ -40,7 +45,10 @@ function lotKind(phase: Phase, auction: PaymentAuction, bid: PaymentBid, step?: 
   if (bid.manualStep === undefined) {
     return bidding ? 'Card' : undefined;
   }
-  if (bid.manualStep === step && (bidding || auction.standalone?.step === step)) {
+  if (bid.manualStep !== step) {
+    return;
+  }
+  if (bidding || auction.standalone?.step === step) {
     return 'Lot';
   }
 }

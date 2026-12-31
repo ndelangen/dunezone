@@ -206,24 +206,30 @@ export function createSpiceSpot({ table, medal, matches }: Services) {
     return true;
   }
 
+  function blocksPlate(spot: Spot, point: Point, zone: GObject | undefined, inset: number) {
+    if (nearPlate(point, spot, 0.94)) {
+      return true;
+    }
+    return zone !== undefined && table.covers(zone, spot, inset);
+  }
+
   function locate(row: Spot[], piece: GObject, payment: boolean, inset: number) {
     if (reserveFlight(row, piece, payment)) {
       return;
     }
-    const zone = isHandOrHidden(piece);
+    const zone = isHandOrHidden(piece) ? piece : undefined;
     const p = piece.getPosition();
     for (const spot of row) {
       if (payment && nearPlate(p, spot)) {
         occupy(spot, piece, false);
-      } else if (nearPlate(p, spot, 0.94) || (zone && table.covers(piece, spot, inset))) {
+      } else if (blocksPlate(spot, p, zone, inset)) {
         spot.blocked = true;
       }
     }
   }
 
-  function row(play: SpiceTable, seat: number, pieces: GObject[], ignore?: GObject) {
+  function emptyRow(play: SpiceTable, seat: number) {
     const result: Spot[] = [];
-    const inset = -radius * table.scale(play.count);
     for (let index = 1; index <= columns.length; index++) {
       const p = position(play, seat, index);
       if (!p) {
@@ -231,6 +237,12 @@ export function createSpiceSpot({ table, medal, matches }: Services) {
       }
       result.push({ x: p.x, z: p.z, index, count: 0 });
     }
+    return result;
+  }
+
+  function row(play: SpiceTable, seat: number, pieces: GObject[], ignore?: GObject) {
+    const inset = -radius * table.scale(play.count);
+    const result = emptyRow(play, seat);
     for (const piece of pieces) {
       const tag = piece.getGMNotes();
       if (!registerPlate(result, seat, tag, piece) && piece !== ignore) {
@@ -276,7 +288,13 @@ export function createSpiceSpot({ table, medal, matches }: Services) {
   }
 
   function schedule(seat?: number) {
-    if (!active || seat === undefined || seat < 1 || seat > active.count || scheduled[seat]) {
+    if (!active || seat === undefined) {
+      return;
+    }
+    if (seat < 1 || seat > active.count) {
+      return;
+    }
+    if (scheduled[seat]) {
       return;
     }
     scheduled[seat] = true;

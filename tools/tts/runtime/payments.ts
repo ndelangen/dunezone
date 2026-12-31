@@ -156,7 +156,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
   }
 
   function deliverToShield(coins: GObject, play: Play, from: number, to: number, color: PlayerColor) {
-    const plan = delivery.plan(play, from, to, color, coins);
+    const plan = delivery.plan(play, { from, to, color, moving: coins });
     if (!plan) {
       return;
     }
@@ -244,11 +244,11 @@ export function createPayments(kit: Services, settings: BankSettings) {
       if (!indices) {
         return;
       }
-      const plan = delivery.plan(play, seat, receiver, color);
+      const plan = delivery.plan(play, { from: seat, to: receiver, color });
       if (!plan) {
         return;
       }
-      delivery.draw(source, indices, amount, plan, done);
+      delivery.draw({ source, indices, amount }, plan, done);
     } else if (!cases.withdraw(source, amount, color, token, done)) {
       return;
     }
