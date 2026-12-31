@@ -52,31 +52,31 @@ const paper = '#FFF3D5';
 const gold = '#FFD285';
 const dim = '#856E52';
 
-function openingSeats(
-  { counts, bidder }: Services,
-  play: Play,
-  bid: BoardBid,
-  stations: Stations,
-  waiting: boolean | undefined,
-  manual: boolean
-) {
-  if (manual ? bid.turn !== undefined : bid.turn === undefined && !waiting) {
-    return;
+function canOpenNext(station: Station, taking: boolean) {
+  if (station.full || station.down) {
+    return false;
   }
-  if (bid.turn !== undefined && !bidder.canOpen(play, bid)) {
-    return;
+  /* The winner may be using the last free slot for the card now moving to their hand. */
+  return !(taking && station.limit !== undefined && station.held + 1 >= station.limit);
+}
+
+function showOpeners({ bidder }: Services, play: Play, { active, manual, waiting }: BoardState) {
+  if (!active) {
+    return manual;
   }
+  if (active.turn === undefined) {
+    return manual || waiting;
+  }
+  return !manual && bidder.canOpen(play, active);
+}
+
+function openingSeats({ counts, bidder }: Services, play: Play, { active, manual, stations }: BoardState) {
+  const taking = !manual && active?.turn === undefined ? active?.high : undefined;
   const eligible: Record<number, Station> = {};
   const rows: BidRow[] = [];
   for (const row of counts.inOrder(play)) {
     const station = stations[String(row.seat)];
-    const taking = !manual && bid.turn === undefined && bid.high === row.seat;
-    if (
-      station &&
-      !station.full &&
-      !station.down &&
-      !(taking && station.limit !== undefined && station.held + 1 >= station.limit)
-    ) {
+    if (station && canOpenNext(station, taking === row.seat)) {
       rows.push(row);
       eligible[row.seat] = station;
     }
@@ -86,7 +86,7 @@ function openingSeats(
   }
   const choice = play.auction.nextOpener;
   const selected =
-    bid.turn ?? (choice && eligible[choice.seat] ? choice.seat : bidder.nextSeat(play, eligible, bid.opener));
+    active?.turn ?? (choice && eligible[choice.seat] ? choice.seat : bidder.nextSeat(play, eligible, active?.opener));
   if (selected === null) {
     return;
   }
@@ -100,11 +100,16 @@ function crestY(choosing: boolean, split: boolean, line: number, step: number) {
   return split ? -52 - line * step : -79;
 }
 
-function crestRow(xml: string[], { rows, selected }: Openers, faces: Faces, click: Click, choosing = false) {
-  const split = rows.length > 8;
-  const columns = split ? Math.ceil(rows.length / 2) : rows.length;
+function crestGrid(count: number, choosing: boolean) {
+  const split = count > 8;
+  const columns = split ? Math.ceil(count / 2) : count;
   const limit = split ? 55 : 84;
   const step = choosing ? Math.min(110, 534 / columns) : Math.min(limit, 500 / columns);
+  return { split, columns, step };
+}
+
+function crestRow({ xml, faces, click }: Painter, { rows, selected }: Openers, choosing = false) {
+  const { split, columns, step } = crestGrid(rows.length, choosing);
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const line = Math.floor(i / columns);
@@ -126,17 +131,8 @@ function crestRow(xml: string[], { rows, selected }: Openers, faces: Faces, clic
 }
 
 /* Any other faction can receive spice, even with a full hand or a face-down crest. */
-function paymentPanel(
-  { counts, seats }: Services,
-  play: Play,
-  choice: Choice,
-  assets: CustomAsset[],
-  faces: Faces,
-  key: string,
-  nextId: (this: void) => number
-): Picker {
+function paymentRecipients({ counts, seats }: Services, play: Play, choice: Choice) {
   const rows: BidRow[] = [];
-  const actions: Picker['actions'] = {};
   let title = `Pay ${choice.price} spice`;
   for (const row of counts.inOrder(play)) {
     if (row.seat !== choice.seat) {
@@ -145,6 +141,15 @@ function paymentPanel(
       title = `${xmlLabel(row.name)} pays ${choice.price} spice`;
     }
   }
+  return { rows, title, choice };
+}
+
+function paymentPanel(
+  { rows, title, choice }: ReturnType<typeof paymentRecipients>,
+  { assets, faces, key }: BoardImages,
+  nextId: (this: void) => number
+): Picker {
+  const actions: Picker['actions'] = {};
   const columns = rows.length > 8 ? 3 : Math.min(2, Math.max(1, rows.length));
   const pitch = [288, 226, 204][columns - 1];
   const width = columns * pitch + 48;
@@ -188,41 +193,48 @@ function paymentPanel(
 
 function liveBid(play: Play) {
   const bid = play.bidder;
-  if (
-    bid?.lot !== undefined &&
-    bid.lot === play.auction.current &&
-    (bid.turn !== undefined || bid.high !== undefined)
-  ) {
+  if (bid?.lot === undefined || bid.lot !== play.auction.current) {
+    return;
+  }
+  if (bid.turn !== undefined || bid.high !== undefined) {
     return bid;
   }
 }
 
 type BoardImages = { assets: CustomAsset[]; faces: Faces; key: string };
-type BoardLayout = {
+type BoardInputs = {
+  stations: Stations;
+  images: BoardImages;
+  tanks: BidRow[];
+  busy?: boolean;
+  waiting?: boolean;
+  count: number;
+};
+type BoardState = BoardInputs & {
   active?: BoardBid;
   manual: boolean;
   openers?: Openers;
-};
-type BoardState = BoardLayout & {
-  stations: Stations;
-  busy?: boolean;
   prepared?: boolean;
-  count: number;
 };
 
-/* Bid objects change in place. Keep the fields that were on screen when the buttons were bound. */
-function snapshot(
-  { bidder, powers }: Services,
-  play: Play,
-  { active, stations, busy, prepared, manual, openers, count }: BoardState
-) {
-  const { auction } = play;
-  const { turn, high, amount, lot, paused }: Partial<BoardBid> = active ?? {};
-  const won = active && high !== undefined && turn === undefined;
+function roomForBoth(winner?: Station) {
+  return winner?.limit !== undefined && winner.held + 2 <= winner.limit;
+}
+
+function saleDetails({ bidder, powers }: Services, play: Play, { active, stations, manual }: BoardState) {
+  const won = active && active.high !== undefined && active.turn === undefined;
   const payment = won ? bidder.paymentStatus(play, active) : undefined;
-  const winner = won ? stations[String(high)] : undefined;
-  const bonus =
-    !manual && active && winner?.limit !== undefined && winner.held + 2 <= winner.limit && powers.bonus(play, active);
+  const winner = won ? stations[String(active.high)] : undefined;
+  const bonus = !manual && active && roomForBoth(winner) && powers.bonus(play, active);
+  return { payment, bonus };
+}
+
+/* Bid objects change in place. Keep the fields that were on screen when the buttons were bound. */
+function snapshot(services: Services, play: Play, state: BoardState) {
+  const { auction } = play;
+  const { active, busy, prepared, openers, count } = state;
+  const { turn, high, amount, lot, paused }: Partial<BoardBid> = active ?? {};
+  const { payment, bonus } = saleDetails(services, play, state);
   return {
     bid: play.bidder,
     turn,
@@ -264,7 +276,8 @@ type TextLabel = (
 
 function setupLabels(text: TextLabel, view: View, manual: boolean) {
   const { bid, prepared } = view;
-  if (manual || (prepared && bid?.lot !== undefined && bid.turn === undefined)) {
+  const pending = bid?.lot !== undefined && bid.turn === undefined;
+  if (manual || (prepared && pending)) {
     text([0, 216, 460, 46], gold, manual ? 'Start bid at' : 'Cards ready', undefined, 'title');
     text([0, 30, 488, 40], paper, 'Waiting for players', undefined, 'title');
     if (!manual) {
@@ -275,12 +288,16 @@ function setupLabels(text: TextLabel, view: View, manual: boolean) {
   cardCountLabels(text, view);
 }
 
-function cardCountLabels(text: TextLabel, { count, finished, override, fewer }: View) {
-  text([0, 216, 458, 46], gold, finished ? 'Bidding over' : 'Treachery', undefined, 'title');
+function countStepper(text: TextLabel, count: number) {
   const add = count < seatColors.length;
   text([-167, 38, 110, 64], count > 1 ? gold : dim, '-', count > 1 ? { count: count - 1 } : undefined);
   text([0, 38, 200, 154], paper, String(count), undefined, 'price');
   text([167, 38, 110, 64], add ? gold : dim, '+', add ? { count: count + 1 } : undefined);
+}
+
+function cardCountLabels(text: TextLabel, { count, finished, override, fewer }: View) {
+  text([0, 216, 458, 46], gold, finished ? 'Bidding over' : 'Treachery', undefined, 'title');
+  countStepper(text, count);
   const automatic = fewer ? 'Auto -1' : 'Auto';
   text([0, -86, 260, 37], gold, override !== undefined ? 'Cards' : automatic);
   if (override !== undefined || fewer) {
@@ -337,22 +354,19 @@ function liveTitle(text: TextLabel, view: View, bid: BoardBid, name: string) {
   }
 }
 
-function priceLabel(
-  { xml, text, click }: Painter,
-  bid: BoardBid,
-  crest: string | undefined,
-  x: number,
-  compact: boolean
-) {
+const compactPrice = { x: 90, y: 83, width: 195, size: 117, crestX: -87, crestY: 83, diameter: 130 };
+const fullPrice = { x: 133, y: 35, width: 261, size: 151, crestX: -137, crestY: 4, diameter: 246 };
+
+function priceLabel({ xml, text, click }: Painter, bid: BoardBid, crest: string | undefined, layout: typeof fullPrice) {
+  const { x, y, width, size, crestX, crestY, diameter } = layout;
   if (crest) {
-    const size = compact ? 130 : 246;
     xml.push(
-      `<Image image="${crest}" position="${compact ? -87 : -137} ${compact ? 83 : 4} -1013" width="${size}" height="${size}" ${click(bid.turn !== undefined ? 'raise' : undefined)}/>`
+      `<Image image="${crest}" position="${crestX} ${crestY} -1013" width="${diameter}" height="${diameter}" ${click(bid.turn !== undefined ? 'raise' : undefined)}/>`
     );
   }
   const amount = bid.high !== undefined ? String(bid.amount) : 'Bid';
   text(
-    [x, compact ? 83 : 35, compact ? 195 : 261, Math.min(compact ? 117 : 151, Math.floor(402 / amount.length))],
+    [crest ? x : 0, y, width, Math.min(size, Math.floor(402 / amount.length))],
     paper,
     amount,
     bid.turn !== undefined ? 'amount' : undefined,
@@ -360,25 +374,32 @@ function priceLabel(
   );
 }
 
-function openerLabels(
-  { xml, text, click, faces }: Painter,
-  openers: Openers,
-  names: Record<number, string>,
-  choosing: boolean
-) {
+function openerLabels(painter: Painter, openers: Openers, names: Record<number, string>, choosing: boolean) {
   const prompt = choosing ? 'Start bid at' : `Start bid at ${names[openers.selected]}`;
-  text(
+  painter.text(
     [0, openers.rows.length > 8 ? -2 : -10, 478, Math.min(32, Math.floor(810 / prompt.length))],
     gold,
     prompt,
     undefined,
     choosing ? 'action' : 'title'
   );
-  crestRow(xml, openers, faces, click);
+  crestRow(painter, openers);
+}
+
+function amountCaption(text: TextLabel, bid: BoardBid, names: Record<number, string>, x: number) {
+  const edit = bid.turn !== undefined ? 'amount' : undefined;
+  const caption = bid.high !== undefined ? names[bid.high] : 'Set amount';
+  text(
+    [x, -88, 256, Math.min(38, Math.floor(449 / caption.length))],
+    gold,
+    caption,
+    edit,
+    bid.high !== undefined ? 'title' : 'action'
+  );
 }
 
 /* The long hand follows the turn. The centre keeps the leader's crest until another faction outbids them. */
-function liveLabels(painter: Painter, view: View, bid: BoardBid, { manual, openers }: BoardLayout, tanks: BidRow[]) {
+function liveLabels(painter: Painter, view: View, bid: BoardBid, { manual, openers, tanks }: BoardState) {
   const { text, faces } = painter;
   const names: Record<number, string> = {};
   for (const row of tanks) {
@@ -390,31 +411,21 @@ function liveLabels(painter: Painter, view: View, bid: BoardBid, { manual, opene
   }
   liveTitle(text, view, bid, names[actor]);
   const crest = faces[bid.high ?? actor];
-  const offset = openers ? 90 : 133;
-  const x = crest ? offset : 0;
   if (view.prepared) {
     text([0, 83, 446, 42], paper, 'Cards ready');
   } else {
-    priceLabel(painter, bid, crest, x, !!openers);
+    priceLabel(painter, bid, crest, openers ? compactPrice : fullPrice);
   }
   if (openers) {
     openerLabels(painter, openers, names, manual || bid.turn !== undefined);
   } else {
-    const edit = bid.turn !== undefined ? 'amount' : undefined;
-    const caption = bid.high !== undefined ? names[bid.high] : 'Set amount';
-    text(
-      [x, -88, 256, Math.min(38, Math.floor(449 / caption.length))],
-      gold,
-      caption,
-      edit,
-      bid.high !== undefined ? 'title' : 'action'
-    );
+    amountCaption(text, bid, names, crest ? fullPrice.x : 0);
   }
   controls(text, view, bid, manual);
 }
 
-function draw(type: Services['type'], click: Click, view: View, layout: BoardLayout, faces: Faces, tanks: BidRow[]) {
-  const { active, manual, openers } = layout;
+function draw(type: Services['type'], click: Click, view: View, state: BoardState) {
+  const { active, manual, openers } = state;
   const xml: string[] = [];
   const text: TextLabel = ([x, y, width, size], color, value, action, kind = 'action') => {
     const attr = click(action);
@@ -423,11 +434,12 @@ function draw(type: Services['type'], click: Click, view: View, layout: BoardLay
       `<Text position="${x} ${y} -1016" width="${width}" height="${Math.max(40, size + 12)}" fontSize="${size}" fontStyle="Bold" color="${ink}" ${attr}>${xmlLabel(value)}</Text>`
     );
   };
+  const painter = { xml, text, click, faces: state.images.faces };
   if (active) {
-    liveLabels({ xml, text, click, faces }, view, active, layout, tanks);
+    liveLabels(painter, view, active, state);
   } else if (manual && openers) {
     text([0, 216, 458, 52], gold, 'Start bid at');
-    crestRow(xml, openers, faces, click, true);
+    crestRow(painter, openers, true);
   } else {
     setupLabels(text, view, manual);
   }
@@ -439,6 +451,18 @@ function draw(type: Services['type'], click: Click, view: View, layout: BoardLay
     text([0, -282, 192, 32], gold, 'Options', 'options');
   }
   return xml.join('');
+}
+
+function sameOffer(view: View, bid: BoardBid) {
+  const samePlayers = view.turn === bid.turn && view.high === bid.high;
+  return samePlayers && view.lot === bid.lot && view.amount === bid.amount;
+}
+
+function countdown(bid: BoardBid | undefined, prepared?: boolean, untimed?: boolean) {
+  if (prepared || bid?.turn === undefined) {
+    return;
+  }
+  return bid.paused || untimed ? undefined : bid.seconds;
 }
 
 export function createBidBoard(services: Services) {
@@ -458,17 +482,11 @@ export function createBidBoard(services: Services) {
     if (view.setup) {
       return actions[id];
     }
-    if (
-      !bid ||
-      view.turn !== bid.turn ||
-      view.high !== bid.high ||
-      view.lot !== bid.lot ||
-      view.amount !== bid.amount
-    ) {
+    if (!bid || !sameOffer(view, bid)) {
       return;
     }
-    if (picker && picker.choice === bidder.choosing(bid) && picker.actions[id]) {
-      return picker.actions[id];
+    if (picker && picker.choice === bidder.choosing(bid)) {
+      return picker.actions[id] ?? actions[id];
     }
     return actions[id];
   }
@@ -479,10 +497,8 @@ export function createBidBoard(services: Services) {
   }
 
   function click(command?: Action) {
-    if (
-      command === undefined ||
-      (current?.busy && command !== 'options' && command !== 'dismiss' && command !== 'history')
-    ) {
+    const navigation = command === 'options' || command === 'dismiss' || command === 'history';
+    if (command === undefined || (current?.busy && !navigation)) {
       return 'raycastTarget="false"';
     }
     const id = `bid${nextId()}`;
@@ -494,18 +510,14 @@ export function createBidBoard(services: Services) {
     if (!choice || !images) {
       picker = undefined;
     } else if (picker?.choice !== choice || picker.key !== images.key) {
-      picker = paymentPanel(services, play, choice, images.assets, images.faces, images.key, nextId);
+      picker = paymentPanel(paymentRecipients(services, play, choice), images, nextId);
     }
   }
 
-  function paint(
-    nextFace: Display,
-    view: View,
-    layout: BoardLayout,
-    tanks: BidRow[],
-    { assets, faces, key }: BoardImages
-  ) {
-    if (face === nextFace && catalogue === key && current && unchanged(current, view)) {
+  function paint(nextFace: Display, view: View, state: BoardState) {
+    const { assets, key } = state.images;
+    const loaded = face === nextFace && catalogue === key;
+    if (loaded && current && unchanged(current, view)) {
       return;
     }
     if (face !== nextFace) {
@@ -514,7 +526,7 @@ export function createBidBoard(services: Services) {
     face = nextFace;
     actions = {};
     current = view;
-    const xml = draw(type, click, view, layout, faces, tanks);
+    const xml = draw(type, click, view, state);
     if (catalogue !== key) {
       nextFace.UI.setXml(xml, type.assets(assets));
     } else {
@@ -523,26 +535,41 @@ export function createBidBoard(services: Services) {
     catalogue = key;
   }
 
-  function refresh(
-    play: Play,
-    stations: Stations,
-    tanks: BidRow[],
-    images: BoardImages,
-    busy: boolean | undefined,
-    waiting: boolean | undefined,
-    count: number
-  ) {
+  function refresh(play: Play, inputs: BoardInputs) {
     const { auction } = play;
     const active = liveBid(play);
     const prepared = auction.prepared === undefined ? undefined : auction.prepared === play.phaseStep;
-    const left =
-      !prepared && active?.turn !== undefined && !active.paused && !auction.untimed ? active.seconds : undefined;
+    const left = countdown(active, prepared, auction.untimed);
     const nextFace = needle.show(play, active ?? { amount: 0 }, left);
     const manual = auction.standalone !== undefined || auction.count === 0;
-    const openers =
-      manual || active ? openingSeats(services, play, active ?? { amount: 0 }, stations, waiting, manual) : undefined;
-    const state = { active, manual, openers, stations, busy, prepared, count };
-    paint(nextFace, snapshot(services, play, state), state, tanks, images);
+    const state: BoardState = { ...inputs, active, manual, prepared };
+    if (showOpeners(services, play, state)) {
+      state.openers = openingSeats(services, play, state);
+    }
+    paint(nextFace, snapshot(services, play, state), state);
+  }
+
+  function clearBoard() {
+    face = undefined;
+    current = undefined;
+    catalogue = undefined;
+    actions = {};
+    needle.clear();
+  }
+
+  function updatePanels(
+    anchor: Display | undefined,
+    play: Play,
+    stations: Stations | false | undefined,
+    busy?: boolean
+  ) {
+    const { auction, bidder: bid } = play;
+    const [assets, faces, key] = counts.show(anchor, play, stations, auction.standalone !== undefined);
+    const choice = stations && !busy && bid && bidder.choosing(bid);
+    const images = assets ? { assets, faces, key } : undefined;
+    updatePicker(play, choice, images);
+    journal.update(play, stations, picker);
+    return images;
   }
 
   function show(
@@ -553,30 +580,25 @@ export function createBidBoard(services: Services) {
     waiting: boolean | undefined,
     count: number
   ) {
-    const { auction, bidder: bid } = play;
-    const [assets, faces, key] = counts.show(anchor, play, stations, auction.standalone !== undefined);
-    const choice = stations && !busy && bid && bidder.choosing(bid);
-    const images = assets ? { assets, faces, key } : undefined;
-    updatePicker(play, choice, images);
-    journal.update(play, stations, picker);
+    const { auction } = play;
+    const images = updatePanels(anchor, play, stations, busy);
 
     /* Keep the same face and loaded crests while the next card slides into place. */
-    if (stations && busy && face && !face.isDestroyed() && !auction.returning) {
+    const sliding = stations && busy && face && !face.isDestroyed();
+    if (sliding && !auction.returning) {
       actions = {};
       current = undefined;
       needle.time(undefined);
       return;
     }
-    if (!stations || !play.tanks || auction.returning || !images) {
-      face = undefined;
-      current = undefined;
-      catalogue = undefined;
-      actions = {};
-      needle.clear();
+    const tanks = play.tanks;
+    const seated = !!stations && !!tanks;
+    if (!seated || auction.returning || !images) {
+      clearBoard();
       return;
     }
 
-    refresh(play, stations, play.tanks, images, busy, waiting, count);
+    refresh(play, { stations, tanks, images, busy, waiting, count });
   }
   return { action, show };
 }

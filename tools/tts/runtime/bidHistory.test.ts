@@ -16,7 +16,7 @@ function table() {
   const deck = { ...card, type: 'Deck', getGUID: () => 'df101a' };
   const slots: BidSlots = { conflicts: {} };
   function visit(object: typeof card, action = 'peek', player: PlayerColor | Pick<Player, 'color'> = 'White') {
-    return observe(play, object, player, action, slots, ['White', 'Red']);
+    return observe(play, { object, player, action }, slots, ['White', 'Red']);
   }
   return { play, auction, chat, card, deck, slots, visit };
 }

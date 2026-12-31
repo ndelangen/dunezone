@@ -78,12 +78,23 @@ function appendLot(rows: Row[], lot: Lot, names: Names) {
   }
 }
 
+function liveSummary(bidder: Bid, names: Names) {
+  let summary = 'No bids yet';
+  if (bidder.high !== undefined) {
+    const status = bidder.turn !== undefined ? 'leads with' : 'won for';
+    summary = `${names[bidder.high]} ${status} ${bidder.amount} spice`;
+  }
+  if (bidder.turn !== undefined) {
+    summary += `    /    ${names[bidder.turn]} to bid`;
+  }
+  return summary;
+}
+
 function history(play: JournalPlay) {
   const rows: Row[] = [];
-  let summary = 'No bids yet';
   const { auction, bidder } = play;
   if (!auction || auction.lotStep !== play.phaseStep) {
-    return { rows, summary };
+    return { rows, summary: 'No bids yet' };
   }
   const names: Names = {};
   for (const faction of play.tanks ?? []) {
@@ -93,17 +104,9 @@ function history(play: JournalPlay) {
     appendLot(rows, lot, names);
   }
   if (bidder?.lot !== undefined && bidder.lot === auction.current) {
-    if (bidder.high !== undefined) {
-      const status = bidder.turn !== undefined ? 'leads with' : 'won for';
-      summary = `${names[bidder.high]} ${status} ${bidder.amount} spice`;
-    }
-    if (bidder.turn !== undefined) {
-      summary += `    /    ${names[bidder.turn]} to bid`;
-    }
-  } else if (rows.length > 0) {
-    summary = 'No active lot';
+    return { rows, summary: liveSummary(bidder, names) };
   }
-  return { rows, summary };
+  return { rows, summary: rows.length > 0 ? 'No active lot' : 'No bids yet' };
 }
 
 /* A reader browsing older bids stays on the same page while the live page grows. */
@@ -232,6 +235,16 @@ export function createBidJournal({ participating }: Services) {
     }
   }
 
+  function updatePrompt(content: string, ids: string[], redraw: boolean) {
+    if (content === '') {
+      if (lastXml !== undefined) {
+        clearBids(lastXml);
+      }
+    } else if (redraw || content !== lastXml) {
+      prompt.mount(content, ids, payment?.assets);
+    }
+  }
+
   function draw(redraw = false) {
     const ids: string[] = [];
     const panels: Panels = {};
@@ -244,10 +257,8 @@ export function createBidJournal({ participating }: Services) {
     const content = ids.map((id) => panels[id]).join('');
     const dismissed = !redraw && dismissClosed(mounted, panels, ids);
     mounted = panels;
-    if (!dismissed && content === '' && lastXml !== undefined) {
-      clearBids(lastXml);
-    } else if (!dismissed && content !== '' && (redraw || content !== lastXml)) {
-      prompt.mount(content, ids, payment?.assets);
+    if (!dismissed) {
+      updatePrompt(content, ids, redraw);
     }
     lastXml = content === '' ? undefined : content;
   }

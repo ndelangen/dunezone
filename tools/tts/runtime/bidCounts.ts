@@ -122,12 +122,7 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
       );
     }
 
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const station = stations[String(row.seat)];
-      if (station?.held === undefined) {
-        return '';
-      }
+    function renderSeat(i: number, row: BidRow, station: Station & { held: number }) {
       const dim = station.down || station.full;
       const line = Math.floor(i / columns);
       const cells = Math.min(columns, rows.length - line * columns);
@@ -159,6 +154,15 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
         );
       }
     }
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const station = stations[String(row.seat)];
+      if (station?.held === undefined) {
+        return '';
+      }
+      renderSeat(i, row, station);
+    }
     text(
       'bidHistoryOpen',
       'History',
@@ -187,7 +191,7 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
       catalogue = undefined;
       markup = undefined;
     }
-    if (!tray || !play.tanks || play.tanks.length === 0) {
+    if (!tray || (play.tanks?.length ?? 0) === 0) {
       clearCounts(anchor);
       return;
     }

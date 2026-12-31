@@ -177,7 +177,7 @@ export function createDeckBidding(
   }
 
   function observe(play: DeckPlay, object: GObject, color: PlayerColor, action: string) {
-    if (bidding(play) && noteInspection(play, object, color, action, piles(), seats())) {
+    if (bidding(play) && noteInspection(play, { object, player: color, action }, piles(), seats())) {
       update(play);
     }
   }

@@ -143,12 +143,16 @@ function subject(event: PeekEvent) {
   return event.card && event.slot !== 'current' ? `the card in ${pile}` : pile;
 }
 
+type Inspection = {
+  object: Target;
+  player: PlayerColor | Pick<Player, 'color'>;
+  action: string;
+};
+
 /** A deck peek identifies the pile. TTS only identifies a card when a player peeks at it separately. */
 export function observe(
   play: BidPlay,
-  object: Target,
-  player: PlayerColor | Pick<Player, 'color'>,
-  action: string,
+  { object, player, action }: Inspection,
   slots: BidSlots,
   seats: readonly PlayerSeatColor[]
 ) {

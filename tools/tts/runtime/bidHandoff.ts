@@ -45,22 +45,23 @@ export function createBidHandoff(seats: (this: void) => readonly PlayerSeatColor
     return retry <= 0;
   }
 
-  function liveSeat(play: BidTable, busy?: boolean) {
-    const { auction, bidder } = play;
-    const seat = bidder?.turn ?? bidder?.high;
-    if (
-      !seat ||
-      !bidder?.lot ||
-      bidder.lot !== auction?.current ||
-      busy ||
-      bidder.paused ||
-      auction.prepared !== undefined ||
-      play.queue ||
-      !Turns?.enable
-    ) {
+  function activeLot({ auction, bidder }: BidTable) {
+    if (!bidder?.lot || bidder.lot !== auction?.current) {
       return;
     }
-    return seat;
+    if (!bidder.paused && auction.prepared === undefined) {
+      return bidder;
+    }
+  }
+
+  function liveSeat(play: BidTable, busy?: boolean) {
+    if (busy || play.queue) {
+      return;
+    }
+    const bidder = activeLot(play);
+    if (bidder && Turns?.enable) {
+      return bidder.turn ?? bidder.high;
+    }
   }
 
   /* A delayed handoff must use the current turn. */
