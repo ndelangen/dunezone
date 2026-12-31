@@ -102,9 +102,9 @@ const script = [
   'local sheetId = 100',
   'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
   'local PaymentLabel = runtime.createPaymentLabel(function() return seats end)',
+  'local Motion = runtime.motion',
   ...modules(
     'Files',
-    'Motion',
     'Tabletop',
     'Pieces',
     'Ring',
@@ -120,8 +120,11 @@ const script = [
     'Rack',
     'Sheets',
     'Shield',
-    'SpiceSpot',
-    'SpiceDelivery',
+  ),
+  'local SpiceSpot = runtime.createSpiceSpot({table=Tabletop, medal=Medal, matches=Files.matches})',
+  'local SpiceDelivery = runtime.createSpiceDelivery({spots=SpiceSpot, label=PaymentLabel, ' +
+    'table=Tabletop, deposit=Pieces.deposit})',
+  ...modules(
     'Payments',
     'Alliance',
   ),
@@ -134,7 +137,7 @@ const script = [
     'Kit'
   ),
   'local RevealSpace = runtime.createRevealSpace(function() return Tabletop.publicRadius(#seats) end)',
-  'local RevealFan = runtime.createRevealFan({find=Motion.find, tint=Pieces.tint, seats=function() return seats end})',
+  'local RevealFan = runtime.createRevealFan({tint=Pieces.tint, seats=function() return seats end})',
   ...modules(
     'PlanPieces',
     'BattleSpice',
@@ -163,7 +166,7 @@ const script = [
     'Snaps',
   ),
   'local MoveClock = runtime.createMoveClock({seats=function() return seats end, radius=ringRadius, top=ringTop, ' +
-    'snap=Ring.snap, rotation=Ring.rotation, sweep=Motion.sweep, short=Lettering.short, tint=Pieces.tint, table=Tabletop})',
+    'snap=Ring.snap, rotation=Ring.rotation, short=Lettering.short, tint=Pieces.tint, table=Tabletop})',
   ...modules(
     'Order',
     'CrestMenu',
@@ -179,7 +182,7 @@ const script = [
     'FirstStorm',
   ),
   'local Returns = runtime.createReturns({seats=function() return seats end, radius=ringRadius, ' +
-    'snap=Ring.snap, busy=Motion.busy, isSkill=Extras.isSkill})',
+    'snap=Ring.snap, isSkill=Extras.isSkill})',
   ...modules(
     'OpeningCards',
     'OpeningRail',

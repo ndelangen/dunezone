@@ -71,6 +71,7 @@ function table() {
     cards: Array.from({ length: 6 }, (_, i) => ({ x: -5 + i * 2.12, z: 1, yaw: 0 })),
   };
   vi.stubGlobal('getObjects', () => pieces);
+  vi.stubGlobal('getObjectFromGUID', (id: string) => pieces.find((piece) => piece.getGUID() === id));
   vi.stubGlobal('JSON', { parse: JSON.parse, stringify: JSON.stringify, encode: JSON.stringify, decode: JSON.parse });
   vi.stubGlobal('Wait', {
     frames: (callback: () => void, frames: number) => {
@@ -81,7 +82,6 @@ function table() {
   function reload() {
     queue = [];
     return createRevealFan({
-      find: (id) => pieces.find((piece) => piece.getGUID() === id),
       seats: () => [],
       tint: () => ({}),
     });

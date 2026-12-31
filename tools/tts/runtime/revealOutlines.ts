@@ -1,9 +1,9 @@
 import { inHandOrHidden, isHandOrHidden } from './hands';
+import { find } from './motion';
 import { counts, role } from './treachery';
 
 export type FanServices = {
   seats: (this: void) => readonly PlayerSeatColor[];
-  find: (this: void, id: string) => GObject | undefined;
   tint: (this: void, color: string) => ColorInput;
 };
 
@@ -34,7 +34,7 @@ function colorFor(play: Play, seats: readonly PlayerSeatColor[], owner: PlayerSe
 }
 
 /* The outline survives pickup. Keep its timer separate from the memo that pickup restores. */
-export function createOutlines({ seats, find, tint }: FanServices) {
+export function createOutlines({ seats, tint }: FanServices) {
   let outlines: Outlines = {};
 
   function forget(piece: GObject, zone?: GObject) {

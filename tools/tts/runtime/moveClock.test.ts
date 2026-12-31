@@ -23,16 +23,16 @@ function setup() {
     count: 2,
     turns,
   };
+  const setRotation = vi.fn<(rotation: VectorTuple) => void>();
   const announce = vi.fn<typeof printToAll>();
   vi.stubGlobal('printToAll', announce);
   vi.stubGlobal('spawnObjectData', () => ({
     isDestroyed: () => false,
     setVectorLines: vi.fn(),
-    setRotation: vi.fn(),
+    setRotation,
     destruct: vi.fn(),
   }));
   const notify = vi.fn();
-  const sweep = vi.fn((from: number) => from);
   const clock = createMoveClock({
     seats: () => ['White', 'Red'],
     radius: 16.5,
@@ -42,9 +42,8 @@ function setup() {
     snap: () => [[0, 0, 0], 100] as LuaMultiReturn<[VectorTuple, number]>,
     rotation: (_, seat) => (seat === 1 ? 180 : 60),
     short: (text) => text,
-    sweep,
   });
-  return { clock, play, turns, announce, notify, sweep };
+  return { clock, play, turns, announce, notify, setRotation };
 }
 
 test('the clock charges the saved seat and expires the roster entry even when their numbers differ', () => {
@@ -111,15 +110,15 @@ test('menu actions follow the active crest and ignore spectators, queues and sta
 });
 
 test.each([
-  [0, -240],
-  [undefined, 120],
-] as const)('storm sector %s sends the dial through %i degrees', (storm, degrees) => {
-  const { clock, play, sweep } = setup();
+  [0, 48.772947904],
+  [undefined, 73.529013366],
+] as const)('storm sector %s puts the dial at %f degrees after the first quarter second', (storm, degrees) => {
+  const { clock, play, setRotation } = setup();
   play.storm = storm;
   clock.show(play, 1);
   clock.show(play, 2);
   clock.tick(play, 0.25);
-  expect(sweep).toHaveBeenCalledExactlyOnceWith(60, degrees, 0.125 / (0.24 + Math.abs(degrees) / 335));
+  expect(setRotation).toHaveBeenCalledExactlyOnceWith([0, expect.closeTo(degrees, 7), 0]);
 });
 
 test('reload removes only the five saved dial tags', () => {

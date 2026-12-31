@@ -1,10 +1,12 @@
 import { hasHolder } from './hands';
+import * as motion from './motion';
 import type { FanServices } from './revealOutlines';
 import { createOutlines } from './revealOutlines';
 import type { Kind, Pose } from './revealPose';
 import { poseAt, slot } from './revealPose';
 import type { Destination } from './revealSpace';
 import { blocked } from './revealSpace';
+import { vector } from './vector';
 
 const prefix = 'dz:fan:';
 const loadingPrefix = 'dz:fan-load:';
@@ -22,10 +24,6 @@ export type RevealSpot = {
 };
 type Landing = Original & Pose & { clear?: boolean };
 type Saved = Original & Partial<Pose> & { target: Destination; scale: VectorTuple };
-
-function vector(x: number, y: number, z: number): VectorTuple {
-  return [x, y, z];
-}
 
 function trigger(piece: GObject, enabled: boolean) {
   for (const collider of piece.getComponentsInChildren?.('Collider') ?? []) {
@@ -129,7 +127,7 @@ export function createRevealFan(services: FanServices) {
   const waiting = new WeakMap<GObject, string>();
 
   function find(id: string, item: StoredItem) {
-    const piece = services.find(id);
+    const piece = motion.find(id);
     if (!piece || piece.isDestroyed()) {
       return;
     }

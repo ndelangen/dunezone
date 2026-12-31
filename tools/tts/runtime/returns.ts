@@ -8,12 +8,13 @@ import {
   seatOf,
   zoneSeat,
 } from './hands';
+import { busy } from './motion';
+import { vector } from './vector';
 
 type Services = {
   seats: (this: void) => readonly PlayerSeatColor[];
   radius: number;
   snap: (this: void, sector: number) => LuaMultiReturn<[VectorTuple, number]>;
-  busy: (this: void, piece: GObject) => boolean;
   isSkill: (this: void, data: GObjectData) => boolean;
 };
 
@@ -97,10 +98,6 @@ function record(opening: Opening, ids: string[], seat: number) {
 function near(piece: GObject, { x, z }: Spot) {
   const p = piece.getPosition();
   return (p.x - x) ** 2 + (p.z - z) ** 2 < 1.5 ** 2;
-}
-
-function vector(x: number, y: number, z: number): VectorInput {
-  return { 1: x, 2: y, 3: z };
 }
 
 function faceDown(piece: GObject) {
@@ -230,7 +227,7 @@ export function createReturns(services: Services) {
     if (!cards(piece)?.every((id) => returned[id] === seat)) {
       return false;
     }
-    return loose(piece) && !services.busy(piece);
+    return loose(piece) && !busy(piece);
   }
 
   /* TTS may have merged cards in the meantime. Find each pile by its contents. */

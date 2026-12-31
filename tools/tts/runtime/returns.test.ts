@@ -43,7 +43,6 @@ function setup() {
     seats: () => ['White', 'Red'],
     radius: 16,
     snap: (sector) => [[sector === 0 ? 16 : 0, 0, sector === 4 ? -16 : 0], 90] as LuaMultiReturn<[VectorTuple, number]>,
-    busy: () => false,
     isSkill: (data) => data.GMNotes === 'dz:supply:leaderSkills',
   });
   function take(piece: GObject, owner: PlayerSeatColor) {
@@ -71,16 +70,16 @@ test('a player can return cards for another seat, including to sector zero', () 
   take(white, 'White');
   take(red, 'Red');
   for (const piece of [white, red]) {
-    expect(piece.setRotation).toHaveBeenCalledWith({ 1: 0, 2: 120, 3: 180 });
+    expect(piece.setRotation).toHaveBeenCalledWith([0, 120, 180]);
   }
   returns.drop(play, white);
   returns.drop(play, red);
   expect(play.opening).toMatchObject({ returned: { a: 1, card0: 2, card1: 2, card2: 2 } });
   flush();
-  expect(white.setPosition).toHaveBeenCalledWith({ 1: 12.6, 2: 1.05, 3: 0 });
-  expect(red.setPosition).toHaveBeenCalledWith({ 1: 0, 2: 1.0772, 3: -11.2 });
+  expect(white.setPosition).toHaveBeenCalledWith([12.6, 1.05, 0]);
+  expect(red.setPosition).toHaveBeenCalledWith([0, 1.0772, -11.2]);
   for (const piece of [white, red]) {
-    expect(piece.setRotation).toHaveBeenLastCalledWith({ 1: 0, 2: 90, 3: 180 });
+    expect(piece.setRotation).toHaveBeenLastCalledWith([0, 90, 180]);
   }
 });
 
@@ -114,7 +113,7 @@ test('a skill leaves the shield face down and stays where the player dropped it'
   const { play, returns, take, flush } = setup();
   const skill = card('skill', 'dz:supply:leaderSkills');
   take(skill, 'Red');
-  expect(skill.setRotation).toHaveBeenCalledWith({ 1: 0, 2: 120, 3: 180 });
+  expect(skill.setRotation).toHaveBeenCalledWith([0, 120, 180]);
   returns.drop(play, skill);
   flush();
   expect(skill.setPosition).not.toHaveBeenCalled();

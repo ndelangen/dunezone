@@ -1,3 +1,6 @@
+import { sweep, wrap } from './animation';
+import { vector } from './vector';
+
 export const movementSeconds = 180;
 const tau = 2 * Math.PI;
 const movement = 'dz:movement:';
@@ -8,14 +11,9 @@ export type DialServices = {
   top: number;
   tint: (this: void, hex: string) => ColorLettersGuaranteed;
   snap: (this: void, sector: number) => LuaMultiReturn<[VectorTuple, number]>;
-  sweep: (this: void, from: number, delta: number, t: number) => number;
 };
 
 type Travel = { from: number; delta: number; elapsed: number; seconds: number };
-
-function vector(x: number, y: number, z: number): VectorTuple {
-  return [x, y, z];
-}
 
 function spawn(data: GObjectData) {
   data.Locked = true;
@@ -57,10 +55,6 @@ export function clearSavedDials() {
       piece.destruct();
     }
   }
-}
-
-function wrap(degrees: number) {
-  return degrees - 360 * Math.floor(degrees / 360);
 }
 
 /* Cut the circle at the storm. A crest sharing its sector goes last. */
@@ -152,7 +146,7 @@ export function dialArtwork(services: DialServices) {
     }
   }
 
-  return { arrows, bezel, countdown, light, gold, amber, stormAngle, sweep: services.sweep };
+  return { arrows, bezel, countdown, light, gold, amber, stormAngle };
 }
 
 export function startDial(art: ReturnType<typeof dialArtwork>, untimed: boolean, headingZ: number) {
@@ -278,7 +272,7 @@ export function startDial(art: ReturnType<typeof dialArtwork>, untimed: boolean,
       angle = yaw;
       move = undefined;
     } else {
-      angle = art.sweep(move.from, move.delta, t);
+      angle = sweep(move.from, move.delta, t);
     }
     rim?.setRotation(vector(0, angle, 0));
   }
