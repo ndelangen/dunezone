@@ -1,7 +1,8 @@
 import { seatColors } from '../seatColors';
 
 export function isSeatColor(value: string | undefined): value is PlayerSeatColor {
-  return seatColors.some((color) => color === value);
+  const colors: readonly string[] = seatColors;
+  return value !== undefined && colors.includes(value);
 }
 
 /* The simulator can report an empty string while a player releases a piece. */

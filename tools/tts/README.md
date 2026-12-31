@@ -619,9 +619,9 @@ done
 
 ### Run a six-player table offline
 
-With an installed checkout of `tts-simulator`, Node 24 or later and Lupa 2.9
-on the Python path, run the generated save through setup. The runner uses
-synthetic factions and leaves desktop TTS alone.
+Run the generated save through setup with Node 24 or later and an installed
+checkout of `tts-simulator`. The runner uses that checkout's `.venv/bin/python3`
+with Lupa 2.9. It uses synthetic factions and leaves desktop TTS alone.
 
 ```sh
 node tools/tts/scenarios/run.ts /path/to/tts-simulator "Dune Zone.json" --seed 42 --output test-results/tts-scenarios

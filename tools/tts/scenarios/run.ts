@@ -10,6 +10,7 @@ if (!checkout || !save || options.includes('--')) {
 
 /* The runner and the scenarios must resolve the same TypeScript API. */
 const simulator = resolve(checkout);
+const python = join(simulator, '.venv', 'bin', 'python3');
 const work = mkdtempSync(join(tmpdir(), 'dune-scenarios-'));
 try {
   const modules = join(work, 'node_modules');
@@ -23,7 +24,7 @@ try {
     }
   }
   const fixtures = execFileSync(
-    'python3',
+    python,
     ['-B', '-c', 'import json, smoke_table; print(json.dumps(smoke_table.responses()))'],
     {
       cwd: join(import.meta.dirname, '..'),
@@ -31,7 +32,7 @@ try {
   );
   writeFileSync(join(work, 'smoke.json'), fixtures);
   const result = spawnSync(
-    'python3',
+    python,
     ['-B', join(simulator, 'run_scenarios.py'), work, '--save', save, ...options, '--engine', 'sim'],
     { stdio: 'inherit' }
   );

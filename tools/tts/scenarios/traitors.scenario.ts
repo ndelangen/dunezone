@@ -5,6 +5,10 @@ import type { Player } from 'tts-simulator';
 
 import { startOpening } from './opening.ts';
 
+function byGuid(left: string, right: string) {
+  return left.localeCompare(right, 'en');
+}
+
 function privateHand(owner: Player, viewers: readonly Player[], count: number) {
   owner.expectHand(count);
   const cards = owner.hand();
@@ -62,9 +66,9 @@ export const test_private_traitor_returns = scenario((game) => {
   const dealt: string[][] = hands.map((cards) => cards.map((card) => card.guid));
   const allDealt = new Set(dealt.flat());
   assert.equal(allDealt.size, 24);
-  const undealt = original.filter((id) => !allDealt.has(id)).sort();
+  const undealt = original.filter((id) => !allDealt.has(id)).sort(byGuid);
   assert.equal(undealt.length, 6);
-  const returns = dealt.map((hand) => hand.slice(0, 3).sort());
+  const returns = dealt.map((hand) => hand.slice(0, 3).sort(byGuid));
   const kept = dealt.map((hand) => hand[3]!);
   const expected = [undealt, ...returns];
   const returned = Object.fromEntries(returns.flatMap((ids, i) => ids.map((id) => [id, i + 1])));
@@ -136,7 +140,7 @@ export const test_private_traitor_returns = scenario((game) => {
       end
       return decks
     end)()`,
-    [[original.filter((id) => !kept.includes(id)).sort(), 'dz:double-back']],
+    [[original.filter((id) => !kept.includes(id)).sort(byGuid), 'dz:double-back']],
     { label: 'One deck with every public traitor and a cover in the shared case' }
   );
 });
