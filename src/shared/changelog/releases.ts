@@ -56,8 +56,13 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-31',
-    title: 'Setup and timers in Tabletop Simulator',
+    title: 'Send feedback from a game',
     changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Send feedback in the game menu sends your ideas, praise and annoyances privately to the developer.',
+      },
       { kind: 'improved', area: 'Tools', text: 'Setup explains when the host needs to allow access to dune.zone.' },
       {
         kind: 'improved',

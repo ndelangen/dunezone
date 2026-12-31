@@ -44,6 +44,7 @@ export const SNAPSHOT_REBUILD_CONTRACT = {
     'play_game_accounts',
     'play_account_deletions',
     'play_session_cutoffs',
+    'play_feedback',
     'user_image_ingest_tokens',
     'account_connections',
     'steam_openid_nonces',

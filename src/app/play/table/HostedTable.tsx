@@ -75,6 +75,8 @@ import { ConnectedAlliancesPanel, incomingAllianceOffers } from '../panels/allia
 import { useBugReport } from '../panels/bugReport/BugReport';
 import { ConnectedClearChat, ConnectedPlayerChat, OfflineConversations } from '../panels/chat/useConversationPanel';
 import { ConnectedFactionInfoPanel } from '../panels/factionInfo/useFactionInfoPanel';
+import { useFeedback } from '../panels/feedback/useFeedback';
+import type { Feedback } from '../panels/feedback/useFeedback';
 import { ConnectedHandPanel } from '../panels/hand/useHandPanel';
 import { ConnectedSharedInventoryPanel } from '../panels/inventory/useSharedInventoryPanel';
 import { ConnectedLogPanel } from '../panels/log/useLogPanel';
@@ -208,6 +210,11 @@ const ConnectedReplayPanel = lazy(() =>
 
 const ConnectedBattlePlanPanel = lazy(() =>
   import('../panels/battlePlan/useBattlePlanPanel').then((module) => ({ default: module.ConnectedBattlePlanPanel }))
+);
+
+/* Feedback is written now and then, so its form loads when opened; the table keeps the draft (see useFeedback). */
+const FeedbackPanel = lazy(() =>
+  import('../panels/feedback/FeedbackPanel').then((module) => ({ default: module.FeedbackPanel }))
 );
 
 /* The Panel a report is written in, opened from the game menu or the compass search. */
@@ -882,7 +889,11 @@ type ControlPanelsProps = ConnectionControlsProps &
   Readonly<{ declare: DeclareChoice; tracker: TrackerSeat | null; ruleset: TableRuleset | null }>;
 
 function controlPanels(
-  props: ControlPanelsProps & Readonly<{ report: { enabled: boolean; content: ReactNode } }>
+  props: ControlPanelsProps &
+    Readonly<{
+      report: { enabled: boolean; content: ReactNode };
+      feedback: { draft: Feedback; reportBug: (() => void) | undefined };
+    }>
 ): TablePanel[] {
   const { stage, hand } = props.table.snapshot;
   const inPlay = stageInPlay(stage);
@@ -900,6 +911,18 @@ function controlPanels(
             topic: 'battleUnknown' as const,
             description: 'Describe a problem and share the full game state and browser logs.',
             content: props.report.content,
+          },
+        ]
+      : []),
+    ...(props.feedback.reportBug
+      ? [
+          {
+            ...PANEL_INFO.feedback,
+            content: (
+              <OnDemandPanel name="Feedback">
+                <FeedbackPanel feedback={props.feedback.draft} onReportBug={props.feedback.reportBug} />
+              </OnDemandPanel>
+            ),
           },
         ]
       : []),
@@ -1149,6 +1172,7 @@ function HostedGameMenu({
   onClearConfetti,
   onOpenSeats,
   onReportBug,
+  onSendFeedback,
   voice,
 }: ConnectionControlsProps &
   Readonly<{
@@ -1156,6 +1180,7 @@ function HostedGameMenu({
     onClearConfetti?: () => void;
     onOpenSeats: () => void;
     onReportBug?: () => void;
+    onSendFeedback?: () => void;
     voice?: ReactNode;
   }>) {
   /* The gear is outside the compass controls, but a tutorial reset must close its menu too. */
@@ -1171,6 +1196,7 @@ function HostedGameMenu({
         table={table}
         onClearConfetti={onClearConfetti}
         onReportBug={onReportBug}
+        onSendFeedback={onSendFeedback}
       />
     </>
   );
@@ -1281,6 +1307,12 @@ function ConnectedTable({
     () => (reportsEnabled ? () => openPanel(REPORT_BUG) : undefined),
     [reportsEnabled, openPanel]
   );
+  const feedback = useFeedback();
+  /* Feedback comes from an account too, and leads bugs to the report, so it is offered wherever a report is. */
+  const sendFeedback = useMemo(
+    () => (reportsEnabled ? () => openPanel(PANEL_INFO.feedback.key) : undefined),
+    [reportsEnabled, openPanel]
+  );
   const celebration = useResultCelebration(client, table);
   useChatSounds(client, table);
   /* Only whether the planner is open matters here, so other panels opening and closing re-render nothing. */
@@ -1357,6 +1389,7 @@ function ConnectedTable({
                     onClearConfetti={celebration.hasConfetti ? celebration.clear : undefined}
                     onOpenSeats={() => openPanel(PANEL_INFO.seats.key)}
                     onReportBug={reportBug}
+                    onSendFeedback={sendFeedback}
                   />
                 }
                 stageStatus={stageStatus({ client, table, identity })}
@@ -1379,6 +1412,7 @@ function ConnectedTable({
                   tracker,
                   ruleset: tableRuleset(identity),
                   report: { enabled: reportsEnabled, content: bugReport },
+                  feedback: { draft: feedback, reportBug },
                 })}
                 tableGuidance={phaseGuidance(table)}
                 tableControls={phaseTabControls({

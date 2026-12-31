@@ -183,6 +183,7 @@ export const snapshotPolicy = {
   play_game_accounts: { drop: 'Play account links' },
   play_account_deletions: { drop: 'Play account deletions' },
   play_session_cutoffs: { drop: 'Play session cutoffs' },
+  play_feedback: { drop: 'private feedback players sent the developer' },
   user_image_ingest_tokens: { drop: 'image ingest credentials' },
   account_connections: { drop: 'sign-in connection credentials' },
   steam_openid_nonces: { drop: 'spent Steam sign-in assertions' },

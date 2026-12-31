@@ -7,6 +7,7 @@ import type { SeatAction } from '@shared/play/participation';
 import { rosterSeat } from '@shared/play/schema';
 import { Link } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
+import { TopicIcon } from '@ui/content/TopicIcon';
 import { HoldAction } from '@ui/control/HoldAction';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
@@ -422,6 +423,7 @@ export function GameMenu({
   table,
   onClearConfetti,
   onReportBug,
+  onSendFeedback,
   sharing,
   voice,
 }: Readonly<{
@@ -430,6 +432,8 @@ export function GameMenu({
   onClearConfetti?: () => void;
   /** Opens the Report a bug Panel, where this viewer can send one. */
   onReportBug?: () => void;
+  /** Opens the Feedback to the developer Panel, offered to the same viewers. */
+  onSendFeedback?: () => void;
   sharing: ReactNode;
   voice?: ReactNode;
 }>) {
@@ -444,6 +448,7 @@ export function GameMenu({
       client={client}
       onClearConfetti={onClearConfetti}
       onReportBug={onReportBug}
+      onSendFeedback={onSendFeedback}
       sharing={sharing}
       voice={voice && stage !== 'finished' && stage !== 'discarded' && !table.playback ? voice : null}
       spectator={spectator}
@@ -464,6 +469,7 @@ type GameMenuViewProps = Readonly<{
   client: TableSession;
   onClearConfetti: (() => void) | undefined;
   onReportBug: (() => void) | undefined;
+  onSendFeedback: (() => void) | undefined;
   sharing: ReactNode;
   voice: ReactNode;
   /** A spectator has no seat to give up and no chats of their own. */
@@ -484,6 +490,7 @@ const GameMenuView = memo(function GameMenuView({
   client,
   onClearConfetti,
   onReportBug,
+  onSendFeedback,
   sharing,
   voice,
   spectator,
@@ -574,6 +581,11 @@ const GameMenuView = memo(function GameMenuView({
             {onReportBug && (
               <Menu.Item leftSection={<Bug size={16} aria-hidden />} onClick={onReportBug}>
                 Report a bug
+              </Menu.Item>
+            )}
+            {onSendFeedback && (
+              <Menu.Item leftSection={<TopicIcon topic="feedback" size={16} />} onClick={onSendFeedback}>
+                Send feedback
               </Menu.Item>
             )}
             {/* Leaving is for good, so it is held rather than asked twice; a spectator has no seat to give up, so none is offered. */}

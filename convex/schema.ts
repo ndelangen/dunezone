@@ -12,6 +12,7 @@ import { backgroundPresetSchema } from '../src/shared/backgrounds/schema';
 import { boardSkinTextureSchema } from '../src/shared/boards/skinTexture';
 import { playProvisionFailureReasonSchema, playStageSchema } from '../src/shared/play/admission';
 import { playDirectorySummarySchema } from '../src/shared/play/directory';
+import { FEEDBACK_KINDS } from '../src/shared/play/feedback';
 import { lastTurnSchema } from '../src/shared/play/lastTurn';
 import { tableSeatCountSchema } from '../src/shared/play/seatCountSchema';
 import { rulebookIllustrationConfigurationSchema } from '../src/shared/rulebooks/annotatedIllustration';
@@ -914,6 +915,15 @@ export default defineSchema({
     .index('by_faq_item_created', ['faq_item_id', 'created_at'])
     .index('by_answered_by_created', ['answered_by', 'created_at'])
     .index('by_faq_item_answered_by', ['faq_item_id', 'answered_by']),
+  /** What a player told the developer from the feedback Panel in Play. Only admins read it. */
+  play_feedback: defineTable({
+    kind: v.union(...FEEDBACK_KINDS.map((kind) => v.literal(kind))),
+    text: v.string(),
+    sent_by: v.id('users'),
+    created_at: v.number(),
+  })
+    .index('by_created', ['created_at'])
+    .index('by_sent_by', ['sent_by']),
   /**
    * A video someone posted: a link to YouTube or Twitch and what it is about (map #videos, 2026-12-30).
    * It shows as soon as it is posted;

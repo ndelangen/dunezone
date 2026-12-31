@@ -24,6 +24,7 @@ import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminAccountsRouteRouteImport } from './routes/_app/admin/accounts.route'
 import { Route as AppAdminDiscordRouteRouteImport } from './routes/_app/admin/discord.route'
 import { Route as AppAdminFactionMergeRouteRouteImport } from './routes/_app/admin/faction-merge.route'
+import { Route as AppAdminFeedbackRouteRouteImport } from './routes/_app/admin/feedback.route'
 import { Route as AppAdminGameDebuggerRouteRouteImport } from './routes/_app/admin/game-debugger/route'
 import { Route as AppAdminJobsRouteRouteImport } from './routes/_app/admin/jobs.route'
 import { Route as AppAdminMigrationsRouteRouteImport } from './routes/_app/admin/migrations.route'
@@ -176,6 +177,11 @@ const AppAdminFactionMergeRouteRoute =
     path: '/faction-merge',
     getParentRoute: () => AppAdminRouteRoute,
   } as any)
+const AppAdminFeedbackRouteRoute = AppAdminFeedbackRouteRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
 const AppAdminGameDebuggerRouteRoute =
   AppAdminGameDebuggerRouteRouteImport.update({
     id: '/game-debugger',
@@ -609,6 +615,7 @@ export interface FileRoutesByFullPath {
   '/admin/accounts': typeof AppAdminAccountsRouteRoute
   '/admin/discord': typeof AppAdminDiscordRouteRoute
   '/admin/faction-merge': typeof AppAdminFactionMergeRouteRoute
+  '/admin/feedback': typeof AppAdminFeedbackRouteRoute
   '/admin/game-debugger': typeof AppAdminGameDebuggerRouteRoute
   '/admin/jobs': typeof AppAdminJobsRouteRoute
   '/admin/migrations': typeof AppAdminMigrationsRouteRoute
@@ -697,6 +704,7 @@ export interface FileRoutesByTo {
   '/admin/accounts': typeof AppAdminAccountsRouteRoute
   '/admin/discord': typeof AppAdminDiscordRouteRoute
   '/admin/faction-merge': typeof AppAdminFactionMergeRouteRoute
+  '/admin/feedback': typeof AppAdminFeedbackRouteRoute
   '/admin/game-debugger': typeof AppAdminGameDebuggerRouteRoute
   '/admin/jobs': typeof AppAdminJobsRouteRoute
   '/admin/migrations': typeof AppAdminMigrationsRouteRoute
@@ -792,6 +800,7 @@ export interface FileRoutesById {
   '/_app/admin/accounts': typeof AppAdminAccountsRouteRoute
   '/_app/admin/discord': typeof AppAdminDiscordRouteRoute
   '/_app/admin/faction-merge': typeof AppAdminFactionMergeRouteRoute
+  '/_app/admin/feedback': typeof AppAdminFeedbackRouteRoute
   '/_app/admin/game-debugger': typeof AppAdminGameDebuggerRouteRoute
   '/_app/admin/jobs': typeof AppAdminJobsRouteRoute
   '/_app/admin/migrations': typeof AppAdminMigrationsRouteRoute
@@ -886,6 +895,7 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/admin/discord'
     | '/admin/faction-merge'
+    | '/admin/feedback'
     | '/admin/game-debugger'
     | '/admin/jobs'
     | '/admin/migrations'
@@ -974,6 +984,7 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/admin/discord'
     | '/admin/faction-merge'
+    | '/admin/feedback'
     | '/admin/game-debugger'
     | '/admin/jobs'
     | '/admin/migrations'
@@ -1068,6 +1079,7 @@ export interface FileRouteTypes {
     | '/_app/admin/accounts'
     | '/_app/admin/discord'
     | '/_app/admin/faction-merge'
+    | '/_app/admin/feedback'
     | '/_app/admin/game-debugger'
     | '/_app/admin/jobs'
     | '/_app/admin/migrations'
@@ -1260,6 +1272,13 @@ declare module '@tanstack/react-router' {
       path: '/faction-merge'
       fullPath: '/admin/faction-merge'
       preLoaderRoute: typeof AppAdminFactionMergeRouteRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
+    '/_app/admin/feedback': {
+      id: '/_app/admin/feedback'
+      path: '/feedback'
+      fullPath: '/admin/feedback'
+      preLoaderRoute: typeof AppAdminFeedbackRouteRouteImport
       parentRoute: typeof AppAdminRouteRoute
     }
     '/_app/admin/game-debugger': {
@@ -1808,6 +1827,7 @@ interface AppAdminRouteRouteChildren {
   AppAdminAccountsRouteRoute: typeof AppAdminAccountsRouteRoute
   AppAdminDiscordRouteRoute: typeof AppAdminDiscordRouteRoute
   AppAdminFactionMergeRouteRoute: typeof AppAdminFactionMergeRouteRoute
+  AppAdminFeedbackRouteRoute: typeof AppAdminFeedbackRouteRoute
   AppAdminGameDebuggerRouteRoute: typeof AppAdminGameDebuggerRouteRoute
   AppAdminJobsRouteRoute: typeof AppAdminJobsRouteRoute
   AppAdminMigrationsRouteRoute: typeof AppAdminMigrationsRouteRoute
@@ -1820,6 +1840,7 @@ const AppAdminRouteRouteChildren: AppAdminRouteRouteChildren = {
   AppAdminAccountsRouteRoute: AppAdminAccountsRouteRoute,
   AppAdminDiscordRouteRoute: AppAdminDiscordRouteRoute,
   AppAdminFactionMergeRouteRoute: AppAdminFactionMergeRouteRoute,
+  AppAdminFeedbackRouteRoute: AppAdminFeedbackRouteRoute,
   AppAdminGameDebuggerRouteRoute: AppAdminGameDebuggerRouteRoute,
   AppAdminJobsRouteRoute: AppAdminJobsRouteRoute,
   AppAdminMigrationsRouteRoute: AppAdminMigrationsRouteRoute,
