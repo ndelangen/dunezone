@@ -87,6 +87,8 @@ export type TablePanel = Readonly<{
   fill?: boolean;
   /** The content may peek over the panel's top edge, as the Battle plan's cards do. */
   peek?: boolean;
+  /** The content needs a taller pinned slot, so its main button shows without scrolling. A height the player dragged still wins. */
+  tall?: boolean;
   /** The panel's own buttons in its title bar, such as the Battle plan's support mode. */
   actions?: ReactNode;
   /** The places the panel can be opened at, as the Logs Panel's logs: the search finds each by its own name. */
