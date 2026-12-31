@@ -25,6 +25,7 @@ const BROWSER_PAGES = [
   /^\/admin\/account\/[^/]+$/,
   /^\/auth(?:\/(?:error|login|oauth|steam))?$/,
   /^\/imports$/,
+  /^\/videos(?:\/(?:review|suggest|watch))?$/,
   /^\/preview\/sheet\/[^/]+$/,
   /^\/media\/(?:topics|lucide)$/,
   /^\/(?:factions|groups|rulesets)\/create$/,
