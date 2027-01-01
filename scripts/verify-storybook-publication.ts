@@ -115,8 +115,7 @@ function artifactPath(files: string[], name: RegExp, label: string) {
 }
 
 /**
- * Two browser-local Convex workers ship: storybook-addon-convex's, which serves the page stories,
- * and Dune Zone's own, which the Foundation runtime story and the tutorial's practice copy use.
+ * Two browser-local Convex workers ship: storybook-addon-convex's, which serves the page stories, and Dune Zone's own, which the Foundation runtime story and the tutorial's practice copy use.
  */
 function inspectArtifact() {
   const files = artifactFiles(artifactDirectory);
