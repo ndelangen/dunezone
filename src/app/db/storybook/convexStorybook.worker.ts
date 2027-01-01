@@ -587,7 +587,8 @@ async function assertPublic(udfPath: string) {
   const loader =
     moduleLoaders.get(`../../../../convex/${modulePath}.ts`) ??
     moduleLoaders.get(`../../../../convex/${modulePath}.js`);
-  const module = loader ? new Map(Object.entries((await loader()) as Record<string, unknown>)) : undefined;
+  const module =
+    typeof loader === 'function' ? new Map(Object.entries((await loader()) as Record<string, unknown>)) : undefined;
   const exported = module?.get(exportName);
   if (typeof exported !== 'function' || !(exported as { isPublic?: boolean }).isPublic) {
     throw new Error(`Could not find public function for '${udfPath}'.`);
