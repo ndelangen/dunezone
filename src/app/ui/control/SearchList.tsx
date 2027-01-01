@@ -133,7 +133,7 @@ export function SearchList({
               placeholder={placeholder}
               size={touch ? 'lg' : 'sm'}
               leftSection={<Search size={16} />}
-              leftSectionWidth={44}
+              leftSectionWidth="calc(var(--list-inset) + 28px)"
               value={query}
               disabled={disabled}
               ref={focusOnOpen ? takeFocus : undefined}
@@ -156,6 +156,7 @@ export function SearchList({
         </div>
         <ScrollArea.Autosize mah={touch ? '55dvh' : 320} mih={0} type="auto" overscrollBehavior="contain">
           <Combobox.Options
+            className={rows.length === 0 ? undefined : styles.rows}
             aria-label={listLabel}
             aria-multiselectable={several || undefined}
             aria-busy={stale || status === 'loading' || status === 'loading-more'}
