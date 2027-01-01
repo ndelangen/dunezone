@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2027-01-01',
+    title: 'Tidier video filters',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'The order and language menus on the video pages no longer have doubled borders.',
+      },
+    ],
+  },
+  {
     date: '2026-12-31',
     title: 'Game creation, feedback and mod setup',
     changes: [
