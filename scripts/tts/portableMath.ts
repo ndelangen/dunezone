@@ -386,6 +386,20 @@ function exp(value: number) {
 
 const nativePow = Math.pow;
 
+function wholePower(x: number, n: number) {
+  let base = x;
+  let remaining = n;
+  let result = 1;
+  while (remaining > 0) {
+    if (remaining % 2 === 1) {
+      result *= base;
+    }
+    base *= base;
+    remaining = Math.floor(remaining / 2);
+  }
+  return result;
+}
+
 function pow(x: number, y: number) {
   /* ECMAScript fixes these results exactly, so the native function agrees everywhere. */
   if (y === 0 || x === 0 || !Number.isFinite(x) || !Number.isFinite(y)) {
@@ -393,17 +407,12 @@ function pow(x: number, y: number) {
   }
   /* Repeated squaring keeps whole powers such as 10⁴ and 2⁵² exact. */
   if (Number.isInteger(y) && Math.abs(y) <= 1024) {
-    let base = x;
-    let remaining = Math.abs(y);
-    let result = 1;
-    while (remaining > 0) {
-      if (remaining % 2 === 1) {
-        result *= base;
-      }
-      base *= base;
-      remaining = Math.floor(remaining / 2);
+    const result = wholePower(x, Math.abs(y));
+    if (y > 0) {
+      return result;
     }
-    return y < 0 ? 1 / result : result;
+    /* When xⁿ overflows, x⁻ⁿ can still be a nonzero subnormal such as 2⁻¹⁰²⁴, so square the reciprocal instead. */
+    return Number.isFinite(result) ? 1 / result : wholePower(1 / x, -y);
   }
   if (x < 0) {
     return Number.isInteger(y) ? (y % 2 === 0 ? 1 : -1) * exp(y * log(-x)) : NaN;

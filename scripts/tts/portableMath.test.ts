@@ -50,7 +50,12 @@ describe('portableMath', () => {
   });
 
   it('keeps exact answers exact', () => {
-    expect([portableMath.pow(10, 4), portableMath.pow(2, 52), portableMath.pow(10, -3)]).toEqual([1e4, 2 ** 52, 0.001]);
+    expect([
+      portableMath.pow(10, 4),
+      portableMath.pow(2, 52),
+      portableMath.pow(10, -3),
+      portableMath.pow(2, -1024),
+    ]).toEqual([1e4, 2 ** 52, 0.001, 2 ** -1024]);
     expect([portableMath.log10(1000), portableMath.log2(1024), portableMath.hypot(3, 4)]).toEqual([3, 10, 5]);
     expect([portableMath.atan2(0, -1), portableMath.acos(-1), portableMath.sin(0)]).toEqual([Math.PI, Math.PI, 0]);
   });
