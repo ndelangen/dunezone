@@ -81,7 +81,7 @@ export type EditorArrival = {
   observe: (pathname: string) => void;
 };
 
-export const renamedEditorPath = '/rulesets/classicrules/rulebooks/battle-reference/edit';
+const renamedEditorPath = '/rulesets/classicrules/rulebooks/battle-reference/edit';
 
 export function loadEditorArrival({ canvasElement }: { canvasElement: HTMLElement }) {
   const arrival: EditorArrival = {

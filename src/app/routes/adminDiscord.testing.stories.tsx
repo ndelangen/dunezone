@@ -2,7 +2,7 @@ import { testingPreview } from '@sb/preview';
 import { useEffect } from 'react';
 import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test';
 
-import { useStorybookConvexClient } from '@db/storybook';
+import { getFunctionName, useStorybookConvexClient } from '@db/storybook';
 
 import { adminDiscordRecoveryParameters } from './adminDiscord.stories.fixture';
 import { expectRefused, withoutAdmins } from './adminPages.stories.fixture';
@@ -91,7 +91,10 @@ export const RetryChannel = meta.story({
     const row = within(page.getByRole('row', { name: /Creation in progress/ }));
     await userEvent.click(row.getByRole('button', { name: 'Retry now for Creation in progress' }));
     await waitFor(async () => {
-      await expect(mutation.mock.calls.map(([, args]) => args)).toContainEqual({ channelId: expect.any(String) });
+      await expect(mutation.mock.calls.map(([reference, args]) => [getFunctionName(reference), args])).toContainEqual([
+        'playDiscordAdmin:requestRetry',
+        { channelId: expect.any(String) },
+      ]);
       await expect(row.getByRole('button', { name: 'Retry now for Creation in progress' })).not.toHaveAttribute(
         'aria-busy',
         'true'

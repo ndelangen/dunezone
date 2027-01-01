@@ -23,3 +23,6 @@ export {
   useStorybookDatabaseClient,
   useStorybookDatabaseReset,
 } from './StorybookDatabaseProvider';
+
+/* Stories that watch the Convex client's calls tell them apart by function name. */
+export { getFunctionName } from 'convex/server';

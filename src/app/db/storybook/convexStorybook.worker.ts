@@ -500,7 +500,8 @@ async function handleRequest(request: WorkerRequest): Promise<unknown> {
   if (lifecycleResult !== unhandledRequest) {
     return lifecycleResult;
   }
-  if (request.operation !== 'mutation' && request.operation !== 'action') {
+  /* The scheduler probe runs scheduled functions, so it writes too. */
+  if (request.operation !== 'mutation' && request.operation !== 'action' && request.operation !== 'schedulerProbe') {
     return await handleWorldRequest(request as WorldRequest, await world);
   }
   /* A write from a loader or a story's own call reaches every open client too, as a deployment pushes it. */
@@ -579,9 +580,14 @@ function identityFromToken(token: string): WorkerIdentity {
 /** A client reaches public functions only, as on a deployment. */
 async function assertPublic(udfPath: string) {
   const [modulePath, exportName = 'default'] = udfPath.split(':');
-  const loader = modules[`../../../../convex/${modulePath}.ts`] ?? modules[`../../../../convex/${modulePath}.js`];
-  const module = loader ? ((await loader()) as Record<string, { isPublic?: boolean } | undefined>) : undefined;
-  if (!module?.[exportName]?.isPublic) {
+  /* Own keys only: the path comes from the client, so a name such as `__proto__` or `constructor` must not reach a loader or an export. */
+  const key = [`../../../../convex/${modulePath}.ts`, `../../../../convex/${modulePath}.js`].find((candidate) =>
+    Object.hasOwn(modules, candidate)
+  );
+  const loader = key === undefined ? undefined : modules[key];
+  const module = typeof loader === 'function' ? ((await loader()) as Record<string, unknown>) : undefined;
+  const exported = module && Object.hasOwn(module, exportName) ? module[exportName] : undefined;
+  if (typeof exported !== 'function' || !(exported as { isPublic?: boolean }).isPublic) {
     throw new Error(`Could not find public function for '${udfPath}'.`);
   }
 }
@@ -813,62 +819,75 @@ async function respond(connection: Connection, message: Extract<ClientMessage, {
   sendFrame(connection, response);
 }
 
+function handleConnect(connection: Connection, sessionId: string) {
+  connection.sessionId = sessionId;
+  if (!completedMutations.has(sessionId)) {
+    completedMutations.set(sessionId, new Map());
+  }
+}
+
+async function handleModifyQuerySet(
+  connection: Connection,
+  message: Extract<ClientMessage, { type: 'ModifyQuerySet' }>
+) {
+  if (message.baseVersion !== connection.version.querySet) {
+    sendFrame(connection, { type: 'FatalError', error: `Query set version ${message.baseVersion} is out of step.` });
+    return;
+  }
+  const modifications = [];
+  for (const change of message.modifications) {
+    if (change.type === 'Remove') {
+      connection.queries.delete(change.queryId);
+      modifications.push({ type: 'QueryRemoved', queryId: change.queryId });
+      continue;
+    }
+    /* A client that reconnects resends each page's journal, so the page keeps the range it had. */
+    const subscription: Subscription = {
+      udfPath: change.udfPath,
+      args: change.args[0] ?? {},
+      endCursor: journalEnd(change.journal),
+    };
+    connection.queries.set(change.queryId, subscription);
+    modifications.push(await evaluate(connection, change.queryId, subscription));
+  }
+  transition(connection, modifications, { querySet: message.newVersion }, true);
+}
+
+async function handleAuthenticate(connection: Connection, message: Extract<ClientMessage, { type: 'Authenticate' }>) {
+  try {
+    const identity = message.tokenType === 'User' && message.value ? identityFromToken(message.value) : undefined;
+    clientFor(await world, identity);
+    connection.identity = identity;
+  } catch (error) {
+    /* A deployment drops the refused identity too; the client reconnects and signs in again. */
+    connection.identity = undefined;
+    sendFrame(connection, {
+      type: 'AuthError',
+      error: describeError(error).message,
+      baseVersion: message.baseVersion,
+      authUpdateAttempted: true,
+    });
+    return;
+  }
+  for (const subscription of connection.queries.values()) {
+    subscription.lastAnswer = undefined;
+  }
+  transition(connection, await evaluateAll(connection), { identity: message.baseVersion + 1 }, true);
+}
+
 async function handleClientMessage(connection: Connection, message: ClientMessage) {
-  if (message.type === 'Connect') {
-    connection.sessionId = message.sessionId;
-    if (!completedMutations.has(message.sessionId)) {
-      completedMutations.set(message.sessionId, new Map());
-    }
-    return;
-  }
-  if (message.type === 'ModifyQuerySet') {
-    if (message.baseVersion !== connection.version.querySet) {
-      sendFrame(connection, { type: 'FatalError', error: `Query set version ${message.baseVersion} is out of step.` });
-      return;
-    }
-    const modifications = [];
-    for (const change of message.modifications) {
-      if (change.type === 'Add') {
-        /* A client that reconnects resends each page's journal, so the page keeps the range it had. */
-        const subscription: Subscription = {
-          udfPath: change.udfPath,
-          args: change.args[0] ?? {},
-          endCursor: journalEnd(change.journal),
-        };
-        connection.queries.set(change.queryId, subscription);
-        modifications.push(await evaluate(connection, change.queryId, subscription));
-      } else {
-        connection.queries.delete(change.queryId);
-        modifications.push({ type: 'QueryRemoved', queryId: change.queryId });
-      }
-    }
-    transition(connection, modifications, { querySet: message.newVersion }, true);
-    return;
-  }
-  if (message.type === 'Authenticate') {
-    try {
-      const identity = message.tokenType === 'User' && message.value ? identityFromToken(message.value) : undefined;
-      clientFor(await world, identity);
-      connection.identity = identity;
-    } catch (error) {
-      /* A deployment drops the refused identity too; the client reconnects and signs in again. */
-      connection.identity = undefined;
-      sendFrame(connection, {
-        type: 'AuthError',
-        error: describeError(error).message,
-        baseVersion: message.baseVersion,
-        authUpdateAttempted: true,
-      });
-      return;
-    }
-    for (const subscription of connection.queries.values()) {
-      subscription.lastAnswer = undefined;
-    }
-    transition(connection, await evaluateAll(connection), { identity: message.baseVersion + 1 }, true);
-    return;
-  }
-  if (message.type === 'Mutation' || message.type === 'Action') {
-    await respond(connection, message);
+  switch (message.type) {
+    case 'Connect':
+      return handleConnect(connection, message.sessionId);
+    case 'ModifyQuerySet':
+      return await handleModifyQuerySet(connection, message);
+    case 'Authenticate':
+      return await handleAuthenticate(connection, message);
+    case 'Mutation':
+    case 'Action':
+      return await respond(connection, message);
+    default:
+      return undefined;
   }
 }
 
@@ -890,7 +909,13 @@ function handleSocketMessage(message: WorkerSocketMessage): Promise<void> | void
   }
   const connection = connections.get(message.connection);
   if (connection) {
-    return handleClientMessage(connection, JSON.parse(message.data) as ClientMessage);
+    return (async () => handleClientMessage(connection, JSON.parse(message.data) as ClientMessage))().catch(
+      (error: unknown) => {
+        /* A message the server could not handle ends the connection, so the client reconnects and sends its open calls again instead of waiting on them. */
+        console.error('[convex storybook worker]', error);
+        sendFrame(connection, { type: 'FatalError', error: describeError(error).message });
+      }
+    );
   }
 }
 
@@ -905,26 +930,34 @@ function enqueue(task: () => Promise<void> | void) {
  * convex-test runs scheduled functions on timers. Once one has fired, wait for the functions it started and push their results,
  * as a deployment would once a scheduled mutation commits.
  */
+/* Every timer in this worker goes through the wrapper, but only a timer that changed something shows: a refresh that finds the same answers sends nothing. */
 const nativeSetTimeout = globalThis.setTimeout;
 let refreshQueued = false;
 globalThis.setTimeout = ((callback: (...args: unknown[]) => void, milliseconds?: number, ...args: unknown[]) =>
   nativeSetTimeout(() => {
-    callback(...args);
-    if (connections.size > 0 && !refreshQueued) {
-      refreshQueued = true;
-      enqueue(async () => {
-        refreshQueued = false;
-        /* Bounded, so a scheduled function that never settles, or keeps rescheduling itself, cannot hold up every later message. */
-        const current = await world;
-        await Promise.race([
-          current.test.finishInProgressScheduledFunctions(),
-          new Promise((resolve) => nativeSetTimeout(resolve, 1000)),
-        ]);
-        ts += 1;
-        await refreshAll();
-      });
+    try {
+      callback(...args);
+    } finally {
+      queueScheduledRefresh();
     }
   }, milliseconds)) as typeof setTimeout;
+
+function queueScheduledRefresh() {
+  if (connections.size > 0 && !refreshQueued) {
+    refreshQueued = true;
+    enqueue(async () => {
+      refreshQueued = false;
+      /* Bounded, so a scheduled function that never settles, or keeps rescheduling itself, cannot hold up every later message. */
+      const current = await world;
+      await Promise.race([
+        current.test.finishInProgressScheduledFunctions(),
+        new Promise((resolve) => nativeSetTimeout(resolve, 1000)),
+      ]);
+      ts += 1;
+      await refreshAll();
+    });
+  }
+}
 
 /* The client reconnects after a minute without a word from its server. */
 setInterval(() => {

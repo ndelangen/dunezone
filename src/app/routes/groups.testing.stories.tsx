@@ -186,10 +186,16 @@ export const DetailMemberRowCitesOnce = meta.story({
     await expect(page.findByRole('heading', { name: /^Members/ }, { timeout: 30_000 })).resolves.toBeVisible();
     const document = canvasElement.ownerDocument;
 
-    const avatars = [...document.querySelectorAll('img[src="/vector/icon/spice.svg"]')];
-    /* Without this the filter below passes on a page that rendered no avatar at all. */
-    await expect(avatars.length).toBeGreaterThan(0);
-    await expect(avatars.filter((avatar) => !avatar.closest('a'))).toHaveLength(0);
+    /* Avatars arrive with their own query, so they are read again until they have come. */
+    await waitFor(
+      async () => {
+        const avatars = [...document.querySelectorAll('img[src="/vector/icon/spice.svg"]')];
+        /* Without this the filter below passes on a page that rendered no avatar at all. */
+        await expect(avatars.length).toBeGreaterThan(0);
+        await expect(avatars.filter((avatar) => !avatar.closest('a'))).toHaveLength(0);
+      },
+      { timeout: 30_000 }
+    );
 
     /*
      * By role and name, which this story could not do while the avatar and the initials both spoke:

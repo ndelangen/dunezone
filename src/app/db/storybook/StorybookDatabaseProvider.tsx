@@ -151,6 +151,9 @@ export function StorybookDatabaseProvider({
     };
   }, [prepared]);
 
+  /* A client the story has moved off (another identity or query mode) closes, as the session's last ones do when it retires. */
+  useEffect(() => () => client.release(convex), [client, convex]);
+
   /* The previous client is retired only once the tree has moved off it, so no rendered query is left asking a worker that another story may already be reseeding. */
   useEffect(() => {
     return () => retireWorker(client);
@@ -184,7 +187,7 @@ const pendingClose = new WeakMap<ConvexReactClient, ReturnType<typeof setTimeout
 export function InertConvexProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [client] = useState(
     () =>
-      new ConvexReactClient('https://storybook.convex.cloud', {
+      new ConvexReactClient('https://storybook.invalid', {
         webSocketConstructor: inertSocketClass(),
         skipConvexDeploymentUrlCheck: true,
         unsavedChangesWarning: false,
