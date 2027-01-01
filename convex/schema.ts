@@ -965,7 +965,6 @@ export default defineSchema({
   })
     .index('by_source_id', ['source_id'])
     .index('by_category_created', ['category', 'created_at'])
-    .index('by_created', ['created_at'])
     .index('by_reviewed_flags_created', ['reviewed_at', 'open_flags', 'created_at'])
     .index('by_open_flags', ['open_flags'])
     .index('by_posted_by_created', ['posted_by', 'created_at']),

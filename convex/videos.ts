@@ -8,6 +8,7 @@ import {
   VIDEO_FLAG_REASONS,
   VIDEO_RULESETS,
   VIDEO_SUGGESTION_KINDS,
+  byLatestRecording,
   parseVideoLink,
   videoPostSchema,
   videoSuggestionSchema,
@@ -110,7 +111,7 @@ async function videoBySourceId(ctx: QueryCtx | MutationCtx, sourceId: string) {
     .first();
 }
 
-/** The videos page: the newest video, then the newest few of every category with how many each holds. */
+/** The videos page: the most recently recorded video, then the latest recordings of every category with how many each holds. */
 export const shelves = publicQuery({
   args: {},
   returns: v.object({
@@ -125,7 +126,6 @@ export const shelves = publicQuery({
     ),
   }),
   handler: async (ctx) => {
-    const featured = await ctx.db.query('videos').withIndex('by_created').order('desc').first();
     const lists = await Promise.all(
       VIDEO_CATEGORIES.map(async (category) => {
         const rows = await newestIn(ctx, category, CATEGORY_PAGE_SIZE + 1);
@@ -134,16 +134,17 @@ export const shelves = publicQuery({
           category,
           total: Math.min(rows.length, CATEGORY_PAGE_SIZE),
           more,
-          videos: rows.slice(0, SHELF_SIZE).map(card),
+          videos: rows.slice(0, CATEGORY_PAGE_SIZE).map(card).sort(byLatestRecording).slice(0, SHELF_SIZE),
         };
       })
     );
-    return { featured: featured ? card(featured) : null, shelves: lists };
+    const [featured = null] = lists.flatMap(({ videos }) => videos.slice(0, 1)).sort(byLatestRecording);
+    return { featured, shelves: lists };
   },
 });
 
 /**
- * One category, newest first;
+ * One category, the latest additions first;
  * the page narrows and orders it itself.
  * `more` says older videos exist past the page's size, so the page can say it is not showing them all.
  */

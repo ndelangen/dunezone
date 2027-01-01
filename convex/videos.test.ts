@@ -60,6 +60,24 @@ test('a posted video shows at once, marked new, with only the tags the site know
   ]);
 });
 
+test('the videos page leads with the latest recording, whatever was posted last', async () => {
+  const { t, poster } = await posted();
+  const others = [
+    { sourceId: 'hiofWvad3vQ', recordedOn: '2021-10-02' },
+    { sourceId: 'sLXvi9V98B0', recordedOn: '2019-09-20' },
+  ];
+  for (const { sourceId, recordedOn } of others) {
+    await poster.mutation(api.videos.post, {
+      ...details,
+      link: `https://www.youtube.com/watch?v=${sourceId}`,
+      recordedOn,
+    });
+  }
+  const { featured, shelves } = await t.query(api.videos.shelves, {});
+  expect(featured?.sourceId).toBe('hiofWvad3vQ');
+  expect(shelves[0].videos.map(({ sourceId }) => sourceId)).toEqual(['hiofWvad3vQ', 'teFtMnO17_s', 'sLXvi9V98B0']);
+});
+
 test('posting needs an account and a real link, and the same video is not posted twice', async () => {
   const { t, poster, viewer } = await people();
   await expect(t.mutation(api.videos.post, details)).rejects.toThrow();

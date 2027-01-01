@@ -128,6 +128,16 @@ export function isVideoDay(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+type DatedVideo = Readonly<{ recordedOn: string | null; addedAt: number }>;
+
+/* The day a video sorts by: its recording date, or the day it was added when nobody knew it. */
+const recordedDay = ({ recordedOn, addedAt }: DatedVideo) => recordedOn ?? new Date(addedAt).toISOString().slice(0, 10);
+
+/** The order every list of videos starts in: most recently recorded first, and the later addition first within a day. */
+export function byLatestRecording(first: DatedVideo, second: DatedVideo): number {
+  return recordedDay(second).localeCompare(recordedDay(first)) || second.addedAt - first.addedAt;
+}
+
 const videoName = z
   .string()
   .trim()
