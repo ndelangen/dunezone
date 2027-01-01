@@ -177,7 +177,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
   }
 
   /* The tag stays with the stand. Each plate accepts the stand that belongs there now. */
-  function arrange(play: Play, focus?: number, moved = false) {
+  function arrange(play: Play, focus?: number, moved = false, restored?: Record<string, GObject>) {
     if (!active(play)) {
       return;
     }
@@ -185,7 +185,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
       return;
     }
     const next = destinations(play.alliances, rows);
-    const pieces = byTag(getObjects());
+    const pieces = restored ?? byTag(getObjects());
 
     function shouldMove(seat: number, old: Dock | undefined, dock: Dock) {
       if (seat === focus || old?.partner !== dock.partner) {
@@ -227,12 +227,15 @@ export function createAlliance(kit: Kit, ringTop: number) {
   }
 
   function restoreWells(play: Play, objects: GObject[], put: Place) {
-    stands.restoreWells({ count: play.count, reserves: moves.reserves(), objects, put }, (seat, piece) => {
-      if (play.alliances?.returning?.[piece.getGMNotes()]) {
-        moves.later(play, seat, piece);
+    const restored = stands.restoreWells(
+      { count: play.count, reserves: moves.reserves(), objects, put },
+      (seat, piece) => {
+        if (play.alliances?.returning?.[piece.getGMNotes()]) {
+          moves.later(play, seat, piece);
+        }
       }
-    });
-    arrange(play);
+    );
+    arrange(play, undefined, false, restored);
   }
 
   /* TTS still lists the stand during destruction. Wait one frame unless a newer layout ran. */

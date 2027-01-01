@@ -99,32 +99,39 @@ export function createSessionDeal(
   }
 
   function seatMenus(play: DealPlay) {
-    const items = layout.itemCases();
-    shield.start(play, (seat, view, toggleView, own, toggleOwn) => {
-      const item = items[seat];
-      if (!item || item.isDestroyed()) {
-        return;
-      }
-      item.clearContextMenu();
-      item.addContextMenuItem('Open bidder', (color) => {
-        if (session.state.play === play) {
-          decks.openBidder(play, color);
+    /* Bind the three seat menus together. A legacy shield may reload, so bind it last. */
+    const objects = getObjects();
+    crestMenu.start(play, objects);
+    const items = layout.itemCases(objects);
+    shield.start(
+      play,
+      (seat, view, toggleView, own, toggleOwn) => {
+        const item = items[seat];
+        if (!item || item.isDestroyed()) {
+          return;
         }
-      });
-      item.addContextMenuItem('Toggle rulebooks', (color) => {
-        rulebooks.toggle(color, get);
-      });
-      item.addContextMenuItem('Toggle table guide', rulebooks.toggleGuide);
-      item.addContextMenuItem('Toggle territory names for me', (color) => {
-        if (session.state.play === play && table.participating(color)) {
-          lettering.toggleNames(play, color);
+        item.clearContextMenu();
+        item.addContextMenuItem('Open bidder', (color) => {
+          if (session.state.play === play) {
+            decks.openBidder(play, color);
+          }
+        });
+        item.addContextMenuItem('Toggle rulebooks', (color) => {
+          rulebooks.toggle(color, get);
+        });
+        item.addContextMenuItem('Toggle table guide', rulebooks.toggleGuide);
+        item.addContextMenuItem('Toggle territory names for me', (color) => {
+          if (session.state.play === play && table.participating(color)) {
+            lettering.toggleNames(play, color);
+          }
+        });
+        if (own) {
+          item.addContextMenuItem(own, toggleOwn);
         }
-      });
-      if (own) {
-        item.addContextMenuItem(own, toggleOwn);
-      }
-      item.addContextMenuItem(view, toggleView);
-    });
+        item.addContextMenuItem(view, toggleView);
+      },
+      objects
+    );
   }
 
   function finishDeal(play: DealPlay, resuming?: boolean) {
@@ -146,7 +153,6 @@ export function createSessionDeal(
     layout.stations(play);
     layout.reveal(play);
     storm.refresh(play);
-    crestMenu.start(play);
     seatMenus(play);
     leaders.start(play);
     snaps.start(play);

@@ -199,6 +199,30 @@ test('a quick counterbid extends the cover but a win clears it immediately', () 
   expectClock(0);
 });
 
+test('a reload keeps intact timer meshes and replaces stale meshes and click targets', () => {
+  t.decks.tick(t.play, 29.95);
+  const timers = TIMER_LAYERS.map(layer);
+  const face = layer('face');
+  timers[0]!.data.ChildObjects[0].CustomMesh.MeshURL = 'outdated';
+  timers[2]!.data.ChildObjects[0].Transform.scaleX *= 2;
+  const duplicate = t.s.spawnObjectData({ data: structuredClone(layer('timer2').data) });
+  t.reload();
+  expect(face.isDestroyed()).toBe(true);
+  expect(timers[0]!.isDestroyed()).toBe(true);
+  expect(duplicate.isDestroyed()).toBe(true);
+  expect(timers[2]!.isDestroyed()).toBe(true);
+  expect(layer('timer1').data.ChildObjects[0].CustomMesh.MeshURL).toBe(staticUrl('/obj/bidder/timer1.obj'));
+  for (const [index, key] of TIMER_LAYERS.entries()) {
+    if (index !== 0 && index !== 2) {
+      expect(layer(key)).toBe(timers[index]);
+    }
+  }
+  expectClock(0.05);
+  click('Pass');
+  t.decks.tick(t.play, 0.3);
+  expectClock(29.7);
+});
+
 test('the ring stays at the next crest while the hand travels', () => {
   t.play.ring = [17, 8];
   t.ring.start(t.play);
