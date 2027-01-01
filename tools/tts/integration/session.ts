@@ -38,15 +38,24 @@ export function createTestSession(fixtures: Data = responses(), extra: Partial<F
   const g = globalThis as unknown as Data;
   const unicode = (unit: string) => unit.codePointAt(0) ?? 0;
 
-  function load(saved = '') {
+  let current: ReturnType<typeof createSession> | undefined;
+
+  /* Runs the script again, as a reload does. The caller then decides when onLoad runs. */
+  function start() {
     table.globals.clearContextMenu();
     const before = new Set(Object.keys(g));
-    createSession({ ...sessionOptions(), unicode, math: { random: table.random } } as Parameters<
+    current = createSession({ ...sessionOptions(), unicode, math: { random: table.random } } as Parameters<
       typeof createSession
     >[0]);
     table.rememberHandlers(Object.keys(g).filter((key) => !before.has(key)));
+    return current;
+  }
+
+  function load(saved = '') {
+    start();
     g.onLoad(saved);
     table.flush();
+    return current!;
   }
 
   return {
@@ -54,7 +63,15 @@ export function createTestSession(fixtures: Data = responses(), extra: Partial<F
     fixtures,
     /* The handlers and TTS globals, as a test reaches them. */
     game: g,
+    start,
     load,
+    /* The running session: its state, seats and modules. */
+    session: () => {
+      if (!current) {
+        throw new Error('Load the table first.');
+      }
+      return current;
+    },
     save: () => g.onSave() as string,
     state: () => JSON.parse(g.onSave() as string) as Data,
   };
