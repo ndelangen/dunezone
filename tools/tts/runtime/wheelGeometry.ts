@@ -33,8 +33,10 @@ function heading({ x, z }: Point, yaw: number, radius: number) {
   return outside && x * Math.sin(yaw * rad) + z * Math.cos(yaw * rad) > 0 ? yaw + 180 : yaw;
 }
 
-// Both players read the row from the same side. Narrow wheels still need room for two cards.
-// The public wheel stays upright, whatever the row's heading.
+/*
+ * Both players read the row from the same side. Narrow wheels still need room for two cards.
+ * The public wheel stays upright, whatever the row's heading.
+ */
 export function headings(p: Point, radius: number, opposite: Point) {
   const q = opposite;
   const angle = Math.atan2(p.z - q.z, q.x - p.x) / rad;

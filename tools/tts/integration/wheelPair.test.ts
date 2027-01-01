@@ -403,7 +403,7 @@ test.each([
   const { Tabletop } = t.s.modules();
   const home = Tabletop.station(4, 1, Tabletop.wheelX(4), Tabletop.wheelZ) as { x: number; z: number };
   expect(ready('White', true)).toBe(true);
-  expect(ready('White', false)).toBe(true);
+  expect(frozenPiece(wc) && frozenPiece(wl)).toBe(true);
   Object.assign(wheels().White, legacy);
   w.setPosition(at(0, 1, 0));
   w.setRotation(at(0, 0, 180));
