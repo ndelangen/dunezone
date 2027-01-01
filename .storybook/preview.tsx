@@ -1,15 +1,12 @@
 import { MantineProvider } from '@mantine/core';
 import addonDocs from '@storybook/addon-docs';
 import { definePreview } from '@storybook/tanstack-react';
+import { convexAddon } from 'storybook-addon-convex';
+import type { StoryBackend } from 'storybook-addon-convex';
 import { sb } from 'storybook/test';
 
-import {
-  InertConvexProvider,
-  loadStorybookDatabase,
-  StorybookDatabaseProvider,
-  storybookViewer,
-} from '../src/app/db/storybook';
-import type { DatabaseDefinition, StoryQueryMode, WorkerIdentity } from '../src/app/db/storybook';
+import { answerApplicationDb, storybookConvexOptions, storybookViewer } from '../src/app/db/storybook';
+import { storyViewer } from '../src/app/db/storybook/addon';
 import { TutorialPlayersContext } from '../src/app/routes/_app/tutorial/players';
 import '../src/app/styles/mantine.generated.css';
 import '../src/app/styles/fonts.css';
@@ -39,6 +36,9 @@ sb.mock(import('../src/app/db/playFeedback.ts'));
 /* The parameters are a constant both previews name. The sidebar order lives in `storySort.ts`, which the main config reads. */
 const parameters = {
   layout: 'centered' as const,
+  /* Page stories describe their database with `database: db(...)`, their viewer with `identity`, and how queries answer with `convexQueries`. */
+  convex: ({ parameters: story }: { parameters: Record<string, unknown> }) =>
+    storybookConvexOptions(story, storybookViewer),
   backgrounds: {
     options: {
       dark: { name: 'Warm dark', value: coreColors.ground },
@@ -194,19 +194,8 @@ const parameters = {
   },
 };
 
-const STORY_QUERY_MODES: readonly StoryQueryMode[] = ['live', 'neverAnswers', 'seatFactionsResolve'];
-
-/* A misspelt mode fails the story rather than quietly answering every query. */
-function storyQueryMode(value: unknown): StoryQueryMode | undefined {
-  if (value === undefined || STORY_QUERY_MODES.includes(value as StoryQueryMode)) {
-    return value as StoryQueryMode | undefined;
-  }
-  throw new Error(`Unknown convexQueries mode: ${JSON.stringify(value)}`);
-}
-
 const preview = definePreview({
-  addons: [addonDocs()],
-  loaders: [loadStorybookDatabase],
+  addons: [addonDocs(), convexAddon()],
   globalTypes: {
     motion: {
       description: "Ambient motion: the chrome's band video and orbital background",
@@ -284,34 +273,13 @@ const preview = definePreview({
 
       return story;
     },
+    /* Route loaders read through the application's `db`: it answers from the story's database, as the story's viewer. */
     (Story, { parameters, loaded }) => {
-      const database = parameters.database as DatabaseDefinition | undefined;
-      const queries = storyQueryMode(parameters.convexQueries);
-      if (!database) {
-        return (
-          <InertConvexProvider>
-            <Story />
-          </InertConvexProvider>
-        );
+      const backend = loaded.convex as StoryBackend | undefined;
+      if (backend) {
+        answerApplicationDb(backend, storyViewer(parameters, storybookViewer));
       }
-      const identity =
-        parameters.identity === undefined ? storybookViewer : (parameters.identity as WorkerIdentity | null);
-      const prepared = loaded.storybookDatabase as Awaited<
-        ReturnType<typeof loadStorybookDatabase>
-      >['storybookDatabase'];
-      if (!prepared) {
-        throw new Error('Storybook database setup did not finish before rendering.');
-      }
-      return (
-        <StorybookDatabaseProvider
-          key={prepared.key}
-          identity={identity ?? undefined}
-          queries={queries}
-          prepared={prepared}
-        >
-          <Story />
-        </StorybookDatabaseProvider>
-      );
+      return <Story />;
     },
   ],
   initialGlobals: {
@@ -331,7 +299,7 @@ const preview = definePreview({
    export is defined again last and stays the global one. */
 export const testingPreview = definePreview({
   ...preview.input,
-  addons: [addonDocs()],
+  addons: [addonDocs(), convexAddon()],
 });
 
-export default definePreview({ ...preview.input, parameters, addons: [addonDocs()] });
+export default definePreview({ ...preview.input, parameters, addons: [addonDocs(), convexAddon()] });

@@ -3,8 +3,8 @@ import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 
 import { api } from '../../../../convex/_generated/api';
 import type { internal } from '../../../../convex/_generated/api';
+import type { StorybookDatabaseClient } from './addon';
 import type { WorkerIdentity } from './protocol';
-import type { ConvexStorybookWorkerClient } from './runtime';
 
 type ProvisioningRequest = typeof internal.playProvisioning.provisioningRequest;
 /* The game Worker reads the pending attempt through an internal query; the story's worker serves it by name, typed from the server's own contract. */
@@ -22,7 +22,7 @@ const confirmProvisioning = api.playProvisioning.confirmProvisioning;
  * Returns false when no address names a game.
  */
 export async function confirmStoryProvisioning(
-  client: ConvexStorybookWorkerClient,
+  client: StorybookDatabaseClient,
   identity: WorkerIdentity,
   addresses: readonly string[]
 ): Promise<boolean> {

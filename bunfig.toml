@@ -4,3 +4,6 @@
 # the moment the lockfile is updated. Decision: https://github.com/ndelangen/dunezone/issues/326
 [install]
 minimumReleaseAge = 259200
+# storybook-addon-convex is our own package, published from ndelangen/storybook-addon-convex
+# by its release workflow with provenance, and Storybook tests each release before it ships.
+minimumReleaseAgeExcludes = ["storybook-addon-convex"]

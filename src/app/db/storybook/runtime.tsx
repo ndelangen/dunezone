@@ -1,4 +1,3 @@
-import { ConvexReactClient } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import type { FunctionArgs, FunctionReference, FunctionReference_future, FunctionReturnType } from 'convex/server';
 import { ConvexError, jsonToConvex } from 'convex/values';
@@ -9,15 +8,11 @@ import type {
   RollbackProbeResult,
   SchedulerProbeResult,
   SeedDocument,
-  StoryQueryMode,
   WorkerIdentity,
   WorkerRequest,
   WorkerResponse,
-  WorkerSocketDelivery,
-  WorkerSocketMessage,
   SeedReference,
 } from './protocol';
-import { storySocketClass, storyToken } from './storySocket';
 
 type WithoutId<Request> = Request extends unknown ? Omit<Request, 'id'> : never;
 type WorkerRequestPayload = WithoutId<WorkerRequest>;
@@ -26,18 +21,13 @@ type WorkerRequestPayload = WithoutId<WorkerRequest>;
 export class ConvexStorybookWorker {
   private readonly worker = new Worker(new URL('./convexStorybook.worker.ts', import.meta.url), { type: 'module' });
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
-  private readonly sockets = new Map<number, { deliver: (data: string) => void; fail: () => void }>();
   private nextId = 1;
   /** False once the worker crashed or stopped, so it is never handed to another story. */
   healthy = true;
 
   constructor() {
-    this.worker.addEventListener('message', (event: MessageEvent<WorkerResponse | WorkerSocketDelivery>) => {
+    this.worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       const response = event.data;
-      if ('socket' in response) {
-        this.sockets.get(response.socket)?.deliver(response.data);
-        return;
-      }
       const pending = this.pending.get(response.id);
       if (!pending) {
         return;
@@ -56,11 +46,6 @@ export class ConvexStorybookWorker {
     this.worker.addEventListener('error', (event) => {
       this.healthy = false;
       this.rejectPending(new Error(event.message));
-      /* The story's client hears its connection drop instead of waiting on answers that will never come. */
-      for (const socket of this.sockets.values()) {
-        socket.fail();
-      }
-      this.sockets.clear();
     });
   }
 
@@ -74,21 +59,6 @@ export class ConvexStorybookWorker {
       this.pending.set(id, { resolve, reject });
       this.worker.postMessage({ ...request, id } satisfies WorkerRequest);
     });
-  }
-
-  /** Carries one stand-in WebSocket's frames: `deliver` hears the worker's, `fail` hears it crash, and null stops listening. */
-  socket(connection: number, socket: { deliver: (data: string) => void; fail: () => void } | null) {
-    if (socket) {
-      this.sockets.set(connection, socket);
-    } else {
-      this.sockets.delete(connection);
-    }
-  }
-
-  send(message: WorkerSocketMessage) {
-    if (this.healthy) {
-      this.worker.postMessage(message);
-    }
   }
 
   terminate() {
@@ -108,8 +78,6 @@ export class ConvexStorybookWorker {
 /** One story's session on a worker. Once retired it refuses every call, so a late handler from a finished story cannot write into the next story's database. */
 export class ConvexStorybookWorkerClient {
   private readonly listeners = new Set<() => void>();
-  private readonly convexClients = new Set<ConvexReactClient>();
-  private readonly connections = new Set<number>();
   private revision = 0;
   private retired = false;
 
@@ -198,40 +166,6 @@ export class ConvexStorybookWorkerClient {
   runContextConformance = async () =>
     (await this.request({ operation: 'contextConformance' })) as ContextConformanceResult;
 
-  /**
-   * A real ConvexReactClient whose WebSocket leads to this worker, so Convex's own hooks, auth and pagination run as they do on the site.
-   * It closes with this session, so a late subscription from a finished story never reaches the next story's database.
-   */
-  connect(identity: WorkerIdentity | undefined, mode: StoryQueryMode = 'live'): ConvexReactClient {
-    if (this.retired) {
-      throw new Error('This story has finished, so its Convex Storybook database is gone.');
-    }
-    const client = new ConvexReactClient('https://storybook.invalid', {
-      webSocketConstructor: storySocketClass({
-        open: (connection, deliver, fail) => {
-          this.connections.add(connection);
-          this.worker.socket(connection, { deliver, fail });
-          this.worker.send({ operation: 'socketOpen', connection, mode });
-        },
-        send: (connection, data) => {
-          if (!this.retired) {
-            this.worker.send({ operation: 'socketSend', connection, data });
-          }
-        },
-        /* Sent even once the story has ended, so the worker stops answering a connection that no one hears. */
-        close: (connection) => this.closeSocket(connection),
-      }),
-      skipConvexDeploymentUrlCheck: true,
-      unsavedChangesWarning: false,
-    });
-    if (identity) {
-      const token = storyToken(identity);
-      client.setAuth(async () => token);
-    }
-    this.convexClients.add(client);
-    return client;
-  }
-
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -239,47 +173,15 @@ export class ConvexStorybookWorkerClient {
 
   getRevision = () => this.revision;
 
-  /** Closes a client the story no longer renders, such as one for an identity it has left. */
-  release(client: ConvexReactClient) {
-    if (this.convexClients.delete(client)) {
-      setTimeout(() => void client.close(), 0);
-    }
-  }
-
   /** Ends this session and hands back its worker, which the next story reseeds before using. */
   retire(): ConvexStorybookWorker {
-    this.closeConvexClients();
     this.retired = true;
     return this.worker;
   }
 
   terminate() {
-    this.closeConvexClients();
     this.retired = true;
     this.worker.terminate();
-  }
-
-  /* Sent even once the story has ended, so the worker stops answering a connection that no one hears. */
-  private closeSocket(connection: number) {
-    if (this.connections.delete(connection)) {
-      this.worker.socket(connection, null);
-      this.worker.send({ operation: 'socketClose', connection });
-    }
-  }
-
-  /* Closed once the unmounting tree has let go: Convex's auth provider clears its client's auth as it unmounts, which a closed client refuses. */
-  private closeConvexClients() {
-    /* The worker hears its connections close now, ahead of any reseed, even though the clients themselves close a moment later. */
-    for (const connection of this.connections) {
-      this.closeSocket(connection);
-    }
-    const clients = [...this.convexClients];
-    this.convexClients.clear();
-    setTimeout(() => {
-      for (const client of clients) {
-        void client.close();
-      }
-    }, 0);
   }
 
   private notifyQueries() {

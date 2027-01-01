@@ -7,3 +7,6 @@
 
 /assets/convexStorybook.worker-*.js
   Content-Security-Policy: default-src 'none'; connect-src 'none'; script-src 'self'; worker-src 'none'
+
+/assets/convexStory.worker-*.js
+  Content-Security-Policy: default-src 'none'; connect-src 'none'; script-src 'self'; worker-src 'none'

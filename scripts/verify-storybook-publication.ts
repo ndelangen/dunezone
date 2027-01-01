@@ -106,15 +106,26 @@ function assertNoSensitiveEnvironmentValues(files: string[]) {
   }
 }
 
+/** The served path of the one artifact file whose name matches, which must be a non-empty file. */
+function artifactPath(files: string[], name: RegExp, label: string) {
+  const file = files.find((entry) => name.test(path.basename(entry)));
+  invariant(file, `The Storybook artifact has no ${label}.`);
+  invariant(statSync(file).size > 0, `The ${label} is empty.`);
+  return `/${path.relative(artifactDirectory, file).split(path.sep).join('/')}`;
+}
+
+/**
+ * Two browser-local Convex workers ship: storybook-addon-convex's, which serves the page stories, and Dune Zone's own, which the Foundation runtime story and the tutorial's practice copy use.
+ */
 function inspectArtifact() {
   const files = artifactFiles(artifactDirectory);
   invariant(files.length > 0, 'The Storybook publication artifact is empty.');
   assertNoForbiddenText(files);
   assertNoSensitiveEnvironmentValues(files);
-  const worker = files.find((file) => /^convexStorybook\.worker-[\w-]+\.js$/.test(path.basename(file)));
-  invariant(worker, 'The Storybook artifact has no browser-local Convex worker.');
-  invariant(statSync(worker).size > 0, 'The browser-local Convex worker is empty.');
-  return `/${path.relative(artifactDirectory, worker).split(path.sep).join('/')}`;
+  return {
+    workerPath: artifactPath(files, /^convexStorybook\.worker-[\w-]+\.js$/, 'browser-local Convex worker'),
+    storyWorkerPath: artifactPath(files, /^convexStory\.worker-[\w-]+\.js$/, "page stories' Convex worker"),
+  };
 }
 
 async function waitForServer(process: ReturnType<typeof Bun.spawn>) {
@@ -164,16 +175,18 @@ function assertWorkerCsp(value: string | null) {
   invariant(limits(value, 'worker-src', "'none'"), 'The Convex worker CSP permits subworkers.');
 }
 
-async function verifyHeaders(workerPath: string) {
+async function verifyHeaders(workerPaths: string[]) {
   for (const documentPath of ['/', '/iframe.html']) {
     const response = await fetch(`${origin}${documentPath}`);
     invariant(response.status === 200, `${documentPath} returned HTTP ${response.status}.`);
     assertDocumentCsp(response.headers.get('Content-Security-Policy'));
     invariant(response.headers.get('X-Content-Type-Options') === 'nosniff', `${documentPath} can sniff content.`);
   }
-  const worker = await fetch(`${origin}${workerPath}`);
-  invariant(worker.status === 200, `${workerPath} returned HTTP ${worker.status}.`);
-  assertWorkerCsp(worker.headers.get('Content-Security-Policy'));
+  for (const workerPath of workerPaths) {
+    const worker = await fetch(`${origin}${workerPath}`);
+    invariant(worker.status === 200, `${workerPath} returned HTTP ${worker.status}.`);
+    assertWorkerCsp(worker.headers.get('Content-Security-Policy'));
+  }
   /* Rasters come from the application Worker, which marks every R2 answer with its SHA-256; a static copy carries no such header. */
   /* The static-asset probe uses the same fixed loopback Wrangler origin. */
   /* nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request */
@@ -443,7 +456,7 @@ async function verifyNonRootPath(browser: Browser) {
 async function runBrowserChecks() {
   const browser = await chromium.launch({ headless: true });
   try {
-    const workerPath = inspectArtifact();
+    const { workerPath } = inspectArtifact();
     progress('Checking the published story in Chromium.');
     await verifyBrowser(browser, workerPath);
     progress('Checking publication from a non-root path.');
@@ -459,7 +472,7 @@ async function runBrowserChecks() {
 async function verifyPublication() {
   progress('Building the static Storybook.');
   await run([process.execPath, 'run', 'build-storybook'], buildEnvironment());
-  const workerPath = inspectArtifact();
+  const { workerPath, storyWorkerPath } = inspectArtifact();
   progress('Checking the publication worker bundle.');
   await run([process.execPath, 'x', 'wrangler', 'deploy', '--dry-run', '--config', wranglerConfig], buildEnvironment());
 
@@ -492,7 +505,7 @@ async function verifyPublication() {
     progress('Waiting for the publication worker.');
     await waitForServer(wrangler);
     progress('Checking publication headers.');
-    await verifyHeaders(workerPath);
+    await verifyHeaders([workerPath, storyWorkerPath]);
     await runBrowserCheck({
       spawn: () =>
         Bun.spawn([process.execPath, path.join(repositoryRoot, 'scripts/verify-storybook-publication.ts')], {

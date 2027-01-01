@@ -31,6 +31,11 @@
       "groupSlug": "all-dependencies"
     },
     {
+      "description": "storybook-addon-convex is our own package and Storybook tests each release, so it skips the three-day delay, as in bunfig.toml.",
+      "matchPackageNames": ["storybook-addon-convex"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "An override pins a transitive package to a patched release inside the major its consumers accept. A new major there would break them, so overrides only move within their major.",
       "matchDepTypes": ["overrides"],
       "matchUpdateTypes": ["major"],
