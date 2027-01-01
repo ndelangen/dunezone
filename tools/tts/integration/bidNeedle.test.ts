@@ -223,6 +223,19 @@ test('a reload keeps intact timer meshes and replaces stale meshes and click tar
   expectClock(29.7);
 });
 
+test('a displaced warning returns to the dial without replacing its mesh', () => {
+  const warning = layer('warning');
+  const parked = warning.getPosition();
+  warning.setPosition([1, 2, 3]);
+  warning.setScale([2, 2, 2]);
+  warning.setRotation([15, 20, 0]);
+  t.reload();
+  expect(layer('warning')).toBe(warning);
+  expect(warning.getPosition()).toEqual(parked);
+  expect(warning.getScale()).toEqual({ x: 1, y: 1, z: 1 });
+  expect(warning.getRotation()).toEqual({ x: 0, y: 0, z: 0 });
+});
+
 test('the ring stays at the next crest while the hand travels', () => {
   t.play.ring = [17, 8];
   t.ring.start(t.play);

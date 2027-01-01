@@ -33,10 +33,10 @@ def observe_load(game, saved, totals):
         yield
     finally:
         game.getObjects = scan
-    after = auction()
-    totals.update(loads=1, removed=len(before - after), created=len(after - before))
-    if before and after:
-        totals.update(auction_loads=1, retained=len(before & after))
+        after = auction()
+        totals.update(loads=1, removed=len(before - after), created=len(after - before))
+        if before and after:
+            totals.update(auction_loads=1, retained=len(before & after))
 
 
 # Warm the cache first. Stop collection for one three-minute turn at five redraws a second.
@@ -68,11 +68,13 @@ def countdown(table):
     lua = LuaRuntime()
     require = compiled_modules(lua, table)
     draw = lua.execute(DRAW, require("tools.tts.runtime.moveDial"))
+    if not callable(draw):
+        raise TypeError("Expected the Lua countdown probe to return a function")
     points, ms, kb = zip(*(draw() for _ in range(7)))
-    return dict(points=median(points), median_ms=round(median(ms), 2), median_KiB=round(median(kb), 1))
+    return {"points": median(points), "median_ms": round(median(ms), 2), "median_KiB": round(median(kb), 1)}
 
 
 if __name__ == "__main__":
     from test import TABLE, test_save
 
-    print(json.dumps(dict(reloads=test_save(), countdown=countdown(TABLE)), indent=2))
+    print(json.dumps({"reloads": test_save(), "countdown": countdown(TABLE)}, indent=2))

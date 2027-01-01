@@ -9,34 +9,30 @@ type Mesh = StationModel['CustomMesh'];
 type TimerData = GObjectData & { ChildObjects?: GObjectData[] };
 type Saved = Partial<Record<string, GObject>>;
 
-function samePose(previous: GObjectData['Transform'], next: GObjectData['Transform']) {
-  for (const key of ['posX', 'posY', 'posZ', 'rotX', 'rotY', 'rotZ', 'scaleX', 'scaleY', 'scaleZ'] as const) {
-    if (typeof previous[key] !== 'number' || Math.abs(previous[key] - next[key]) > 0.0001) {
-      return false;
-    }
-  }
-  return true;
+type Pose = GObjectData['Transform'];
+const position = ['posX', 'posY', 'posZ'] as const;
+const rotation = ['rotX', 'rotY', 'rotZ'] as const;
+const scale = ['scaleX', 'scaleY', 'scaleZ'] as const;
+const poseFields = [...position, ...rotation, ...scale];
+const meshFields = [
+  'MeshURL',
+  'DiffuseURL',
+  'ColliderURL',
+  'MaterialIndex',
+  'TypeIndex',
+  'CastShadows',
+  'Convex',
+] as const;
+const shaderFields = ['SpecularIntensity', 'SpecularSharpness', 'FresnelStrength'] as const;
+
+function samePose(old: Pose, next: Pose, fields: readonly (keyof Pose)[], tolerance = 0) {
+  return fields.every((key) => typeof old[key] === 'number' && Math.abs(old[key] - next[key]) <= tolerance);
 }
 
 function sameMaterial(old: Mesh, next: Mesh) {
-  for (const key of [
-    'MeshURL',
-    'DiffuseURL',
-    'ColliderURL',
-    'MaterialIndex',
-    'TypeIndex',
-    'CastShadows',
-    'Convex',
-  ] as const) {
-    if (old[key] !== next[key]) {
-      return false;
-    }
-  }
-  const shader = old.CustomShader;
   return (
-    shader?.SpecularIntensity === next.CustomShader.SpecularIntensity &&
-    shader?.SpecularSharpness === next.CustomShader.SpecularSharpness &&
-    shader?.FresnelStrength === next.CustomShader.FresnelStrength
+    meshFields.every((key) => old[key] === next[key]) &&
+    shaderFields.every((key) => old.CustomShader?.[key] === next.CustomShader[key])
   );
 }
 
@@ -46,17 +42,34 @@ function sameMesh(previous: GObjectData, next: GObjectData) {
     previous.Name === next.Name &&
     mesh !== undefined &&
     sameMaterial(mesh, next.CustomMesh) &&
-    samePose(previous.Transform, next.Transform)
+    samePose(previous.Transform, next.Transform, poseFields, 0.0001)
   );
 }
 
+function onlyChild(data: TimerData) {
+  const children = data.ChildObjects;
+  return children?.length === 1 ? children[0] : undefined;
+}
+
 function matchesTimer(old: TimerData, data: TimerData) {
-  const target = data.ChildObjects?.[0];
-  const children = old.ChildObjects;
-  if (!target || children?.length !== 1) {
+  if (old.Name !== data.Name || !old.Locked) {
     return false;
   }
-  return old.Name === data.Name && old.Locked && sameMesh(children[0], target);
+  const child = onlyChild(old);
+  const target = onlyChild(data);
+  return child !== undefined && target !== undefined && sameMesh(child, target);
+}
+
+function restorePose(piece: GObject, old: Pose, target: Pose) {
+  if (!samePose(old, target, position)) {
+    piece.setPosition(vector(target.posX, target.posY, target.posZ));
+  }
+  if (!samePose(old, target, scale)) {
+    piece.setScale(vector(target.scaleX, target.scaleY, target.scaleZ));
+  }
+  if (!samePose(old, target, rotation)) {
+    piece.setRotation(vector(target.rotX, target.rotY, target.rotZ));
+  }
 }
 
 /* Leave visible segments in place. The first countdown corrects their angles and hides expired ones. */
@@ -69,18 +82,12 @@ export function reuseTimer(piece: GObject | undefined, data: TimerData, pivot: n
     piece.destruct();
     return;
   }
-  const pose = old.Transform;
-  const parked = pose.posY === hidden;
-  const height = parked ? hidden : pivot;
-  if (pose.posX !== 0 || pose.posZ !== 0 || pose.posY !== height) {
-    piece.setPosition(vector(0, height, 0));
-  }
-  if (pose.scaleX !== 1 || pose.scaleY !== 1 || pose.scaleZ !== 1) {
-    piece.setScale(vector(1, 1, 1));
-  }
-  if (pose.rotX !== 0 || pose.rotZ !== 0 || (data.GMNotes === prefix + 'warning' && pose.rotY !== 0)) {
-    piece.setRotation(vector(0, 0, 0));
-  }
+  const parked = old.Transform.posY === hidden;
+  restorePose(piece, old.Transform, {
+    ...data.Transform,
+    posY: parked ? hidden : pivot,
+    rotY: data.GMNotes === prefix + 'warning' ? 0 : old.Transform.rotY,
+  });
   piece.interactable = false;
   return { piece, parked };
 }
