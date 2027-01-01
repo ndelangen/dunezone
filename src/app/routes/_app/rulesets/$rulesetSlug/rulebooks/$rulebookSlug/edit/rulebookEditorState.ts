@@ -787,6 +787,7 @@ function entityRefKey(ref: RulebookEntityRef): string {
     case 'item':
       return `item:${ref.pageId}:${ref.blockId}:${ref.itemId}`;
   }
+  throw new Error('Unreachable');
 }
 
 function entityId(ref: RulebookEntityRef): string {
@@ -806,6 +807,7 @@ function containerKey(container: RulebookOrderedContainerRef): string {
     case 'item-order':
       return `item-order:${container.pageId}:${container.blockId}:${container.collection ?? ''}:${container.ownerItemId ?? ''}`;
   }
+  throw new Error('Unreachable');
 }
 
 function sameContainer(left: RulebookOrderedContainerRef, right: RulebookOrderedContainerRef): boolean {
@@ -870,6 +872,7 @@ function entityExists(contents: RulebookContentsDraftV1, ref: RulebookEntityRef)
     case 'item':
       return findRulebookItem(blockForRef(contents, ref), ref.itemId) !== undefined;
   }
+  throw new Error('Unreachable');
 }
 
 function getOrder(contents: RulebookContentsDraftV1, container: RulebookOrderedContainerRef): string[] | undefined {
@@ -886,6 +889,7 @@ function getOrder(contents: RulebookContentsDraftV1, container: RulebookOrderedC
     case 'item-order':
       return rulebookItemCollection(blockForRef(contents, container), container)?.order;
   }
+  throw new Error('Unreachable');
 }
 
 function allContainers(contents: RulebookContentsDraftV1): RulebookOrderedContainerRef[] {
@@ -949,6 +953,7 @@ function targetForContainer(container: RulebookOrderedContainerRef, id: string):
     case 'item-order':
       return { kind: 'item', pageId: container.pageId, blockId: container.blockId, itemId: id };
   }
+  throw new Error('Unreachable');
 }
 
 function containerAccepts(container: RulebookOrderedContainerRef, target: RulebookEntityRef): boolean {

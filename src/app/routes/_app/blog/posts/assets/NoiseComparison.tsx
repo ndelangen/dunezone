@@ -58,6 +58,7 @@ function reduce(state: State, event: Event): State {
       return { ...state, texture: { ...state.texture, colors } };
     }
   }
+  throw new Error('Unreachable');
 }
 
 /**

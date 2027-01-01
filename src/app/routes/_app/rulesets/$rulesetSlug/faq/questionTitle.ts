@@ -12,6 +12,7 @@ function inlineText(nodes: readonly FormattedTextInlineNode[]): string {
         case 'mark':
           return inlineText(node.children);
       }
+      throw new Error('Unreachable');
     })
     .join('');
 }

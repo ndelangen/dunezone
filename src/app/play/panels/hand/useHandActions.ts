@@ -86,7 +86,7 @@ export function useHandActions({ client, table, hand }: HandProps) {
   const answered = [...outgoing.values()].some((entry) => entry.commandId);
   useEffect(() => {
     if (!answered) {
-      return;
+      return undefined;
     }
     const stop = client.subscribe(() =>
       setOutgoing((current) => {

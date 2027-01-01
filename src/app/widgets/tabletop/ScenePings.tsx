@@ -86,7 +86,7 @@ function PingMark({ ping }: { ping: ShownPing }) {
   useLayoutEffect(() => {
     const container = eventTarget ?? renderer.domElement.parentNode;
     if (!container) {
-      return;
+      return undefined;
     }
     const canvas = renderer.domElement;
     const marker = edgeMarker(ping.color);

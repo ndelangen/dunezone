@@ -13,16 +13,16 @@ export function isApplicationSocket(request: Request, applicationOrigin: string)
 export function gameRequest(request: Request, applicationOrigin: string) {
   const url = new URL(request.url);
   if (url.origin !== applicationOrigin || url.search) {
-    return;
+    return undefined;
   }
   const match = playGamePathPattern.exec(url.pathname) ?? bugReportGamePathPattern.exec(url.pathname);
   if (!match) {
-    return;
+    return undefined;
   }
   const [, gameId, operation] = match;
   const method = operation === 'socket' ? 'GET' : 'POST';
   if (request.method !== method) {
-    return;
+    return undefined;
   }
   return { gameId, operation };
 }

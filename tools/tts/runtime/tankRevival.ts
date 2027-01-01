@@ -40,6 +40,7 @@ function chooseStack(target: GObject, seat: number, group: Group, bay: Bay, allo
     return 'This stack has ' + amount + '. Type a smaller count or use the revival tile for the whole type.';
   }
   bay.row.selected = kind;
+  return undefined;
 }
 
 export function createRevival(
@@ -55,6 +56,7 @@ export function createRevival(
     if (bay && kind !== undefined && kind !== 'leader' && inside(vats, piece) && valid(piece, bay.row, kind)) {
       return seat;
     }
+    return undefined;
   }
 
   function cycle(play: Play, seat: number, change: number, color: PlayerColor) {
@@ -64,13 +66,15 @@ export function createRevival(
     }
     const group = occupants(play)[seat];
     if (bay.busy || group.moving) {
-      return table.notify(wait, color);
+      table.notify(wait, color);
+      return;
     }
     const { row } = bay;
     const prior = row.selected === undefined ? undefined : group.troops[row.selected];
     const piles = selectTroop(row, group, change);
     if (!piles) {
-      return table.notify(empty, color);
+      table.notify(empty, color);
+      return;
     }
     if (prior && prior !== piles) {
       for (const pile of prior) {
@@ -132,17 +136,17 @@ export function createRevival(
 
     function send(piece: GObject) {
       if (piece.isDestroyed() || !available(piece, seat, kind)) {
-        return;
+        return undefined;
       }
       const count = quantity(piece);
       const id = piece.getGUID();
       if (troop && hasPlate(troop)) {
         if (!reserves.toPlate(piece, play, seat, kind, troop, color)) {
-          return;
+          return undefined;
         }
       } else if (bag) {
         if (!deposit(piece, id, bag, request)) {
-          return;
+          return undefined;
         }
       } else {
         reserves.prepare(piece, play, seat);
@@ -161,7 +165,8 @@ export function createRevival(
           return;
         }
         if (tile.isDestroyed() || tile.getQuantity() > 1) {
-          return finish();
+          finish();
+          return;
         }
         if (
           play.phaseStep !== step ||

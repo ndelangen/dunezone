@@ -105,20 +105,20 @@ export function HeldWhileDragging({ children }: Readonly<{ children: ReactNode }
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) {
-      return;
+      return undefined;
     }
     if (held) {
       /* Effects run child first, so the table has not drawn the new size yet when a drag begins. */
       /* A drag begun while the menu still catches up from the last one starts from the size it shows. */
       start.current ??= scale * (Number.parseFloat(element.style.zoom) || 1);
       element.style.zoom = String(start.current / scale);
-      return;
+      return undefined;
     }
     start.current = null;
     const from = Number.parseFloat(element.style.zoom) || 1;
     if (from === 1 || !motion) {
       element.style.zoom = '';
-      return;
+      return undefined;
     }
     const began = performance.now();
     let frame = requestAnimationFrame(function step(now) {

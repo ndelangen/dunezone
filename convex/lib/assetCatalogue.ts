@@ -21,6 +21,7 @@ export function assetCatalogueOrderOf(sort: AssetCatalogueSort | undefined): {
     case undefined:
       return { sort: 'created', direction: 'desc' };
   }
+  throw new Error('Unreachable');
 }
 
 /**

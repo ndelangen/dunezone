@@ -29,12 +29,12 @@ export function describeCardDraw(
   actingFaction: string | undefined
 ): Omit<CardDraw, 'epoch' | 'revision'> | undefined {
   if (action.kind !== 'deck-draw') {
-    return;
+    return undefined;
   }
   const destination = describeRecipient(snapshot, action.recipient ?? actingFaction);
   const source = describeDeck(snapshot.table, action.pieceId);
   if (!destination || !source) {
-    return;
+    return undefined;
   }
   /* A visual cue must never make an accepted state update unreadable. */
   const result = cardDrawDescriptionSchema.safeParse({ ...source, ...destination, count: action.count ?? 1 });
@@ -47,7 +47,7 @@ function describeRecipient(
 ): Pick<CardDraw, 'recipient' | 'to' | 'color'> | undefined {
   const seat = snapshot.roster?.seats.find((entry) => entry.faction?.id === recipient);
   if (!recipient || !seat?.faction) {
-    return;
+    return undefined;
   }
   const token = factionTokenOf(snapshot.table.pieces, recipient);
   /* A faction whose token is off the table, in a hand or not yet set out, is found at its station. */
@@ -67,7 +67,7 @@ function describeDeck(
 ): Pick<CardDraw, 'from' | 'orientation' | 'back'> | undefined {
   const deck = table.pieces.find((piece) => piece.id === pieceId);
   if (!deck || deck.kind !== 'card' || !deck.items.length) {
-    return;
+    return undefined;
   }
   const [x, y, z] = deck.position;
   /* All flights use the same visible back, even when cards below it have different backs. */

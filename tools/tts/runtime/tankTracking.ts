@@ -135,7 +135,7 @@ export function createTracking({ table, vats }: Services, session: Session, { la
      Match only a nearby stack that lost enough tiles. */
   function splitSource(piece: GObject, seat: number, kind: string) {
     if (kind === 'leader' || session.outside[piece.getGUID()]) {
-      return;
+      return undefined;
     }
     const amount = quantity(piece);
     const p = piece.getPosition();
@@ -150,6 +150,7 @@ export function createTracking({ table, vats }: Services, session: Session, { la
         }
       }
     }
+    return undefined;
   }
 
   function removed(piece: GObject, destination: GObject, play: Play) {
@@ -195,7 +196,8 @@ export function createTracking({ table, vats }: Services, session: Session, { la
       }
       if (piece.isDestroyed()) {
         session.sources[id] = undefined;
-        return layout(play);
+        layout(play);
+        return;
       }
       if (checks > 0 && moving(piece)) {
         checks--;
@@ -222,7 +224,8 @@ export function createTracking({ table, vats }: Services, session: Session, { la
     }
     const source = session.sources[piece.getGUID()];
     if (source && moving(piece)) {
-      return detached(piece, play, source);
+      detached(piece, play, source);
+      return;
     }
     removed(piece, piece, play);
   }
@@ -258,11 +261,13 @@ export function createTracking({ table, vats }: Services, session: Session, { la
 
   function leave(container: GObject, piece: GObject, play: Play) {
     if (!tracking(session, play)) {
-      return change(piece, play);
+      change(piece, play);
+      return;
     }
     const [seat, kind] = identity(piece);
     if (seat === undefined || kind === 'leader' || !matching(piece, seat, kind)) {
-      return change(piece, play);
+      change(piece, play);
+      return;
     }
     const id = piece.getGUID();
     const source = session.sources[container.getGUID()];
@@ -273,7 +278,8 @@ export function createTracking({ table, vats }: Services, session: Session, { la
       if (source) {
         source.count = quantity(container);
       }
-      return change(piece, play);
+      change(piece, play);
+      return;
     }
     /* A known reserve or bag overrides a tentative split match, including pending checks. */
     session.outside[id] = true;

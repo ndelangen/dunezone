@@ -62,7 +62,7 @@ function useScrollParentHeight(ref: RefObject<HTMLElement | null>) {
       parent = parent.parentElement;
     }
     if (!parent) {
-      return;
+      return undefined;
     }
     const scroller = parent;
     const measure = () => {
@@ -232,7 +232,7 @@ export function PrivateSideTablePanel({ hand, enabled, onLay, awaiting, onPlace 
   useEffect(() => {
     const zone = frame.current;
     if (!zone) {
-      return;
+      return undefined;
     }
     const listen = (event: WheelEvent) => wheel(event);
     zone.addEventListener('wheel', listen, { passive: false });
@@ -335,7 +335,7 @@ export function PrivateSideTablePanel({ hand, enabled, onLay, awaiting, onPlace 
   const carryingPiece = carry?.pieceId ?? null;
   useEffect(() => {
     if (!carryingPiece) {
-      return;
+      return undefined;
     }
     const drop = () => {
       const current = carrying.current;

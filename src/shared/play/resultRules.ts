@@ -12,6 +12,7 @@ export function resultKindForCount(count: number): GameResultKind | undefined {
   if (count >= 2) {
     return 'alliance';
   }
+  return undefined;
 }
 
 /** Keep the factions in the order the player chose them. */
@@ -24,6 +25,7 @@ export function describeResult(kind: GameResultKind, factions: readonly string[]
     case 'none':
       return 'No winner';
   }
+  throw new Error('Unreachable');
 }
 
 function listNames(names: readonly string[]): string {

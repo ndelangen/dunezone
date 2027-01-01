@@ -220,11 +220,13 @@ export function createLayoutPlan({
   function restoreBase(play: { map: string }, ready: (this: void) => void) {
     const old = getObjectFromGUID(play.map);
     if (old?.getGMNotes() !== 'dz:map') {
-      return ready();
+      ready();
+      return;
     }
     const data = old.getData();
     if (data.Name !== 'backgammon_piece_white') {
-      return ready();
+      ready();
+      return;
     }
     const pending = 'dz:base:' + play.map;
     const finish = (base: GObject) => {

@@ -358,6 +358,7 @@ function stageFrame(stage: GameSnapshot['stage']): StageFrame {
     case 'discarded':
       return { word: 'Discarded' };
   }
+  throw new Error('Unreachable');
 }
 
 type PanelSources = Readonly<
@@ -522,7 +523,7 @@ declare global {
 function useCameraDiagnostic(requestPlace: (event: { type: 'place.requested'; place: CameraPlace }) => void) {
   useEffect(() => {
     if (!(import.meta.env.DEV || import.meta.env.VITE_E2E_LOCAL_AUTH === 'true')) {
-      return;
+      return undefined;
     }
     const diagnostic = { showPlace: (place: CameraPlace) => requestPlace({ type: 'place.requested', place }) };
     window.__duneCamera = diagnostic;
@@ -543,7 +544,7 @@ function useTableKeyboardBinding(keyboard: TableKeyboard) {
 function measureHeader(node: HTMLElement | null) {
   const shell = node?.closest<HTMLElement>('.dune-play-shell');
   if (!node || !shell) {
-    return;
+    return undefined;
   }
   const update = () => shell.style.setProperty('--play-header-height', `${node.getBoundingClientRect().height}px`);
   const observer = new ResizeObserver(update);
@@ -565,7 +566,7 @@ function useTableArrival(sceneReady: boolean): 'waiting' | 'settling' | 'opening
   const [phase, setPhase] = useState<'settling' | 'opening' | 'open'>('settling');
   useEffect(() => {
     if (!sceneReady) {
-      return;
+      return undefined;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     /* Without motion the table is there at once; an open table stays open, whatever the motion setting does later. */

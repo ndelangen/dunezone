@@ -189,11 +189,11 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
   function pendingChoice(choices: Choice[], player: Pick<Player, 'color'>, id: string) {
     const parts = id.split('_');
     if (parts.length !== 4 || parts[0] !== 'storm' || digits(parts[1]) !== version || parts[2] !== player.color) {
-      return;
+      return undefined;
     }
     const entry = choices.find((candidate) => candidate.color === player.color);
     if (!entry || entry.value !== undefined || occupant(entry.color) !== entry.player) {
-      return;
+      return undefined;
     }
     return { entry, action: parts[3] };
   }

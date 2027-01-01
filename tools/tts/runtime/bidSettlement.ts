@@ -52,7 +52,7 @@ export function createBidSettlement(services: SettlementServices) {
   function paymentStatus(play: BidTable, bid: Round) {
     const payment = receipt(play, bid.lot);
     if (!payment) {
-      return;
+      return undefined;
     }
     if (paying.has(payment)) {
       return 'Paying';
@@ -73,6 +73,7 @@ export function createBidSettlement(services: SettlementServices) {
       record(play, bid);
       return true;
     }
+    return undefined;
   }
 
   function pay(play: BidTable, bid: Sale, payee: number, update: Refresh, color: PlayerColor) {
@@ -105,6 +106,7 @@ export function createBidSettlement(services: SettlementServices) {
     ) {
       return choice;
     }
+    return undefined;
   }
 
   function settling(play: BidTable) {

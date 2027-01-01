@@ -61,7 +61,7 @@ function supplyError(faces: Face[], counts: number[], index: number) {
   const face = faces[index];
   // Old saves predate troop limits. Both sides of a printed tile draw on the same supply.
   if (face.limit === undefined) {
-    return;
+    return undefined;
   }
   const other = faces.findIndex((candidate, i) => i !== index && candidate.troop === face.troop);
   const limit = face.limit - (other < 0 ? 0 : counts[other]);
@@ -75,6 +75,7 @@ function supplyError(faces: Face[], counts: number[], index: number) {
       ' For exceptions, turn the wheel or type a strength on it.'
     );
   }
+  return undefined;
 }
 
 type Change = { amount?: number; step: number; flip?: boolean };
@@ -88,7 +89,7 @@ function editSpice({ mode, faces }: Binding, counts: number[], spend: number, { 
   }
   const options = choices(mode, faces, numbered(counts));
   if (options.length === 0) {
-    return;
+    return undefined;
   }
   let current = 0;
   for (let i = 0; i < options.length; i++) {
@@ -119,7 +120,7 @@ function editTroop(binding: Binding, dial: Dial, counts: number[], index: number
     }
   }
   if (manual && binding.spiceDisc === false && !counts.some((n) => n > 0)) {
-    return;
+    return undefined;
   }
   return manual;
 }
@@ -159,7 +160,7 @@ export function edit(binding: Binding, dial: Dial, id: number, amount?: number, 
 export function support(binding: Binding | undefined, dial: Dial, id: number) {
   const face = binding?.faces[id - 1];
   if (binding && face && !adjustable(binding, face)) {
-    return;
+    return undefined;
   }
   return dial.supported?.[id - 1];
 }

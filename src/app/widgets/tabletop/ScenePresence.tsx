@@ -217,7 +217,7 @@ export function ScenePresence({
   const updateLocalCursor = useRef<(point: { x: number; y: number } | null) => void>(() => {});
   useLayoutEffect(() => {
     if (!showLocal) {
-      return;
+      return undefined;
     }
     /* The browser owns the local cursor; only its avatar follows input in the DOM, independently of scene frames. */
     const canvas = renderer.domElement;
@@ -357,7 +357,7 @@ export function ScenePresence({
   useEffect(() => {
     /* The local-auth build reuses its sign-in flag for browser verification, which projects table positions through this camera. */
     if (!(import.meta.env.DEV || import.meta.env.VITE_E2E_LOCAL_AUTH === 'true')) {
-      return;
+      return undefined;
     }
     const diagnostic: TableDiagnostic = {
       worldToScreen(position) {

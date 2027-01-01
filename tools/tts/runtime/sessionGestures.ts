@@ -115,7 +115,8 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
 
   function onObjectPickUp(color: PlayerColor, object: GObject) {
     if (session.state.stage === 'draft') {
-      return draft.pick(color, object);
+      draft.pick(color, object);
+      return;
     }
     const { play } = session.state;
     if (play) {
@@ -166,6 +167,7 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
         wheel.number(object, color, value, play)
       );
     }
+    return undefined;
   }
 
   function tryObjectRotate(
@@ -264,7 +266,8 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     }
     const { play } = session.state;
     if (!play) {
-      return setup.drop(color, object);
+      setup.drop(color, object);
+      return;
     }
     if (play.queue || dropControl(play, object, color)) {
       return;
@@ -315,7 +318,8 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     }
     const { play } = session.state;
     if (!play) {
-      return setup.rotate(object, spin, flip, color, oldSpin, oldFlip);
+      setup.rotate(object, spin, flip, color, oldSpin, oldFlip);
+      return;
     }
     if (play.queue || battle.rotate(object, spin, flip, color, oldSpin, oldFlip, play)) {
       return;

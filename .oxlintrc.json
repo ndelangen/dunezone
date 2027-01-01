@@ -693,6 +693,18 @@
       }
     },
     {
+      /*
+       * TTS's Lua keeps "no value" from a call that returned nothing, and type() raises an error on it.
+       * The build ends our own functions with return nil, but TTS's API methods still return nothing.
+       * A void result is never returned or used as a value in the runtime.
+       */
+      "files": ["tools/tts/runtime/**"],
+      "excludeFiles": ["tools/tts/runtime/**/*.test.ts"],
+      "rules": {
+        "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }]
+      }
+    },
+    {
       /**
        * A story's `description` is developer-facing prose that happens to live in a string, which is
        * the gap `no-ai-tells` was always known to leave (#647): that rule reads comments alone,
@@ -735,6 +747,11 @@
   ],
   "rules": {
     "curly": ["error", "all"],
+    /*
+     * A function that returns a value returns one on every path, undefined included.
+     * Compiled to Lua, a path that returned nothing broke TTS table setup.
+     */
+    "typescript/consistent-return": "error",
     "local/prefer-block-comments": "error",
     "local/no-ai-tells": "error",
     "eqeqeq": ["error", "smart"],

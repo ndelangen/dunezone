@@ -143,7 +143,7 @@ export function createTerrain(services: Services) {
 
   function battleAt(play: Play, point?: Point) {
     if (!point || !play.details || !play.labels) {
-      return;
+      return undefined;
     }
     indexBoard(play);
     for (let i = 0; i < play.details.length; i++) {
@@ -152,6 +152,7 @@ export function createTerrain(services: Services) {
         return { index: i + 1, name: play.labels[i].name };
       }
     }
+    return undefined;
   }
 
   function outline(tile: Tile, face: Face, piece: GObject) {

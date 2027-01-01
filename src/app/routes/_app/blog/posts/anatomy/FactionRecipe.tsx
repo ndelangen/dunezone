@@ -222,7 +222,7 @@ function useLines(rootRef: RefObject<HTMLElement | null>) {
     remeasure();
     const root = rootRef.current;
     if (!root || typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(remeasure);
     observer.observe(root);
@@ -252,7 +252,7 @@ function useTour(rootRef: RefObject<HTMLElement | null>, paused: boolean) {
   useEffect(() => {
     const root = rootRef.current;
     if (!canTour(root, paused)) {
-      return;
+      return undefined;
     }
     let timer: ReturnType<typeof setInterval> | undefined;
     const observer = new IntersectionObserver(([entry]) => {

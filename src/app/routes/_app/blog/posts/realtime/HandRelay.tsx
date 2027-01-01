@@ -230,7 +230,7 @@ export function HandRelay() {
     const remoteHand = remoteHandRef.current;
     const dotLayer = dotsRef.current;
     if (!running || !localHand || !remoteHand || !dotLayer) {
-      return;
+      return undefined;
     }
     const dots = Array.from(dotLayer.children) as HTMLElement[];
     const relay = new Relay({ localHand, remoteHand, dots }, positions.current);

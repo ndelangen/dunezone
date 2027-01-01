@@ -229,7 +229,7 @@ export function useBandMotion(
   useEffect(() => {
     const parts = findParts(frameRef.current, bandRef.current, mediaRef.current);
     if (!parts) {
-      return;
+      return undefined;
     }
     const motion = new BandMotion(parts, () => motionRef.current);
     return () => motion.dispose();

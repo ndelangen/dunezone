@@ -149,11 +149,11 @@ export function createTanks(services: Services) {
 
   function drop(piece: GObject, play: Play, color: PlayerColor) {
     if (!play.tanks) {
-      return;
+      return undefined;
     }
     const [seat, kind] = identity(piece);
     if (seat === undefined) {
-      return;
+      return undefined;
     }
     const id = piece.getGUID();
     const casualty = session.fromTanks[id];
@@ -163,6 +163,7 @@ export function createTanks(services: Services) {
     } else if (!casualty && kind !== 'leader') {
       return reserves.returnTroops(piece, play, color, seat, kind);
     }
+    return undefined;
   }
 
   function rotate(
@@ -175,11 +176,11 @@ export function createTanks(services: Services) {
     play: Play
   ) {
     if (hidden(play) || flip === oldFlip || !play.tanks || play.manualTanks) {
-      return;
+      return undefined;
     }
     const [seat, kind] = identity(piece);
     if (seat === undefined || kind === 'leader' || !inside(vats, piece)) {
-      return;
+      return undefined;
     }
     /* TTS reports the target before the tile turns.
        Keep other drops from merging with the old face. */

@@ -42,7 +42,7 @@ export function FaqWalkthrough({ asker, askerImage, question, answers, accepted 
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list || !motion) {
-      return;
+      return undefined;
     }
     const rows = Array.from(list.children) as HTMLLIElement[];
     const measure = () => {

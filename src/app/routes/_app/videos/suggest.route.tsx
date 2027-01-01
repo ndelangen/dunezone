@@ -74,7 +74,7 @@ function useLookup(link: VideoLink | null, signedIn: boolean): Lookup {
   const youtubeId = lookupId(link, signedIn);
   useEffect(() => {
     if (youtubeId === null) {
-      return;
+      return undefined;
     }
     let current = true;
     const keep = (found: Found | null) => (current ? setAnswer({ sourceId: youtubeId, found }) : undefined);
@@ -135,6 +135,7 @@ function posting(state: Posting, event: PostingEvent): Posting {
     case 'refused':
       return { ...state, refusal: event.why };
   }
+  throw new Error('Unreachable');
 }
 
 type DraftFields = { draft: Draft; set: (change: Partial<Draft>) => void };

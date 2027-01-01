@@ -65,6 +65,7 @@ function reduceDraft(state: Draft, event: Event): Draft {
     case 'reason':
       return { ...state, reason: event.value, acknowledged: false };
   }
+  throw new Error('Unreachable');
 }
 
 function AccountModerationPage() {

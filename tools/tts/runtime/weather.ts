@@ -139,18 +139,18 @@ function spiceSource(s: Reveal, slots: Slots) {
   if (s.recycle && reserved) {
     s.recycle = undefined;
     printToAll('Recycling cancelled. Check the cards set aside for prescience.');
-    return;
+    return undefined;
   }
   if (conflicts[eye] || (card && (card.type !== 'Card' || card.resting === false || !matches(card, spice, true)))) {
     printToAll(`Leave one face-down spice card in the eye above pile ${side} or clear the slot.`);
-    return;
+    return undefined;
   }
   if (card) {
     return eye;
   }
   if (!slots.spice && reserved) {
     printToAll('Reveal or move the card set aside for the other pile before recycling.');
-    return;
+    return undefined;
   }
   return 'spice';
 }
@@ -165,7 +165,7 @@ function drawKey(s: Reveal, slots: Slots): Slot | undefined {
 function checkPiles(s: Reveal, slots: Slots) {
   const key = drawKey(s, slots);
   if (!key) {
-    return;
+    return undefined;
   }
   const role = s.storm ? storm : spice;
   const targetKey = discardKey(s);
@@ -174,11 +174,11 @@ function checkPiles(s: Reveal, slots: Slots) {
   const discard = slots[targetKey];
   if (conflicts[key] || conflicts[targetKey] || (!s.storm && !source && (conflicts.first || conflicts.second))) {
     printToAll('Stack the cards in each slot before flipping again.');
-    return;
+    return undefined;
   }
   if (discard && !matches(discard, role, false)) {
     printToAll('Leave only face-up cards of this deck in the discard slot.');
-    return;
+    return undefined;
   }
   return { source, discard, targetKey, role };
 }
@@ -189,7 +189,7 @@ function cardEffect(note: string) {
   try {
     return JSON.decode<{ effect?: number | Blow }>(raw === '' ? '{}' : raw)?.effect;
   } catch {
-    return;
+    return undefined;
   }
 }
 

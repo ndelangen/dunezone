@@ -50,7 +50,7 @@ export function mentatRecall(client: TableSession, table: TableProjection): Comp
   const review = table.review;
   const current = review?.current;
   if (!review || !current || current.startedAt === null) {
-    return;
+    return undefined;
   }
   const loading = !recallLoaded(table, current);
   const failed = loading && !table.historyPending;

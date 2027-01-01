@@ -87,7 +87,7 @@ export function usePreloadedCardFaces(hrefs: readonly string[] = []) {
   }
   useEffect(() => {
     if (!faces.length) {
-      return;
+      return undefined;
     }
     const table = {};
     let closed = false;

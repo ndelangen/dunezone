@@ -22,14 +22,14 @@ export function TruncatedText({ children, id, htmlFor, miw = 0, ...text }: Trunc
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) {
-      return;
+      return undefined;
     }
 
     const update = () => setIsOverflowing(children.length > 0 && element.scrollWidth > element.clientWidth);
     update();
 
     if (typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(update);
     observer.observe(element);

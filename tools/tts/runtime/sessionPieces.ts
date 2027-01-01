@@ -26,7 +26,7 @@ function spawn(data: GObjectData, spawned: (this: void, piece: GObject) => void)
     return spawnObjectData({ data, callback_function: spawned });
   } catch {
     /* Leave the failed piece at the front of the saved queue. */
-    return;
+    return undefined;
   }
 }
 
@@ -154,7 +154,8 @@ export function createSessionPieces(modules: SessionModules, session: { state: {
     }
     function spawned(object: GObject) {
       if (!fixed) {
-        return landed(object);
+        landed(object);
+        return;
       }
       waitForFixture(object, play, landed);
     }

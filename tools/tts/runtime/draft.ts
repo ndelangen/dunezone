@@ -104,7 +104,8 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
   function draw(s: Draft) {
     const remaining = s.families.filter((family) => !family.enabled);
     if (remaining.length === 0) {
-      return message('Every faction is in the pool.');
+      message('Every faction is in the pool.');
+      return;
     }
     const linked = remaining.filter((family) => family.linked);
     const pool = !s.allFactions && linked.length > 0 ? linked : remaining;
@@ -212,15 +213,19 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     const start = objects.start.p;
     if ((p.x - start[0]) ** 2 + (p.z - start[2]) ** 2 < 2 ** 2) {
       if (item.small) {
-        return reveal(s, item.family);
+        reveal(s, item.family);
+        return;
       }
       if (!item.family.enabled) {
-        return change(s, item, true, 0);
+        change(s, item, true, 0);
+        return;
       }
     } else if (p.z < layout.searchZ && item.family.enabled) {
-      return change(s, item, false, 0);
+      change(s, item, false, 0);
+      return;
     } else if (Math.abs(p.z - layout.drawZ) < 3.2 && Math.abs(p.x) <= 17 && !item.family.enabled) {
-      return change(s, item, true, 0);
+      change(s, item, true, 0);
+      return;
     }
     home(item);
   }
@@ -241,21 +246,25 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     }
     if (item.key === 'skin') {
       panel.skin(s);
-      return home(item);
+      home(item);
+      return;
     }
     const p = object.getPosition();
     if (!canDropCrest(s, item, color)) {
-      return home(item);
+      home(item);
+      return;
     }
     if (table.held()) {
       home(item);
-      return message('Set all crests down first.');
+      message('Set all crests down first.');
+      return;
     }
     if (inspect(item, color, p)) {
       return;
     }
     if (clicked(press, color, p)) {
-      return change(s, item, !item.family.enabled, 0);
+      change(s, item, !item.family.enabled, 0);
+      return;
     }
     drag(s, item, p);
   }

@@ -115,7 +115,7 @@ function useBeat(step: number, playing: boolean) {
 
   useEffect(() => {
     if (!playing || !next) {
-      return;
+      return undefined;
     }
     const timer = window.setTimeout(() => {
       setState((now) => (now.step === step && now.beat === beat ? { step, beat: beat + 1 } : now));
@@ -138,7 +138,7 @@ function useCompact(stageRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const observer = new ResizeObserver(([entry]) => {

@@ -127,7 +127,8 @@ export function createAward(
       const settling = pile && pile.getGUID() === award.waiting && pile.resting === false;
       tries++;
       if (tries < 20 && (!received || departing || settling)) {
-        return later();
+        later();
+        return;
       }
       const sameAuction = play.phaseStep === award.step && automated(play);
       if (slots && award.bonus && sameAuction && !bonus(slots, count, !departing && !settling)) {
@@ -140,7 +141,7 @@ export function createAward(
 
   function awardCard(play: DeckPlay, owner: PlayerSeatColor, color: PlayerColor, bonus: boolean) {
     if (transfer.busy() || play.queue || !automated(play)) {
-      return;
+      return undefined;
     }
     if (zoneCount(owner) === 0) {
       return printToColor("Check the winner's hand zone before taking the card.", color);
@@ -180,6 +181,7 @@ export function createAward(
     awaitHand(play, award);
     lot.deal(1, owner);
     update(play);
+    return undefined;
   }
   return { awaitHand, awardCard };
 }

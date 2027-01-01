@@ -66,6 +66,7 @@ function sandboxAsyncHooksInBrowser(): PluginOption {
       if (source === 'node:async_hooks' && this.environment.config.consumer === 'client') {
         return slice;
       }
+      return undefined;
     },
   };
 }

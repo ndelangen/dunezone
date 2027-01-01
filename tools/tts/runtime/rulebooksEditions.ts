@@ -50,7 +50,7 @@ export function bookUrl(row: unknown) {
 
 export function publishedBooks(value: unknown) {
   if (typeof value !== 'object' || value === null) {
-    return;
+    return undefined;
   }
   const seen: Record<string, boolean> = {};
   const books: Edition[] = [];
@@ -112,11 +112,13 @@ export function createEditions() {
       done?.(books);
     }
     if (rule.books && rule.books.length > 0) {
-      return deliver(rule.books);
+      deliver(rule.books);
+      return;
     }
     const slug = rule.slug;
     if (!validSlug(slug)) {
-      return deliver();
+      deliver();
+      return;
     }
     requestBooks(slug, key, get, deliver);
   }

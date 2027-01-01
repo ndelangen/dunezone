@@ -248,6 +248,7 @@ export function createBattlePieces(pieces: Pieces) {
         return { key, item };
       }
     }
+    return undefined;
   }
 
   function key(object: GObject): Control | undefined {
@@ -255,6 +256,7 @@ export function createBattlePieces(pieces: Pieces) {
     if (found?.item.active) {
       return controls.find((control) => control === found.key);
     }
+    return undefined;
   }
 
   function repair(object: GObject, redraw: (this: void) => void) {

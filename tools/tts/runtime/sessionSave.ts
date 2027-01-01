@@ -108,7 +108,8 @@ export function createSessionSave(
       setup.setSeats(initial.length, false, initial);
     }
     if (data?.map !== undefined) {
-      return restorePlay(data);
+      restorePlay(data);
+      return;
     }
     if (data) {
       clearSetup();

@@ -21,4 +21,5 @@ export function boardFurnitureFor(stage: GameSnapshot['stage']): {
     case 'finished':
       return { storm: true, trackers: 'all' };
   }
+  throw new Error('Unreachable');
 }

@@ -223,7 +223,7 @@ export const FactionSheetReview = forwardRef<
 
   useEffect(() => {
     if (!reviewOpen) {
-      return;
+      return undefined;
     }
     closeButtonRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {

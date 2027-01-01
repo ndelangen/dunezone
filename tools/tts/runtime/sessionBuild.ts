@@ -167,10 +167,12 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
             actions.deal(game);
           }
         }, 1);
+        return undefined;
       },
     });
     if (!support && session.state.busy === attempt) {
-      return fail('Could not place the board. Click Start to retry.');
+      fail('Could not place the board. Click Start to retry.');
+      return;
     }
     if (support && layout.beforeForces(play)) {
       table.onlyFor(support);
@@ -184,14 +186,14 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       if (item) {
         if (!item.ready) {
           fail('Flip each seated crest to confirm.');
-          return;
+          return undefined;
         }
         requests.push({ path: 'factions/' + item.id, name: item.name });
       }
     }
     if (requests.length !== session.seats.length + 1) {
       fail('Redraft to fill every seat.');
-      return;
+      return undefined;
     }
     return requests;
   }
@@ -211,7 +213,8 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
   function checkSkin(attempt: object, supplies: (this: void) => void) {
     const { skin } = current();
     if (!skin) {
-      return supplies();
+      supplies();
+      return;
     }
     setupProgress.stage('Checking board skin');
     WebRequest.head(pieces.skin(skin), (request) => {
@@ -229,7 +232,8 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
   function build() {
     const { board, picks } = current();
     if (!board) {
-      return fail('No board. Flip Rulesets to choose another.');
+      fail('No board. Flip Rulesets to choose another.');
+      return;
     }
     const requests = buildRequests(board, picks);
     if (!requests) {
@@ -242,7 +246,8 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       const kits = factionKits(data);
       const map = data[requests[0].path] as BuildBoard;
       if (map.id !== board.id) {
-        return fail('Board changed. Reload the catalogue.');
+        fail('Board changed. Reload the catalogue.');
+        return;
       }
       actions.checkSkins(map);
       function supplies() {

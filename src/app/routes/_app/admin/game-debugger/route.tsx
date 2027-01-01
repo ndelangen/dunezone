@@ -47,6 +47,7 @@ function reduce(state: State, event: Event): State {
     case 'clear':
       return initial;
   }
+  throw new Error('Unreachable');
 }
 
 function importError(error: unknown) {

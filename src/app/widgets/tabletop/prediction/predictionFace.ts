@@ -124,7 +124,7 @@ export function usePredictionFace(prediction: CardPrediction | undefined): HTMLC
   const turn = source?.turn;
   useEffect(() => {
     if (emblem === undefined || turn === undefined) {
-      return;
+      return undefined;
     }
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;

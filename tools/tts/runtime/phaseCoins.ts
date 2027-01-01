@@ -32,6 +32,7 @@ function keyOf(piece: GObject) {
   if (tag?.startsWith(prefix) && tag.length > prefix.length) {
     return tag.slice(prefix.length);
   }
+  return undefined;
 }
 
 function size(coin: GObject) {
@@ -104,6 +105,7 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
       const [spot] = currentSpot(play);
       return spot;
     }
+    return undefined;
   }
 
   function restore(count: number) {
@@ -216,11 +218,12 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
         return slot;
       }
     }
+    return undefined;
   }
 
   function at(play: PhasePlay, coin?: GObject) {
     if (!play.phases || play.phases.length === 0) {
-      return;
+      return undefined;
     }
     const { first, count, current } = view(play);
     const index = coin ? indexOf(coin) : current;
@@ -228,6 +231,7 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
       const entries = setup(play)?.steps ?? play.phases;
       return entries[first + index - 1];
     }
+    return undefined;
   }
 
   function owns(piece: GObject) {

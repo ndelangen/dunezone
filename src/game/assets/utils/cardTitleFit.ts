@@ -93,7 +93,7 @@ export function useCardTitleFit<T extends Element>(ref: RefObject<T | null>, fit
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) {
-      return;
+      return undefined;
     }
     const title: TitleFit = { element, fit: () => fit(element), fonts: () => loadTitleFont(element) };
     titles.add(title);

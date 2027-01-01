@@ -292,6 +292,7 @@ export function createCrests(services: CrestServices) {
         return number;
       }
     }
+    return undefined;
   }
 
   function onDrop(piece: GObject, turns?: Turns) {

@@ -95,7 +95,7 @@ function take(
 function read(piece: GObject, tag: string) {
   const memo = piece.memo;
   if (!memo?.startsWith(tag) || memo.length <= tag.length) {
-    return;
+    return undefined;
   }
   try {
     const item = JSON.decode<Partial<Landing>>(memo.slice(tag.length));
@@ -105,6 +105,7 @@ function read(piece: GObject, tag: string) {
   } catch {
     /* Imported objects may have unrelated memos. */
   }
+  return undefined;
 }
 
 function hasPose(item: Partial<Landing>): item is Landing {
@@ -116,6 +117,7 @@ function saved(piece: GObject): Saved | undefined {
   if (item?.scale && item.target) {
     return { ...item, scale: item.scale, target: item.target };
   }
+  return undefined;
 }
 
 function deferred(piece: GObject) {
@@ -123,16 +125,18 @@ function deferred(piece: GObject) {
   if (item && hasPose(item)) {
     return item;
   }
+  return undefined;
 }
 
 function find(id: string, item: StoredItem) {
   const piece = motion.find(id);
   if (!piece || piece.isDestroyed()) {
-    return;
+    return undefined;
   }
   if (!item.marker || piece.memo === item.marker) {
     return piece;
   }
+  return undefined;
 }
 
 export function createRevealFan(services: FanServices) {

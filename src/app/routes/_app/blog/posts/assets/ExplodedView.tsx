@@ -50,6 +50,7 @@ function reduce(state: State, event: Event): State {
         ? { ...state, picked: null }
         : { ...state, picked: event.index, apart: Math.max(state.apart, 1), readerHolds: true };
   }
+  throw new Error('Unreachable');
 }
 
 /**

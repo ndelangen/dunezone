@@ -118,7 +118,7 @@ export function useArrakisBoard(): ArrakisBoard | null | undefined {
   const [fetched, setFetched] = useState<{ revision: string; board: ArrakisBoardSeed | undefined }>();
   useEffect(() => {
     if (!revision || seed?.revision === revision) {
-      return;
+      return undefined;
     }
     let current = true;
     void fetchBoardRevision(revision).then((board) => {

@@ -68,7 +68,7 @@ function useHiddenEnds(strip: RefObject<HTMLDivElement | null>, pieces: number) 
   useEffect(() => {
     const element = strip.current;
     if (!element) {
-      return;
+      return undefined;
     }
     const measure = () => {
       const start = element.scrollLeft > 1;

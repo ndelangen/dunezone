@@ -926,6 +926,7 @@ function handleSocketMessage(message: WorkerSocketMessage): Promise<void> | void
       }
     );
   }
+  return undefined;
 }
 
 let lane = Promise.resolve();

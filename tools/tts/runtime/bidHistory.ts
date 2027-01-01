@@ -57,7 +57,7 @@ function guidOf(object: Target) {
 function heldSlot(object: Target, auction: Auction, step: number | undefined) {
   const guid = guidOf(object);
   if (!guid) {
-    return;
+    return undefined;
   }
   if (object.type === 'Card' && auction.current === guid) {
     return 'current';
@@ -66,6 +66,7 @@ function heldSlot(object: Target, auction: Auction, step: number | undefined) {
   if (order && order.step === step) {
     return pileSlots.find((slot) => order[slot]?.guid === guid);
   }
+  return undefined;
 }
 
 function slotOf(object: Target, auction: Auction, step: number | undefined, slots: BidSlots) {
@@ -88,12 +89,13 @@ const verbs: Partial<Record<string, Partial<Record<PeekEvent['action'], string>>
 
 function inspection(object: Target, action: string) {
   if (action !== 'search' && action !== 'peek') {
-    return;
+    return undefined;
   }
   const verb = verbs[object.type]?.[action];
   if (verb && object.is_face_down) {
     return { action, verb } as const;
   }
+  return undefined;
 }
 
 function currentAudit(auction: Auction, step: number | undefined) {
@@ -114,6 +116,7 @@ function lotNumber(auction: Auction, step: number | undefined, guid: string) {
   if (auction.lotStep === step && auction.lotGuid === guid) {
     return auction.number;
   }
+  return undefined;
 }
 
 function recordPeek(

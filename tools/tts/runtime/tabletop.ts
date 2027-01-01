@@ -97,6 +97,7 @@ export function createTabletop(services: Services) {
       const seat = taggedSeat(tag, 'dz:leader:');
       return seat === undefined ? (tagOwner(tag, 'dz:wheel:') ?? tagOwner(tag, 'dz:dial:')) : seats()[seat - 1];
     }
+    return undefined;
   }
 
   function setup(colors: readonly PlayerSeatColor[], playing: boolean) {

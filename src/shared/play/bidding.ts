@@ -259,7 +259,7 @@ export function applyBidding(state: BiddingState, action: BiddingAction, context
 /** The pass the bidder makes for a faction that let its time run out, or nothing while time remains. */
 export function expireBid(state: BiddingState, context: Omit<BiddingContext, 'factionId'>): BiddingState | undefined {
   if (!state.timed || !state.started || state.stage !== 'open' || state.deadline === null) {
-    return;
+    return undefined;
   }
   return context.now < state.deadline ? undefined : passBid(state, context);
 }

@@ -33,11 +33,12 @@ function matchesLot(auction: PaymentAuction, bid: PaymentBid, step?: number) {
 /* A winning bid still identifies the card until another lot opens. */
 function bidderForLot(auction: PaymentAuction, bid: PaymentBid, step?: number) {
   if (bid.unsold || auction.prepared !== undefined) {
-    return;
+    return undefined;
   }
   if (matchesLot(auction, bid, step)) {
     return bid.turn ?? bid.high;
   }
+  return undefined;
 }
 
 function lotKind(phase: Phase, auction: PaymentAuction, bid: PaymentBid, step?: number) {
@@ -46,33 +47,35 @@ function lotKind(phase: Phase, auction: PaymentAuction, bid: PaymentBid, step?: 
     return bidding ? 'Card' : undefined;
   }
   if (bid.manualStep !== step) {
-    return;
+    return undefined;
   }
   if (bidding || auction.standalone?.step === step) {
     return 'Lot';
   }
+  return undefined;
 }
 
 function lot(play: PaymentPlay, phase: Phase): Lot | undefined {
   const { auction, bidder: bid, phaseStep } = play;
   if (!auction || !bid) {
-    return;
+    return undefined;
   }
   const { number = 0 } = auction;
   const actor = bidderForLot(auction, bid, phaseStep);
   if (actor === undefined || number < 1) {
-    return;
+    return undefined;
   }
   const kind = lotKind(phase, auction, bid, phaseStep);
   if (kind) {
     return { actor, number, kind, history: auction.history };
   }
+  return undefined;
 }
 
 function currentPhase(play: PaymentPlay) {
   const { phases = [], phaseStep = 0 } = play;
   if (phases.length === 0) {
-    return;
+    return undefined;
   }
   const phase = phases[phaseStep % phases.length];
   const turn = 1 + Math.floor(phaseStep / phases.length);
@@ -101,7 +104,7 @@ function when(play: PaymentPlay) {
   }
   const current = currentPhase(play);
   if (!current) {
-    return;
+    return undefined;
   }
   const { turn, phase, item } = current;
   const prefix = play.suddenDeath ? 'Sudden death' : `Turn ${turn}`;
@@ -157,6 +160,7 @@ function factionName(play: PaymentPlay, seat: number) {
       return name;
     }
   }
+  return undefined;
 }
 
 export function createPaymentLabel(seats: (this: void) => readonly PlayerSeatColor[]) {

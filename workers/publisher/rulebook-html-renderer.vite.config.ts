@@ -40,7 +40,7 @@ export default defineConfig({
       },
       load(id) {
         if (id !== `\0${runtimeEntry}`) {
-          return;
+          return undefined;
         }
         const runtime = path.join(repositoryRoot, 'src/app/print/rulebookHtmlRuntime.ts');
         return `export { renderRulebookHtmlDocument } from ${JSON.stringify(runtime)};

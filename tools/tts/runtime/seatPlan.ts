@@ -169,6 +169,7 @@ function nextMove(current: Record<number, PlayerSeatColor>, target: readonly Pla
   if (first !== undefined) {
     return { seat: first, to: undefined };
   }
+  return undefined;
 }
 
 /* Move into vacant colors first. A cycle needs a spare player color, even for
@@ -200,7 +201,7 @@ export function schedule(
     if (to === undefined) {
       spare = colors.find((color) => !taken[color]);
       if (!spare) {
-        return;
+        return undefined;
       }
       to = spare;
     }
