@@ -333,14 +333,16 @@ dispatch through the same action, which skips them when `main`'s tree already ha
 from the last daily run that checked this commit or from the pull request that merged as it when
 that merge was up to date and its diff reached the closure. A red daily run opens or extends one
 issue labelled `hosted-play-daily`.
-Every other verify job but `lint` (`test`, `generate_and_build`, `browser_checks`, `game_release`,
-`publisher_release`, each story shard and each e2e shard) reuses an earlier pass instead of skipping on a diff. Each one hashes the git blobs of the files it
+Every other verify job but `lint` and the two-list diff `model_parity_compare` (`test`, `generate_and_build`, `browser_checks`, `game_release`,
+`publisher_release`, each story shard, each e2e shard and each `model_parity` system) reuses an earlier pass instead of skipping on a diff. Each one hashes the git blobs of the files it
 reads, as
 [`scripts/lib/ci-job-inputs.ts`](../scripts/lib/ci-job-inputs.ts) lists them, and its last step
 uploads a `ci-pass-*` record named by that hash, holding its coverage report. On a pull request, a
 job whose hash matches a record from a run of this repository's own branches restores the record,
 skips its checks, and uploads the restored report under its usual flag. Codecov therefore receives
 every flag on every full run, and coverage never depends on carryforward from `main`, which uploads none.
+`model_parity` looks for both systems' records from a Linux job (`model_parity_reuse`) first, so a pull request
+that changes no model input never waits for a macOS runner.
 The unit test of that file holds each job's list to the import graph of its suites and entry
 points. A file a job reads without importing it must be listed by hand.
 Prose and the files only agents, editors and other services load (`.agents/`, `.claude/`,

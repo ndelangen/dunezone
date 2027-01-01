@@ -1,8 +1,6 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { seatFactionsResolve } from '@db/storybook';
-
 import { openFactionInfo, WAIT } from './controls.stories.fixture';
 import { gameMeta, install, lastCommand, removalSnapshot, session } from './game.stories.fixture';
 import { openTab } from './playing.stories.fixture';
@@ -28,7 +26,7 @@ const meta = testingPreview.meta({
 
 /** A player's public information in their panel: the faction's name opens its page, with the leaders it starts with, in a new browser tab. */
 export const Info = meta.story({
-  decorators: [seatFactionsResolve],
+  parameters: { convexQueries: 'seatFactionsResolve' },
   beforeEach: install(() => productTransport('seat-2', playingSnapshot())),
   play: async ({ canvasElement }) => {
     const page = await openFactionInfo(canvasElement, 'Central');

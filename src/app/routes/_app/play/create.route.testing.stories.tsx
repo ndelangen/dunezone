@@ -2,7 +2,7 @@ import { testingPreview } from '@sb/preview';
 import { useEffect } from 'react';
 import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test';
 
-import { convexNeverAnswers, db, ref, storybookViewer, useStorybookDatabaseClient } from '@db/storybook';
+import { db, ref, storybookViewer, useStorybookDatabaseClient } from '@db/storybook';
 
 import { pageStoryMeta } from '../../storybookConfig';
 import { signedIn, creatable, creatableDatabase, chooseRuleset, typeCustomName } from './create.route.stories.fixture';
@@ -86,7 +86,7 @@ export const Member = meta.story({
 
 /** The rulesets never arrive, so after ten seconds the page says the server can't be reached and offers the lobby. */
 export const ServerUnreachable = meta.story({
-  decorators: [convexNeverAnswers],
+  parameters: { convexQueries: 'neverAnswers' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(

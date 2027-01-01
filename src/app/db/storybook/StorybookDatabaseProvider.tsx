@@ -1,31 +1,19 @@
 import type { StoryContext } from '@storybook/tanstack-react';
-import { getFunctionName } from 'convex/server';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import { ConvexProviderWithAuth, ConvexReactClient } from 'convex/react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { mocked } from 'storybook/test';
 
-import { api } from '../../../../convex/_generated/api';
 import { db as applicationDb } from '../core';
 import type { DatabaseDefinition } from './database';
-import type { SeedReference, WorkerIdentity } from './protocol';
+import type { SeedReference, StoryQueryMode, WorkerIdentity } from './protocol';
 import type { ConvexStorybookWorker } from './runtime';
-import {
-  ConvexStorybookWorkerClient,
-  ConvexStorybookWorkerContext,
-  convexUseAction,
-  convexUseMutation,
-  convexUsePaginatedQuery,
-  convexUseQuery,
-  convexUseQueries,
-  useConvexStorybookAction,
-  useConvexStorybookMutation,
-  useConvexStorybookPaginatedQuery,
-  useConvexStorybookQuery,
-  useConvexStorybookQueries,
-} from './runtime';
+import { ConvexStorybookWorkerClient } from './runtime';
+import { inertSocketClass, storyToken } from './storySocket';
 
 type StorybookDatabaseSession = {
   client: ConvexStorybookWorkerClient;
+  convex: ConvexReactClient;
   reset: () => Promise<ConvexStorybookWorkerClient>;
 };
 
@@ -112,19 +100,37 @@ function retireWorker(client: ConvexStorybookWorkerClient | null) {
   );
 }
 
+/* The story's sign-in as Convex's auth provider reports it, so `useConvexAuth` and the client's auth follow the story's identity. */
+function useStoryAuth(identity: WorkerIdentity | undefined) {
+  return useMemo(() => {
+    const token = identity ? storyToken(identity) : null;
+    const state = {
+      isLoading: false,
+      isAuthenticated: token !== null,
+      fetchAccessToken: async () => token,
+    };
+    return () => state;
+  }, [identity]);
+}
+
 export function StorybookDatabaseProvider({
   children,
   identity,
+  queries = 'live',
   prepared,
 }: Readonly<{
   children: ReactNode;
   identity?: WorkerIdentity;
+  /** How the story's Convex client hears its queries (the story's `convexQueries` parameter). */
+  queries?: StoryQueryMode;
   prepared: NonNullable<Awaited<ReturnType<typeof loadStorybookDatabase>>['storybookDatabase']>;
 }>) {
   const { database } = prepared;
   /* Bumped by every start and every unmount, so a startup that a newer one overtook retires its worker instead of replacing the newer database. */
   const generation = useRef(0);
   const [client, setClient] = useState(prepared.client);
+  const convex = useMemo(() => client.connect(identity, queries), [client, identity, queries]);
+  const useAuth = useStoryAuth(identity);
 
   const reset = useCallback(async () => {
     generation.current += 1;
@@ -145,31 +151,62 @@ export function StorybookDatabaseProvider({
     };
   }, [prepared]);
 
+  /* A client the story has moved off (another identity or query mode) closes, as the session's last ones do when it retires. */
+  useEffect(() => () => client.release(convex), [client, convex]);
+
   /* The previous client is retired only once the tree has moved off it, so no rendered query is left asking a worker that another story may already be reseeding. */
   useEffect(() => {
     return () => retireWorker(client);
   }, [client]);
 
+  /* Route loaders read through the application's `db`, which answers from the same database as the story's identity. */
   mocked(applicationDb.action).mockImplementation(((fn, args) =>
     client.action(fn, args, identity)) as typeof applicationDb.action);
   mocked(applicationDb.query).mockImplementation(((fn, args) =>
     client.query(fn, args, identity)) as typeof applicationDb.query);
   mocked(applicationDb.mutation).mockImplementation(((fn, args) =>
     client.mutation(fn, args, identity)) as typeof applicationDb.mutation);
-  mocked(convexUseQuery).mockImplementation(useConvexStorybookQuery as typeof convexUseQuery);
-  mocked(convexUseQueries).mockImplementation(useConvexStorybookQueries as typeof convexUseQueries);
-  mocked(convexUseMutation).mockImplementation(useConvexStorybookMutation as typeof convexUseMutation);
-  mocked(convexUseAction).mockImplementation(useConvexStorybookAction as typeof convexUseAction);
-  mocked(convexUsePaginatedQuery).mockImplementation(
-    useConvexStorybookPaginatedQuery as typeof convexUsePaginatedQuery
-  );
 
   return (
-    <StorybookDatabaseContext.Provider value={{ client, reset }}>
-      <ConvexStorybookWorkerContext.Provider value={{ client, identity }}>
+    <StorybookDatabaseContext.Provider value={{ client, convex, reset }}>
+      <ConvexProviderWithAuth client={convex} useAuth={useAuth}>
         {children}
-      </ConvexStorybookWorkerContext.Provider>
+      </ConvexProviderWithAuth>
     </StorybookDatabaseContext.Provider>
+  );
+}
+
+/*
+ * A story with no database still renders Convex's hooks: its client signs in as a viewer, hears no answer to any query,
+ * and has every mutation and action refused.
+ */
+const inertAuth = { isLoading: false, isAuthenticated: true, fetchAccessToken: async () => 'storybook' };
+const useInertAuth = () => inertAuth;
+const pendingClose = new WeakMap<ConvexReactClient, ReturnType<typeof setTimeout>>();
+
+export function InertConvexProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const [client] = useState(
+    () =>
+      new ConvexReactClient('https://storybook.invalid', {
+        webSocketConstructor: inertSocketClass(),
+        skipConvexDeploymentUrlCheck: true,
+        unsavedChangesWarning: false,
+      })
+  );
+  /* Closed once the story has really gone: a remount straight after an unmount (React's strict mode) keeps it. */
+  useEffect(() => {
+    clearTimeout(pendingClose.get(client));
+    return () => {
+      pendingClose.set(
+        client,
+        setTimeout(() => void client.close(), 0)
+      );
+    };
+  }, [client]);
+  return (
+    <ConvexProviderWithAuth client={client} useAuth={useInertAuth}>
+      {children}
+    </ConvexProviderWithAuth>
   );
 }
 
@@ -189,35 +226,11 @@ export function useStorybookDatabaseClient() {
   return session.client;
 }
 
-/**
- * A story decorator that holds page queries unanswered after account access has been established.
- * Story decorators render inside the browser-local database, so this replaces the query it installs on each render.
- */
-export function convexNeverAnswers(Story: ComponentType) {
-  mocked(convexUseQuery).mockImplementation(((query, args) =>
-    getFunctionName(query) === getFunctionName(api.profiles.session)
-      ? useConvexStorybookQuery(query, args)
-      : undefined) as typeof convexUseQuery);
-  mocked(convexUseQueries).mockImplementation((queries) =>
-    Object.fromEntries(Object.keys(queries).map((key) => [key, undefined]))
-  );
-  return <Story />;
-}
-
-/**
- * A story decorator for Play's fixtures, which seat each faction under its slug rather than a catalogue id.
- * The seat's page address is that slug when the browser-local database holds a live faction there, and nothing otherwise.
- * Every other query stays with the database.
- */
-export function seatFactionsResolve(Story: ComponentType) {
-  const pageSlug = getFunctionName(api.factions.pageSlug);
-  mocked(convexUseQuery).mockImplementation(((query, args) => {
-    if (getFunctionName(query) !== pageSlug) {
-      return useConvexStorybookQuery(query, args);
-    }
-    const { id } = args as { id: string };
-    const holder = useConvexStorybookQuery(api.factions.slugTaken, { slug: id });
-    return holder === undefined ? undefined : holder === 'live' ? id : null;
-  }) as typeof convexUseQuery);
-  return <Story />;
+/** The story's ConvexReactClient, which Convex's own hooks call: a story watches the page's mutations here. */
+export function useStorybookConvexClient() {
+  const session = useContext(StorybookDatabaseContext);
+  if (!session) {
+    throw new Error('The story has no browser-local Convex database.');
+  }
+  return session.convex;
 }

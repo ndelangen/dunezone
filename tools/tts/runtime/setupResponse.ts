@@ -16,15 +16,27 @@ function optionalText(value: unknown) {
 }
 
 function optionalFlag(value: unknown) {
-  return value === undefined || typeof value === 'boolean';
+  return value == null || typeof value === 'boolean';
 }
 
 function named(value: unknown): value is Row {
   return row(value) && text(value.id) && text(value.slug) && text(value.name);
 }
 
-function list(value: unknown, valid: (this: void, item: unknown) => boolean) {
-  return Array.isArray(value) && value.every((item) => valid(item));
+/*
+ * TTS decodes [] and {} as the same empty table.
+ * In JavaScript, give downstream array methods a real list when the field may be empty.
+ */
+function readList(parent: Row, key: string, valid: (this: void, item: unknown) => boolean, minimum = 0) {
+  const value = parent[key];
+  if (Array.isArray(value)) {
+    return value.length >= minimum && value.every((item) => valid(item));
+  }
+  if (minimum === 0 && row(value) && Object.keys(value).length === 0) {
+    parent[key] = [];
+    return true;
+  }
+  return false;
 }
 
 function rule(value: unknown) {
@@ -62,7 +74,7 @@ function skin(value: unknown) {
     row(value) &&
     text(value.id) &&
     optionalText(value.name) &&
-    (value.shading == null ? text(value.front) : text(value.shading) && value.front === undefined)
+    (value.shading == null ? text(value.front) : text(value.shading) && value.front == null)
   );
 }
 
@@ -72,7 +84,7 @@ function board(value: unknown) {
     (row(value) &&
       optionalText(value.skinFingerprint) &&
       named(value.asset) &&
-      (value.skins == null || list(value.skins, skin)))
+      (value.skins == null || readList(value, 'skins', skin)))
   );
 }
 
@@ -96,8 +108,8 @@ function manifest(files: unknown) {
 export function validArtwork(value: Row) {
   return (
     optionalFlag(value.draftReady) &&
-    (value.fileSnapshot === undefined || isFileDigest(value.fileSnapshot)) &&
-    (value.files === undefined || manifest(value.files))
+    (value.fileSnapshot == null || isFileDigest(value.fileSnapshot)) &&
+    (value.files == null || manifest(value.files))
   );
 }
 
@@ -118,8 +130,10 @@ function rulesOptions(value: Row) {
 }
 
 function validRules(value: Row, supplement: boolean) {
-  const factions = supplement && value.factions === undefined ? true : list(value.factions, faction);
-  return factions && rule(value.ruleset) && list(value.slots, slot) && board(value.board) && rulesOptions(value);
+  const factions = supplement
+    ? value.factions == null || readList(value, 'factions', faction)
+    : readList(value, 'factions', faction, 1);
+  return factions && rule(value.ruleset) && readList(value, 'slots', slot) && board(value.board) && rulesOptions(value);
 }
 
 /* Validate before the first page installs files, starts the draft or changes the welcome table.
@@ -127,7 +141,7 @@ function validRules(value: Row, supplement: boolean) {
  */
 export function validSetupResponse(path: string, value: Row, supplement = false) {
   if (path === 'catalogue') {
-    return list(value.rulesets, rule) && list(value.phases, phase);
+    return readList(value, 'rulesets', rule, 1) && readList(value, 'phases', phase);
   }
   return !path.startsWith('rulesets/') || validRules(value, supplement);
 }

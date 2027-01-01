@@ -14,15 +14,31 @@ export const PAGE_HOLD_MS = 2 * 60_000;
 export const LOADER_HOLD_MS = 30_000;
 /* Sweeping the pointer over a long list preloads every link; past this many holds the oldest is released. */
 const HOLD_LIMIT = 32;
+type WatchingClient = Pick<ConvexReactClient, 'watchQuery'>;
 type Hold = { unsubscribe: () => void; timer: ReturnType<typeof setTimeout>; until: number };
 const warm = new Map<string, Hold>();
+const clientIds = new WeakMap<WatchingClient, number>();
+let nextClientId = 0;
+
+function clientId(client: WatchingClient) {
+  let id = clientIds.get(client);
+  if (id === undefined) {
+    id = nextClientId++;
+    clientIds.set(client, id);
+  }
+  return id;
+}
 
 function release(key: string) {
   const held = warm.get(key);
   if (held) {
     clearTimeout(held.timer);
-    held.unsubscribe();
     warm.delete(key);
+    try {
+      held.unsubscribe();
+    } catch {
+      /* A client that has closed (a finished story's) has nothing left to release. */
+    }
   }
 }
 
@@ -56,7 +72,7 @@ function releaseOverflow() {
 
 /** Holds a query's subscription open for at least `holdMs` from now, extending a hold that is already open but never shortening it. */
 export function keepWarm<Query extends FunctionReference<'query'>>(
-  client: Pick<ConvexReactClient, 'watchQuery'> | undefined,
+  client: WatchingClient | undefined,
   fn: Query,
   args: FunctionArgs<Query>,
   holdMs: number
@@ -64,7 +80,8 @@ export function keepWarm<Query extends FunctionReference<'query'>>(
   if (typeof client?.watchQuery !== 'function') {
     return;
   }
-  const key = JSON.stringify([getFunctionName(fn), convexToJson(args)]);
+  /* Each client keeps its own holds: a hold taken through one client cannot answer another, and must not be cut short by it. */
+  const key = JSON.stringify([clientId(client), getFunctionName(fn), convexToJson(args)]);
   const until = Date.now() + holdMs;
   const held = warm.get(key);
   if (held) {

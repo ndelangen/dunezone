@@ -4,7 +4,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { expect, waitFor, within } from 'storybook/test';
 
 import { storedAuthTokenKey, STORED_PLAY_TABLE_PREFIX } from '@db/playTables';
-import { convexNeverAnswers, STORYBOOK_NOW } from '@db/storybook';
+import { STORYBOOK_NOW } from '@db/storybook';
 import { browserGameRuntime } from '@db/tabletop/gameRuntime';
 
 import { storedTableText } from '../../../db/tabletop/storedTable';
@@ -328,7 +328,7 @@ export const WithoutGraphicsDevice = meta.story({
  */
 export const ReloadedWhileGameDirectoryIsUnreachable = meta.story({
   args: { path: `/play/${STORED_GAME}` },
-  decorators: [convexNeverAnswers],
+  parameters: { convexQueries: 'neverAnswers' },
   beforeEach: () => {
     const transport = productTransport('seat-2', playingSnapshot(), { unreachable: true });
     session.transport = transport;

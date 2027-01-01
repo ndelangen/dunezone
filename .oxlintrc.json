@@ -683,6 +683,17 @@
     },
     {
       /**
+       * Tabletop Simulator warns for every velocity set on a kinematic body, so the runtime stills pieces through
+       * `halt` (tools/tts/runtime/motion.ts), which skips them. Tests call the fakes' setters to assert on them.
+       */
+      "files": ["tools/tts/runtime/**"],
+      "excludeFiles": ["tools/tts/runtime/**/*.test.ts"],
+      "rules": {
+        "local/velocity-through-halt": "error"
+      }
+    },
+    {
+      /**
        * A story's `description` is developer-facing prose that happens to live in a string, which is
        * the gap `no-ai-tells` was always known to leave (#647): that rule reads comments alone,
        * because a string literal is usually the product's own words and a gate that cannot tell the

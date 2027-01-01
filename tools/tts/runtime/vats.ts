@@ -126,23 +126,26 @@ export function createVats<P extends Pad>({ pad, version, model, url, onlyFor, i
     return piece;
   }
 
-  function start(existing: { rim?: GObject; label?: GObject }, stage?: Stage) {
+  /*
+   * Every path returns a value, undefined included.
+   * A Lua function that returns nothing gives TTS's Lua a missing value, and type() on it raised an error during setup.
+   */
+  function start(existing: { rim?: GObject; label?: GObject }, stage?: Stage): number | undefined {
     rim(existing.rim, stage);
     const label = existing.label;
     if (!label) {
-      return;
+      return undefined;
     }
     /* The first reveal collects the old casualty row inside today's crest ring. */
     const legacy = 'dz:legacy:casualties';
     const old = label.memo === legacy || Math.abs(label.getPosition().z + 20.4) < 0.01;
     if (old && stage?.covered) {
       label.memo = legacy;
-      return place(label, below, stage, 0);
+      place(label, below, stage, 0);
+      return undefined;
     }
     label.destruct();
-    if (old) {
-      return 16.45;
-    }
+    return old ? 16.45 : undefined;
   }
 
   return Object.assign(pad, { front, back, center, pose, place, rise, symbol, start });
