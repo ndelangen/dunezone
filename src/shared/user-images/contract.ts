@@ -33,6 +33,7 @@ const USER_IMAGE_INGEST_KINDS = [
   'rulebook_cover',
   'board_skin_texture',
   'video_thumbnail',
+  'video_channel_picture',
 ] as const;
 
 export type UserImageIngestKind = (typeof USER_IMAGE_INGEST_KINDS)[number];

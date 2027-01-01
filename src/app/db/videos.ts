@@ -37,8 +37,8 @@ export function useVideoReviewQueue() {
   return toLiveQueryResult(useLiveQuery(api.videos.reviewQueue, {}));
 }
 
-/* A mutation hook typed from the function it calls, so the server owns both shapes. */
-function useVideoMutation<Mutation extends FunctionReference<'mutation'>>(mutation: Mutation) {
+/** A mutation hook typed from the function it calls, so the server owns both shapes. */
+export function useVideoMutation<Mutation extends FunctionReference<'mutation'>>(mutation: Mutation) {
   return useLiveMutation<FunctionArgs<Mutation>, FunctionReturnType<Mutation>>(mutation);
 }
 

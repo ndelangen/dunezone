@@ -49,14 +49,19 @@ export function CategoryMark({ video }: Readonly<{ video: Video }>) {
   );
 }
 
+/** Says that something the community added is live but no admin has looked at it yet. */
+export function AwaitingReview() {
+  return (
+    <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
+      Awaiting review
+    </StatusBadge>
+  );
+}
+
 /** Where a video stands with the admins, said only when it is not settled: posted and not yet looked at, or flagged by a viewer. */
 export function ReviewMark({ video }: Readonly<{ video: Video }>) {
   if (video.review === 'new') {
-    return (
-      <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
-        Awaiting review
-      </StatusBadge>
-    );
+    return <AwaitingReview />;
   }
   return video.review === 'flagged' ? (
     <StatusBadge tone="negative" icon={<Flag size={12} aria-hidden />}>

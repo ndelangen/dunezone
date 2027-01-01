@@ -665,6 +665,18 @@ test("a merge keeps a live video flag over the kept account's answered one, and 
     for (const user_id of [source.userId, target.userId]) {
       await ctx.db.insert('video_players', { video_id: videoId, user_id, created_at: now });
     }
+    await ctx.db.insert('video_channels', {
+      key: 'twitch:a_channel',
+      source: 'twitch',
+      path: 'a_channel',
+      name: 'A channel',
+      languages: ['English'],
+      makes: ['play'],
+      dedicated: false,
+      user_id: source.userId,
+      added_by: source.userId,
+      created_at: now,
+    });
     return videoId;
   });
   const admin = t.withIdentity({ subject: `${target.userId}|${target.sessionId}` });
@@ -677,6 +689,8 @@ test("a merge keeps a live video flag over the kept account's answered one, and 
     /* Both accounts were named as players, so the kept one is named once. */
     const players = await ctx.db.query('video_players').collect();
     expect(players.map((row) => row.user_id)).toEqual([target.userId]);
+    const channels = await ctx.db.query('video_channels').collect();
+    expect(channels.map((row) => [row.added_by, row.user_id])).toEqual([[target.userId, target.userId]]);
   });
 });
 

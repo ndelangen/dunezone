@@ -1,4 +1,4 @@
-import { Anchor, Checkbox, Group, Select, Stack, Text, ThemeIcon } from '@mantine/core';
+import { Anchor, Checkbox, Group, Select, Stack, Text } from '@mantine/core';
 import { byLatestRecording } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
@@ -19,13 +19,14 @@ import { fadingItemClass, ScrollLane } from '@ui/list/ScrollLane';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowRight, ShieldCheck, Video as VideoIcon } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Users, Video as VideoIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { useVideoCategory, useVideoShelves } from '@db/videos';
 import type { Video } from '@db/videos';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
+import { Invitation } from '@app/widgets/video/Invitation';
 import {
   CategoryIcon,
   CategoryMark,
@@ -75,7 +76,7 @@ function ShelvesPage() {
       <PageLayout.Content>
         <Stack gap="xl">
           <Shelves />
-          <SuggestAVideo />
+          <Invitations />
           <ReviewLink />
         </Stack>
       </PageLayout.Content>
@@ -94,27 +95,43 @@ function ReviewLink() {
   ) : null;
 }
 
-/* Under the shelves: the way to post a video that is not here yet. */
-function SuggestAVideo() {
+/* Under the shelves: who to subscribe to, and the way to post a video that is not here yet. */
+function Invitations() {
   return (
-    <Surface as="section" aria-label="Suggest a video" padding="lg" className={styles.suggest}>
-      <ThemeIcon size={56} radius="50%" variant="light" color="dune" aria-hidden>
-        <VideoIcon />
-      </ThemeIcon>
-      <Stack gap={4} className={styles.suggestWords}>
-        <Text fw={700}>Know a video that belongs here?</Text>
-        <Text size="sm" c="dimmed">
-          Paste its YouTube or Twitch link, your own or someone else's, and it shows here right away.
-        </Text>
-      </Stack>
-      <LabeledAction
-        emphasis="strong"
-        icon={<ArrowRight size={17} />}
-        renderRoot={(props) => <Link {...props} to="/videos/suggest" />}
+    <>
+      <Invitation
+        label="People to subscribe to"
+        icon={<Users />}
+        title="Want the next one as it comes out?"
+        action={
+          <LabeledAction
+            emphasis="strong"
+            icon={<ArrowRight size={17} />}
+            renderRoot={(props) => <Link {...props} to="/videos/channels" />}
+          >
+            People to subscribe to
+          </LabeledAction>
+        }
       >
-        Post a video
-      </LabeledAction>
-    </Surface>
+        These channels stream and post videos about Dune.
+      </Invitation>
+      <Invitation
+        label="Suggest a video"
+        icon={<VideoIcon />}
+        title="Know a video that belongs here?"
+        action={
+          <LabeledAction
+            emphasis="strong"
+            icon={<ArrowRight size={17} />}
+            renderRoot={(props) => <Link {...props} to="/videos/suggest" />}
+          >
+            Post a video
+          </LabeledAction>
+        }
+      >
+        Paste its YouTube or Twitch link, your own or someone else's, and it shows here right away.
+      </Invitation>
+    </>
   );
 }
 
@@ -389,7 +406,7 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
       <PageLayout.Content>
         <Stack gap="lg">
           <CategoryVideos label={category.label} list={list} refine={refine} />
-          <SuggestAVideo />
+          <Invitations />
         </Stack>
       </PageLayout.Content>
     </PageLayout>

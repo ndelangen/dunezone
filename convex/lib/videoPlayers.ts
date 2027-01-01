@@ -35,6 +35,10 @@ async function readProfile(ctx: QueryCtx, value: string): Promise<Doc<'profiles'
   return kept && isPublicProfile(kept) ? kept : null;
 }
 
+/** The account behind a public profile, or null. */
+export const accountOfProfile = async (ctx: QueryCtx, profileId: string) =>
+  (await readProfile(ctx, profileId))?.user_id ?? null;
+
 export const videoPlayerOf = (profile: Doc<'profiles'>) => ({
   id: profile._id,
   slug: profile.slug,
@@ -60,7 +64,8 @@ async function rowsOf(ctx: QueryCtx, videoId: Id<'videos'>) {
   return rows.sort((first, second) => first._creationTime - second._creationTime);
 }
 
-const profileOf = (ctx: QueryCtx, userId: Id<'users'>) =>
+/** The profile of an account, public or not. */
+export const profileOfAccount = (ctx: QueryCtx, userId: Id<'users'>) =>
   ctx.db
     .query('profiles')
     .withIndex('by_user_id', (q) => q.eq('user_id', userId))
@@ -69,7 +74,7 @@ const profileOf = (ctx: QueryCtx, userId: Id<'users'>) =>
 /** The people who play in a video, in the order they were named. */
 export async function loadVideoPlayers(ctx: QueryCtx, videoId: Id<'videos'>) {
   const rows = await rowsOf(ctx, videoId);
-  const profiles = await Promise.all(rows.map((row) => profileOf(ctx, row.user_id)));
+  const profiles = await Promise.all(rows.map((row) => profileOfAccount(ctx, row.user_id)));
   return profiles.flatMap((profile) => (profile && isPublicProfile(profile) ? [videoPlayerOf(profile)] : []));
 }
 

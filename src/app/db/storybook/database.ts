@@ -3,6 +3,7 @@ import { TUTORIAL_PLAYERS } from '@shared/tutorial/players';
 import type { WithoutSystemFields } from 'convex/server';
 
 import type { Doc, TableNames } from '../../../../convex/_generated/dataModel';
+import { STARTER_CHANNELS } from '../../../../convex/lib/starterChannels';
 import schema from '../../../../convex/schema';
 import { componentGeometrySchema } from '../../../shared/asset-publishing/componentGeometry';
 import { publishingCustomCard } from '../../../shared/assets/fixtures/publishingCustomCard';
@@ -20,6 +21,7 @@ import arrakisOfficialGeometry from '../../../shared/rulebooks/fixtures/arrakis-
 import { rulesetInputSchema } from '../../../shared/rulesets/validation';
 import { resolveSeedValue } from '../../../shared/seedReferences';
 import { slugify } from '../../../shared/slugify';
+import { channelKey, parseChannelLink } from '../../../shared/videos/channels';
 import { SEED_REF_TOKEN } from './protocol';
 import type {
   SeedDocument,
@@ -143,6 +145,30 @@ function seedVideos(baseline: StorybookDatabase) {
     baseline.video_suggestions.push(
       ...suggestedDetails(video).map((detail) => ({ ...mine, ...detail, suggested_by: ref(VIEWER_KEY) }))
     );
+  }
+}
+
+/* The channels an admin lists in one go, as the page shows them from then on. */
+function seedChannels(baseline: StorybookDatabase) {
+  for (const [nth, channel] of STARTER_CHANNELS.entries()) {
+    const link = parseChannelLink(channel.link)!;
+    const at = Date.parse(STORY_TIME) + nth;
+    baseline.video_channels.push({
+      $key: `channel:${link.path}`,
+      key: channelKey(link),
+      ...link,
+      name: channel.name,
+      ...(channel.about === '' ? {} : { about: channel.about }),
+      languages: [...channel.languages],
+      makes: [...channel.makes],
+      dedicated: channel.dedicated,
+      /* Storybook has no image storage, so these are the pictures at their source. */
+      avatar_url: channel.avatar,
+      ...(channel.banner ? { banner_url: channel.banner } : {}),
+      added_by: ref(VIEWER_KEY),
+      created_at: at,
+      reviewed_at: at,
+    });
   }
 }
 
@@ -274,6 +300,7 @@ function baselineDatabase(): StorybookDatabase {
     created_at: STORY_TIME,
   });
   seedVideos(baseline);
+  seedChannels(baseline);
   baseline.admin_settings.push({
     key: 'publication',
     publication_pickup_enabled: true,

@@ -68,8 +68,8 @@
   outline: none;
 }
 
-/* The person's own link stands above the tile's. */
-.person {
+/* The links inside a tile stand above the tile's own. */
+.above {
   position: relative;
   z-index: 1;
   justify-self: start;

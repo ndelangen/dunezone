@@ -3,30 +3,29 @@ import preview from '@sb/preview';
 import { db } from '@db/storybook';
 
 import { pageStoryMeta } from './storybookConfig';
-import { withVideoTags } from './videos.stories.fixture';
+import { sourcePictures, withVideoTags } from './videos.stories.fixture';
 
-/*
- * Design round: people to subscribe to, by what they make.
- */
 const meta = preview.meta({
   ...pageStoryMeta,
-  title: 'Videos/People to subscribe to (design)',
+  title: 'Videos/People to subscribe to',
   args: { path: '/videos/channels' },
   parameters: { ...pageStoryMeta.parameters, database: db(withVideoTags) },
-  /* YouTube's picture server turns away requests that name localhost; the real page will serve its own copies. */
-  beforeEach: () => {
-    const policy = document.createElement('meta');
-    policy.name = 'referrer';
-    policy.content = 'no-referrer';
-    document.head.append(policy);
-    return () => policy.remove();
+  beforeEach: sourcePictures,
+});
+
+/** The channels devoted to the board game as profiles, the others as plain links by what they make, one of them not reviewed yet. */
+export const Page = meta.story({});
+
+export const PagePhone = meta.story({ globals: { viewport: { value: 'appMobile' } } });
+
+/** Before anyone has listed a channel. */
+export const Empty = meta.story({
+  parameters: {
+    database: db((baseline) => {
+      baseline.video_channels = [];
+      return baseline;
+    }),
   },
 });
 
-/** The channels devoted to the board game as profiles, the others as plain links by what they make. */
-export const ByWhatTheyMake = meta.story({ args: { path: '/videos/channels' } });
-
-export const ByWhatTheyMakePhone = meta.story({
-  args: { path: '/videos/channels' },
-  globals: { viewport: { value: 'appMobile' } },
-});
+export const AddForm = meta.story({ args: { path: '/videos/add-channel' } });

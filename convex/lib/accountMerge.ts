@@ -428,6 +428,29 @@ async function moveVideoPlayers(ctx: MutationCtx, operation: Doc<'account_merge_
   return rows.length;
 }
 
+/* A channel keeps both who added it and whose it is. */
+async function moveAddedChannels(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const rows = await ctx.db
+    .query('video_channels')
+    .withIndex('by_added_by', (q) => q.eq('added_by', operation.source_user_id))
+    .take(BATCH);
+  for (const row of rows) {
+    await ctx.db.patch(row._id, { added_by: operation.target_user_id });
+  }
+  return rows.length;
+}
+
+async function moveOwnChannels(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const rows = await ctx.db
+    .query('video_channels')
+    .withIndex('by_user', (q) => q.eq('user_id', operation.source_user_id))
+    .take(BATCH);
+  for (const row of rows) {
+    await ctx.db.patch(row._id, { user_id: operation.target_user_id });
+  }
+  return rows.length;
+}
+
 async function movePlayFeedback(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const rows = await ctx.db
@@ -627,6 +650,8 @@ const MERGE_BATCHES = [
   moveVideoSuggestions,
   movePlayFeedback,
   moveVideoPlayers,
+  moveAddedChannels,
+  moveOwnChannels,
 ] as const;
 
 /** Every phase drains an indexed source range, so retries need no cursor and never repeat user-visible writes. */

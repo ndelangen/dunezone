@@ -22,6 +22,7 @@ import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { profileSummaryReader } from './lib/profileSummary';
 import { STARTER_VIDEOS } from './lib/starterVideos';
 import { byRowRecording, videoCard, videoCardValidator, videoCategoryCardValidator } from './lib/videoCards';
+import { channelQueue, channelQueueValidator } from './lib/videoChannels';
 import {
   addVideoPlayers,
   loadVideoPlayers,
@@ -536,6 +537,7 @@ export const reviewQueue = adminQuery({
     ),
     fresh: v.array(queueVideoValidator),
     starter: v.number(),
+    channels: channelQueueValidator,
     suggestions: v.array(
       v.object({
         id: v.id('video_suggestions'),
@@ -598,7 +600,8 @@ export const reviewQueue = adminQuery({
       })
     );
     const starter = (await missingStarterVideos(ctx)).length;
-    return { flagged, fresh, starter, suggestions: suggestions.filter((row) => row !== null) };
+    const channels = await channelQueue(ctx);
+    return { flagged, fresh, starter, channels, suggestions: suggestions.filter((row) => row !== null) };
   },
 });
 

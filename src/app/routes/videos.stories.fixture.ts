@@ -37,7 +37,31 @@ export function withVideoTags(baseline: StorybookDatabase) {
     user_id: ref('player:irulan'),
     created_at: at,
   });
+  /* An invented channel, added by a member and not reviewed yet, whose maker has a profile here. */
+  baseline.video_channels.push({
+    $key: 'channel:arrakeen_table',
+    key: 'twitch:arrakeen_table',
+    source: 'twitch',
+    path: 'arrakeen_table',
+    name: 'Arrakeen Table',
+    about: 'A full table of Dune every Thursday evening.',
+    languages: ['English'],
+    makes: ['play'],
+    dedicated: false,
+    user_id: ref('player:irulan'),
+    added_by: ref('player:stilgar'),
+    created_at: at,
+  });
   return baseline;
+}
+
+/** Lets a story show pictures straight from YouTube, whose server turns away requests that name localhost; the site serves its own copies. */
+export function sourcePictures() {
+  const policy = document.createElement('meta');
+  policy.name = 'referrer';
+  policy.content = 'no-referrer';
+  document.head.append(policy);
+  return () => policy.remove();
 }
 
 /**

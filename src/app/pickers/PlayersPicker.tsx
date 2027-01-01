@@ -13,15 +13,16 @@ import type { TagPicks } from './tagPicks';
 /**
  * A Picker: any number of the people with a public profile on Dune Zone, searched by name.
  * A name that is not its profile's address shows the address beside it, since two people may share a name.
+ * With `single` the last press is the whole choice.
  * It reads a few at a time while it is open, and every press hands the whole choice back.
  */
-export function PlayersPicker({ picked, settled, onChange }: TagPicks) {
+export function PlayersPicker({ picked, settled, single, onChange }: TagPicks & Readonly<{ single?: boolean }>) {
   const [query, setQuery] = useState('');
   const { results, status, loadMore } = usePlayerChoices(query.trim());
   const size = useTouchSurface() ? 36 : 28;
   return (
     <SearchList
-      several
+      several={!single}
       searchLabel="Search players"
       listLabel="Players"
       query={query}
@@ -36,7 +37,7 @@ export function PlayersPicker({ picked, settled, onChange }: TagPicks) {
       onMore={loadMore}
       loading="Searching the players…"
       empty="Nobody by that name has a profile here."
-      onToggle={(id) => onChange(toggled(picked, results, id))}
+      onToggle={(id) => onChange(toggled(single ? picked.filter((person) => person.id === id) : picked, results, id))}
     />
   );
 }
