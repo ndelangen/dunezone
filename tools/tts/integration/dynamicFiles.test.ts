@@ -69,7 +69,7 @@ test('a failed extra page keeps the catalogue and its first file map', () => {
 });
 
 test('a cover uses an original or repaired file and rejects bad addresses', () => {
-  const covers = [...'12345'].map((digit) => '/user-images/' + digit.repeat(64) + '.jpg');
+  const covers = ['1', '2', '3', '4', '5'].map((digit) => '/user-images/' + digit.repeat(64) + '.jpg');
   const rows = covers.map((cover, i) => ({ id: String(i), slug: `rule-${i}`, name: `Rule ${i}`, ready: true, cover }));
   const targets = [
     covers[0],
