@@ -115,7 +115,7 @@ function TabletopSimulatorGuide() {
 
 function StepActions({ actions }: Readonly<{ actions: readonly GuideAction[] }>) {
   return (
-    <Group gap="sm">
+    <Group component="span" gap="sm">
       {actions.map((action) =>
         action.href === undefined ? (
           <LabeledAction key={action.label} icon={<ArrowUpRight size={17} />} disabledReason={action.missing}>

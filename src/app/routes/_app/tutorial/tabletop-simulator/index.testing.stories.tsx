@@ -23,3 +23,6 @@ export const HostAnotherMod = meta.story({
     ).resolves.toBeVisible();
   },
 });
+
+/** The same page on a phone, where the hosting tabs become a picker. */
+export const Phone = meta.story({ globals: { viewport: { value: 'appMobile' } } });
