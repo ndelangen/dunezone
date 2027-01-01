@@ -376,6 +376,8 @@ test('the last open seat does not hold up setup', () => {
 
 test('empty seats do not hold up setup', () => {
   deal([{}, {}, {}], { seated: 1 });
+  /* The ready count only counts the seated player. */
+  expect(text('help')).toBe('0 of 1 ready');
   s.flip(s.find('dz:swap:crest:1'));
   s.flush();
   expect(state()).toHaveProperty('map');
