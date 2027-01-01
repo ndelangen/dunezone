@@ -22,8 +22,8 @@ const inputs = MODEL_INPUTS.map(globToRegExp);
  * A path the code builds from parts, such as a font chosen by name, is not seen here: a directory entry covers it.
  */
 function namedFiles(file: string): string[] {
-  /* Comments name files in code spans that the code never opens. */
-  const text = readFileSync(resolve(root, file), 'utf8').replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, '');
+  /* Comments name files in code spans that the code never opens; a `//` after a colon is a URL, not a comment. */
+  const text = readFileSync(resolve(root, file), 'utf8').replaceAll(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gmu, '');
   /* Quoted strings, and template literals without a placeholder. */
   const literals = [...text.matchAll(/'([^'\\\n]+)'|"([^"\\\n]+)"|`([^`\\$\n]+)`/gu)].map(
     (match) => match[1] ?? match[2] ?? match[3]
@@ -46,7 +46,12 @@ function ignored(path: string): boolean {
 
 describe('the model build inputs', () => {
   test('name every module the model build and the texture encoder import, and no other', async () => {
-    const graph = await importedFiles(root, ['scripts/generate-objs.ts', 'scripts/generate-images.ts'], /^\//, 'test-results/model-inputs');
+    const graph = await importedFiles(
+      root,
+      ['scripts/generate-objs.ts', 'scripts/generate-images.ts'],
+      /^\//,
+      'test-results/model-inputs'
+    );
     expect(MODEL_CODE).toEqual(graph);
   }, 60_000);
 

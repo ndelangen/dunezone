@@ -744,7 +744,8 @@ jobs:
             echo "All $(wc -l < models/models-ubuntu-26.04.sha256) models are byte for byte the same on macOS and Linux." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          count="$(grep -c '^+[0-9a-f]' models/differences.txt || true)"
+          # A model on one side only has a `-` or `+` line and no partner, so count the paths either side names.
+          count="$(grep -E '^[-+][0-9a-f]' models/differences.txt | awk '{ print $2 }' | sort -u | wc -l | tr -d ' ')"
           head -n 200 models/differences.txt
           echo "::error::$count models differ between macOS and Linux. A Mac would build table files the deploy never publishes. Look for maths or a library that is not portable in scripts/generate-objs.ts and what it imports (scripts/tts/portableMath.ts covers Math)."
           exit 1
