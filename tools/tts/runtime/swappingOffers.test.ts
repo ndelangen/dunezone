@@ -67,6 +67,17 @@ test('setup starts once every seated player is ready, and Start works with one s
   picks[1].ready = true;
   picks[2].ready = true;
   expect(settled(state, () => true)).toEqual({ missing: [4], done: false, startable: true });
+  /* With nobody seated, every crest must be ready before setup starts by itself. */
+  expect(settled(state, () => false)).toEqual({ missing: [], done: false, startable: true });
+  picks[3].ready = true;
+  expect(settled(state, () => false)).toEqual({ missing: [], done: true, startable: true });
+});
+
+test('the first offer arc clears the crest rim at every table size', () => {
+  for (const scale of [1, 0.787]) {
+    const { side, depth, diameter } = offerSlot(0, 1, scale);
+    expect(Math.hypot(side, depth) - diameter / 2).toBeGreaterThan(1.9);
+  }
 });
 
 test('labels collapse whitespace, strip TTS markup and avoid a trailing UTF-8 byte fragment', () => {

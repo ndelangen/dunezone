@@ -44,7 +44,6 @@ export function createSwapView(
     inlay.set(seat, pick);
     stage.objects['crest:' + seat].object.setName(name);
     write('name:' + seat, short(pick.name, 18) + '   /   ' + short(variant, 14));
-    write('targetName:' + seat, short(pick.name, seats().length > 11 ? 10 : 15));
   }
 
   // The token on the ring is the faction's only piece: drag it to offer a swap, turn it to read, flip it when ready.
@@ -91,7 +90,6 @@ export function createSwapView(
     for (let seat = 1; seat <= count; seat++) {
       const angle = yaw(seat);
       disc('rim:' + seat, stage.dealing ? '#302921' : gold, 3.45, position(seat, ring, 0.55));
-      label('targetName:' + seat, '', position(seat, 9.18, 0.81), count > 11 ? 27 : 35, pale, angle);
       label('name:' + seat, '', position(seat, row(0), 0.56), Math.floor(38 * scale), pale, angle);
       label('seat:' + seat, '', position(seat, row(1), 0.56), Math.floor(35 * scale), gold, angle);
       label('state:' + seat, '', position(seat, row(2), 0.56), Math.floor(status.size * scale), status.ink, angle);
@@ -133,7 +131,6 @@ export function createSwapView(
     const other = comparisons[seat];
     const item = stage.objects['state:' + seat];
     let text = item.note ?? '';
-    // Incoming offers carry their own key hint below the labels.
     let hint = '';
     if (other && sheets.reading(prefix + ':other')) {
       const pick = state.picks[other.origin - 1];
@@ -189,9 +186,8 @@ export function createSwapView(
     for (let i = 0; i < incoming.length; i++) {
       const offer = incoming[i];
       const key = offerKey(offer.origin, target);
-      const { side, depth, diameter } = offerSlot(i, incoming.length);
-      const p = position(target, ring + depth * scale, 0.65, side * scale);
-      const width = diameter * scale;
+      const { side, depth, diameter: width } = offerSlot(i, incoming.length, scale);
+      const p = position(target, ring + depth, 0.65, side);
       const pick = state.picks[offer.origin - 1];
       const name = seats()[offer.origin - 1] + ' offers ' + pick.name + ' / ' + (pick.variantName ?? 'Original');
       const old = stage.objects[key];
@@ -299,7 +295,7 @@ export function createSwapView(
     if (done) {
       write('how', '');
       write('reply', '');
-      write('help', 'Flip your crest to reopen trades.');
+      write('help', 'Click Start, or flip a crest to reopen trades.');
       message('All factions ready');
       return true;
     }

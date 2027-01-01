@@ -1,5 +1,5 @@
 import type { Occupant } from './seatPlan';
-import { createSwapBoard, held, home, ring } from './swappingBoard';
+import { createSwapBoard, held, home } from './swappingBoard';
 import type { Board, Draw, Progress, Services } from './swappingBoard';
 import { createTradeLines } from './swappingLines';
 import { proposal, settled, valid } from './swappingOffers';
@@ -37,8 +37,13 @@ export function createSwapping(kit: Services, progress: Progress) {
     return color === seats()[seat - 1] || !seated(seat);
   }
 
-  function refuse(seat: number) {
+  // Names the seat's player when someone else tries to act for it.
+  function allowed(seat: number, color: PlayerColor) {
+    if (may(seat, color)) {
+      return true;
+    }
     message('Only ' + seats()[seat - 1] + ' can do that.');
+    return false;
   }
 
   function refresh(state: SwapState) {
@@ -262,8 +267,7 @@ export function createSwapping(kit: Services, progress: Progress) {
 
   function dropOffer(state: SwapState, color: PlayerColor, offer: Offer, p: Vector) {
     const seat = offer.target;
-    const q = board.position(seat, ring, 0);
-    if ((p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 <= 2.18 ** 2) {
+    if (board.droppedOn(p, true)?.seat === seat) {
       view.read(state, seat, color, offer);
     }
   }
@@ -272,9 +276,10 @@ export function createSwapping(kit: Services, progress: Progress) {
     const target = board.droppedOn(p)?.seat;
     // Offers sit close to the ring, so only a direct hit on the sender's crest picks its offer.
     const offer = incomingAt(state, seat, p, board.droppedOn(p, true)?.seat);
-    if ((offer || (target !== undefined && target !== seat)) && !may(seat, color)) {
-      refuse(seat);
-    } else if (offer) {
+    if ((offer || (target !== undefined && target !== seat)) && !allowed(seat, color)) {
+      return;
+    }
+    if (offer) {
       accept(state, offer);
     } else if (target !== undefined && target !== seat) {
       propose(state, seat, target);
@@ -376,17 +381,13 @@ export function createSwapping(kit: Services, progress: Progress) {
     // Turning an offer accepts it. Flipping declines it, or withdraws it for the sender.
     if (offer) {
       if (spun && !flipped) {
-        if (may(offer.target, color)) {
+        if (allowed(offer.target, color)) {
           accept(state, offer);
-        } else {
-          refuse(offer.target);
         }
       } else if (flipped) {
-        if (may(offer.target, color) || may(offer.origin, color)) {
+        if (may(offer.origin, color) || allowed(offer.target, color)) {
           expire(state, (other) => other === offer);
           refresh(state);
-        } else {
-          refuse(offer.target);
         }
       }
       return undefined;
@@ -395,8 +396,7 @@ export function createSwapping(kit: Services, progress: Progress) {
       return undefined;
     }
     if (flipped) {
-      if (!may(seat, color)) {
-        refuse(seat);
+      if (!allowed(seat, color)) {
         return undefined;
       }
       return toggleReady(state, seat);

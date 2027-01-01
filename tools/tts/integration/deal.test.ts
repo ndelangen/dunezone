@@ -164,9 +164,9 @@ test('the sunbursts flip in sequence and the crests land on the ring', () => {
   expect(piece('start').interactable).toBeFalsy();
   s.flush(15);
   expect(seal.isDestroyed()).toBe(true);
-  expect(text('targetName:1')).toBeTruthy();
+  expect(text('name:1')).toBeTruthy();
   expect(paths()).toHaveLength(0);
-  expect(text('targetName:2')).toBeFalsy();
+  expect(text('name:2')).toBeFalsy();
   expect(piece('crest:2').data.Nickname).toBeFalsy();
   expect(piece('crest:2').getPosition().y).toBeLessThan(0);
   const crest = piece('crest:1');

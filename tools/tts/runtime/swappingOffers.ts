@@ -56,8 +56,9 @@ function offerDiameter(count: number) {
   return count <= 7 ? 1.12 : 0.94;
 }
 
-export function offerSlot(index: number, count: number) {
-  const diameter = offerDiameter(count);
+// The first arc clears the crest's rim at every table size; only the offers shrink with the table.
+export function offerSlot(index: number, count: number, scale = 1) {
+  const diameter = offerDiameter(count) * scale;
   let row = 0;
   let first = 0;
   while (index >= first + 5 + 2 * row) {
@@ -65,8 +66,8 @@ export function offerSlot(index: number, count: number) {
     row++;
   }
   const columns = Math.min(count - first, 5 + 2 * row);
-  const radius = 2.02 + diameter / 2 + row * (diameter + 0.22);
-  const angle = (index - first - (columns - 1) / 2) * ((diameter + 0.18) / radius);
+  const radius = 1.95 + diameter / 2 + row * (diameter + 0.22 * scale);
+  const angle = (index - first - (columns - 1) / 2) * ((diameter + 0.18 * scale) / radius);
   return { side: radius * Math.sin(angle), depth: radius * Math.cos(angle), diameter };
 }
 
@@ -77,7 +78,10 @@ export function offerSlot(index: number, count: number) {
 export function settled(state: SwapState, seated: (this: void, seat: number) => boolean) {
   const open = waiting(state);
   const missing = open.filter((seat) => seated(seat));
-  return { missing, done: missing.length === 0, startable: missing.length === 0 || open.length <= 1 };
+  // A table with nobody seated, such as a spectating host, waits until every crest is ready.
+  const anyone = state.picks.some((_, i) => seated(i + 1));
+  const done = anyone ? missing.length === 0 : open.length === 0;
+  return { missing, done, startable: done || open.length <= 1 };
 }
 
 function collapseSpaces(plain: string) {
