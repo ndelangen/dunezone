@@ -6,6 +6,7 @@ import { components, internal } from './_generated/api';
 import { internalQuery } from './_generated/server';
 import { adminQuery, mutation, publicQuery } from './functions';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
+import { loadPublicProfileBySlug } from './lib/profileAddress';
 import { videoCategoryCardValidator } from './lib/videoCards';
 import {
   channelByKey,
@@ -14,7 +15,7 @@ import {
   missingStarterChannels,
   publicChannelCard,
 } from './lib/videoChannels';
-import { accountAtSlug, accountOfProfile } from './lib/videoPlayers';
+import { accountOfProfile } from './lib/videoPlayers';
 import type { MutationCtx } from './types';
 
 /* Far more channels than the page is meant to hold; past it the newest are left out. */
@@ -175,7 +176,7 @@ export const addStarterChannels = mutation({
         dedicated,
         avatar_source: avatar,
         banner_source: banner ?? undefined,
-        user_id: profile === undefined ? undefined : await accountAtSlug(ctx, profile),
+        user_id: profile === undefined ? undefined : (await loadPublicProfileBySlug(ctx, profile))?.user_id,
         added_by: userId,
         /* A millisecond apart, so the page keeps the list's order. */
         created_at: now + nth,
