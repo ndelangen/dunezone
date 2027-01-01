@@ -666,7 +666,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
    * Mirror that for runtime code only, so the tests' own arrays behave as usual.
    */
   function strictShift(this: unknown[]) {
-    if (this.length === 0 && new Error().stack?.includes('/tools/tts/runtime/')) {
+    if (this.length === 0 && /[\\/]tools[\\/]tts[\\/]runtime[\\/]/.test(new Error().stack ?? '')) {
       throw new Error('table.remove past the end of an empty table, which TTS rejects');
     }
     return shift.call(this);
