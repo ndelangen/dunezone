@@ -28,7 +28,8 @@ import { seatColors as colors } from './seatColors';
 import type { StarterSettings } from './starterSettings';
 import { strongholdFootprints } from './strongholdFootprints';
 
-const host = {
+/** The starter's only object: the host's hand. */
+export const host = {
   Name: 'HandTrigger',
   FogColor: 'White',
   Locked: true,
@@ -96,8 +97,11 @@ const settings = {
   openingRules,
 } satisfies StarterSettings;
 
-/* The save supplies data and native Lua utilities. The compiled entry owns all TTS handlers. */
-const script = [
+/*
+ * The save supplies data and native Lua utilities. The compiled entry owns all TTS handlers.
+ * Compiling takes seconds, so it waits for a build: the integration tests import this file for its options only.
+ */
+const script = () => [
   luaLicense,
   'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
   'local options = JSON.decode([====[' + JSON.stringify(settings) + ']====])',
@@ -140,16 +144,36 @@ export function sceneryVersion(files: Record<string, string>) {
   return createHash('sha256').update(JSON.stringify(scenery)).digest('hex').slice(0, 20);
 }
 
-export function buildTtsStarter() {
+function tableFiles() {
   prepareTableAssets();
   const ttsTableFiles = tableFileManifest();
   const fileNames = Object.fromEntries(
     Object.entries(ttsTableFiles).map(([key, url]) => [key, url.slice(TABLE_FILE_PREFIX.length)])
   );
+  return { ttsTableFiles, fileNames };
+}
+
+/**
+ * The options the starter's Lua bootstrap passes to createSession, for integration tests that run
+ * the TypeScript source. Each test supplies its own `unicode` and `math`, which the save takes from Lua.
+ */
+export function starterOptions() {
+  const { ttsTableFiles, fileNames } = tableFiles();
+  return {
+    ...settings,
+    tableFiles: fileNames,
+    sceneryVersion: `?v=${sceneryVersion(ttsTableFiles)}`,
+    tableSizes: JSON.parse(tableJson) as typeof tableSizes,
+    defaultPlanetArt: planetArt[PLANET.options[0]],
+  };
+}
+
+export function buildTtsStarter() {
+  const { ttsTableFiles, fileNames } = tableFiles();
   const LuaScript = [
     'local tableFiles = JSON.decode([====[' + JSON.stringify(fileNames) + ']====])',
     `local sceneryVersion = "?v=${sceneryVersion(ttsTableFiles)}"`,
-    script,
+    script(),
   ].join('\n');
   return { ttsStarter: JSON.stringify({ ...starter, LuaScript }), ttsTableFiles };
 }

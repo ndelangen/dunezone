@@ -16,7 +16,15 @@ if (!existsSync(python) || !existsSync(join(simulator, 'run_scenarios.py'))) {
 execFileSync(process.execPath, ['run', 'typecheck'], { stdio: 'inherit' });
 execFileSync(
   process.execPath,
-  ['run', 'test', 'tools/tts/runtime', 'scripts/tts/', 'src/shared/play', 'src/shared/boards/contains.test.ts'],
+  [
+    'run',
+    'test',
+    'tools/tts/runtime',
+    'tools/tts/integration',
+    'scripts/tts/',
+    'src/shared/play',
+    'src/shared/boards/contains.test.ts',
+  ],
   { stdio: 'inherit' }
 );
 

@@ -203,6 +203,12 @@ export function arc(piece: GObject, position: Point, delay: number, duration: nu
   );
 }
 
+/* A reload in TTS runs the script again and starts without flights. Tests keep the module loaded. */
+export function forget() {
+  moves.clear();
+  parking.clear();
+}
+
 export function save() {
   let pending: Pending | undefined;
   for (const [id, move] of moves) {

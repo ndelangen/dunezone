@@ -112,7 +112,7 @@
     "tutorial:mirror": "bun run ./scripts/tutorial-mirror.ts",
     "tutorial:pull": "bun run ./scripts/tutorial-pull.ts && vp fmt src/app/routes/_app/tutorial/setup/catalogue.json",
     "tutorial:record": "RECORD_TUTORIAL=1 vp test run workers/game/tutorial.record.native.test.ts && vp fmt src/app/routes/_app/tutorial/setup/setup.json",
-    "typecheck": "node ./node_modules/@typescript/native/bin/tsc --noEmit && node ./node_modules/@typescript/native/bin/tsc --noEmit -p workers/storybook/tsconfig.service-worker.json && node ./node_modules/@typescript/native/bin/tsc --noEmit -p tools/tts/runtime",
+    "typecheck": "node ./node_modules/@typescript/native/bin/tsc --noEmit && node ./node_modules/@typescript/native/bin/tsc --noEmit -p workers/storybook/tsconfig.service-worker.json && node ./node_modules/@typescript/native/bin/tsc --noEmit -p tools/tts/runtime && node ./node_modules/@typescript/native/bin/tsc --noEmit -p tools/tts/integration",
     "verify:images": "bun run ./scripts/verify-images.ts",
     "verify:mantine-css": "bun run scripts/mantine-styles.ts --check",
     "verify:palette": "bun run scripts/generate-palette.ts --check",

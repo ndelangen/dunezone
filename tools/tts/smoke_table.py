@@ -7,7 +7,6 @@ from xml.etree import ElementTree
 
 from lupa.lua52 import lua_type
 
-from compiled_table import static_url
 
 
 FIRST_FACTION = "dz:faction:1"
@@ -48,20 +47,6 @@ def click_control(game, tag, color="White", duration=None):
     game.flush(duration)
 
 
-def check_control(piece, label, title):
-    assert piece.data.Name == "Custom_Model"
-    assert piece.data.CustomMesh.MeshURL == static_url("/obj/battle/choice.obj")
-    assert piece.interactable
-    assert not piece.getLock()
-    assert len(piece.getButtons()) == 0
-    assert not label.interactable
-    assert label.data.Text.Text == title
-    face, ink = piece.getPosition(), label.getPosition()
-    assert 0.5 <= face.y < ink.y < 0.75
-    assert abs(face.x - ink.x) < 0.01
-    assert abs(face.z - ink.z) < 0.65
-    color = piece.data.ColorDiffuse
-    assert max(color.r, color.g, color.b) - min(color.r, color.g, color.b) < 0.15
 
 
 def start_draft(game, color="White", duration=None):
@@ -80,26 +65,3 @@ def prediction_buttons(game):
 def choose_prediction(game, color, *actions):
     for action in actions:
         game.choosePrediction(game.Player[color], "", prediction_buttons(game)[action])
-
-
-def reach_placement(game):
-    """Advance the setup tracker so these tests see the pieces a player would."""
-    for _ in range(10):
-        opening = json.loads(game.onSave())["opening"]
-        step = opening["steps"][opening["index"] - 1]
-        if step["kind"] == "forces" and not step.get("before"):
-            return
-        game.turn(game.find("dz:setup:coin"), 15)
-    raise AssertionError("Setup did not reach placement")
-
-
-def finish_setup(game, other="Red"):
-    """Settle the initial storm so the private planners land at their stations."""
-    reach_placement(game)
-    player = game.Player[other]
-    seated = player.seated
-    player.seated = True
-    game.turn(game.find("dz:setup:coin"), 15)
-    game.answerStorm(player)
-    game.flush()
-    player.seated = seated

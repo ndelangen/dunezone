@@ -51,3 +51,6 @@ scripts/play-load/run.bundle.mjs
 
 # The tutorial art mirror: Storybook-only copies of live images (bun run tutorial:mirror).
 .storybook/static/published/
+
+__pycache__/
+*.pyc
