@@ -1,0 +1,291 @@
+[
+  {
+    "name": "Jack Reda - Future Pastimes Games",
+    "url": "https://www.youtube.com/watch?v=R27VeH4eUPc",
+    "languages": ["English"],
+    "makes": ["analysis", "announcement", "teaching"],
+    "videos": 20,
+    "person": null
+  },
+  {
+    "name": "Jaded AF",
+    "url": "https://www.youtube.com/watch?v=kriZfBxx7WA",
+    "languages": ["English"],
+    "makes": ["analysis", "play", "teaching"],
+    "videos": 18,
+    "person": null
+  },
+  {
+    "name": "GaleForceNine",
+    "url": "https://www.youtube.com/watch?v=xiGz_pO-564",
+    "languages": ["English"],
+    "makes": ["teaching", "announcement", "analysis"],
+    "videos": 10,
+    "person": null
+  },
+  {
+    "name": "JayCyrZak",
+    "url": "https://www.youtube.com/watch?v=sz5odpJ1TP8",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 8,
+    "person": {
+      "name": "Irulan",
+      "slug": "irulan"
+    }
+  },
+  {
+    "name": "Games Made Easy",
+    "url": "https://www.youtube.com/watch?v=teFtMnO17_s",
+    "languages": ["English", "Spanish"],
+    "makes": ["teaching"],
+    "videos": 6,
+    "person": null
+  },
+  {
+    "name": "Brettspiel - Snob",
+    "url": "https://www.youtube.com/watch?v=ktycibK53h4",
+    "languages": ["German"],
+    "makes": ["analysis", "play"],
+    "videos": 3,
+    "person": {
+      "name": "Chani",
+      "slug": "chani"
+    }
+  },
+  {
+    "name": "Landsraad of Las Vegas",
+    "url": "https://www.youtube.com/watch?v=LA3yu1GYFTM",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 3,
+    "person": {
+      "name": "Stilgar",
+      "slug": "stilgar"
+    }
+  },
+  {
+    "name": "MCDM",
+    "url": "https://www.youtube.com/watch?v=Js_WINTqtjo",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 3,
+    "person": null
+  },
+  {
+    "name": "RTFM",
+    "url": "https://www.youtube.com/watch?v=nW7oMU1M5Bw",
+    "languages": ["English"],
+    "makes": ["teaching", "analysis"],
+    "videos": 3,
+    "person": null
+  },
+  {
+    "name": "3 Minute Board Games",
+    "url": "https://www.youtube.com/watch?v=WcNz6eQu6PQ",
+    "languages": ["English"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Bell of Lost Souls",
+    "url": "https://www.youtube.com/watch?v=CRliPFaXsXI",
+    "languages": ["English"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Burgandy",
+    "url": "https://www.youtube.com/watch?v=rlIEgZw9Wpc",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Drive Thru Games",
+    "url": "https://www.youtube.com/watch?v=INVkMa_jX6o",
+    "languages": ["English"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "edotartaruga",
+    "url": "https://www.youtube.com/watch?v=YP-MFSwpW6w",
+    "languages": ["Italian"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Film and Page",
+    "url": "https://www.youtube.com/watch?v=cIp2qPh2UsI",
+    "languages": ["English"],
+    "makes": ["announcement"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Good Games",
+    "url": "https://www.youtube.com/watch?v=JuTBj1OGToU",
+    "languages": ["English"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Granie w Chmurach",
+    "url": "https://www.youtube.com/watch?v=0htVL0WYJMo",
+    "languages": ["Polish"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Harsh Rules",
+    "url": "https://www.youtube.com/watch?v=ig0VEf3WR3k",
+    "languages": ["English"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "I Play Warwick",
+    "url": "https://www.youtube.com/watch?v=TM9tz8Lyjb0",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Il Puzzillo del Sud",
+    "url": "https://www.youtube.com/watch?v=pv9MizywE30",
+    "languages": ["Italian"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Kulchur Kat",
+    "url": "https://www.youtube.com/watch?v=iQwPqToLwjU",
+    "languages": ["English"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "La Mazmorra de Pacheco - Juegos de mesa y rol",
+    "url": "https://www.youtube.com/watch?v=YMt5yjfIDwU",
+    "languages": ["Spanish"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Learn to Play Games",
+    "url": "https://www.youtube.com/watch?v=WH3Wfm7ljbU",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Love 2 Hate",
+    "url": "https://www.youtube.com/watch?v=DJjSPoyZAfg",
+    "languages": ["English"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Nox' Spellenzolder",
+    "url": "https://www.youtube.com/watch?v=M7sJEtMWxCk",
+    "languages": ["Dutch"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "ParallaxNL",
+    "url": "https://www.youtube.com/watch?v=vZH_Lxby-4I",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Planszowe Bestie",
+    "url": "https://www.youtube.com/watch?v=cleTjhYp3ms",
+    "languages": ["Polish"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Shelfside",
+    "url": "https://www.youtube.com/watch?v=h389YqMvX-Q",
+    "languages": ["English"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Shut Up & Sit Down",
+    "url": "https://www.youtube.com/watch?v=O6BKjk_2UTE",
+    "languages": ["English"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "staygeeky",
+    "url": "https://www.youtube.com/watch?v=BDVsv5vWFHM",
+    "languages": ["German"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Tabletop Sci-Fi",
+    "url": "https://www.youtube.com/watch?v=rZmFFkq5PnI",
+    "languages": ["English"],
+    "makes": ["teaching"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "The Cardboard Herald",
+    "url": "https://www.youtube.com/watch?v=fxbwnRXlDec",
+    "languages": ["English"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "The Discriminating Gamer",
+    "url": "https://www.youtube.com/watch?v=dchlN1BZ__g",
+    "languages": ["English"],
+    "makes": ["analysis"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "The Rogue Nerds",
+    "url": "https://www.youtube.com/watch?v=WWXJr1hOPuk",
+    "languages": ["English"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  },
+  {
+    "name": "Zblex French Reviews",
+    "url": "https://www.youtube.com/watch?v=uQ5m39UmRJ8",
+    "languages": ["French"],
+    "makes": ["play"],
+    "videos": 1,
+    "person": null
+  }
+]

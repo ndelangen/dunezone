@@ -60,6 +60,7 @@ import { Route as AppToolsToolRouteRouteImport } from './routes/_app/tools/$tool
 import { Route as AppTutorialIndexRouteImport } from './routes/_app/tutorial/index'
 import { Route as AppTutorialChapterRouteRouteImport } from './routes/_app/tutorial/$chapter.route'
 import { Route as AppVideosIndexRouteImport } from './routes/_app/videos/index'
+import { Route as AppVideosChannelsRouteRouteImport } from './routes/_app/videos/channels.route'
 import { Route as AppVideosReviewRouteRouteImport } from './routes/_app/videos/review.route'
 import { Route as AppVideosSuggestRouteRouteImport } from './routes/_app/videos/suggest.route'
 import { Route as AppVideosWatchRouteRouteImport } from './routes/_app/videos/watch.route'
@@ -359,6 +360,11 @@ const AppVideosIndexRoute = AppVideosIndexRouteImport.update({
   path: '/videos/',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppVideosChannelsRouteRoute = AppVideosChannelsRouteRouteImport.update({
+  id: '/videos/channels',
+  path: '/videos/channels',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppVideosReviewRouteRoute = AppVideosReviewRouteRouteImport.update({
   id: '/videos/review',
   path: '/videos/review',
@@ -634,6 +640,7 @@ export interface FileRoutesByFullPath {
   '/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/tools/$tool': typeof AppToolsToolRouteRoute
   '/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/videos/channels': typeof AppVideosChannelsRouteRoute
   '/videos/review': typeof AppVideosReviewRouteRoute
   '/videos/suggest': typeof AppVideosSuggestRouteRoute
   '/videos/watch': typeof AppVideosWatchRouteRoute
@@ -723,6 +730,7 @@ export interface FileRoutesByTo {
   '/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/tools/$tool': typeof AppToolsToolRouteRoute
   '/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/videos/channels': typeof AppVideosChannelsRouteRoute
   '/videos/review': typeof AppVideosReviewRouteRoute
   '/videos/suggest': typeof AppVideosSuggestRouteRoute
   '/videos/watch': typeof AppVideosWatchRouteRoute
@@ -819,6 +827,7 @@ export interface FileRoutesById {
   '/_app/rulesets/create': typeof AppRulesetsCreateRouteRoute
   '/_app/tools/$tool': typeof AppToolsToolRouteRoute
   '/_app/tutorial/$chapter': typeof AppTutorialChapterRouteRoute
+  '/_app/videos/channels': typeof AppVideosChannelsRouteRoute
   '/_app/videos/review': typeof AppVideosReviewRouteRoute
   '/_app/videos/suggest': typeof AppVideosSuggestRouteRoute
   '/_app/videos/watch': typeof AppVideosWatchRouteRoute
@@ -914,6 +923,7 @@ export interface FileRouteTypes {
     | '/rulesets/create'
     | '/tools/$tool'
     | '/tutorial/$chapter'
+    | '/videos/channels'
     | '/videos/review'
     | '/videos/suggest'
     | '/videos/watch'
@@ -1003,6 +1013,7 @@ export interface FileRouteTypes {
     | '/rulesets/create'
     | '/tools/$tool'
     | '/tutorial/$chapter'
+    | '/videos/channels'
     | '/videos/review'
     | '/videos/suggest'
     | '/videos/watch'
@@ -1098,6 +1109,7 @@ export interface FileRouteTypes {
     | '/_app/rulesets/create'
     | '/_app/tools/$tool'
     | '/_app/tutorial/$chapter'
+    | '/_app/videos/channels'
     | '/_app/videos/review'
     | '/_app/videos/suggest'
     | '/_app/videos/watch'
@@ -1526,6 +1538,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVideosIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/videos/channels': {
+      id: '/_app/videos/channels'
+      path: '/videos/channels'
+      fullPath: '/videos/channels'
+      preLoaderRoute: typeof AppVideosChannelsRouteRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/videos/review': {
       id: '/_app/videos/review'
       path: '/videos/review'
@@ -1937,6 +1956,7 @@ interface AppRouteRouteChildren {
   AppFactionsCreateRouteRoute: typeof AppFactionsCreateRouteRoute
   AppGroupsCreateRouteRoute: typeof AppGroupsCreateRouteRoute
   AppRulesetsCreateRouteRoute: typeof AppRulesetsCreateRouteRoute
+  AppVideosChannelsRouteRoute: typeof AppVideosChannelsRouteRoute
   AppVideosReviewRouteRoute: typeof AppVideosReviewRouteRoute
   AppVideosSuggestRouteRoute: typeof AppVideosSuggestRouteRoute
   AppVideosWatchRouteRoute: typeof AppVideosWatchRouteRoute
@@ -2005,6 +2025,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppFactionsCreateRouteRoute: AppFactionsCreateRouteRoute,
   AppGroupsCreateRouteRoute: AppGroupsCreateRouteRoute,
   AppRulesetsCreateRouteRoute: AppRulesetsCreateRouteRoute,
+  AppVideosChannelsRouteRoute: AppVideosChannelsRouteRoute,
   AppVideosReviewRouteRoute: AppVideosReviewRouteRoute,
   AppVideosSuggestRouteRoute: AppVideosSuggestRouteRoute,
   AppVideosWatchRouteRoute: AppVideosWatchRouteRoute,
