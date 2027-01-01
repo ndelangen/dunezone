@@ -5,7 +5,7 @@ import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses } from './session';
 
-export const HOST = 'White';
+const HOST = 'White';
 export const DRAFT_PREFIX = 'dz:draft:';
 export const FLEET_01 = 'fleet-01';
 export const FLEET_04 = 'fleet-04';
@@ -155,7 +155,7 @@ export function createDraftTable() {
         if ((tile.getGMNotes() as string).startsWith('dz:draft:parked:')) {
           expect(tile.getGMNotes()).toBe('dz:draft:parked:' + row.id);
         } else {
-          const label = (tile.data.Nickname as string).split(/\s+/).join(' ');
+          const label = (tile.data.Nickname as string).replaceAll(/\s+/g, ' ');
           expect(label.endsWith(`${row.name} / ${row.variantName}`), label).toBe(true);
         }
       }

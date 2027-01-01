@@ -47,7 +47,7 @@ export type TestSession = ReturnType<typeof createTestSession>;
  * The modules a probe reaches by name, as the Python suites bound them in compiled_table.py. Read
  * them again after a reload: each session builds its own.
  */
-export function bindings(running: ReturnType<typeof createSession>) {
+function bindings(running: ReturnType<typeof createSession>) {
   const modules = running.modules as unknown as Data;
   const { kit, stations, bids } = modules;
   return {

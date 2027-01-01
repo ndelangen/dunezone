@@ -41,7 +41,7 @@ export function roster(count: number) {
   return fixtures;
 }
 
-export const picks = (count: number) =>
+const picks = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ id: LETTERS[i]!.repeat(32), seat: i + 1, ready: true }));
 
 export const point = (piece: FakeObject) => {

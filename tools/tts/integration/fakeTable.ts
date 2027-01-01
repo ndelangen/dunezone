@@ -47,7 +47,6 @@ function seeded(seed: number) {
 
 /* Objects stay as loose as the saved data they wrap, so a test can inspect any field. */
 export type FakeObject = Data;
-export type FakeTable = ReturnType<typeof createFakeTable>;
 
 export type FakeTableOptions = {
   /* Answers /api/tts/v1/<key>.json requests with the response body. */

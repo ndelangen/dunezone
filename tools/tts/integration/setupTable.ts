@@ -18,7 +18,7 @@ export const LANDING_COVER = 'dz:landing';
 type Spawn = { data: Data; callback_function?: (o: FakeObject) => void };
 
 /* The inventory key a spawn belongs to, as the Lua fixture named it. */
-export function identity(data: Data) {
+function identity(data: Data) {
   const key = /^dz:([^|]+)/.exec((data.GMNotes as string | undefined) ?? '')?.[1];
   if (key === 'private') {
     return `${key}:${data.FogColor}`;
@@ -160,16 +160,20 @@ export function createSetupTable(fixtures: Data = setupData()) {
       const saved = s.state();
       expect(saved).not.toHaveProperty('queue');
       const later = (saved.later as Data[]).map((data) => (data.GMNotes as string).replace(/^dz:/, ''));
-      expect(later.filter((key) => PLANNERS.has(key)).sort()).toEqual([...PLANNERS].sort());
+      expect(later.filter((key) => PLANNERS.has(key)).sort((a, b) => a.localeCompare(b))).toEqual(
+        [...PLANNERS].sort((a, b) => a.localeCompare(b))
+      );
       expect([...state.pending.keys()]).toHaveLength(0);
       expect(state.premature, `Setup began while ${state.premature} was still loading`).toBeUndefined();
-      expect([...state.started].sort()).toEqual([...inventory()].sort());
+      expect([...state.started].sort((a, b) => a.localeCompare(b))).toEqual(
+        [...inventory()].sort((a, b) => a.localeCompare(b))
+      );
       expect(state.started.at(-1)).toBe(COIN_KEY);
       const objects = s.objects();
       const present = objects.map((o) => identity(o.data));
-      expect(present.filter((key): key is string => Boolean(key) && expected.has(key!)).sort()).toEqual(
-        [...inventory()].sort()
-      );
+      expect(
+        present.filter((key): key is string => Boolean(key) && expected.has(key!)).sort((a, b) => a.localeCompare(b))
+      ).toEqual([...inventory()].sort((a, b) => a.localeCompare(b)));
       expect(present.includes('setup:slot') || present.includes('setup:label')).toBe(false);
       const [deck, ...others] = objects.filter((o) => o.getGMNotes() === 'dz:traitors');
       expect(others).toHaveLength(0);
@@ -178,7 +182,7 @@ export function createSetupTable(fixtures: Data = setupData()) {
       expect(deck!.getQuantity()).toBe(LEADERS.length * SEATS.length);
       expect(deck!.shuffles).toBe(1);
       const zones = objects.filter((o) => o.data.Name === 'FogOfWarTrigger').map((o) => o.data.FogColor as string);
-      expect(zones.sort()).toEqual([...SEATS].sort());
+      expect(zones.sort((a, b) => a.localeCompare(b))).toEqual([...SEATS].sort((a, b) => a.localeCompare(b)));
       expect(objects.some((o) => (o.getGMNotes() as string).startsWith('dz:plan:'))).toBe(false);
       SEATS.forEach((color, index) => {
         const i = index + 1;

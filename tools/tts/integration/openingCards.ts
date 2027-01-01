@@ -9,8 +9,8 @@ import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';
 
 export const SHARED_CASE = 'More decks and tokens';
-export const ROLE = 'dz:traitors';
-export const TRICKS = 'dz:supply:treachery';
+const ROLE = 'dz:traitors';
+const TRICKS = 'dz:supply:treachery';
 export const FATE = 'dz:supply:fate';
 
 export type OpeningTable = ReturnType<typeof createOpeningTable>;

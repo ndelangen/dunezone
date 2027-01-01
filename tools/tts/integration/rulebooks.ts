@@ -23,7 +23,7 @@ export const BOOKS: Book[] = [
 ];
 export const VOTE = 'Place your pledge face down at the council.';
 
-export const pdf = (book: Book) =>
+const pdf = (book: Book) =>
   `https://dune.zone/published/rulebooks/${book.id}/editions/${String(book.edition)}/rulebook.pdf`;
 
 export const volumes = (count: number): Book[] =>

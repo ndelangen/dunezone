@@ -16,7 +16,7 @@ export const TANK_HEIGHTS: Record<string, number> = {
   'dz:revival:coin': 0.516,
 };
 export const PLANNER_TAGS = ['dz:wheel:', 'dz:mount:', 'dz:dial:'];
-export const PLANNERS = ['White', 'Red'].flatMap((owner) =>
+const PLANNERS = ['White', 'Red'].flatMap((owner) =>
   (
     [
       ['wheel', 'advanced'],
@@ -147,7 +147,9 @@ export function createSceneryTable() {
     expectPlanners(visible: boolean) {
       const pieces = matching(objects(), PLANNER_TAGS);
       if (visible) {
-        expect(pieces.map((piece) => piece.getGMNotes() as string).sort()).toEqual([...PLANNERS].sort());
+        expect(pieces.map((piece) => piece.getGMNotes() as string).sort((a, b) => a.localeCompare(b))).toEqual(
+          [...PLANNERS].sort((a, b) => a.localeCompare(b))
+        );
       }
       for (const piece of pieces) {
         table.expectPlannerPiece(piece, visible);
