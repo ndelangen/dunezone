@@ -80,6 +80,27 @@ test('the first offer arc clears the crest rim at every table size', () => {
   }
 });
 
+test('offer arcs of neighbouring crests never touch on a full sixteen-seat table', () => {
+  /* Two neighbours can each hold one offer from every other seat. */
+  const scale = 0.787;
+  const ring = 11.55;
+  const sector = Math.PI / 16;
+  function arc(seat: number) {
+    const turn = seat * 2 * sector;
+    return Array.from({ length: 14 }, (_, i) => {
+      const { side, depth, diameter } = offerSlot(i, 14, scale, ring, sector);
+      const r = ring + depth;
+      return { x: r * Math.sin(turn) + side * Math.cos(turn), z: r * Math.cos(turn) - side * Math.sin(turn), diameter };
+    });
+  }
+  const [left, right] = [arc(0), arc(1)];
+  for (const a of left) {
+    for (const b of [...right, ...left.filter((other) => other !== a)]) {
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan((a.diameter + b.diameter) / 2);
+    }
+  }
+});
+
 test('labels collapse whitespace, strip TTS markup and avoid a trailing UTF-8 byte fragment', () => {
   expect(short(' [House]\n\t<Atreides> ', 20)).toBe(' House Atreides ');
   expect(short('Atreides', 8)).toBe('Atreides');

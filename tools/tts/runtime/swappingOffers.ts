@@ -56,8 +56,11 @@ function offerDiameter(count: number) {
   return count <= 7 ? 1.12 : 0.94;
 }
 
-/* The first arc clears the crest's rim at every table size; only the offers shrink with the table. */
-export function offerSlot(index: number, count: number, scale = 1) {
+/*
+ * The first arc clears the crest's rim at every table size; only the offers shrink with the table.
+ * Given the crest's distance from the centre and half the angle between seats, an arc also stays on its own seat's side.
+ */
+export function offerSlot(index: number, count: number, scale = 1, ring = 0, sector = Math.PI / 2) {
   const diameter = offerDiameter(count) * scale;
   let row = 0;
   let first = 0;
@@ -67,7 +70,14 @@ export function offerSlot(index: number, count: number, scale = 1) {
   }
   const columns = Math.min(count - first, 5 + 2 * row);
   const radius = 1.95 + diameter / 2 + row * (diameter + 0.22 * scale);
-  const angle = (index - first - (columns - 1) / 2) * ((diameter + 0.18 * scale) / radius);
+  let step = (diameter + 0.18 * scale) / radius;
+  if (columns > 1 && ring > 0) {
+    /* The outermost offer may turn until its rim nears the line halfway to the next seat. */
+    const margin = diameter / 2 + 0.1 * scale;
+    const reach = (ring * Math.sin(sector) - margin * Math.cos(sector)) / radius;
+    step = Math.min(step, (sector + Math.asin(Math.max(-1, Math.min(1, reach)))) / ((columns - 1) / 2));
+  }
+  const angle = (index - first - (columns - 1) / 2) * step;
   return { side: radius * Math.sin(angle), depth: radius * Math.cos(angle), diameter };
 }
 

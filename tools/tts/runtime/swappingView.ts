@@ -186,7 +186,7 @@ export function createSwapView(
     for (let i = 0; i < incoming.length; i++) {
       const offer = incoming[i];
       const key = offerKey(offer.origin, target);
-      const { side, depth, diameter: width } = offerSlot(i, incoming.length, scale);
+      const { side, depth, diameter: width } = offerSlot(i, incoming.length, scale, ring, Math.PI / seats().length);
       const p = position(target, ring + depth, 0.65, side);
       const pick = state.picks[offer.origin - 1];
       const name = seats()[offer.origin - 1] + ' offers ' + pick.name + ' / ' + (pick.variantName ?? 'Original');
