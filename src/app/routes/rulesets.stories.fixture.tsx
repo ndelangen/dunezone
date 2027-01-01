@@ -1,4 +1,4 @@
-import { SEED_REF_TOKEN, faction, ref, refText } from '@db/storybook';
+import { faction, ref } from '@db/storybook';
 import type { StorybookDatabase } from '@db/storybook';
 
 import { publishEverything } from './_app/play/create.route.stories.fixture';
@@ -39,17 +39,4 @@ export function readyForPlay(baseline: StorybookDatabase) {
   baseline.ruleset_asset_slots.push({ ...treachery, slot: 'spice' });
   publishEverything(baseline);
   return baseline;
-}
-
-/* Two sample videos teach another game of the same name, which the site leaves out. */
-const OTHER_GAME = ['Uz_MM1rlVf4', 'Oax_XvRa908'];
-
-/** The sample teaching videos, tagged with ClassicRules. */
-export function seedTeachings(baseline: StorybookDatabase) {
-  const teachings = baseline.videos.filter(
-    ({ category, source_id }) => category === 'teaching' && !OTHER_GAME.includes(source_id)
-  );
-  for (const video of teachings) {
-    video.rulesets = [refText('ruleset:classicrules', SEED_REF_TOKEN)];
-  }
 }

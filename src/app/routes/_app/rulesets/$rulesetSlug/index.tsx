@@ -1,5 +1,5 @@
 /* oxlint-disable-next-line no-restricted-imports -- The edition number is printed on the cover thumbnail, not a status. */
-import { Badge, Box, Group, Menu, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
+import { Badge, Box, Menu, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { parseFaqCatalogueSearch } from '@shared/faq/catalogueSearch';
 import { FAQ_TAG_VALUES } from '@shared/faq/tags';
 import type { FaqTag } from '@shared/faq/tags';
@@ -29,7 +29,6 @@ import { LabeledAction } from '@ui/control/LabeledAction';
 import { ColumnsWithRailLayout } from '@ui/layout/ColumnsWithRailLayout';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { FaqList } from '@ui/list/FaqList';
-import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
 import {
@@ -45,7 +44,6 @@ import {
   Search,
   UserRoundMinus,
   UsersRound,
-  Video,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -54,7 +52,6 @@ import { useCurrentProfile } from '@db/profiles';
 import { useRetryRulebookFirstPagePreview } from '@db/rulebooks';
 import type { RulebookListEntry } from '@db/rulebooks';
 import { loadRulesetDetailPage, useDeleteRuleset, useRulesetDetailPage, useSetRulesetGroup } from '@db/rulesets';
-import type { RulesetDetailPublicPage } from '@db/rulesets';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { resolveRouteNotice } from '@app/routes/routeNotices';
@@ -62,7 +59,6 @@ import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
-import { VideoTile } from '@app/widgets/video/videoParts';
 
 import { rulesetFaqStats } from './faqStats';
 import styles from './index.module.css';
@@ -227,34 +223,6 @@ function RulesetRulebooks({
           })}
         </Box>
       )}
-    </Section>
-  );
-}
-
-/** The videos that teach this ruleset, latest recording first; a ruleset nobody has taught on video has no such section. */
-function RulesetTeachings({ videos }: { videos: RulesetDetailPublicPage['teachings'] }) {
-  return videos.length === 0 ? null : (
-    <Section
-      id="teachings"
-      title="Learn it on video"
-      icon={<Video size={20} aria-hidden />}
-      help="Videos that teach these rules, the latest recording first."
-    >
-      <Stack gap="md">
-        <TileGrid size="wide" aria-label="Learn it on video">
-          {videos.map((video) => (
-            <VideoTile key={video.id} video={video} />
-          ))}
-        </TileGrid>
-        <Group>
-          <LabeledAction
-            icon={<Video size={16} aria-hidden />}
-            renderRoot={(props) => <Link {...props} to="/videos" search={{ category: 'teaching' }} />}
-          >
-            All teaching videos
-          </LabeledAction>
-        </Group>
-      </Stack>
     </Section>
   );
 }
@@ -683,8 +651,6 @@ function RulesetDetailPage() {
                 rulesetSlug={r.slug}
                 canEdit={viewerAccess.capabilities.edit}
               />
-
-              <RulesetTeachings videos={page.teachings} />
 
               <RulesetBoard board={page.board} />
             </Stack>

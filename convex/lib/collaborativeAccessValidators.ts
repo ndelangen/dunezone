@@ -311,8 +311,6 @@ export const rulesetPublicDetailPageValidator = v.union(
       v.null()
     ),
     rulebooks: v.array(rulebookListEntryValidator),
-    /** The latest few videos that teach this ruleset. */
-    teachings: v.array(videoCardValidator),
   }),
   v.null()
 );

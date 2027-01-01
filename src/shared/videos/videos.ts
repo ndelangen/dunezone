@@ -30,7 +30,6 @@ export const NAMED_VIDEO_FACTIONS: Readonly<Record<string, string>> = {
 };
 export const NAMED_VIDEO_RULESETS: Readonly<Record<string, string>> = {
   GF9: 'gf9',
-  'GF9 2.0': 'gf9-2-0',
   Dreamrules: 'dreamrules',
   KISS: 'kiss',
 };

@@ -4,7 +4,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { db } from '@db/storybook';
 
 import { expectFieldValue } from './pagePlay';
-import { readyForPlay, seedLinkedFactions, seedQuestions, seedTeachings } from './rulesets.stories.fixture';
+import { readyForPlay, seedLinkedFactions, seedQuestions } from './rulesets.stories.fixture';
 import { pageStoryMeta } from './storybookConfig';
 
 const meta = preview.meta({
@@ -164,16 +164,4 @@ export const EditPlayReadinessFactionSetAside = meta.story({
     ).resolves.toBeVisible();
     await expect(page.getByText('Leader Duncan Idaho: This leader has no published face.')).toBeVisible();
   },
-});
-
-/** A Ruleset with videos that teach it: the latest recordings, under its Rulebooks. */
-export const DetailTeachings = meta.story({
-  args: { path: '/rulesets/classicrules' },
-  parameters: { database: db(seedTeachings) },
-});
-
-export const DetailTeachingsPhone = meta.story({
-  args: { path: '/rulesets/classicrules' },
-  parameters: { database: db(seedTeachings) },
-  globals: { viewport: { value: 'appMobile' } },
 });
