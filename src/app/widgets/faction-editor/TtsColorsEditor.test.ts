@@ -6,6 +6,10 @@ import type { Faction } from '@db/factions';
 import { availableTtsColors, moveTtsColor, nextUnusedTtsColor, removeLastTtsColor } from './TtsColorsEditor';
 
 describe('TtsColorsEditor model', () => {
+  it('offers the six TTS 2.0 seats after the original ten', () => {
+    expect(availableTtsColors([], 0).slice(10)).toEqual(['Navy', 'Pine', 'Mint', 'Tan', 'Sky', 'Plum']);
+  });
+
   it('excludes colors used by other rows while retaining a legacy duplicate current value', () => {
     const value: Faction['colors'] = ['Green', 'Green', 'Teal'];
 
