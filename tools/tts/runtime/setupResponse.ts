@@ -76,15 +76,17 @@ function board(value: unknown) {
   );
 }
 
-/* An empty map and an empty array both decode to an empty Lua table.
- * Check the actual keys before using the manifest as a path lookup.
- */
+/* Lua array keys are numbers even though TypeScript types a for-in key as a string. */
+function artworkEntry(path: unknown, url: unknown) {
+  return typeof path === 'string' && path.startsWith('/') && text(url);
+}
+
 function manifest(files: unknown) {
   if (!row(files)) {
     return false;
   }
   for (const path in files) {
-    if (!text(path) || !path.startsWith('/') || !text(files[path])) {
+    if (!artworkEntry(path, files[path])) {
       return false;
     }
   }
