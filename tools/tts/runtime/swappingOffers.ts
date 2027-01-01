@@ -51,17 +51,15 @@ export function bySeat({ picks, offers }: SwapState) {
  */
 function offerDiameter(count: number) {
   if (count <= 3) {
-    return 1.36;
+    return 1.9;
   }
-  return count <= 7 ? 1.12 : 0.94;
+  return count <= 7 ? 1.5 : 1.2;
 }
 
-/*
- * The first arc clears the crest's rim at every table size; only the offers shrink with the table.
- * Given the crest's distance from the centre and half the angle between seats, an arc also stays on its own seat's side.
- */
-export function offerSlot(index: number, count: number, scale = 1, ring = 0, sector = Math.PI / 2) {
-  const diameter = offerDiameter(count) * scale;
+type Arc = { radius: number; step: number; columns: number; first: number };
+
+/* Offer index to arc: arcs hold 5, 7, then 9 offers. */
+function arcOf(index: number, count: number, diameter: number, scale: number, ring: number, sector: number): Arc {
   let row = 0;
   let first = 0;
   while (index >= first + 5 + 2 * row) {
@@ -77,6 +75,33 @@ export function offerSlot(index: number, count: number, scale = 1, ring = 0, sec
     const reach = (ring * Math.sin(sector) - margin * Math.cos(sector)) / radius;
     step = Math.min(step, (sector + Math.asin(Math.max(-1, Math.min(1, reach)))) / ((columns - 1) / 2));
   }
+  return { radius, step, columns, first };
+}
+
+/* Every offer to one crest has the same size: the largest that keeps each arc from overlapping itself. */
+function fittedDiameter(count: number, scale: number, ring: number, sector: number) {
+  let diameter = offerDiameter(count) * scale;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    let fits = true;
+    for (let index = 0; index < count && fits; index++) {
+      const { radius, step, columns } = arcOf(index, count, diameter, scale, ring, sector);
+      fits = columns < 2 || radius * step >= diameter + 0.1 * scale;
+    }
+    if (fits) {
+      return diameter;
+    }
+    diameter *= 0.92;
+  }
+  return diameter;
+}
+
+/*
+ * The first arc clears the crest's rim at every table size; only the offers shrink with the table.
+ * Given the crest's distance from the centre and half the angle between seats, an arc also stays on its own seat's side.
+ */
+export function offerSlot(index: number, count: number, scale = 1, ring = 0, sector = Math.PI / 2) {
+  const diameter = fittedDiameter(count, scale, ring, sector);
+  const { radius, step, columns, first } = arcOf(index, count, diameter, scale, ring, sector);
   const angle = (index - first - (columns - 1) / 2) * step;
   return { side: radius * Math.sin(angle), depth: radius * Math.cos(angle), diameter };
 }

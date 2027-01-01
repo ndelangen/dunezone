@@ -362,16 +362,16 @@ test('a second offer retargets the first midflight', () => {
     expect(p.interactable && !p.getLock()).toBe(true);
   }
   const [p, q] = [first.getPosition(), second.getPosition()];
-  expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(1.52, 2);
-  expect(first.getScale().x).toBeCloseTo(0.68, 7);
+  expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(2.04, 2);
+  expect(first.getScale().x).toBeCloseTo(0.95, 7);
   for (let seat = 4; seat <= 6; seat += 1) {
     s.dropOn(piece(`crest:${seat}`), target);
   }
   expect(first.isDestroyed()).toBe(false);
-  expect(first.getScale().x).toBeLessThan(0.68);
+  expect(first.getScale().x).toBeLessThan(0.95);
   s.flip(piece('offer:5:3'));
   s.flip(piece('offer:6:3'));
-  expect(first.getScale().x).toBeCloseTo(0.68, 7);
+  expect(first.getScale().x).toBeCloseTo(0.95, 7);
   s.flip(target);
   expect(first.isDestroyed()).toBe(true);
 });

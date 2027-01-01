@@ -136,12 +136,38 @@ export function createSeating({ seats, table, tint }: Services) {
     }
   }
 
+  /* A player in a color the table doesn't use takes a vacant seat, so the deal gives them a faction. */
+  function seatOffTable() {
+    const live = seats();
+    let moved = false;
+    for (const color of seatColors) {
+      if (!live.includes(color) && occupant(color)) {
+        let vacant: number | undefined;
+        for (let i = 0; i < live.length && vacant === undefined; i++) {
+          if (!occupant(live[i]) && !table.handHasItems(live[i])) {
+            vacant = i;
+          }
+        }
+        if (vacant === undefined) {
+          break;
+        }
+        live[vacant] = color;
+        moved = true;
+      }
+    }
+    if (moved) {
+      table.assignHands(live);
+    }
+    return moved;
+  }
+
   function assign(picks: readonly FactionColors[], done: (this: void) => void) {
     /* A trade may exchange factions while TTS is still switching colors. */
     if (lateMove) {
       done();
       return;
     }
+    seatOffTable();
     const current = seats();
     const colors = seatColors.filter((color) => current.includes(color) || !occupant(color));
     const target = preferredSeats(current, picks, colors, { tint, rgb: stringColorToRGB });

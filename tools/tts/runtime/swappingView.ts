@@ -156,14 +156,15 @@ export function createSwapView(
       return;
     }
     const scale = table.scale(seats().length);
+    /* Sheets stand up in front of the seat, tilted toward the player, as the reading sheet does in play. */
     function page(side: string, pick: Faction, x: number) {
-      const at = position(seat, table.radius(seats().length), 0.56, x * scale);
-      sheets.show(prefix + side, pick, color, { at, yaw: 180 + yaw(seat), scale: scale * 1.24 }, hint);
+      const at = position(seat, table.radius(seats().length) - 4.12 * scale, 0.51 + 1.99 * scale, x * scale);
+      sheets.show(prefix + side, pick, color, { at, yaw: 180 + yaw(seat), pitch: 76, scale: scale * 0.925 }, hint);
     }
-    page(':own', state.picks[seat - 1], -5.04);
+    page(':own', state.picks[seat - 1], -3.9);
     if (offer) {
       comparisons[seat] = offer;
-      page(':other', state.picks[offer.origin - 1], 5.04);
+      page(':other', state.picks[offer.origin - 1], 3.9);
     }
     hint();
   }
