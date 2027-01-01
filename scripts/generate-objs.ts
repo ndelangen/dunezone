@@ -86,6 +86,38 @@ function decalFace(shapes: Shape[], segments = 2) {
   return lines.join('\n') + '\n';
 }
 
+/**
+ * PhysX logs a warning whenever TTS loads a mesh with a triangle side over 500 model units.
+ * List each model that has one.
+ */
+function largeTriangles(root: string) {
+  const found: string[] = [];
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.obj')) {
+      continue;
+    }
+    const vertices: number[][] = [];
+    let longest = 0;
+    for (const line of readFileSync(path.join(entry.parentPath, entry.name), 'utf8').split('\n')) {
+      const [kind, ...fields] = line.trim().split(/\s+/);
+      if (kind === 'v') {
+        vertices.push(fields.map(Number));
+      } else if (kind === 'f') {
+        const corners = fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!);
+        for (const [i, a] of corners.entries()) {
+          const b = corners[(i + 1) % corners.length]!;
+          longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+        }
+      }
+    }
+    if (longest > 500) {
+      const file = path.relative(root, path.join(entry.parentPath, entry.name));
+      found.push(`${file}: a triangle side spans ${Math.round(longest)} units. TTS warns above 500.`);
+    }
+  }
+  return found;
+}
+
 if (import.meta.main) {
   rmSync(objStamp, { force: true });
   rmSync(objRoot, { recursive: true, force: true });
@@ -160,6 +192,7 @@ if (import.meta.main) {
     }
   }
 
+  failures.push(...largeTriangles(objRoot));
   if (failures.length > 0) {
     console.error(failures.join('\n'));
     console.error(`\n${failures.length} obj generation failure(s)`);

@@ -225,6 +225,18 @@ function handStation(kind: keyof typeof hands, [distance, width]: Station) {
 }
 
 /**
+ * Split the straight run of the blade into steps of at most 250 units.
+ * One quad along the long hand would span about 700, and PhysX warns when TTS loads a triangle over 500.
+ */
+function blade([from, fromWidth]: Station, [to, toWidth]: Station): Station[] {
+  const steps = Math.ceil((to - from) / 250);
+  return Array.from({ length: steps - 1 }, (_, i) => {
+    const t = (i + 1) / steps;
+    return [from + t * (to - from), fromWidth + t * (toWidth - fromWidth)];
+  });
+}
+
+/**
  * A curved shoe seats under the bezel.
  * The brass fillets narrow with the blade and meet at the point.
  */
@@ -241,6 +253,7 @@ function hand(kind: keyof typeof hands) {
     [462, 40],
     [485, 36],
     [514, 34],
+    ...blade([514, 34], [end - 180, neck]),
     [end - 180, neck],
     [end - 147, flare],
     [end - 105, head],
