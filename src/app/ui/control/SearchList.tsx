@@ -31,6 +31,8 @@ export interface SearchListRow {
    * Left out, the row can be picked.
    */
   state?: 'picked' | 'settled' | 'out';
+  /** A small fact at the row's end, such as how many variants a Faction has. */
+  end?: ReactNode;
 }
 
 export interface SearchListProps {
@@ -51,7 +53,13 @@ export interface SearchListProps {
   /** Holds the field and the rows still while the last pick is on its way. */
   disabled?: boolean;
   status?: SearchListStatus;
+  /** The rows still answer the words before these: they stay in place, and no row is marked for Enter until their own arrive. */
+  stale?: boolean;
   onMore?: () => void;
+  /** What narrows the search before any words do, such as the kind of thing: a bare select at the field's end. */
+  scope?: ReactNode;
+  /** Puts the reader in the field as the list appears. */
+  focusOnOpen?: boolean;
   /** The line shown while the first rows are on their way. */
   loading?: string;
   /** The line shown when nothing matches. */
@@ -64,11 +72,11 @@ export interface SearchListProps {
  * Loading more keeps the mark where the reader moved it.
  * The methods are taken off the store because the store is a fresh object every render.
  */
-function useListKeyboard(query: string, status: SearchListStatus) {
+function useListKeyboard(query: string, settled: boolean) {
   /* No dropdown is mounted, so "opened" changes nothing visually; it is what lets Enter take the marked row. */
   const combobox = useCombobox({ opened: true });
   const { selectFirstOption, resetSelectedOption } = combobox;
-  const searched = status === 'loading' ? '' : query.trim();
+  const searched = settled ? query.trim() : '';
   useEffect(() => {
     if (searched === '') {
       resetSelectedOption();
@@ -78,6 +86,9 @@ function useListKeyboard(query: string, status: SearchListStatus) {
   }, [selectFirstOption, resetSelectedOption, searched]);
   return combobox;
 }
+
+/* A stable callback, without scrolling the page to a pane still on its way to its place; so the field takes the focus once as it mounts and never again; a pane that traps the focus reads `data-autofocus` instead. */
+const takeFocus = (field: HTMLInputElement | null) => field?.focus({ preventScroll: true });
 
 /**
  * Picks from a list too long to lay out whole: a search field, then the things it leaves, each a row with a tick once picked.
@@ -98,45 +109,57 @@ export function SearchList({
   several = false,
   disabled = false,
   status = 'done',
+  stale = false,
   onMore,
+  scope,
+  focusOnOpen = false,
   loading = 'Searching…',
   empty,
 }: SearchListProps) {
   const touch = useTouchSurface();
-  const combobox = useListKeyboard(query, status);
+  const combobox = useListKeyboard(query, status !== 'loading' && !stale);
   return (
     <div className={styles.search}>
       <Combobox store={combobox} onOptionSubmit={onToggle}>
-        <Combobox.EventsTarget>
-          {/* Safari and password managers ignore autoComplete="off" alone; the search type, neutral name and opt-outs keep their prompts off this field. */}
-          <TextInput
-            type="search"
-            name="list-search"
-            variant="unstyled"
-            classNames={{ wrapper: styles.field, input: styles.input, section: styles.glass }}
-            aria-label={searchLabel}
-            placeholder={placeholder}
-            size={touch ? 'lg' : 'sm'}
-            leftSection={<Search size={16} />}
-            leftSectionWidth={44}
-            value={query}
-            disabled={disabled}
-            autoComplete="off"
-            data-1p-ignore
-            data-lpignore="true"
-            data-bwignore
-            data-form-type="other"
-            onChange={(event) => onQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              /* Enter takes a row or does nothing; it never sends the form the list stands in. */
-              if (event.key === 'Enter') {
-                event.preventDefault();
-              }
-            }}
-          />
-        </Combobox.EventsTarget>
-        <ScrollArea.Autosize mah={touch ? '55dvh' : 320} type="auto" overscrollBehavior="contain">
-          <Combobox.Options aria-label={listLabel} aria-multiselectable={several || undefined}>
+        <div className={styles.field}>
+          <Combobox.EventsTarget>
+            {/* Safari and password managers ignore autoComplete="off" alone; the search type, neutral name and opt-outs keep their prompts off this field. */}
+            <TextInput
+              type="search"
+              name="list-search"
+              variant="unstyled"
+              classNames={{ root: styles.words, input: styles.input, section: styles.glass }}
+              aria-label={searchLabel}
+              placeholder={placeholder}
+              size={touch ? 'lg' : 'sm'}
+              leftSection={<Search size={16} />}
+              leftSectionWidth={44}
+              value={query}
+              disabled={disabled}
+              ref={focusOnOpen ? takeFocus : undefined}
+              data-autofocus={focusOnOpen || undefined}
+              autoComplete="off"
+              data-1p-ignore
+              data-lpignore="true"
+              data-bwignore
+              data-form-type="other"
+              onChange={(event) => onQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                /* Enter takes a row or does nothing; it never sends the form the list stands in. */
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                }
+              }}
+            />
+          </Combobox.EventsTarget>
+          {scope}
+        </div>
+        <ScrollArea.Autosize mah={touch ? '55dvh' : 320} mih={0} type="auto" overscrollBehavior="contain">
+          <Combobox.Options
+            aria-label={listLabel}
+            aria-multiselectable={several || undefined}
+            aria-busy={stale || status === 'loading' || status === 'loading-more'}
+          >
             {rows.map((row) => (
               <Row key={row.id} row={row} touch={touch} disabled={disabled} />
             ))}
@@ -167,7 +190,7 @@ function ListEnd({
     return <LoadMoreButton loading={status === 'loading-more'} onLoadMore={() => onMore?.()} />;
   }
   return bare ? (
-    <Text size="sm" c="dimmed" className={styles.line}>
+    <Text role="status" size="sm" c="dimmed" className={styles.line}>
       {empty}
     </Text>
   ) : null;
@@ -179,22 +202,23 @@ function Row({ row, touch, disabled }: Readonly<{ row: SearchListRow; touch: boo
   return (
     <Combobox.Option
       value={row.id}
+      data-row={row.id}
       className={clsx(styles.row, row.state === 'out' && styles.rowOut)}
       data-touch={touch ? 'true' : 'false'}
-      data-figure={row.figure === undefined ? undefined : 'true'}
       disabled={disabled || row.state === 'settled' || row.state === 'out'}
       aria-label={row.label}
       aria-selected={ticked}
     >
       {row.figure}
       <Text size="sm" component="span" className={row.wraps ? styles.nameWrapping : styles.name}>
-        {row.name}
+        <span>{row.name}</span>
         {row.note ? (
-          <Text size="xs" span display="block" c="dimmed">
+          <Text size="xs" span display="block" c="dimmed" truncate={!row.wraps}>
             {row.note}
           </Text>
         ) : null}
       </Text>
+      {row.end}
       {ticked ? <Check size={16} aria-hidden /> : null}
     </Combobox.Option>
   );

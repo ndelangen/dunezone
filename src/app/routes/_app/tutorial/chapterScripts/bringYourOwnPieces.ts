@@ -25,9 +25,9 @@ const sharedButton = (label: string) =>
   ) ?? null;
 /* The token the chapter asks for, by type and slug: an owner, bundle or deck that merely has HMS in its name is not it. */
 const HMS: SpawnSelection = { type: 'token-pointer', slug: 'hms' };
-const hmsOption = () => document.querySelector(`${SHARED} [role="option"][data-spawn-asset="${spawnableKey(HMS)}"]`);
+const hmsOption = () => document.querySelector(`${SHARED} [role="option"][data-row="${spawnableKey(HMS)}"]`);
 /* The row the picker holds as picked; another asset picked instead keeps the chapter waiting for HMS. */
-const hmsPicked = () => hmsOption()?.hasAttribute('data-combobox-active') ?? false;
+const hmsPicked = () => hmsOption()?.getAttribute('aria-selected') === 'true';
 /* Add opens once the table has checked the picked asset. */
 const hmsReady = () => {
   const add = sharedButton(ADD);

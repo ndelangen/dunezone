@@ -63,7 +63,8 @@ export const PickFaction = meta.story({
     /* Change faction opens the list again, with the linked Faction marked in it. */
     await userEvent.click(canvas.getByRole('button', { name: 'Change faction' }));
     await expect(canvas.findByRole('option', { name: /House Atreides/ })).resolves.toHaveAttribute(
-      'data-combobox-active'
+      'aria-selected',
+      'true'
     );
   },
 });

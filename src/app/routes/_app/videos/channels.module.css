@@ -1,4 +1,4 @@
-/* The picture runs to the pane's edges, so the pane clips it to its own corners. */
+/* The strip runs to the pane's edges, so the pane clips it to its own corners. */
 .tile {
   position: relative;
   display: flex;
@@ -12,38 +12,44 @@
   outline: 2px solid var(--color-brand);
 }
 
-/* Cropping to the video's own shape also cuts the black bars YouTube bakes into its 4:3 picture. */
-.picture {
+/* A channel's strip keeps the shape YouTube gives it, so the words drawn in it are never cropped. */
+.strip {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 6.2;
+  overflow: hidden;
   object-fit: cover;
   background: var(--color-ink);
 }
 
-/* On a phone the picture stands beside the words, so the page stays short enough to scan. */
-@container page-frame (width < 30rem) {
-  .tile {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    align-items: start;
-  }
+/* Larger than the strip, so the blur has no soft edge inside it. */
+.blurred {
+  display: block;
+  width: 120%;
+  height: 300%;
+  margin: -30% -10%;
+  object-fit: cover;
+  filter: blur(18px);
 }
 
 .words {
   display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md) var(--space-md);
+  gap: var(--space-sm);
+  align-content: start;
+  padding: 0 var(--space-md) var(--space-md);
 }
 
-.name {
-  display: inline-flex;
-  gap: var(--space-xs);
-  align-items: center;
+/* The picture stands over the strip's edge; the name sits beside it, under the strip. */
+.who {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: end;
+  margin-top: calc(-1 * var(--space-lg));
 }
 
-.name svg {
-  flex-shrink: 0;
+.away {
+  vertical-align: -2px;
 }
 
 /* The channel's name is its link, stretched over the whole tile. */

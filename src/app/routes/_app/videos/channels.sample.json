@@ -6,7 +6,9 @@
     "makes": ["analysis", "announcement", "teaching"],
     "videos": 20,
     "person": null,
-    "pictures": ["Nre0T18pOjU", "52EgiNxG6iM", "hiofWvad3vQ"]
+    "avatar": "jcvlWkR5UqAl7rHphJa2ON7ilWfTUkzKjoeaStveOHkwt2kJxHjwE8GKPt6nsDJUtuxNiwFyJKg",
+    "banner": "vzlocGk4PcVHisQXRWKnLT-HDkwo9BSSjXg_cNfbGlqnZH6XqWcTi4P4NS3Zu6G-l3F1J57P",
+    "about": "Future Pastimes board games designer: The Adventures of Conan, Dune games, Firefly: Misbehavin', Cosmic Encounter, and more."
   },
   {
     "name": "Jaded AF",
@@ -15,7 +17,9 @@
     "makes": ["analysis", "play", "teaching"],
     "videos": 18,
     "person": null,
-    "pictures": ["SWZdC2ROk8k", "0niUl3eLvdo", "1uIYEI0rLSg"]
+    "avatar": "K3oWy1ZliII32GIkj175kJrjxjWDHYqaGUj4t_O7HsMFSGgPjumNrzYP2TNXvtaIQaMjq0RuFw",
+    "banner": null,
+    "about": null
   },
   {
     "name": "GaleForceNine",
@@ -24,7 +28,9 @@
     "makes": ["teaching", "announcement", "analysis"],
     "videos": 10,
     "person": null,
-    "pictures": ["kDTkejiuLiE", "gZR__zOb8BY", "wBj47wysAuo"]
+    "avatar": "EkL8vimMN8uZAZzKKbvRd7Die3H7HmSUS-WxwE2AyHdJAgspYx3YjjAXmajPi9DmH7AadL4d",
+    "banner": "Tf7s3lP4WVV4HXsjYJ0D9R9APnaF_-6xZutxPX-jcJbHnReiyV5S9iEEKG7WsXt7J-6M5it4wlI",
+    "about": null
   },
   {
     "name": "JayCyrZak",
@@ -36,7 +42,9 @@
       "name": "Irulan",
       "slug": "irulan"
     },
-    "pictures": ["7EFOoStH0G0", "AUHPp60tIqY", "ByOLA8NBYlQ"]
+    "avatar": "ZK5bXbX8993Ri88bONij1rSfjcO6IZDjeRDwL0Y70S5NXaGm8TiiEZdRhF-XIL2GkQH64cDzpQ",
+    "banner": null,
+    "about": "Video Game Developer Tabletop Game Developer"
   },
   {
     "name": "Games Made Easy",
@@ -45,7 +53,9 @@
     "makes": ["teaching"],
     "videos": 6,
     "person": null,
-    "pictures": ["2gYfOAaLYNI", "RpA2py3BXGI", "lPBGbtyds-g"]
+    "avatar": "ytc/AIdro_nPxP1OA0sKao47ECDVxZI_pL4NkECnLtUz-JZp8q0Tsyw",
+    "banner": "AZyFYgk7rLs0qDSuGC9zQNJUFueLpusZpR4uN74-WkmXA7POBAiS7tBQXhohL-LTGM8JaH1YAlo",
+    "about": "Hello! I'm Lavinia and with my cat Peter, I make tutorial videos to teach some of my favourite board games quickly and easily."
   },
   {
     "name": "Brettspiel - Snob",
@@ -57,7 +67,9 @@
       "name": "Chani",
       "slug": "chani"
     },
-    "pictures": ["OXTMVgdTKEk", "ktycibK53h4", "IF-YAIOuNUk"]
+    "avatar": "ytc/AIdro_mVxx1J_qQWP96SikkSBdMmiAYzMqz0OsfeX1UPPppLUmo",
+    "banner": "l1YfusXWBrY0daZZ-Qwxpor3t6pr2HgvadXgZnIyC9gOVYLIIaSnrdTZVem4Fsx8Z7za_8_EYA",
+    "about": "Video-Reviews für alte und neue Brettspiele, die nicht unbedingt zu den bekanntesten \"Spielen des Jahres\" gehören, sondern mehr kleine Geheimtipps sind"
   },
   {
     "name": "Landsraad of Las Vegas",
@@ -69,7 +81,9 @@
       "name": "Stilgar",
       "slug": "stilgar"
     },
-    "pictures": ["Rd4pQ8rTjQ4", "LA3yu1GYFTM", "IARANKUj9DI"]
+    "avatar": "swB_TFHpg9N_ZLWrNTKzJos0GKRjJTsJXVF6ef7MrZAglF_gvXHGA3nXayNz6Wte63DkYLQ03H0",
+    "banner": "4qlWNtkKV4I8yk_s3ODkIwbK0gryPQY7rPg_hHenrUiHvzYAC8S726ATQo8RFuXVouwEkLXcwQ",
+    "about": "The Landsraad of Las Vegas is a group that plays, playtests, homebrews, and organizes tournaments for the Dune Board Game"
   },
   {
     "name": "MCDM",
@@ -78,7 +92,9 @@
     "makes": ["play"],
     "videos": 3,
     "person": null,
-    "pictures": ["aJIC4z6z4bQ", "aNbODmHvyQc", "Js_WINTqtjo"]
+    "avatar": "ytc/AIdro_my-qdshMOjyzRC4eWftuPpj4rsfoLheq7pNGlHTQoYpA",
+    "banner": "a2WZ2lr08sz_ebQdwQ3iRUUxUnQ2UEy5gHVpIdfypS0co53JNNjMZnb-GXPTnNaTFhBnobW6JA",
+    "about": null
   },
   {
     "name": "RTFM",
@@ -87,7 +103,9 @@
     "makes": ["teaching", "analysis"],
     "videos": 3,
     "person": null,
-    "pictures": ["vWq48sfMu08", "nW7oMU1M5Bw", "vTVLde7S1Mc"]
+    "avatar": "b0Ma3mAhgD5MedC_MQy9DNCqZt_yWZsMEB8u0tSwCOYsQqRWNeJYwpov1-A-llaESXISENmo",
+    "banner": "gISTXOxi6z2F_FOU7oiR8Ghq7hVzYFEXaiBUcEe-mDM6j2-VXVMKpJixqMFEIVV4ZJETMA5l1rs",
+    "about": "Learn to play board games without getting bored in the process! Sounds great, right?"
   },
   {
     "name": "3 Minute Board Games",
@@ -96,7 +114,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["WcNz6eQu6PQ"]
+    "avatar": "0OkPnpKsP7MCou4gss4bb9jsIh7HQVDj0mM-HtAgk8amLgiffXguZSZfUp2RHQuVmtNu8qAk",
+    "banner": "Rnox71y1q1F0xnC3IHy7xHwOffEL8J1Bj1yYEbqtwl3HPFSwMovliFK6sH5LCn0-QhEOOAzFBA",
+    "about": "3 minute board games is the internets number 1 source for short board game reviews"
   },
   {
     "name": "Bell of Lost Souls",
@@ -105,7 +125,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["CRliPFaXsXI"]
+    "avatar": "y4dRkjMmx49FdSZEhLVAsQM9xYWdfGCmIoVTFha9cMumiG-aLE0AVQZxuYaMft0kYRw3H8lp",
+    "banner": "Rs5t8pHPGmcnblssTZBTkI1BepfGkcXoHgKQ4tuW9-S9CdRlvFY6pM86j7brH7m66GuJyXmvo_I",
+    "about": "Get your daily dose of Tabletop Games, RPGs and Pop Culture at BoLS!"
   },
   {
     "name": "Burgandy",
@@ -114,7 +136,9 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["rlIEgZw9Wpc"]
+    "avatar": "cidUsK1zYmY9BkFG8Izr0n7LkqmCeDqsS9xQXbX-b8th2F9ddn76Gvk-9VOyn_B4tHHZrn61pOo",
+    "banner": null,
+    "about": null
   },
   {
     "name": "Drive Thru Games",
@@ -123,7 +147,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["INVkMa_jX6o"]
+    "avatar": "ytc/AIdro_k4BjTKEi0AGPC4pfLMAIfF5vsubR3kP2t48MkZRn2dbWw",
+    "banner": "YOVzJY76w1SOmdz8_pvCRWjCdTnzzxfku4l8JNUcD1QU3bSTv7KDXGgmPA-MHyOSJRn0iVQhAg",
+    "about": "Tabletop game reviews, tutorials, and podcasts."
   },
   {
     "name": "edotartaruga",
@@ -132,7 +158,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["YP-MFSwpW6w"]
+    "avatar": "pVbXLz09bu1FJtTHrvWKErF67nFE_1KrF5eAyOlp9Dn6Uw3gRhXsXnvnXm_YGk-BGpB_VlhX",
+    "banner": "dk83cixe1mps5NLV3X3MxbK5uItSA_1D1L9sTIWmfVc9wV9YPAaFNiGwLXbfOrl1S95QBAk7yg",
+    "about": "Giochi da tavolo, pittura di miniature e Warhammer Fantasy, spiegati in modo semplice."
   },
   {
     "name": "Film and Page",
@@ -141,7 +169,9 @@
     "makes": ["announcement"],
     "videos": 1,
     "person": null,
-    "pictures": ["cIp2qPh2UsI"]
+    "avatar": "ytc/AIdro_n30UcaHh8OFHBKpYk_Sit00gTBFv0HUrP0wokEvbhvlEQ",
+    "banner": "DrKIStr95lSlVRFQh5vqDhXT5Z-BRqYCs3xJN8vusNUZJqlcqLyImsM1bmpYkatZBkpnu3oU",
+    "about": "Long time comic book fan, this channel is about comic books, comic art, and related movies, television, and other pop culture."
   },
   {
     "name": "Good Games",
@@ -150,7 +180,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["JuTBj1OGToU"]
+    "avatar": "YwywOGDJtD8ZcZB7VBSbprFayk4OSayQQ84l8UFGA3M_41Nr_73SBn2iN5Xomi0HUgvNuDet",
+    "banner": "kP0Qlo6DCm5AA85f9MdZujY85f6HXcM6ICQ03skWJfQudX_9aqjKJ-TfiHIL7Q5upOoxWDrkng",
+    "about": "We talk about good games"
   },
   {
     "name": "Granie w Chmurach",
@@ -159,7 +191,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["0htVL0WYJMo"]
+    "avatar": "5kOvgSeXqcUR_zoB22YKcMANIX4iK2Am2NzfzC6DbUQtB5_0zgi2oj-VKtBnerIKYDUyoeJJ",
+    "banner": "e56ACcI9PnOOe-hIEcpaPT1pJ5JL7Nr4yXxOl8v16DOI1f6xvbueumgBqkh9xK8SNSgFFNNzoA",
+    "about": "Gry planszowe, przykładowe rozgrywki, recenzje, top 10."
   },
   {
     "name": "Harsh Rules",
@@ -168,7 +202,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["ig0VEf3WR3k"]
+    "avatar": "Zb1YcryuuMf-7QD6cC555_zNs2iNHg1zceUHBFsr332w5Fjyih9bjY-k9Tfu_fWAY6IkFyR2QSA",
+    "banner": "2SbQYqW7x9L09VjXlHy5ac4BSUMpKfV6MdRGGa3e_9cLiP-WBiBdhrdb601uvlIPS4_zuyhidnc",
+    "about": "Learn board games with easy rules."
   },
   {
     "name": "I Play Warwick",
@@ -177,7 +213,9 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["TM9tz8Lyjb0"]
+    "avatar": "R9gIYT47Da6peA0GuPgzXHOkmwM5FESkn8KUIdHz4-9-1f8nBL1NyxfAzEpuQ7Ce48vjpb3dmQ",
+    "banner": null,
+    "about": null
   },
   {
     "name": "Il Puzzillo del Sud",
@@ -186,7 +224,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["pv9MizywE30"]
+    "avatar": "z4LunFApc2h-90ontZBej-YHYcFa-VPqrLc0u55iV03sA5qBbfern3MbmI33VffKIEptlS1w",
+    "banner": "sP02BMxDH7uIGXSil54d-_1muc8JL6r140hmJsHadPQ1EKtACx3Z_Mshc9JbeAeqt7kwI5uPmw",
+    "about": "Canale Il Puzzillo del Sud Salve, questo nuovo canale tratta di Tutorial e Recensioni di Giochi da Tavolo."
   },
   {
     "name": "Kulchur Kat",
@@ -195,7 +235,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["iQwPqToLwjU"]
+    "avatar": "ytc/AIdro_mECiW9UdilOD2yNnjlT41tcSsVFCcOpk89kP2kf_kXLUw",
+    "banner": null,
+    "about": "An eclectic content provider. So far featuring unboxing videos, board game videos, a well-received documentary about a prominent local natural historian"
   },
   {
     "name": "La Mazmorra de Pacheco - Juegos de mesa y rol",
@@ -204,7 +246,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["YMt5yjfIDwU"]
+    "avatar": "ytc/AIdro_livj_wOzEfFTVAo0sMSXZkPS0s98LS-s3_DXuCgolIl9Q",
+    "banner": "bBG8wBHmG8UnSH3yAEeOTdkg1ert68ZU-2sH2V2GXN-9Mu9f58PHW1z8u7sJzXXQxbtvUCaqYg",
+    "about": "¿Quieres sumergirte en un universo de diversión sin límites? Tenemos el mayor legado de videos en español sobre juegos de mesa y rol"
   },
   {
     "name": "Learn to Play Games",
@@ -213,7 +257,9 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["WH3Wfm7ljbU"]
+    "avatar": "ytc/AIdro_mPchtszao1qyayF9HbzK7L1CNq4Mehzlm56tZ_3J9VbPg",
+    "banner": "zIEQXZK5oTYHbH_hCTabFZ312iQmVgdCY1kWGwLQEwlNMxhRhG3PCO24veg83SLp37oKVkMh22Q",
+    "about": "We make videos about one of the things we love…GAMES! We play a lot of games."
   },
   {
     "name": "Love 2 Hate",
@@ -222,7 +268,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["DJjSPoyZAfg"]
+    "avatar": "1trzFkhJZzpDjHE2FayXxWmAFT4apy0R_waftUIWCb3xAfBOb97ZdKsYUksZzzsL3KUNabnOXA",
+    "banner": "xkYnG0sgJL1c4HkkzvYC6zw8FOztVaTePPWhBesUaYWYclXxndw-3Ft7-FoKGf159Sg3W9tjdF4",
+    "about": "A board game review channel for gamers seeking that perfect game for their non-gamer significant other or friends."
   },
   {
     "name": "Nox' Spellenzolder",
@@ -231,7 +279,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["M7sJEtMWxCk"]
+    "avatar": "ytc/AIdro_k3nTBTZhlOHmq9HZAzWU4KJLtiRQnJP5Ccz5MggXyGY7w",
+    "banner": "6oIDEIK2AaJ51aJxEhYj7aamrBhr3UjHgbKyn-PPtaA75malsoUY_DzXhD2ChP3su6gEULWfrQ",
+    "about": "Sinds 2011 dé plek voor Nederlandstalige uitleg, reviews en top 10's van bord- en kaartspellen."
   },
   {
     "name": "ParallaxNL",
@@ -240,7 +290,9 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["vZH_Lxby-4I"]
+    "avatar": "ytc/AIdro_mymR-MbSZiXcxemf76BWkS2_J1h-FgBePsVD9r7FjOXZDjU4qX1ONi8S2eqHfN6i8s0w",
+    "banner": null,
+    "about": "Playing games,"
   },
   {
     "name": "Planszowe Bestie",
@@ -249,7 +301,9 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["cleTjhYp3ms"]
+    "avatar": "TyRcCoWTAcX4925FnJnlul2YfObkpXA9UEQTueb3YR9Kjd549rHMvuhryOzWlkQkfUhf_sktdw4",
+    "banner": "-gSoTySgIeNGD1mKpY4ASWqO-8u9YBBOxf8m-fE1Gbzr-uPeVLR3w6Oab-pmFnpk_w41P5-SRw",
+    "about": "Planszowe Bestie to kanał zarówno dla osób interesujących się grami planszowymi, jak i tych, którzy chcą je dopiero poznać!"
   },
   {
     "name": "Shelfside",
@@ -258,7 +312,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["h389YqMvX-Q"]
+    "avatar": "2DFCrNMJMZbrpQtx7M6fC78dzD-DFmHhpvYWTr6ZPgnuT02F8zmZW2Hw4swb-m1OOJN5DMGWQA",
+    "banner": "cRaExuKtQI2PD3MUZbce-gjQQoOAAYTglHSWDJJGYYSKPdkeWvIrfsnKRGc5GnyygPm9V28KvA",
+    "about": "We’re a team in NorCal making board game content!"
   },
   {
     "name": "Shut Up & Sit Down",
@@ -267,7 +323,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["O6BKjk_2UTE"]
+    "avatar": "D_V7dfvlvEG8Bn4cHUVLbIn2DqSRD9NIa5Pb6huQ5ngEM4SwogRaLg0tkyUwmJv1d8rBavFjKg",
+    "banner": "58F_EF_y1W_ppyxoj2QF142Qt4lEgUmNktewhg7a8VLZCqWNhWHjzCfg8-XdXSGO0eMXh4znEw",
+    "about": "The very best board game reviews, playthroughs, and more! World-class coverage with a welcoming community."
   },
   {
     "name": "staygeeky",
@@ -276,7 +334,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["BDVsv5vWFHM"]
+    "avatar": "ytc/AIdro_ltvBM25TVG-R5JpTN8FV30uF10qYFFaZwQzhLfelmqMA",
+    "banner": "Y7-NapCZLxE_n81hHWxnE2SiTIubE-djaSzyBTI7tCvx3Lxjl3Wmz5H4FtFeOs7vjSQNn0yQKA",
+    "about": "Bei staygeeky findest du ehrliche und aufrichtige Brettspiel-Rezensionen."
   },
   {
     "name": "Tabletop Sci-Fi",
@@ -285,7 +345,9 @@
     "makes": ["teaching"],
     "videos": 1,
     "person": null,
-    "pictures": ["rZmFFkq5PnI"]
+    "avatar": "wy4XlurDWaMPDaIQPivgdbSqaY-fzylXXmfvb2VCykTW9GhiwlUzfJVOMkPjsgVd1lbsV71B",
+    "banner": "C-icDBMoNxZmbDHxiwQAyvJGn9K_xiCyDA3fNkTEpwgZBFhTpVkED4E_WuH6P1VacrtK7i4b",
+    "about": "This site will introduce gamers to old and new Sci-fi and Fantasy Board Games and RPG games."
   },
   {
     "name": "The Cardboard Herald",
@@ -294,7 +356,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["fxbwnRXlDec"]
+    "avatar": "ytc/AIdro_lmsSQFvUBQH5jKOXX0X6iH5ox0lGmicithA86n_1JVVdU",
+    "banner": "2wqpef7zxq7ZOVfkY5bcqgcXKzW1TXILEpAJ_j31vJnLPnWkyJGBOMgXIwUMIwqEcLtHYF8F",
+    "about": "We take an in depth look at games, gamers, and why we play!"
   },
   {
     "name": "The Discriminating Gamer",
@@ -303,7 +367,9 @@
     "makes": ["analysis"],
     "videos": 1,
     "person": null,
-    "pictures": ["dchlN1BZ__g"]
+    "avatar": "ytc/AIdro_kkEieSQ1RSbkqcaWBI10x0c68dwmYnpd0ejlxY-IbvSg",
+    "banner": "E9vFDEGC6zCsiKmUaem4v3CWf8ErEmf9mUxhl8wraDiuOHZZH20NHTE7_HsXbudoE9l48fyDcg",
+    "about": "The Discriminating Gamer is a board and card game website featuring video reviews and comedy. New content (almost) daily."
   },
   {
     "name": "The Rogue Nerds",
@@ -312,7 +378,9 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["WWXJr1hOPuk"]
+    "avatar": "dCPgi7biVnHQ_Vyf9ttjV5DlPV1JMx5kZjQNtZ0au-gyUr_lMuDLqySZpR_Yk19D1Mc3hpIt0Q",
+    "banner": "7KH7Ixr9oaRqglXUReUCj_aVyaVHOkBsh1wbGHsmGzuRxqGjJY6o0EvyaRjn74zdoFNikOZW",
+    "about": "The Rogue Nerds is a group of friends exploring games, fandoms, and real-world adventures, inviting you to hang out and be nerdy with us."
   },
   {
     "name": "Zblex French Reviews",
@@ -321,6 +389,8 @@
     "makes": ["play"],
     "videos": 1,
     "person": null,
-    "pictures": ["uQ5m39UmRJ8"]
+    "avatar": "ytc/AIdro_kUh_XMrVvogx8UTac1lXG0XBuDi2OLfU0MdDDpRiBa5hg",
+    "banner": "npKu5NGwrRU5sLxI375TWH7UThM307m6PoE_yA4Gchwkp4LqBkDxj5bBvEgm_suqR68qZBjjwi8",
+    "about": "Revues en Français et déballages de jouets \"Vintage\", figurines et jeux de société."
   }
 ]

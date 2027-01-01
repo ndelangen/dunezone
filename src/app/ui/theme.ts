@@ -274,6 +274,8 @@ export const appContentTheme = createTheme({
     Popover: {
       styles: {
         dropdown: {
+          /* A search list in the pane reaches its edges, so a row under the pointer is a band of the pane and not a box in it. */
+          '--search-list-bleed': 'calc(-1 * var(--space-md))',
           ...glassSurface,
           backgroundColor: 'rgb(from var(--glass-overlay) r g b / var(--glass-overlay-alpha))',
         },

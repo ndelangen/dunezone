@@ -4,6 +4,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { NameDisc } from '@ui/content/NameDisc';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { PageLayout } from '@ui/layout/PageLayout';
@@ -21,7 +22,7 @@ import sample from './channels.sample.json';
 
 /*
  * Design round, 2027-01-01: people to subscribe to, grouped by what they make most, which is the grouping Norbert picked.
- * The channels and pictures come from the starter videos; who they belong to on Dune Zone is made up.
+ * The channels come from the starter videos and show their own public profile; who they belong to on Dune Zone is made up.
  */
 
 export const Route = createFileRoute('/_app/videos/channels')({
@@ -34,7 +35,10 @@ type Channel = Readonly<{
   url: string;
   languages: readonly string[];
   makes: readonly VideoCategory[];
-  pictures: readonly string[];
+  /** The channel's own picture, strip and words; some channels have no strip or words. */
+  avatar: string;
+  banner: string | null;
+  about: string | null;
   person: { name: string; slug: string } | null;
 }>;
 
@@ -46,28 +50,51 @@ function alsoMakes({ makes }: Channel): string | null {
   return others.length === 0 ? null : `Also ${others.join(' and ')}`;
 }
 
-/* A channel as a tile: its latest video's picture above its name, and the whole tile leads to it. */
+const picture = (id: string, size: string) => `https://yt3.googleusercontent.com/${id}=${size}`;
+
+/* The strip over a channel: its own, or its picture out of focus where it never made one. */
+function ChannelStrip({ channel }: Readonly<{ channel: Channel }>) {
+  return channel.banner ? (
+    <img
+      src={picture(channel.banner, 'w1060-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj')}
+      alt=""
+      loading="lazy"
+      className={styles.strip}
+    />
+  ) : (
+    <div className={styles.strip}>
+      <img
+        src={picture(channel.avatar, 's240-c-k-c0x00ffffff-no-rj')}
+        alt=""
+        loading="lazy"
+        className={styles.blurred}
+      />
+    </div>
+  );
+}
+
+/* A channel as its own profile: its strip, its picture standing over the edge, its name and its own words. The whole tile leads to it. */
 function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
   const nameId = useId();
   const also = alsoMakes(channel);
   const foreign = channel.languages.filter((language) => language !== 'English');
   return (
     <Surface as="article" padding="none" className={styles.tile} aria-labelledby={nameId}>
-      <img
-        src={`https://i.ytimg.com/vi/${channel.pictures[0]}/hqdefault.jpg`}
-        alt=""
-        loading="lazy"
-        className={styles.picture}
-      />
+      <ChannelStrip channel={channel} />
       <div className={styles.words}>
-        <Text fw={700} lh={1.3}>
-          <a id={nameId} href={channel.url} target="_blank" rel="noreferrer" className={styles.open}>
-            <span className={styles.name}>
-              {channel.name}
-              <ExternalLink size={14} aria-hidden />
-            </span>
-          </a>
-        </Text>
+        <div className={styles.who}>
+          <NameDisc name={channel.name} src={picture(channel.avatar, 's240-c-k-c0x00ffffff-no-rj')} size={72} />
+          <Text fw={700} lh={1.3}>
+            <a id={nameId} href={channel.url} target="_blank" rel="noreferrer" className={styles.open}>
+              {channel.name} <ExternalLink size={14} aria-hidden className={styles.away} />
+            </a>
+          </Text>
+        </div>
+        {channel.about ? (
+          <Text size="sm" lineClamp={3}>
+            {channel.about}
+          </Text>
+        ) : null}
         {also ? (
           <Text size="sm" c="dimmed">
             {also}
