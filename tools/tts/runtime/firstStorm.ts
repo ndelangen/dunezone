@@ -150,7 +150,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       const [first, second] = candidates;
       if (!second) {
         prompt.clear();
-        describe(next, 'Two players need to take faction seats before the storm can move. ' + stormRandomHint);
+        describe(next, 'Two seated players choose the storm in private. With fewer seats taken, place it at random. ' + stormRandomHint);
         return;
       }
       next.choices = [
