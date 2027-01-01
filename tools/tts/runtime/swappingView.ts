@@ -46,7 +46,7 @@ export function createSwapView(
     write('name:' + seat, short(pick.name, 18) + '   /   ' + short(variant, 14));
   }
 
-  // The token on the ring is the faction's only piece: drag it to offer a swap, turn it to read, flip it when ready.
+  /* The token on the ring is the faction's only piece: drag it to offer a swap, turn it to read, flip it when ready. */
   function showCrest(pick: Faction, seat: number, claim?: Draw['claim']) {
     const crest = medal.crest(pick, 3.12, false);
     crest.Description =
@@ -85,7 +85,7 @@ export function createSwapView(
     label('status', '', vector(0, 0.55, -4.55), status.size, status.ink);
     const count = seats().length;
     const scale = table.scale(count);
-    // Each seat reads top to bottom: its crest on the ring, incoming offers, then these labels.
+    /* Each seat reads top to bottom: its crest on the ring, incoming offers, then these labels. */
     const row = (line: number) => ring + (6.2 + 1.1 * line) * scale;
     for (let seat = 1; seat <= count; seat++) {
       const angle = yaw(seat);
@@ -307,7 +307,7 @@ export function createSwapView(
         : 'Turn your crest to read your sheet.'
     );
     if (startable) {
-      // The last open seat has nobody left to trade with.
+      /* The last open seat has nobody left to trade with. */
       write('help', 'Click Start to begin.');
       message(missing.length > 0 ? 'Waiting for ' + waitingName(state, missing[0]) : 'All factions ready');
     } else if (missing.length === 1) {

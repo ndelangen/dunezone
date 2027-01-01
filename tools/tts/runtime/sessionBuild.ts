@@ -183,7 +183,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
     const requests: BuildRequest[] = [{ path: 'boards/' + board.slug, name: board.name }];
     for (let i = 0; i < session.seats.length; i++) {
       const item = picks[i];
-      // The trade step decides when setup may start; the last open seat needs no confirmation.
+      /* The trade step decides when setup may start; the last open seat needs no confirmation. */
       if (item) {
         requests.push({ path: 'factions/' + item.id, name: item.name });
       }

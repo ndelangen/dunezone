@@ -59,7 +59,8 @@ function prepare(key: string, data: Unplaced, p: VectorTuple, angle: number, { f
   return data;
 }
 
-// Faction tokens sit on the ring. The loose radius still catches a drop that lands on the brass.
+/* Faction tokens sit on the ring.
+ * The loose radius still catches a drop that lands on the brass. */
 function hitRadius(exact: boolean) {
   return exact ? 1.56 : 2.18;
 }
@@ -182,7 +183,7 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
     return undefined;
   }
 
-  // Keep the seat locations fixed while the original tokens fly to their new homes.
+  /* Keep the seat locations fixed while the original tokens fly to their new homes. */
   function exchange(a: number, b: number) {
     const left = stage.objects['crest:' + a];
     const right = stage.objects['crest:' + b];

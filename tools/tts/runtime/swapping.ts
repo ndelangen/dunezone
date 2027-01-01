@@ -32,12 +32,13 @@ export function createSwapping(kit: Services, progress: Progress) {
     return !!seating.occupant(seats()[seat - 1]);
   }
 
-  // Players act for their own faction. A seat nobody sits in is open to everyone.
+  /* Players act for their own faction.
+   * A seat nobody sits in is open to everyone. */
   function may(seat: number, color: PlayerColor) {
     return color === seats()[seat - 1] || !seated(seat);
   }
 
-  // Names the seat's player when someone else tries to act for it.
+  /* Names the seat's player when someone else tries to act for it. */
   function allowed(seat: number, color: PlayerColor) {
     if (may(seat, color)) {
       return true;
@@ -274,7 +275,7 @@ export function createSwapping(kit: Services, progress: Progress) {
 
   function dropCrest(state: SwapState, color: PlayerColor, seat: number, p: Vector) {
     const target = board.droppedOn(p)?.seat;
-    // Offers sit close to the ring, so only a direct hit on the sender's crest picks its offer.
+    /* Offers sit close to the ring, so only a direct hit on the sender's crest picks its offer. */
     const offer = incomingAt(state, seat, p, board.droppedOn(p, true)?.seat);
     if ((offer || (target !== undefined && target !== seat)) && !allowed(seat, color)) {
       return;
@@ -371,6 +372,20 @@ export function createSwapping(kit: Services, progress: Progress) {
     return undefined;
   }
 
+  /* Turning an offer accepts it.
+   * Flipping declines it, or withdraws it for the sender. */
+  function rotateOffer(state: SwapState, offer: Offer, color: PlayerColor, flipped: boolean, spun: boolean) {
+    if (flipped) {
+      if (may(offer.origin, color) || allowed(offer.target, color)) {
+        expire(state, (other) => other === offer);
+        refresh(state);
+      }
+    } else if (spun && allowed(offer.target, color)) {
+      accept(state, offer);
+    }
+    return undefined;
+  }
+
   function rotateTrade(
     state: SwapState,
     { seat, offer }: SwapItem,
@@ -378,28 +393,16 @@ export function createSwapping(kit: Services, progress: Progress) {
     flipped: boolean,
     spun: boolean
   ) {
-    // Turning an offer accepts it. Flipping declines it, or withdraws it for the sender.
     if (offer) {
-      if (spun && !flipped) {
-        if (allowed(offer.target, color)) {
-          accept(state, offer);
-        }
-      } else if (flipped) {
-        if (may(offer.origin, color) || allowed(offer.target, color)) {
-          expire(state, (other) => other === offer);
-          refresh(state);
-        }
-      }
+      rotateOffer(state, offer, color, flipped, spun);
       return undefined;
     }
     if (seat === undefined) {
       return undefined;
     }
+    /* Reading is public, so anyone may turn a crest; only its player may flip it. */
     if (flipped) {
-      if (!allowed(seat, color)) {
-        return undefined;
-      }
-      return toggleReady(state, seat);
+      return allowed(seat, color) ? toggleReady(state, seat) : undefined;
     }
     if (spun) {
       view.read(state, seat, color);
