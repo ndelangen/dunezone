@@ -28,13 +28,6 @@ test('the save embeds all Play dialing rules in the table bundle', { timeout: 30
   expect(lua.slice(firstModule)).not.toMatch(/^ *return$/m);
 });
 
-test('every compiled function returns nil instead of nothing', { timeout: 30_000 }, () => {
-  const lua = compileLua(new URL('fixtures/voidReturns.ts', import.meta.url), 'single');
-  expect(lua).toContain(
-    'function ____exports.reveal(label)\n    if not label then\n        return nil\n    end\n    log(label)\n    return nil\nend'
-  );
-});
-
 test('table observations use the save types without embedding the mod', { timeout: 30_000 }, () => {
   const lua = compileLua(new URL('../../tools/tts/scenarios/table/observe.ts', import.meta.url), 'single');
   expect(lua).toContain('tools.tts.scenarios.table.observe');

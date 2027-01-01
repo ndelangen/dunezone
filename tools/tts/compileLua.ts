@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
 import {
@@ -122,6 +123,8 @@ export function compileLua(source: URL, mode: 'bundle' | 'single') {
   return lua;
 }
 
+/* With a path, compile that one file, so the Lua tests can load a fixture. */
 if (import.meta.main) {
-  process.stdout.write(runtimeLua());
+  const [entry] = process.argv.slice(2);
+  process.stdout.write(entry ? compileLua(pathToFileURL(resolve(entry)), 'single') : runtimeLua());
 }
