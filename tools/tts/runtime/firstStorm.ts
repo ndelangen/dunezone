@@ -1,4 +1,5 @@
 import { stormDistance, TABLE_SECTOR_COUNT } from '../../../src/shared/play/turnOrder';
+import { stormRandomHint } from './openingSteps';
 import * as prompt from './prompt';
 import { digits } from './spiceTags';
 
@@ -145,7 +146,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       const [first, second] = candidates;
       if (!second) {
         prompt.clear();
-        describe(next, 'Two players need to take faction seats before the storm can move.');
+        describe(next, 'Two players need to take faction seats before the storm can move. ' + stormRandomHint);
         return;
       }
       next.choices = [
@@ -154,7 +155,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       ];
       describe(
         next,
-        `${first.color} and ${second.color} each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt.`
+        `${first.color} and ${second.color} each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt. ${stormRandomHint}`
       );
       show(next);
     } else if (redraw || table.participating(requester)) {
@@ -171,11 +172,15 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     if (first.value === undefined || second.value === undefined) {
       return;
     }
-    if (!storm.spin(round.play, first.value + second.value, () => complete(round))) {
+    move(round, first.value + second.value, () => spin(round));
+  }
+
+  function move(round: Round, total: number, retry: Done = () => move(round, total)) {
+    if (!storm.spin(round.play, total, () => complete(round))) {
       describe(round, 'Waiting for the storm marker. Release it to start the spin.');
       Wait.frames(() => {
-        if (current(round)) {
-          spin(round);
+        if (current(round) && !round.play.opening.spinning) {
+          retry();
         }
       }, 15);
       return;
@@ -184,6 +189,33 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     round.play.opening.spinning = true;
     describe(round, 'Both choices are in. Watch the storm.');
     round.choices = undefined;
+  }
+
+  /* Skipping the dials draws every missing number. A confirmed number stays, and two draws keep the odds of two dials. */
+  function place(play: Play) {
+    let round = active;
+    if (round?.play !== play || !current(round) || play.opening.spinning) {
+      return false;
+    }
+    if (!round.choices || !samePair(round, nearest(play))) {
+      refresh(round);
+      round = active ?? round;
+    }
+    prompt.clear();
+    if (!round.choices) {
+      move(round, random(0, 20) + random(0, 20));
+      if (play.opening.spinning) {
+        describe(round, 'The storm moves a random distance. Watch the storm.');
+      }
+      return true;
+    }
+    for (const entry of round.choices) {
+      if (entry.value === undefined) {
+        entry.value = random(0, 20);
+      }
+    }
+    spin(round);
+    return true;
   }
 
   function pendingChoice(choices: Choice[], player: Pick<Player, 'color'>, id: string) {
@@ -279,5 +311,5 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     }, 2);
   }
 
-  return { start, choose, again, changed };
+  return { start, choose, again, changed, place };
 }

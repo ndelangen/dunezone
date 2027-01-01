@@ -272,7 +272,10 @@ At **Place the storm**, the two seated players whose crests are closest to the
 storm each get a private prompt. Use **−** and **+** to pick a number from **0 to 20**,
 then press **Confirm**. **Choose random number** submits a roll immediately.
 Anyone can right-click the gold phase icon and choose **Show storm prompts**
-to reopen the prompts for those two players.
+to reopen the prompts for those two players. To skip the choices, any seated
+player can choose **Place storm at random** there instead. A number already
+confirmed stays, and each missing number is drawn from 0 to 20. With fewer than
+two seated players, both numbers are drawn.
 The storm spins and lands the combined number of sectors counterclockwise from
 where it started. If the table reloads before both players answer, both choose again.
 Once the storm settles, your battle wheel and dials appear behind your shield.

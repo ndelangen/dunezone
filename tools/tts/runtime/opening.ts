@@ -4,7 +4,7 @@ import { halt } from './motion';
 import type { createOpeningCards } from './openingCards';
 import type { createOpeningRail } from './openingRail';
 import type { Opening, Step } from './openingState';
-import { order, prepare, stepOf, stormHelp } from './openingSteps';
+import { order, prepare, stepOf, stormHelp, stormRandomHint } from './openingSteps';
 import type { Kit, OrderSteps, Preparation, SetupTable } from './openingSteps';
 import type { createOrder } from './order';
 import type { PhasePlay } from './phaseTrack';
@@ -54,6 +54,7 @@ type Services = Preparation & {
   extras: { reveal: (this: void, play: DuringSetup, fate?: boolean) => void };
   firstStorm: {
     again: (this: void, play: DuringSetup, color: PlayerColor) => void;
+    place: (this: void, play: DuringSetup) => boolean;
     start: (this: void, play: DuringSetup, piece: GObject, done: Task) => void;
   };
   storm: { advance: AdvanceStorm };
@@ -184,6 +185,12 @@ export function createOpening(services: Services) {
     piece.addContextMenuItem('Show storm prompts', (color) => {
       if (medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step) {
         firstStorm.again(play, color);
+      }
+    });
+    piece.addContextMenuItem('Place storm at random', (color) => {
+      const live = medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step;
+      if (live && table.participating(color) && firstStorm.place(play)) {
+        printToAll(`${color} placed the storm at random.`);
       }
     });
     firstStorm.start(play, piece, () => {
@@ -544,7 +551,10 @@ export function createOpening(services: Services) {
     }
     if (color) {
       if (step.kind === 'storm') {
-        printToColor('Wait for both storm choices. Right-click the medallion to show the prompts again.', color);
+        printToColor(
+          'Wait for both storm choices. Right-click the medallion to show the prompts again. ' + stormRandomHint,
+          color
+        );
       } else {
         printToColor(isDeal(step) ? continueHint : 'Finish setup first. ' + skipHint, color);
       }
