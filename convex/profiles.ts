@@ -1,3 +1,4 @@
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 import { v } from 'convex/values';
 
 import {
@@ -20,6 +21,7 @@ import {
   selectCataloguePage,
   selectCatalogueSearch,
 } from './lib/catalogueOrder';
+import { paginateCatalogueEntries } from './lib/cataloguePickerOptions';
 import {
   assignedGroupSummaryValidator,
   profilePageValidator,
@@ -37,6 +39,7 @@ import { discoverableProfileValidator, loadNewestDiscoverableProfiles } from './
 import { allocateProfileSlug } from './lib/profileSlugs';
 import { loadDirectoryGroups, loadGroupStandings, loadLeaderboard } from './lib/standings';
 import { nowIso, slugify } from './lib/utils';
+import { videoPlayerReader, videoPlayerValidator } from './lib/videoPlayers';
 
 async function createProfileIfMissing(ctx: MutationCtx, userId: Id<'users'>) {
   const identity = await ctx.auth.getUserIdentity();
@@ -400,6 +403,18 @@ export const catalogue = publicQuery({
   handler: async (ctx, args) => {
     const text = args.q?.slice(0, PROFILE_CATALOGUE_QUERY_LIMIT).trim() ?? '';
     return text ? await loadDirectorySearch(ctx, args, text) : await loadDirectoryPage(ctx, args);
+  },
+});
+
+/**
+ * The people a video of a game may name as its players: everyone with a public profile, newest first, or the best matches by name or address.
+ */
+export const playerChoices = publicQuery({
+  args: { q: v.string(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(videoPlayerValidator),
+  handler: async (ctx, args) => {
+    const entries = await paginateCatalogueEntries(ctx, { ...args, kind: 'profile', partition: ALL_PARTITION });
+    return { ...entries, page: await videoPlayerReader(ctx)(entries.page.map((entry) => entry.source_id)) };
   },
 });
 

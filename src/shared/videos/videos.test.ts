@@ -1,6 +1,13 @@
 import { expect, test } from 'vite-plus/test';
 
-import { guessVideoLanguage, isVideoDay, isVideoSuggestionValue, parseVideoLink, videoSourceUrl } from './videos';
+import {
+  VIDEO_LANGUAGES,
+  guessVideoLanguage,
+  isVideoDay,
+  isVideoLanguage,
+  parseVideoLink,
+  videoSourceUrl,
+} from './videos';
 
 test.each([
   ['https://www.youtube.com/watch?v=teFtMnO17_s', 'teFtMnO17_s'],
@@ -37,11 +44,11 @@ test('a link round-trips through its source address', () => {
   expect(parseVideoLink(videoSourceUrl(link))).toEqual(link);
 });
 
-test('a suggestion only takes a value of its kind', () => {
-  expect(isVideoSuggestionValue('faction', 'Fremen')).toBe(true);
-  expect(isVideoSuggestionValue('faction', 'German')).toBe(false);
-  expect(isVideoSuggestionValue('language', 'German')).toBe(true);
-  expect(isVideoSuggestionValue('ruleset', 'KISS')).toBe(true);
+test('a video is listed in one of a hundred languages, or in another one', () => {
+  expect(new Set(VIDEO_LANGUAGES).size).toBe(101);
+  expect(isVideoLanguage('Swedish')).toBe(true);
+  expect(isVideoLanguage('Another language')).toBe(true);
+  expect(isVideoLanguage('Fremen')).toBe(false);
 });
 
 test('a recording date is a real calendar day', () => {

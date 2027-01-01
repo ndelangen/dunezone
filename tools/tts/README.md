@@ -675,6 +675,20 @@ simulated objects. The smoke run plays a whole game from the welcome screen.
 (cd tools/tts && python3 -B test.py && python3 -B -m unittest -f test-*.py)
 ```
 
+The parity test runs the same inputs through Bun and the compiled save. It checks
+setup responses, names, movement angles, storm order and battle costs.
+
+To compare two starter saves, run the following command once per file with the
+same checkout and Python environment. The reload counts cover the in-game saves
+in the two-seat smoke run. The timer figures cover 901 drawings after warmup,
+with garbage collection paused for each sample. Compare the point count before
+comparing time or allocation. The object counts measure changes to the auction
+pieces in the fixture. They cannot tell you how much traffic guests receive.
+
+```sh
+DUNE_TTS_TEST_SAVE=/path/to/starter.json python3 -B tools/tts/measure.py
+```
+
 ### Run a six-player table offline
 
 Run the generated save through setup with Node 24 or later and an installed

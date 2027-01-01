@@ -44,9 +44,9 @@ export const FactionSearch = meta.story({
     const canvas = within(canvasElement);
     /* The search reads a few factions at a time, so the rest are asked for. */
     await userEvent.click(await canvas.findByRole('button', { name: 'Load more' }));
-    await expect(await canvas.findByRole('button', { name: 'Add Fremen' })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: LONG_VARIANT })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Add House Atreides · Dreamrules' })).toBeInTheDocument();
+    await expect(await canvas.findByRole('option', { name: 'Add Fremen' })).toBeInTheDocument();
+    await expect(canvas.getByRole('option', { name: LONG_VARIANT })).toBeInTheDocument();
+    await expect(canvas.getByRole('option', { name: 'Add House Atreides · Dreamrules' })).toBeInTheDocument();
   },
 });
 
@@ -67,19 +67,21 @@ export const SeatedSibling = meta.story({
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByRole('searchbox', { name: 'Search factions' }), 'house');
     await userEvent.click(await canvas.findByRole('button', { name: 'Load more' }));
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add House Atreides · Dreamrules' }));
+    await userEvent.click(await canvas.findByRole('option', { name: 'Add House Atreides · Dreamrules' }));
     await expect(
-      await canvas.findByRole('button', { name: 'House Atreides · Dreamrules is at the table' })
-    ).toBeDisabled();
+      await canvas.findByRole('option', { name: 'House Atreides · Dreamrules is at the table' })
+    ).toHaveAttribute('aria-disabled', 'true');
     /* The seats are part of what the search asks for, so seating one starts the list over. */
     await userEvent.click(await canvas.findByRole('button', { name: 'Load more' }));
-    const sibling = await canvas.findByRole('button', {
+    const sibling = await canvas.findByRole('option', {
       name: /^House Atreides · Tournament play.*: Seated as Dreamrules$/,
     });
-    await expect(sibling).toBeDisabled();
+    await expect(sibling).toHaveAttribute('aria-disabled', 'true');
     await expect(within(sibling).getByText('Seated as Dreamrules')).toBeVisible();
-    await expect(canvas.getAllByRole('button', { name: /: Seated as Dreamrules$/ })).toHaveLength(2);
-    await expect(canvas.getByRole('button', { name: 'Add House Harkonnen · Dreamrules' })).toBeEnabled();
+    await expect(canvas.getAllByRole('option', { name: /: Seated as Dreamrules$/ })).toHaveLength(2);
+    await expect(canvas.getByRole('option', { name: 'Add House Harkonnen · Dreamrules' })).not.toHaveAttribute(
+      'aria-disabled'
+    );
   },
 });
 

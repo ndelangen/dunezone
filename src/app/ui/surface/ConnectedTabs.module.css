@@ -152,6 +152,8 @@ html[data-mantine-color-scheme="dark"] .mobileItemIcon img {
   position: relative;
   z-index: 3;
   min-width: 0;
+  --surface-inset: var(--connected-tabs-panel-padding);
+
   padding: var(--connected-tabs-panel-padding);
   overflow: visible;
 }
@@ -271,6 +273,8 @@ html[data-mantine-color-scheme="dark"] .mobileItemIcon img {
   }
 
   .panelShell {
+    --surface-inset: var(--space-md);
+
     padding: var(--space-md);
   }
 }

@@ -1076,6 +1076,63 @@ const controlBlockLabelRule: Rule = {
   },
 };
 
+const VELOCITY_RULE_NAME = 'velocity-through-halt';
+const VELOCITY_SETTERS = new Set(['setVelocity', 'setAngularVelocity']);
+
+/**
+ * Keeps every velocity write in Tabletop Simulator's runtime inside `halt` (tools/tts/runtime/motion.ts), which skips a kinematic piece.
+ * TTS logs a warning for each velocity set on a kinematic body, and setup once logged it for every locked piece it stilled.
+ */
+const velocityThroughHaltRule: Rule = {
+  meta: {
+    name: VELOCITY_RULE_NAME,
+    messages: {
+      velocityThroughHalt:
+        'Still a piece with `halt` from tools/tts/runtime/motion.ts, which skips a kinematic piece; TTS warns when a kinematic body gets a velocity.',
+    },
+  },
+  create(context) {
+    /* Only motion.ts's own top-level `halt` checks for a kinematic body; a local or nested function of that name does not. */
+    const motion = context.filename.replaceAll('\\', '/').endsWith('tools/tts/runtime/motion.ts');
+    const insideHalt = (node: LintNode) => {
+      if (!motion) {
+        return false;
+      }
+      for (let scope: LintNode | null = node.parent; scope; scope = scope.parent) {
+        if (scope.type === 'FunctionDeclaration' && scope.id?.name === 'halt') {
+          const holder = scope.parent?.type === 'ExportNamedDeclaration' ? scope.parent.parent : scope.parent;
+          return holder?.type === 'Program';
+        }
+      }
+      return false;
+    };
+    /* A setter named as a property, in a member access or a destructuring pattern. */
+    const setterName = (key: LintNode, computed: boolean) =>
+      !computed && key.type === 'Identifier'
+        ? key.name
+        : key.type === 'Literal'
+          ? String(key.value)
+          : key.type === 'TemplateLiteral' && key.expressions.length === 0
+            ? (key.quasis[0]?.value.cooked ?? undefined)
+            : undefined;
+    const check = (node: LintNode, name: string | undefined) => {
+      if (name !== undefined && VELOCITY_SETTERS.has(name) && !insideHalt(node)) {
+        context.report({ node, messageId: 'velocityThroughHalt' });
+      }
+    };
+    return {
+      MemberExpression(node) {
+        check(node, setterName(node.property, node.computed));
+      },
+      Property(node) {
+        if (node.parent?.type === 'ObjectPattern') {
+          check(node, setterName(node.key, node.computed));
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: {
     name: 'local',
@@ -1094,5 +1151,6 @@ export default {
     [EYEBROW_RULE_NAME]: eyebrowRule,
     [EMPTY_NOTE_RULE_NAME]: emptyNoteRule,
     [CONTROL_LABEL_RULE_NAME]: controlBlockLabelRule,
+    [VELOCITY_RULE_NAME]: velocityThroughHaltRule,
   },
 };

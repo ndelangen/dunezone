@@ -1,0 +1,132 @@
+/* A search over things to pick: a field on a line, then a row per thing, a thumb's height each on a phone. */
+
+.search {
+  display: flex;
+  flex-direction: column;
+  /* A pane shorter than the list scrolls the rows, never the field. */
+  min-height: 0;
+  /*
+   * The line and the rows run to the pane's edges, and what they hold stands where the pane's other words stand.
+   * `--surface-inset` is the pane's padding.
+   */
+  --list-inset: var(--surface-inset, var(--space-sm));
+
+  margin-inline: calc(-1 * var(--list-inset));
+}
+
+/*
+ * The field brings its own air, so at the very top of a pane it takes back the gap above it and stands midway between the edge and its line.
+ * A Stack may stand under a title, so a list inside one counts only where that Stack opens the pane.
+ */
+:not(:global(.mantine-Stack-root)) > .search:first-child,
+:not(:global(.mantine-Stack-root)) > :global(.mantine-Stack-root):first-child > .search:first-child {
+  margin-top: calc(-1 * var(--space-sm));
+}
+
+/* A list that ends its pane runs down to the edge, so a row cut by the scroll meets the frame and not the air above it. */
+:not(:global(.mantine-Stack-root)) > .search:last-child {
+  margin-bottom: calc(-1 * var(--space-sm));
+  overflow: hidden;
+  border-end-start-radius: var(--mantine-radius-md);
+  border-end-end-radius: var(--mantine-radius-md);
+}
+
+/* The field is a line to type on rather than a box: one hairline, brighter while typed in. */
+.field {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/* The line itself brightens while typed in, in place of the ring that would draw the box back. */
+.field:focus-within {
+  border-bottom-color: var(--color-focus-ring);
+  box-shadow: 0 1px 0 var(--color-focus-ring);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.field .input {
+  border: 0;
+  outline: none;
+}
+
+/* A select at the field's end is words on the same line: lit while focused, in place of a box of its own. */
+.field select {
+  padding-inline-start: var(--space-sm);
+  border: 0;
+  outline: none;
+}
+
+.field select:focus-visible {
+  color: var(--color-focus-ring);
+}
+
+/* The glass stands on the same edge as the rows' pictures. */
+.field .glass {
+  justify-content: flex-start;
+  padding-inline-start: var(--list-inset);
+}
+
+.rows {
+  padding-block: var(--space-xs);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  min-height: 36px;
+  padding-block: 4px;
+  /* The field's own inset, so a row's picture or name stands under what the field holds. */
+  padding-inline: var(--list-inset);
+  border-radius: 0;
+}
+
+.row[data-touch="true"] {
+  min-height: 52px;
+}
+
+.row:hover:not([data-combobox-disabled], [data-combobox-selected]) {
+  background: var(--ui-hover);
+}
+
+.row[data-combobox-disabled] {
+  color: var(--ui-muted);
+  cursor: default;
+  opacity: 1;
+}
+
+/* A row that cannot be picked now, and says why under its name. */
+.rowOut[data-combobox-disabled] {
+  opacity: 0.6;
+}
+
+.name,
+.nameWrapping {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A name that needs all its words to tell two rows apart wraps rather than being cut. */
+.nameWrapping {
+  overflow-wrap: anywhere;
+}
+
+.line {
+  padding: var(--space-sm) var(--list-inset);
+}
+
+.more {
+  padding-bottom: var(--space-sm);
+}

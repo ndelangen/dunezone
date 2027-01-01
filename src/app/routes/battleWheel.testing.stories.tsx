@@ -61,7 +61,7 @@ export const SearchShowsEachFactionsToken = meta.story({
     for (const [id, slug] of Object.entries(SEEDED_FACTION_TOKENS)) {
       await userEvent.clear(search);
       await userEvent.type(search, names[slug]!);
-      const row = await page.findByRole('button', { name: `Add ${names[slug]}` }, { timeout: 30_000 });
+      const row = await page.findByRole('option', { name: `Add ${names[slug]}` }, { timeout: 30_000 });
       await waitFor(() => expect(row.querySelector('img')?.getAttribute('src')).toContain(`/faction-tokens/${id}/`));
     }
   },

@@ -992,4 +992,46 @@ export default defineSchema({
     .index('by_video_created', ['video_id', 'created_at'])
     .index('by_created', ['created_at'])
     .index('by_suggested_by', ['suggested_by']),
+  /** One person who plays in a video of a game, which their profile then shows. */
+  video_players: defineTable({
+    video_id: v.id('videos'),
+    user_id: v.id('users'),
+    created_at: v.number(),
+  })
+    .index('by_video_user', ['video_id', 'user_id'])
+    .index('by_user_created', ['user_id', 'created_at']),
+  /**
+   * Someone who streams or posts videos about Dune: a YouTube or Twitch channel to subscribe to.
+   * It shows as soon as it is added;
+   * `reviewed_at` is unset until an admin has looked.
+   */
+  video_channels: defineTable({
+    /** The channel's address as one key, so it is listed once: see `channelKey`. */
+    key: v.string(),
+    source: videoSourceValidator,
+    /** What follows the source's address, such as `@handle` or a Twitch name. */
+    path: v.string(),
+    name: v.string(),
+    about: v.optional(v.string()),
+    languages: v.array(v.string()),
+    /** What it makes about Dune, most of it first. */
+    makes: v.array(videoCategoryValidator),
+    /** Most of what it posts is about the board game; only an admin says so. */
+    dedicated: v.boolean(),
+    /** The Dune Zone account of the person behind it. */
+    user_id: v.optional(v.id('users')),
+    /** The channel's own pictures at their source, and their copies on our own storage, which are all the page shows. */
+    avatar_source: v.optional(v.string()),
+    banner_source: v.optional(v.string()),
+    avatar_url: v.optional(v.string()),
+    banner_url: v.optional(v.string()),
+    added_by: v.id('users'),
+    created_at: v.number(),
+    reviewed_at: v.optional(v.number()),
+  })
+    .index('by_key', ['key'])
+    .index('by_created', ['created_at'])
+    .index('by_reviewed_created', ['reviewed_at', 'created_at'])
+    .index('by_user', ['user_id'])
+    .index('by_added_by', ['added_by']),
 });

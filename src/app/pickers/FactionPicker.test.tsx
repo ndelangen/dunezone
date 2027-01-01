@@ -16,9 +16,8 @@ vi.mock('@shared/factions/schema', () => ({
 }));
 /* The rows' faces are drawn elsewhere; a name is all a keyboard test needs. */
 vi.mock('./FactionPicker.parts', () => ({
-  FactionLoadOptionRow: ({ name }: { name: string }) => <span>{name}</span>,
+  factionLoadRow: ({ id, data }: { id: string; data: { name: string } }) => ({ id, name: data.name }),
   factionLoadOptionSearchText: (row: { slug: string; data: { name: string } }) => `${row.data.name} ${row.slug}`,
-  factionLoadOwnerLabel: () => 'Owner',
 }));
 
 import { FactionPicker } from './FactionPicker';

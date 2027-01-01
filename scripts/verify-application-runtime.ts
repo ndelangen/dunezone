@@ -400,6 +400,8 @@ try {
     '/auth/oauth',
     '/imports',
     '/videos',
+    '/videos/add-channel',
+    '/videos/channels',
     '/videos/review',
     '/videos/suggest',
     '/videos/watch',

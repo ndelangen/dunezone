@@ -1,4 +1,4 @@
-import { Anchor, Combobox, Divider, Group, ScrollArea, Stack, Text, TextInput, useCombobox } from '@mantine/core';
+import { Anchor, Divider, Group, Stack, Text } from '@mantine/core';
 /* oxlint-disable-next-line no-restricted-imports -- The picker's optional heading names a popover, which has no Section around it. */
 import { Title } from '@mantine/core';
 import { FactionInputSchema } from '@shared/factions/schema';
@@ -7,16 +7,16 @@ import { FormError } from '@ui/block/FormError';
 import { FieldWarning } from '@ui/content/FieldWarning';
 import { Pending } from '@ui/content/Pending';
 import type { ActionIntent } from '@ui/control/actionIntent';
-import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { SearchList } from '@ui/control/SearchList';
 import { Check, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { useFactionLoadPicker } from '@db/factions';
 import type { Faction, FactionLoadPickerRow } from '@db/factions';
 import { useCurrentProfile } from '@db/profiles';
 
-import { FactionLoadOptionRow, factionLoadOptionSearchText, factionLoadOwnerLabel } from './FactionPicker.parts';
+import { FactionLoadChoice, factionLoadOptionSearchText, factionLoadRow } from './FactionPicker.parts';
 
 function formatZodIssues(err: { issues: readonly { path: PropertyKey[]; message: string }[] }) {
   return err.issues
@@ -85,22 +85,7 @@ export type FactionPickerProps = {
 export function FactionPicker(props: FactionPickerProps) {
   const { excludeSlugs, copy, onPick } = props;
   const picker = useFactionLoadPicker();
-  /* No Dropdown is mounted, so "opened" changes nothing visually; it is what lets Enter submit the highlighted row, which Mantine gates on the dropdown state. */
-  const combobox = useCombobox({ defaultOpened: true });
-  /* Null until the reader types, so opening the picker highlights nothing and Enter picks nothing by itself. */
-  const [typed, setTyped] = useState<string | null>(null);
-  const search = typed ?? '';
-  /*
-   * Each search highlights its first row, so Enter after typing picks the best match.
-   * After the filtered list renders, not in onChange: highlighting there marks a row of the list still on screen, which may be filtered out.
-   * The method is taken off the store, which is a fresh object every render, so a live update does not move the reader's highlight.
-   */
-  const { selectFirstOption } = combobox;
-  useEffect(() => {
-    if (typed !== null) {
-      selectFirstOption();
-    }
-  }, [selectFirstOption, typed]);
+  const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -114,11 +99,6 @@ export function FactionPicker(props: FactionPickerProps) {
     }
     return map;
   }, [picker.data?.rows]);
-
-  const memberGroupSet = useMemo(
-    () => new Set(picker.data?.memberGroupIds.map(String) ?? []),
-    [picker.data?.memberGroupIds]
-  );
 
   const availableRows = useMemo(() => {
     /* Built inside the memo that uses it: callers pass a fresh array each render, so memoizing the set separately never hits. */
@@ -172,61 +152,22 @@ export function FactionPicker(props: FactionPickerProps) {
           {copy.emptyMessage}
         </Text>
       ) : (
-        /* One floating layer only: the options render inline in the pane
-           (Combobox without dropdown), never as a second popover. */
-        <Combobox
-          store={combobox}
-          onOptionSubmit={(id) => {
+        <SearchList
+          searchLabel="Search factions"
+          placeholder="Type name, owner, group, or slug…"
+          listLabel="Factions"
+          query={search}
+          onQuery={setSearch}
+          rows={filteredRows.map((row) => factionLoadRow(row, row.id === selectedId))}
+          onToggle={(id) => {
             setSelectedId(id);
             setError(null);
             if (props.commitOnSelect) {
               commit(rowsById.get(id));
             }
           }}
-        >
-          <ControlBlock
-            title="Search factions"
-            input={(fieldProps) => (
-              <Combobox.EventsTarget>
-                <TextInput
-                  {...fieldProps}
-                  placeholder="Type name, owner, group, or slug…"
-                  value={search}
-                  type="search"
-                  name="faction-search"
-                  autoComplete="off"
-                  data-1p-ignore
-                  data-lpignore="true"
-                  data-bwignore
-                  data-form-type="other"
-                  onChange={(event) => setTyped(event.currentTarget.value)}
-                />
-              </Combobox.EventsTarget>
-            )}
-          />
-          <ScrollArea.Autosize mah={260} type="auto">
-            <Combobox.Options>
-              {filteredRows.length === 0 ? (
-                <Combobox.Empty>No matching factions</Combobox.Empty>
-              ) : (
-                filteredRows.map((row) => (
-                  <Combobox.Option value={row.id} key={row.id} active={row.id === selectedId}>
-                    <FactionLoadOptionRow
-                      name={row.data.name}
-                      slug={row.slug}
-                      emblem={row.data.emblem}
-                      background={row.data.background}
-                      ownerLabel={factionLoadOwnerLabel(row)}
-                      groupLabel={row.groupLabel}
-                      isMember={row.groupId ? memberGroupSet.has(String(row.groupId)) : false}
-                      variant={row.variant ?? undefined}
-                    />
-                  </Combobox.Option>
-                ))
-              )}
-            </Combobox.Options>
-          </ScrollArea.Autosize>
-        </Combobox>
+          empty="No matching factions"
+        />
       )}
 
       {selectedRow && !props.commitOnSelect ? (
@@ -238,16 +179,7 @@ export function FactionPicker(props: FactionPickerProps) {
             <Text size="sm" fw={700}>
               {props.copy.confirmTitle}
             </Text>
-            <FactionLoadOptionRow
-              name={selectedRow.data.name}
-              slug={selectedRow.slug}
-              emblem={selectedRow.data.emblem}
-              background={selectedRow.data.background}
-              ownerLabel={factionLoadOwnerLabel(selectedRow)}
-              groupLabel={selectedRow.groupLabel}
-              isMember={selectedRow.groupId ? memberGroupSet.has(String(selectedRow.groupId)) : false}
-              variant={selectedRow.variant ?? undefined}
-            />
+            <FactionLoadChoice row={selectedRow} />
             {props.copy.confirmNote ? <FieldWarning>{props.copy.confirmNote}</FieldWarning> : null}
             <Group justify="flex-end" gap="xs">
               <LabeledAction size="compact-sm" icon={<X size={14} />} onClick={props.onCancel}>

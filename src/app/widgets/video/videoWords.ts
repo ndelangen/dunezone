@@ -2,7 +2,7 @@ import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 
 import type { Video } from '@db/videos';
 
-/* The words the videos pages share: each category's names and what it holds, in the order the shelves stand. */
+/* The words every place that lists videos shares: each category's names and what it holds, in the order the shelves stand. */
 export const CATEGORIES: readonly Readonly<{ id: VideoCategory; label: string; one: string; about: string }>[] = [
   {
     id: 'teaching',

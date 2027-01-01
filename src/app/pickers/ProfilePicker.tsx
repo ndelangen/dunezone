@@ -1,15 +1,15 @@
-import { Combobox, Group, ScrollArea, Stack, Text, TextInput, useCombobox } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { EmptyNote } from '@ui/content/EmptyNote';
-import { Pending } from '@ui/content/Pending';
-import { ControlBlock } from '@ui/control/ControlBlock';
+import { NameDisc } from '@ui/content/NameDisc';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { Check, ChevronsDown, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { SearchList } from '@ui/control/SearchList';
+import { Check, X } from 'lucide-react';
+import { useState } from 'react';
 
 import { useAdminReplacementProfiles, useReplacementProfiles } from '@db/accountDeletion';
 import type { ReplacementProfile } from '@db/accountDeletion';
 
-import { ProfileOptionContent } from './ProfilePicker.parts';
+import { searchStatus } from './tagPicks';
 
 export interface ProfilePickerProps {
   readonly onPick: (profile: ReplacementProfile) => void;
@@ -54,28 +54,9 @@ function ProfilePickerView({
   readonly onSearch: (search: string) => void;
   readonly picker: ReturnType<typeof useReplacementProfiles>;
 }) {
-  /* No Dropdown is mounted, so "opened" changes nothing visually; it is what lets Enter choose the highlighted row, which Mantine gates on the dropdown state. */
-  const combobox = useCombobox({ defaultOpened: true });
   const [selectedUserId, setSelectedUserId] = useState<ReplacementProfile['userId'] | ''>('');
 
-  const rowsById = useMemo(() => new Map(picker.data.map((profile) => [profile.userId, profile])), [picker.data]);
-  /*
-   * Each search highlights its first row once that search's results are on screen, so Enter picks the best match.
-   * Not in onChange: the results arrive from the server afterwards, and highlighting then marks a row of the previous search.
-   * Keyed on the search rather than the rows, so loading more leaves the highlight where the reader moved it.
-   * Clearing the search clears the highlight, as before the reader typed.
-   * The methods are taken off the store, which is a fresh object every render.
-   */
-  const listed = picker.status === 'LoadingFirstPage' ? null : search;
-  const { selectFirstOption, resetSelectedOption } = combobox;
-  useEffect(() => {
-    if (listed) {
-      selectFirstOption();
-    } else if (listed === '') {
-      resetSelectedOption();
-    }
-  }, [selectFirstOption, resetSelectedOption, listed]);
-  const selected = selectedUserId ? rowsById.get(selectedUserId) : undefined;
+  const selected = picker.data.find((profile) => profile.userId === selectedUserId);
 
   return (
     <Stack gap="md">
@@ -92,7 +73,6 @@ function ProfilePickerView({
         search={search}
         onSearch={onSearch}
         picker={picker}
-        combobox={combobox}
         selectedUserId={selectedUserId}
         onSelect={setSelectedUserId}
       />
@@ -119,7 +99,6 @@ function ProfilePickerResults({
   search,
   onSearch,
   picker,
-  combobox,
   selectedUserId,
   onSelect,
 }: Readonly<{
@@ -127,16 +106,11 @@ function ProfilePickerResults({
   search: string;
   onSearch: (search: string) => void;
   picker: ReturnType<typeof useReplacementProfiles>;
-  combobox: ReturnType<typeof useCombobox>;
   selectedUserId: string;
   onSelect: (userId: ReplacementProfile['userId']) => void;
 }>) {
   /* Only an unsearched list speaks for everyone; a search that matches nobody keeps its field so the reader can change it. */
   const unsearched = search.trim() === '';
-  const loading = picker.status === 'LoadingFirstPage';
-  if (unsearched && loading) {
-    return <Pending>Loading profiles</Pending>;
-  }
   if (unsearched && picker.data.length === 0 && picker.status === 'Exhausted') {
     return (
       <EmptyNote>
@@ -147,54 +121,23 @@ function ProfilePickerResults({
     );
   }
   return (
-    <Combobox store={combobox} onOptionSubmit={(userId) => onSelect(userId as ReplacementProfile['userId'])}>
-      <ControlBlock
-        title="Search profiles"
-        input={(fieldProps) => (
-          <Combobox.EventsTarget>
-            <TextInput
-              {...fieldProps}
-              type="search"
-              name="profile-search"
-              autoComplete="off"
-              value={search}
-              onChange={(event) => onSearch(event.currentTarget.value)}
-            />
-          </Combobox.EventsTarget>
-        )}
-      />
-      <ScrollArea.Autosize mah={260} type="auto">
-        <Combobox.Options>
-          <ProfilePickerOptions rows={picker.data} loading={loading} selectedUserId={selectedUserId} />
-        </Combobox.Options>
-      </ScrollArea.Autosize>
-      {picker.status === 'CanLoadMore' ? (
-        <LabeledAction size="compact-sm" icon={<ChevronsDown size={14} />} onClick={picker.loadMore}>
-          Load more profiles
-        </LabeledAction>
-      ) : null}
-    </Combobox>
+    <SearchList
+      searchLabel="Search profiles"
+      listLabel="Profiles"
+      query={search}
+      onQuery={onSearch}
+      rows={picker.data.map((profile) => ({
+        id: profile.userId,
+        name: profile.username,
+        note: `/profiles/${profile.slug}`,
+        figure: <NameDisc src={profile.avatarUrl} name={profile.username} size={28} />,
+        state: profile.userId === selectedUserId ? 'picked' : undefined,
+      }))}
+      onToggle={(userId) => onSelect(userId as ReplacementProfile['userId'])}
+      status={searchStatus(picker.status)}
+      onMore={picker.loadMore}
+      loading="Loading profiles"
+      empty="No matching profiles"
+    />
   );
-}
-
-function ProfilePickerOptions({
-  rows,
-  loading,
-  selectedUserId,
-}: Readonly<{
-  rows: ReplacementProfile[];
-  loading: boolean;
-  selectedUserId: string;
-}>) {
-  if (loading) {
-    return <Combobox.Empty>Loading profiles…</Combobox.Empty>;
-  }
-  if (rows.length === 0) {
-    return <Combobox.Empty>No matching profiles</Combobox.Empty>;
-  }
-  return rows.map((profile) => (
-    <Combobox.Option key={profile.userId} value={profile.userId} active={profile.userId === selectedUserId}>
-      <ProfileOptionContent profile={profile} />
-    </Combobox.Option>
-  ));
 }

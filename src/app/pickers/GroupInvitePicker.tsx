@@ -1,14 +1,14 @@
-import { Combobox, ScrollArea, Stack, Text, TextInput, useCombobox } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import { FormError } from '@ui/block/FormError';
+import { NameDisc } from '@ui/content/NameDisc';
 import { useAssignPane } from '@ui/control/AssignPopover';
-import { LabeledAction } from '@ui/control/LabeledAction';
-import { ChevronsDown } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { SearchList } from '@ui/control/SearchList';
+import { useState } from 'react';
 
 import { useInviteCandidates } from '@db/members';
 import type { InviteCandidate } from '@db/members';
 
-import { ProfileOptionContent } from './ProfilePicker.parts';
+import { searchStatus } from './tagPicks';
 
 export type GroupInvitePickerProps = {
   /** The Group being invited into; the query lists only people with no open membership of it. */
@@ -46,27 +46,6 @@ function useInviteCommit(candidates: InviteCandidate[], onPick: GroupInvitePicke
   return { invite, isInviting, error };
 }
 
-/** The candidates as options, or the one line that says why there are none yet. */
-function InviteCandidateOptions({
-  picker,
-  disabled,
-}: {
-  picker: ReturnType<typeof useInviteCandidates>;
-  disabled: boolean;
-}) {
-  if (picker.status === 'LoadingFirstPage') {
-    return <Combobox.Empty>Loading people…</Combobox.Empty>;
-  }
-  if (picker.data.length === 0) {
-    return <Combobox.Empty>No one to invite matches</Combobox.Empty>;
-  }
-  return picker.data.map((candidate) => (
-    <Combobox.Option key={candidate.userId} value={candidate.userId} disabled={disabled}>
-      <ProfileOptionContent profile={candidate} />
-    </Combobox.Option>
-  ));
-}
-
 /**
  * The people an active member may invite, searched on the server by slug prefix and offered inline.
  * Mounted inside an `AssignPopover`, so the read starts when the reader opens the pane and ends when they leave it.
@@ -74,53 +53,36 @@ function InviteCandidateOptions({
  * it is not `AssignOptions` because the choices arrive by search rather than all at once, so the field has to reach the server.
  */
 export function GroupInvitePicker({ groupId, onPick }: GroupInvitePickerProps) {
-  const { title, labelId, disabled, close } = useAssignPane();
+  const { disabled, close } = useAssignPane();
   const [search, setSearch] = useState('');
   const picker = useInviteCandidates(groupId, search.trim());
   const { invite, isInviting, error } = useInviteCommit(picker.data, onPick, close);
-  const combobox = useCombobox({ defaultOpened: true });
-  useEffect(() => {
-    combobox.selectFirstOption();
-  }, [combobox, picker.data]);
-  const held = disabled || isInviting;
 
   return (
-    <Stack gap="sm">
-      <Text id={labelId} fw={700} fz="h4">
-        {title}
-      </Text>
+    <Stack gap="xs">
       <Text size="sm" c="dimmed">
         They join once they accept the invitation.
       </Text>
       {error ? <FormError title="Could not send the invitation">{error}</FormError> : null}
-      <Combobox store={combobox} onOptionSubmit={(value) => void invite(value)}>
-        <Combobox.EventsTarget>
-          <TextInput
-            aria-label="Search people"
-            placeholder="Type a name…"
-            value={search}
-            type="search"
-            name="person-search"
-            autoComplete="off"
-            data-1p-ignore
-            data-lpignore="true"
-            data-bwignore
-            data-form-type="other"
-            disabled={held}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-          />
-        </Combobox.EventsTarget>
-        <ScrollArea.Autosize mah={260} type="auto">
-          <Combobox.Options>
-            <InviteCandidateOptions picker={picker} disabled={held} />
-          </Combobox.Options>
-        </ScrollArea.Autosize>
-      </Combobox>
-      {picker.status === 'CanLoadMore' ? (
-        <LabeledAction size="compact-sm" icon={<ChevronsDown size={14} />} onClick={picker.loadMore}>
-          Load more people
-        </LabeledAction>
-      ) : null}
+      <SearchList
+        searchLabel="Search people"
+        placeholder="Type a name…"
+        listLabel="People"
+        query={search}
+        onQuery={setSearch}
+        rows={picker.data.map(({ userId, username, slug, avatarUrl }) => ({
+          id: userId,
+          name: username,
+          note: `/profiles/${slug}`,
+          figure: <NameDisc name={username} src={avatarUrl} size={28} />,
+        }))}
+        status={searchStatus(picker.status)}
+        onMore={picker.loadMore}
+        loading="Loading people…"
+        empty="No one to invite matches"
+        disabled={disabled || isInviting}
+        onToggle={(userId) => void invite(userId)}
+      />
     </Stack>
   );
 }
