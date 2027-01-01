@@ -42,6 +42,17 @@
   min-width: 0;
 }
 
+/* The field draws the one border, so a joined control brings no box of its own, whichever variant it was given. */
+.segment :is(input, select, button) {
+  border-radius: 0;
+  background: transparent;
+}
+
+/* A control in focus keeps its edge, which says where the keyboard is. */
+.segment :is(input, select, button):not(:focus) {
+  border-color: transparent;
+}
+
 .refine {
   position: relative;
   display: flex;
