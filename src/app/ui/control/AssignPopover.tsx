@@ -131,10 +131,10 @@ function useAssignCommit(what: string) {
   return { error, setError, isAssigning, commit };
 }
 
-/* A refused commit, said in the pane it came from, which stays open with the choice still in it. */
+/* A refused commit, said in the pane it came from, which stays open with the choice still in it; words on the pane, not a box in it. */
 function AssignRefusal({ title, children }: { title: string; children: string | null }) {
   return children ? (
-    <Alert color="red" title={title} role="alert">
+    <Alert color="red" variant="transparent" p={0} title={title} role="alert">
       {children}
     </Alert>
   ) : null;

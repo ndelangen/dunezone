@@ -49,6 +49,10 @@
   min-height: 52px;
 }
 
+.row:hover:not([data-combobox-disabled], [data-combobox-selected]) {
+  background: var(--ui-hover);
+}
+
 .row[data-combobox-disabled] {
   color: var(--ui-muted);
   cursor: default;

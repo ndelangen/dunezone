@@ -46,26 +46,19 @@ function alsoMakes({ makes }: Channel): string | null {
   return others.length === 0 ? null : `Also ${others.join(' and ')}`;
 }
 
-/* The channel's videos as its picture: three of them where it has as many, one otherwise. */
-function Pictures({ pictures }: Readonly<{ pictures: readonly string[] }>) {
-  const shown = pictures.length === 3 ? pictures : pictures.slice(0, 1);
-  return (
-    <div className={styles.pictures} data-count={shown.length} aria-hidden>
-      {shown.map((id) => (
-        <img key={id} src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" />
-      ))}
-    </div>
-  );
-}
-
-/* A channel as a tile: what its videos look like above its name, and the whole tile leads to it. */
+/* A channel as a tile: its latest video's picture above its name, and the whole tile leads to it. */
 function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
   const nameId = useId();
   const also = alsoMakes(channel);
   const foreign = channel.languages.filter((language) => language !== 'English');
   return (
     <Surface as="article" padding="none" className={styles.tile} aria-labelledby={nameId}>
-      <Pictures pictures={channel.pictures} />
+      <img
+        src={`https://i.ytimg.com/vi/${channel.pictures[0]}/hqdefault.jpg`}
+        alt=""
+        loading="lazy"
+        className={styles.picture}
+      />
       <div className={styles.words}>
         <Text fw={700} lh={1.3}>
           <a id={nameId} href={channel.url} target="_blank" rel="noreferrer" className={styles.open}>
