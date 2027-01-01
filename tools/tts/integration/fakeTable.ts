@@ -264,8 +264,9 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         t.rotZ = z;
         o.is_face_down = z === 180;
       },
-      setPositionSmooth: (v: Vec) => o.setPosition(v),
-      setRotationSmooth: (v: Vec) => o.setRotation(v),
+      /* Bound at spawn, as the Lua fake did: replacing setPosition later leaves these alone. */
+      setPositionSmooth: undefined as unknown as (v: Vec) => void,
+      setRotationSmooth: undefined as unknown as (v: Vec) => void,
       setInvisibleTo: (colors: unknown) => {
         o.hidden = colors;
       },
@@ -495,6 +496,8 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
       setAngularVelocity: () => undefined,
       setVelocity: () => undefined,
     };
+    o.setPositionSmooth = o.setPosition;
+    o.setRotationSmooth = o.setRotation;
     if (o.type === 'Deck') {
       o.shuffle = () => {
         o.shuffles += 1;
