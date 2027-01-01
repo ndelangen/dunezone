@@ -445,6 +445,11 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
   }
 
   function rotate(o: FakeObject, spin: number, flipped: boolean, color: string, duration?: number) {
+    /* Real TTS sends no rotate events for Q, E or F over a locked object. */
+    if (o.getLock()) {
+      flush(duration);
+      return;
+    }
     const old = o.getRotation();
     const yaw = old.y + spin;
     const face = flipped ? 180 - old.z : old.z;

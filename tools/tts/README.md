@@ -561,9 +561,7 @@ side has voted.
 #### Clear the board
 
 When both plans appear, the reserved spice goes to the bank. Check **Paid**
-before moving any more spice. If a revealed wheel offers payment after
-traitor calls, anyone can drop that faction's ring crest on it to pay the
-bank from its case. Pay split or adjusted costs by hand.
+before moving any more spice. Pay split or adjusted costs by hand.
 
 Move losses to the Tanks. Resolving the battle clears both public wheels
 and resets the private dials.

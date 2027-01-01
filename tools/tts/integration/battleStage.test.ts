@@ -258,15 +258,17 @@ test("a visit resumes only the owner's private dial after a reload", () => {
   expect(b.red.xml).toBe('');
 });
 
-test('flipping the private wheel returns and pledges only your plan', () => {
+test('Ready battleplan pledges only your plan and keeps the wheel in place', () => {
   b.claim();
+  b.plan();
   const views: Data[] = [];
   b.g.Player.White.lookAt = (view: Data) => views.push(view);
   const p = b.white.getPosition();
-  b.s.rotate(b.white, 0, true, 'Red');
+  const key = /id="(lock[0-9]+)"/.exec(b.white.xml as string)![1];
+  b.g.lockBattlePlan(b.g.Player.Red, '-1', key);
   expect(views).toHaveLength(0);
   expect(b.sides().left.ready).toBeFalsy();
-  b.s.flip(b.white);
+  b.g.lockBattlePlan(b.g.Player.White, '-1', key);
   expect(b.sides().left.ready).toBeTruthy();
   expect(b.sides().right.ready).toBeFalsy();
   expect(b.white.getLock()).toBe(true);

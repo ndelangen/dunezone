@@ -13,36 +13,19 @@ export function description(owner: string, dial?: Dial, play?: WheelPlay) {
     lines.push(summary(binding, dial));
   }
   switch (dial.payment?.status) {
-    case 'open':
-      lines.push(
-        'After traitor calls, drop ' +
-          owner +
-          "'s crest here to pay " +
-          dial.spice +
-          ' spice to the bank. For a split or different cost, pay by hand.'
-      );
-      break;
     case 'paid':
       lines.push('Paid ' + dial.spice + ' spice to the bank.');
-      break;
-    case 'sending':
-      lines.push('Moving spice to the bank.');
       break;
     case 'check':
       lines.push('Check ' + owner + "'s spice case and the bank before settling by hand.");
       break;
-    case 'manual':
-      lines.push('Settle any remaining spice by hand.');
-      break;
   }
-  lines.push(
-    dial.station ? 'Resolve the battle to reset both private wheels.' : 'Remove the pieces and flip to reset.'
-  );
+  lines.push('Resolve the battle to reset both private wheels.');
   return lines.join('\n');
 }
 
 function wheelLabel(name: string, dial: Dial) {
-  const seal = dial.seal ?? dial.opening;
+  const seal = dial.opening;
   const visible = dial.revealed || seal;
   let label = strength(dial.value);
   let size = label.length > 3 ? 118 : 145;

@@ -3,10 +3,8 @@ import * as motion from './motion';
 import { taggedSeat } from './ring';
 import { vector } from './vector';
 import type { WheelControls } from './wheelControls';
-import type { WheelFlips } from './wheelFlips';
 import { distanceSquared, leader, loose, onFan } from './wheelGeometry';
-import type { WheelPayment } from './wheelPayment';
-import { display, frozen, identify, pending } from './wheelState';
+import { display, frozen, identify } from './wheelState';
 import type { Dial, Paint, Piece, WheelPlay, WheelServices } from './wheelState';
 import type { Station } from './wheelStation';
 
@@ -14,8 +12,6 @@ export function createWheelDrop(
   { seats, forces, plan, planPieces, occupant, payments, spice }: WheelServices,
   paint: Paint,
   { privateOwner, canHandle }: Station,
-  payment: WheelPayment,
-  { together, withdraw }: WheelFlips,
   { increment }: WheelControls
 ) {
   function accept(container: GObject, object: GObject, play: WheelPlay) {
@@ -54,12 +50,9 @@ export function createWheelDrop(
     );
   }
 
-  function receiveRevealed(object: GObject, wheel: GObject, piece: Piece['kind'], play: WheelPlay, owner: string) {
+  function receiveRevealed(object: GObject, wheel: GObject, piece: Piece['kind']) {
     if (piece === 'card') {
       return undefined;
-    }
-    if (piece === 'spice') {
-      payment.manual(play, owner);
     }
     const point = piece === 'leader' ? leader : loose;
     motion.home(
@@ -114,13 +107,10 @@ export function createWheelDrop(
     }
     const { owner, dial, piece } = target;
     if (dial?.opening) {
-      if (piece === 'spice' && !dial.opening.home) {
-        payment.manual(play, owner);
-      }
       return undefined;
     }
     if (dial?.revealed) {
-      return receiveRevealed(object, wheel, piece, play, owner);
+      return receiveRevealed(object, wheel, piece);
     }
     if (privateOwner(wheel) !== owner || frozen(dial) || !planPieces.add(play, owner, wheel, object, piece)) {
       return undefined;
@@ -156,19 +146,12 @@ export function createWheelDrop(
       }
       return forces.home(object, play);
     }
-    if (payment.settle(object, play, color)) {
-      return true;
-    }
     const owner = identify(object)?.owner;
     if (owner) {
       /* Right a wheel knocked over in transit without exposing a hidden plan. */
       const dial = play.wheels?.[owner];
       if (dial?.pledge || dial?.opening) {
         return true;
-      }
-      const waiting = pending(play, owner);
-      if (waiting && !together(waiting.seal)) {
-        withdraw(play, waiting.first, waiting.dial, true);
       }
       const seat = owner as PlayerSeatColor;
       const actor = occupant(seat);

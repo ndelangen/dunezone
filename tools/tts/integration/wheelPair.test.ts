@@ -210,7 +210,7 @@ test('a reload without wheels unlocks both plans', () => {
 });
 
 test('an in-place flip, a reload and the resolution', () => {
-  const { w, r, wc, rc, troops, left, right, whiteHome, redHome, flipWheel } = t;
+  const { w, r, wc, rc, troops, left, right, whiteHome, redHome, request } = t;
   const coin = () => ({ Name: 'Custom_Tile', GMNotes: 'dz:spice', Transform: {} });
   const bag = t.spawn({
     Name: 'Custom_Model_Bag',
@@ -252,12 +252,12 @@ test('an in-place flip, a reload and the resolution', () => {
   t.disclosed();
   expect(find('White card').getPosition().x).toBeLessThan(0);
   expect(find('Red card').getPosition().x).toBeGreaterThan(0);
-  expect(flipWheel(w, 'White') || flipWheel(r, 'Red')).toBe(false);
+  expect(request(w, 'White') || request(r, 'Red')).toBe(false);
 
   t.reload();
-  expect(flipWheel(w, 'White')).toBe(false);
+  expect(request(w, 'White')).toBe(false);
   [a, b] = t.stations();
-  expect(flipWheel(a, 'White') || flipWheel(b, 'Red')).toBe(false);
+  expect(request(a, 'White') || request(b, 'Red')).toBe(false);
   t.g.Time = undefined;
   Wheel().settleBattle(playState(play()));
   expect(a.isDestroyed() && b.isDestroyed()).toBe(true);
@@ -363,16 +363,4 @@ test('a moved leader keeps both plans private', () => {
   expect(shows(w, 'visibility="White"') && shows(r, 'visibility="Red"')).toBe(true);
   rl.setPosition(at(original.x, original.y, original.z));
   t.ready();
-});
-
-test('a claim blocks the manual reveal until it is cleared', () => {
-  const { w, r, left, right, request, flipWheel } = t;
-  w.setPosition(at(left.x, 1, left.z));
-  expect(request(w, 'White')).toBeFalsy();
-  r.setPosition(at(right.x, 1, right.z));
-  expect(request(w, 'White')).toBeFalsy();
-  play().battle = undefined;
-  expect(flipWheel(w, 'White') && flipWheel(r, 'Red')).toBe(true);
-  t.s.flush();
-  expect(wheels().White.revealed && wheels().Red.revealed).toBeTruthy();
 });

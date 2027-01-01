@@ -3,7 +3,7 @@ import { expect, test } from 'vite-plus/test';
 import { headings, inRoom, manualStrength, onFan } from './wheelGeometry';
 import { instructions } from './wheelModel';
 import { description } from './wheelPaint';
-import { committed, frozen, pending } from './wheelState';
+import { committed, frozen } from './wheelState';
 import type { Dial, WheelPlay } from './wheelState';
 
 test('a bare KISS dial stops at 20 while counted plans keep manual adjustments', () => {
@@ -51,22 +51,17 @@ test('a card can land at the front edge of a rotated fan within the scaled width
   expect(inRoom({ x: 0, z: 17.76 }, 20, 1)).toBe(false);
 });
 
-test('a public seal freezes edits and binds only its two wheels, even with no physical pieces', () => {
-  const seal = { wheel: 'a', other: 'b', inventory: '', opponent: 'Red' };
-  const dial: Dial = { value: 3, seal };
-  const play: WheelPlay = { count: 3, order: [], wheels: { White: dial } };
-  expect(pending(play, 'White')?.first).toBe('White');
-  expect(pending(play, 'Red')?.seal).toBe(seal);
-  expect(pending(play, 'Blue')).toBeUndefined();
-  expect(frozen(dial)).toBe(true);
-  expect(committed(dial, play)).toBe(false);
+test('an opening freezes edits, and only the current battle commits a dial', () => {
+  const play: WheelPlay = { count: 3, order: [], wheels: {} };
+  expect(frozen({ revealed: true })).toBe(true);
   expect(frozen({ opening: false })).toBe(false);
+  expect(committed({ value: 3 }, play)).toBe(false);
   play.battle = { id: 2 };
   expect(committed({ value: 3, battle: 2 }, play)).toBe(true);
   expect(committed({ value: 3, battle: 1 }, play)).toBe(false);
 });
 
-test('the description keeps payment private until reveal and reports interrupted transfers on reload', () => {
+test('the description keeps payment private until reveal and reports a partial payment', () => {
   const dial: Dial = {
     value: 6,
     strength: 5,
@@ -79,9 +74,8 @@ test('the description keeps payment private until reveal and reports interrupted
   expect(description('White', dial)).toBe(instructions);
   dial.revealed = true;
   expect(description('White', dial)).toBe(
-    "Check White's spice case and the bank before settling by hand.\nRemove the pieces and flip to reset."
+    "Check White's spice case and the bank before settling by hand.\nResolve the battle to reset both private wheels."
   );
-  dial.station = 'a';
   dial.payment = { wheel: 'w', status: 'paid' };
   expect(description('White', dial)).toBe(
     'Paid 2 spice to the bank.\nResolve the battle to reset both private wheels.'

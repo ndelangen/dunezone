@@ -15,7 +15,7 @@ type Services = {
   forces: Pick<Kit['forces'], 'identify'>;
 };
 type Side = { seat: number; ready: boolean };
-export type PlanDial = { revealed?: boolean; seal?: object; opening?: object | false; pledge?: object };
+export type PlanDial = { revealed?: boolean; opening?: object | false; pledge?: object };
 export type PlanPlay = {
   previews?: { leaders?: Partial<Record<string, string[]>> };
   battle?: { stage: string; sides: Partial<Record<'left' | 'right', Side>> };
@@ -37,7 +37,7 @@ type Row = {
 };
 
 export function frozen(dial?: PlanDial) {
-  return !!(dial?.revealed || dial?.seal || dial?.opening || dial?.pledge);
+  return !!(dial?.revealed || dial?.opening || dial?.pledge);
 }
 
 const modeCharacters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -251,7 +251,7 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     const row = rowFor(owner);
     row.wheel = wheel;
     row.ink = ink;
-    row.public = !!(dial?.revealed || dial?.seal || dial?.opening);
+    row.public = !!(dial?.revealed || dial?.opening);
     render(row);
   }
 

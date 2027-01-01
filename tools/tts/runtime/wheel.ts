@@ -1,7 +1,6 @@
 import * as motion from './motion';
 import { createWheelControls } from './wheelControls';
 import { createWheelDrop } from './wheelDrop';
-import { createWheelFlips } from './wheelFlips';
 import { createWheelModel } from './wheelModel';
 import { createWheelPaint } from './wheelPaint';
 import { createWheelPayment } from './wheelPayment';
@@ -15,11 +14,10 @@ export function createWheel(services: WheelServices) {
   const model = createWheelModel(services);
   const paint = createWheelPaint(services);
   const station = createWheelStation(services, paint);
-  const payment = createWheelPayment(services, paint, station);
-  const reveal = createWheelReveal(services, paint, station, payment, model.displayFace);
-  const flips = createWheelFlips(services, paint, station, reveal);
-  const controls = createWheelControls(services, paint, station, flips);
-  const { accept, drop } = createWheelDrop(services, paint, station, payment, flips, controls);
+  const payment = createWheelPayment(services);
+  const reveal = createWheelReveal(services, paint, station, model.displayFace);
+  const controls = createWheelControls(services, paint, station);
+  const { accept, drop } = createWheelDrop(services, paint, station, controls);
 
   function resetStation(play: WheelPlay, owner: string, dial: Dial) {
     const face = dial.floating && motion.find(dial.floating);
@@ -68,6 +66,13 @@ export function createWheel(services: WheelServices) {
     if (dial.station && dial.battle !== play.battle?.id) {
       resetStation(play, owner, dial);
     }
+    /* Saves from before the battle panel could hold a wheel flipped open on the map. */
+    const legacy = dial as Dial & { seal?: object };
+    if (legacy.seal || (dial.opening && !dial.opening.home)) {
+      legacy.seal = undefined;
+      dial.opening = false;
+      planPieces.lock(play, owner, false);
+    }
     const spot = dial.opening;
     if (spot && spot.home && !motion.find(spot.wheel)) {
       dial.opening = false;
@@ -75,16 +80,6 @@ export function createWheel(services: WheelServices) {
     }
     if (dial.pledge && dial.pledge.battle !== play.battle?.id) {
       station.ready(play, owner, false);
-    }
-    if (dial.seal && !flips.together(dial.seal)) {
-      flips.withdraw(play, owner, dial, true);
-    }
-    /*
-     * A reload loses native bag callbacks.
-     * Never retry a transfer.
-     */
-    if (dial.payment?.status === 'sending') {
-      dial.payment.status = 'check';
     }
   }
 
@@ -105,7 +100,7 @@ export function createWheel(services: WheelServices) {
       dial = spice.restore(play, owner, dial, station.privateDraft(object, owner));
       play.wheels[owner] = dial;
     }
-    if (dial?.station || !(dial?.revealed || dial?.seal)) {
+    if (dial?.station || !dial?.revealed) {
       controls.pin(object, play);
     }
     if (!dial) {
@@ -171,7 +166,6 @@ export function createWheel(services: WheelServices) {
     number: controls.number,
     tryRotate: controls.tryRotate,
     launch: reveal.launch,
-    rotate: flips.rotate,
     drop,
   };
 }

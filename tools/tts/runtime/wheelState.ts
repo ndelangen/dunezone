@@ -13,8 +13,6 @@ export { frozen } from './plan';
 
 export type Point = { x: number; z: number };
 export type Target = Point & { y: number };
-export type Flip = { wheel: string; other?: string; inventory: string };
-export type Seal = Flip & { opponent: string; other: string };
 export type Pledge = Target & { wheel: string; zone: string; inventory: string; battle?: number; yaw: number };
 export type Opening = Omit<RevealSpot, 'cards'> & {
   sy: number;
@@ -26,15 +24,14 @@ export type Opening = Omit<RevealSpot, 'cards'> & {
   wheel: string;
   opponent?: string;
   inventory?: string;
-  home?: Pledge;
+  home: Pledge;
   closed?: boolean;
-  battleStep?: number;
 };
 export type Spot = Opening & RevealSpot & { lift?: number };
 export type TurnBacks = (this: void, fraction: number) => void;
 export type Piece = PlanPiece;
-export type Payment = {
-  status: 'open' | 'sending' | 'check' | 'manual' | 'paid';
+type Payment = {
+  status: 'check' | 'paid';
   wheel: string;
   step?: number;
 };
@@ -54,7 +51,6 @@ type Bare = {
 };
 export type Dial = (Declaration | Bare) & {
   pledge?: Pledge;
-  seal?: Seal;
   opening?: Opening | false;
   turn?: Spot;
   revealed?: boolean;
@@ -89,7 +85,7 @@ export type WheelServices = Pick<Kit, 'seats' | 'pieces' | 'table' | 'files' | '
     'start' | 'add' | 'owner' | 'list' | 'lock' | 'signature' | 'publish'
   >;
   spice: ReturnType<typeof createBattleSpice>;
-  payments: Pick<ReturnType<typeof createPayments>, 'inBattle' | 'isSpice' | 'battleSeat' | 'home' | 'bank'>;
+  payments: Pick<ReturnType<typeof createPayments>, 'inBattle' | 'isSpice'>;
 };
 
 export function identify(object: GObject) {
@@ -102,22 +98,4 @@ export function display(object: GObject) {
 
 export function committed(dial: Dial | undefined, play: WheelPlay) {
   return !!(dial?.pledge || dial?.opening || (dial?.battle !== undefined && dial.battle === play.battle?.id));
-}
-
-/*
- * Each pair has one seal.
- * An unrelated wheel cannot answer it.
- */
-export function pending(play: WheelPlay, owner: string) {
-  const wheels = play.wheels ?? {};
-  for (const first in wheels) {
-    const dial = wheels[first];
-    if (dial?.seal) {
-      const { seal } = dial;
-      if (first === owner || seal.opponent === owner) {
-        return { first, dial, seal };
-      }
-    }
-  }
-  return undefined;
 }

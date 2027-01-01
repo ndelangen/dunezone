@@ -284,7 +284,7 @@ export function createBattleSpice(
     if (!needsReservation(dial)) {
       return dial;
     }
-    if (dial.opening || dial.seal) {
+    if (dial.opening) {
       return dial;
     }
     if (!hidden && coins(owner).length === 0) {
@@ -311,12 +311,7 @@ export function createBattleSpice(
     if (loose !== undefined) {
       return loose >= cost;
     }
-    const list = coins(owner);
-    const openingAtTable = dial.opening && !dial.opening.home;
-    if (openingAtTable && list.length === 0) {
-      return true;
-    }
-    return canDeposit(list, cost);
+    return canDeposit(coins(owner), cost);
   }
 
   function depositReserved(owner: string, list: GObject[]) {

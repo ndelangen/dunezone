@@ -1,18 +1,15 @@
-import { summary } from './forceDial';
 import * as motion from './motion';
 import { rad } from './revealPose';
 import { vector } from './vector';
 import { distanceSquared, headings } from './wheelGeometry';
 import type { createWheelModel } from './wheelModel';
-import type { WheelPayment } from './wheelPayment';
 import { createWheelRelease } from './wheelRelease';
 import type { Reveal } from './wheelRelease';
 import { identify } from './wheelState';
-import type { Dial, Opening, Paint, Spot, Target, TurnBacks, WheelPlay, WheelServices } from './wheelState';
+import type { Dial, Opening, Paint, Pledge, Spot, Target, TurnBacks, WheelPlay, WheelServices } from './wheelState';
 import type { Station } from './wheelStation';
 
 type Faces = Partial<Record<string, GObject>>;
-export type WheelReveal = ReturnType<typeof createWheelReveal>;
 
 function loading(face: GObject) {
   return !face.isDestroyed() && (face.spawning || face.loading_custom);
@@ -22,10 +19,9 @@ export function createWheelReveal(
   services: WheelServices,
   paint: Paint,
   station: Station,
-  payment: WheelPayment,
   displayFace: ReturnType<typeof createWheelModel>['displayFace']
 ) {
-  const { table, seats, fan, space, plan, planPieces, spice, payments, crestTurnSeconds } = services;
+  const { table, seats, fan, space, plan, planPieces, spice, crestTurnSeconds } = services;
   const release = createWheelRelease(services);
   let session = {};
 
@@ -98,7 +94,7 @@ export function createWheelReveal(
     );
   }
 
-  function check(play: WheelPlay, owner: string, origin: GObject, plans: Reveal[], faces: Faces, atHome: boolean) {
+  function check(play: WheelPlay, owner: string, origin: GObject, plans: Reveal[], faces: Faces) {
     const dial = play.wheels?.[owner];
     const locked = dial?.opening;
     if (!dial || !locked) {
@@ -123,76 +119,61 @@ export function createWheelReveal(
     if (!spice.valid(play, owner, dial)) {
       return false;
     }
-    if (atHome) {
-      const face = faces[owner];
-      if (
-        !face ||
-        face.isDestroyed() ||
-        face.spawning ||
-        face.loading_custom ||
-        face.getGUID() === undefined ||
-        face.getGUID() === ''
-      ) {
-        return false;
-      }
-      const home = locked.home;
-      if (
-        !home ||
-        !locked.closed ||
-        station.privateStation(wheel, owner, home.zone) === undefined ||
-        !wheel.getLock() ||
-        wheel.interactable ||
-        home.battle !== play.battle?.id
-      ) {
-        return false;
-      }
-      if (distanceSquared(wheel.getPosition(), home) > 0.1 ** 2) {
-        return false;
-      }
+    const face = faces[owner];
+    if (
+      !face ||
+      face.isDestroyed() ||
+      face.spawning ||
+      face.loading_custom ||
+      face.getGUID() === undefined ||
+      face.getGUID() === ''
+    ) {
+      return false;
     }
-    return true;
+    const home = locked.home;
+    if (
+      !locked.closed ||
+      station.privateStation(wheel, owner, home.zone) === undefined ||
+      !wheel.getLock() ||
+      wheel.interactable ||
+      home.battle !== play.battle?.id
+    ) {
+      return false;
+    }
+    return distanceSquared(wheel.getPosition(), home) <= 0.1 ** 2;
   }
 
   function positionWheel(wheel: GObject, { spot, dial }: Reveal) {
-    if (spot.home && spot.y > 1.5) {
+    if (spot.y > 1.5) {
       spot.lift = 2.25 * spot.sx;
       dial.turn = spot;
     } else if (spot.opponent) {
-      if (spot.home) {
-        wheel.setPosition(vector(spot.x, spot.y, spot.z));
-      }
+      wheel.setPosition(vector(spot.x, spot.y, spot.z));
       wheel.setRotation(vector(0, spot.yaw, 180));
-      wheel.setLock(spot.home !== undefined);
+      wheel.setLock(true);
     }
     wheel.interactable = !dial.turn;
   }
 
   function presentWheel(play: WheelPlay, entry: Reveal, faces: Faces, valid: boolean) {
-    const { dial, spot, owner, pieces } = entry;
+    const { dial, spot, owner } = entry;
     let wheel = entry.wheel;
     if (!wheel || wheel.isDestroyed()) {
       return;
     }
-    if (spot.home) {
-      dial.station = spot.home.wheel;
-      dial.battle = spot.home.battle;
-      plan.paint(wheel, owner, dial, '');
-      wheel = faces[owner]!;
-      entry.wheel = wheel;
-      spot.wheel = wheel.getGUID();
-      dial.floating = spot.wheel;
-    }
+    dial.station = spot.home.wheel;
+    dial.battle = spot.home.battle;
+    plan.paint(wheel, owner, dial, '');
+    wheel = faces[owner]!;
+    entry.wheel = wheel;
+    spot.wheel = wheel.getGUID();
+    dial.floating = spot.wheel;
     positionWheel(wheel, entry);
     if (!valid) {
       motion.home(wheel, undefined, [0, wheel.getRotation().y, 0]);
     }
-    if (
-      valid &&
-      !spice.pay(play, owner, dial, wheel) &&
-      spot.battleStep !== undefined &&
-      spot.battleStep === play.phaseStep
-    ) {
-      payment.offer(play, wheel, pieces, dial);
+    if (valid) {
+      spice.pay(play, owner, dial, wheel);
     }
     paint(wheel, owner, dial, play);
   }
@@ -203,27 +184,17 @@ export function createWheelReveal(
     dial.revealed = valid;
     if (!valid) {
       spice.refund(play, owner);
-      if (spot.home) {
-        station.release(owner, spot.home.wheel, dial, play, spot.home);
-        return;
-      }
-      planPieces.lock(play, owner, false);
+      station.release(owner, spot.home.wheel, dial, play, spot.home);
+      return;
     }
     presentWheel(play, entry, faces, valid);
     if (valid) {
       release(play, entry);
-      const binding = play.dials?.[owner];
-      if (!spot.home && dial.counts && binding) {
-        printToAll(owner + '   /   ' + summary(binding, dial));
-      }
     }
   }
 
   function prepareFaces(play: WheelPlay, owner: string, spot: Opening) {
     const faces: Faces = {};
-    if (!spot.home) {
-      return faces;
-    }
     faces[owner] = displayFace(owner, spot);
     if (spot.opponent) {
       const other = play.wheels?.[spot.opponent]?.opening;
@@ -245,23 +216,15 @@ export function createWheelReveal(
   /* Validate both inventories inside one callback before publishing either plan. */
   function checkPlans(play: WheelPlay, owner: string, wheel: GObject, spot: Opening, faces: Faces) {
     const plans: Reveal[] = [];
-    let valid = check(play, owner, wheel, plans, faces, !!spot.home);
+    let valid = check(play, owner, wheel, plans, faces);
     if (spot.opponent) {
-      valid = check(play, spot.opponent, wheel, plans, faces, !!spot.home) && valid;
+      valid = check(play, spot.opponent, wheel, plans, faces) && valid;
     }
     if (!valid) {
-      printToAll(
-        spot.home
-          ? 'A battle plan changed. Check your wheels and mark ready again.'
-          : 'A battle plan changed. Check your wheels and flip again.'
-      );
+      printToAll('A battle plan changed. Check your wheels and mark ready again.');
     } else if (!space.arrange(plans, play)) {
       valid = false;
-      printToAll(
-        spot.home
-          ? 'Clear the wheel and card areas, then mark ready again.'
-          : 'The cards need more room. Move the wheels toward the centre and flip again.'
-      );
+      printToAll('Clear the wheel and card areas, then mark ready again.');
     }
     return { valid, plans };
   }
@@ -275,10 +238,6 @@ export function createWheelReveal(
     const faces = prepareFaces(play, owner, spot);
     let attempts = 0;
     wheel.interactable = false;
-    if (spot.opponent && !spot.home) {
-      wheel.setLock(true);
-      wheel.setRotationSmooth(vector(0, spot.yaw, 180), false, true);
-    }
     const disclose = () => {
       if (token !== session || dial.opening !== spot) {
         return;
@@ -299,11 +258,7 @@ export function createWheelReveal(
         show(plans, token, backs);
       }
     };
-    if (spot.home) {
-      Wait.time(disclose, crestTurnSeconds);
-    } else {
-      Wait.frames(disclose, 30);
-    }
+    Wait.time(disclose, crestTurnSeconds);
   }
 
   /* Save the public location and inventory at commitment, even across a reload mid-flip. */
@@ -312,45 +267,35 @@ export function createWheelReveal(
     owner: string,
     dial: Dial,
     play: WheelPlay,
-    opponent?: GObject,
-    target?: Target,
-    opposite?: Target
+    opponent: GObject,
+    target: Target,
+    opposite: Target,
+    home: Pledge
   ) {
-    const inventory = planPieces.signature(play, owner, target ?? dial.seal);
+    const inventory = planPieces.signature(play, owner, target);
     planPieces.lock(play, owner, true);
-    const p = target ?? wheel.getPosition();
     const scale = wheel.getScale();
-    const q = opposite ?? opponent?.getPosition();
     const spot: Opening = {
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      ...headings(p, wheel.getRotation().y, table.publicRadius(seats().length), q, !!target),
+      x: target.x,
+      y: target.y,
+      z: target.z,
+      ...headings(target, wheel.getRotation().y, table.publicRadius(seats().length), opposite, true),
       wheel: wheel.getGUID(),
-      opponent: opponent && identify(opponent)?.owner,
+      opponent: identify(opponent)?.owner,
       sx: scale.x,
       sy: scale.y,
       sz: scale.z,
       inventory,
+      home,
+      closed: true,
     };
     dial.opening = spot;
-    if (target) {
-      plan.hide(wheel);
-      spot.home = dial.pledge;
-      spot.closed = true;
-      dial.pledge = undefined;
-    }
-    if (payments.inBattle(play)) {
-      spot.battleStep = play.phaseStep;
-    }
-    dial.seal = undefined;
+    plan.hide(wheel);
+    dial.pledge = undefined;
     dial.revealed = false;
     play.wheels ??= {};
     play.wheels[owner] = dial;
     paint(wheel, owner, dial);
-    if (!target) {
-      reveal(wheel, owner, dial, play);
-    }
   }
 
   function launch(play: WheelPlay, left: string, right: string, a?: Target, b?: Target, backs?: TurnBacks) {
@@ -369,8 +314,8 @@ export function createWheelReveal(
     if (!first || !second || b.x - a.x < 2.25 * (first.wheel.getScale().x + second.wheel.getScale().x)) {
       return false;
     }
-    commit(first.wheel, left, first.dial, play, second.wheel, a, b);
-    commit(second.wheel, right, second.dial, play, first.wheel, b, a);
+    commit(first.wheel, left, first.dial, play, second.wheel, a, b, first.pledge);
+    commit(second.wheel, right, second.dial, play, first.wheel, b, a, second.pledge);
     reveal(first.wheel, left, first.dial, play, backs);
     return true;
   }
