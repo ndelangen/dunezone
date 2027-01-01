@@ -6,11 +6,13 @@
 import { resolveAsset } from '@shared/media/resolveAsset';
 
 export const STORE = 'https://store.steampowered.com/app/286160/Tabletop_Simulator/';
-export const TABLE_DOWNLOAD = '/downloads/dune-zone.json';
 const WORKSHOP = 'https://steamcommunity.com/sharedfiles/filedetails/?id=';
 export const DISCORD_MOD_GUIDE = `${WORKSHOP}2949968172`;
 
-export type GuideAction = Readonly<{ label: string; href: string; kind: 'download' | 'open' }>;
+/** `href` is left out while the page it opens does not exist yet; `missing` then says why. */
+export type GuideAction = Readonly<
+  { label: string; href: string; missing?: never } | { label: string; href?: never; missing: string }
+>;
 export type GuideStep = Readonly<{ title: string; body: string; actions?: readonly GuideAction[] }>;
 export type GuidePicture = Readonly<{ src: string; alt: string; aspect: number }>;
 export type GuidePart = Readonly<{
@@ -65,12 +67,12 @@ export const GET: readonly GuideStep[] = [
   {
     title: 'Get Steam',
     body: 'Tabletop Simulator is sold on Steam. Make a free account and install the Steam app if you have neither.',
-    actions: [{ label: 'Get Steam', href: 'https://store.steampowered.com/about/', kind: 'open' }],
+    actions: [{ label: 'Get Steam', href: 'https://store.steampowered.com/about/' }],
   },
   {
     title: 'Buy Tabletop Simulator',
     body: 'Search the store for Tabletop Simulator, or open it here. It runs on Windows, macOS and Linux. With friends, look at the 4-pack: it costs less per player.',
-    actions: [{ label: 'Open on Steam', href: STORE, kind: 'open' }],
+    actions: [{ label: 'Open on Steam', href: STORE }],
   },
   { title: 'Install and start it', body: 'Find it in your Steam library, press Install, then Play.' },
 ];
@@ -108,18 +110,14 @@ export const HOST: GuidePart = {
   picture: PICTURES.rulesets,
   steps: [
     {
-      title: 'Download the table',
-      body: 'It is free, and a single file.',
-      actions: [{ label: 'Download the table', href: TABLE_DOWNLOAD, kind: 'download' }],
-    },
-    {
-      title: 'Put it in your Saves folder',
-      body: 'Windows: Documents\\My Games\\Tabletop Simulator\\Saves\nMac: ~/Library/Tabletop Simulator/Saves\nLinux: ~/.local/share/Tabletop Simulator/Saves',
+      title: 'Subscribe to our table',
+      body: 'Press Subscribe on its Steam Workshop page. It is free, and Steam keeps it up to date.',
+      actions: [{ label: 'Open on the Steam Workshop', missing: 'Our table is not on the Workshop yet' }],
     },
     OPEN_A_SERVER,
     {
       title: 'Load the table',
-      body: 'Open Games, then Save & Load, and click Dune Zone. If you are asked about web requests, allow dune.zone.',
+      body: 'Open Games, then Workshop, and click Dune Zone. If you are asked about web requests, allow dune.zone.',
     },
     SHARE,
     {
@@ -140,8 +138,8 @@ export const HOST_MOD: GuidePart = {
       title: 'Subscribe to a mod',
       body: 'Press Subscribe on its Workshop page.',
       actions: [
-        { label: 'GF9 Dune 2nd Edition (Discord Mod)', href: `${WORKSHOP}1972622978`, kind: 'open' },
-        { label: 'DUNE Classic (Larger Board)', href: `${WORKSHOP}3255353069`, kind: 'open' },
+        { label: 'GF9 Dune 2nd Edition (Discord Mod)', href: `${WORKSHOP}1972622978` },
+        { label: 'DUNE Classic (Larger Board)', href: `${WORKSHOP}3255353069` },
       ],
     },
     OPEN_A_SERVER,

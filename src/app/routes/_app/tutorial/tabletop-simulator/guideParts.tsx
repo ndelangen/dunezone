@@ -7,7 +7,7 @@ import { PublishedImage } from '@ui/content/PublishedImage';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { Bullets } from '@ui/list/Bullets';
 import { Card } from '@ui/surface/Card';
-import { ArrowUpRight, BookOpen, Download, GraduationCap, Play, Video } from 'lucide-react';
+import { ArrowUpRight, BookOpen, GraduationCap, Play, Video } from 'lucide-react';
 
 import { DISCORD_MOD_GUIDE } from './guide';
 import type { GuideAction, GuidePicture, GuideStep } from './guide';
@@ -31,13 +31,13 @@ export function StepActions({ actions }: Readonly<{ actions: readonly GuideActio
   return (
     <Group gap="sm">
       {actions.map((action) =>
-        action.kind === 'download' ? (
-          <LabeledAction key={action.href} icon={<Download size={17} />} href={action.href} emphasis="strong">
+        action.href === undefined ? (
+          <LabeledAction key={action.label} icon={<ArrowUpRight size={17} />} disabledReason={action.missing}>
             {action.label}
           </LabeledAction>
         ) : (
           <LabeledAction
-            key={action.href}
+            key={action.label}
             icon={<ArrowUpRight size={17} />}
             href={action.href}
             target="_blank"
