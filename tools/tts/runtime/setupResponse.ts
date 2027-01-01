@@ -30,6 +30,15 @@ function rule(value: unknown) {
   return named(value) && optionalText(value.cover) && optionalFlag(value.ready);
 }
 
+function factionArt(value: Row) {
+  return (
+    optionalText(value.token) &&
+    optionalText(value.emblemObj) &&
+    optionalText(value.color) &&
+    (value.sheet === false || optionalText(value.sheet))
+  );
+}
+
 function faction(value: unknown) {
   if (!named(value)) {
     return false;
@@ -39,10 +48,7 @@ function faction(value: unknown) {
     optionalFlag(value.published) &&
     optionalText(value.familyId) &&
     optionalText(value.variantName) &&
-    optionalText(value.token) &&
-    optionalText(value.emblemObj) &&
-    optionalText(value.color) &&
-    (value.sheet === false || optionalText(value.sheet))
+    factionArt(value)
   );
 }
 
@@ -77,16 +83,25 @@ export function validArtwork(value: Row) {
   );
 }
 
-function validRules(value: Row, supplement: boolean) {
+function slot(value: unknown) {
+  return row(value) && text(value.slot) && asset(value.asset);
+}
+
+function phase(value: unknown) {
+  return row(value) && text(value.id) && text(value.label) && optionalText(value.symbol);
+}
+
+function rulesOptions(value: Row) {
   const modes: readonly unknown[] = BATTLE_DIALING;
   return (
-    rule(value.ruleset) &&
-    ((supplement && value.factions === undefined) || list(value.factions, faction)) &&
-    list(value.slots, (slot) => row(slot) && text(slot.slot) && asset(slot.asset)) &&
-    board(value.board) &&
     (value.defaultStorm == null || asset(value.defaultStorm)) &&
     (value.battleDialing == null || modes.includes(value.battleDialing))
   );
+}
+
+function validRules(value: Row, supplement: boolean) {
+  const factions = supplement && value.factions === undefined ? true : list(value.factions, faction);
+  return factions && rule(value.ruleset) && list(value.slots, slot) && board(value.board) && rulesOptions(value);
 }
 
 /* Validate before the first page installs files, starts the draft or changes the welcome table.
@@ -94,10 +109,7 @@ function validRules(value: Row, supplement: boolean) {
  */
 export function validSetupResponse(path: string, value: Row, supplement = false) {
   if (path === 'catalogue') {
-    return (
-      list(value.rulesets, rule) &&
-      list(value.phases, (phase) => row(phase) && text(phase.id) && text(phase.label) && optionalText(phase.symbol))
-    );
+    return list(value.rulesets, rule) && list(value.phases, phase);
   }
   return !path.startsWith('rulesets/') || validRules(value, supplement);
 }

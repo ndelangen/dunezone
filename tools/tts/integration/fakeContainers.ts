@@ -9,8 +9,12 @@ function pose(piece: FakeObject) {
   return { ...piece.data.Transform };
 }
 
+function isCardOrDeck(piece: FakeObject) {
+  return piece.type === 'Card' || piece.type === 'Deck';
+}
+
 export function addCards(deck: Data, piece: FakeObject, first?: boolean) {
-  if (!(piece.type === 'Card' || piece.type === 'Deck') || piece.isDestroyed()) {
+  if (!isCardOrDeck(piece) || piece.isDestroyed()) {
     throw new Error('Only a live card or deck can join a deck.');
   }
   const data = piece.data;
@@ -48,32 +52,49 @@ function splitTile(d: Data) {
   return data;
 }
 
-function takeMember(o: FakeObject, params: Data, respawn: Spawn) {
-  const d: Data = o.data;
-  const infinite = o.type === 'Infinite';
-  if (infinite && (params.index !== undefined || params.guid !== undefined)) {
+function template(bag: Data, params: Data) {
+  if (params.index !== undefined || params.guid !== undefined) {
     throw new Error('An infinite bag only hands out its template.');
   }
-  const members = d.ContainedObjects as Data[];
-  const i = members.findIndex(
-    (member, index) =>
-      (params.guid === undefined || member.GUID === params.guid) &&
-      (params.index === undefined || params.index === index)
-  );
-  if (i < 0) {
-    throw new Error(`Missing piece in ${d.Nickname}`);
+  const member = bag.ContainedObjects[0];
+  if (!member) {
+    throw new Error(`Missing piece in ${bag.Nickname}`);
   }
-  const data = infinite ? copy(members[i]!) : members.splice(i, 1)[0]!;
-  if (o.type === 'Deck') {
-    d.DeckIDs?.splice(i, 1);
-    if (members.length === 1) {
-      const last = members.pop()!;
-      last.Transform = pose(o);
-      o.remainder = respawn({ data: last });
-      o.destruct();
-    }
-  }
+  return copy(member) as Data;
+}
 
+function memberIndex(members: Data[], params: Data) {
+  return members.findIndex((member, index) => {
+    if (params.index !== undefined && params.index !== index) {
+      return false;
+    }
+    return params.guid === undefined || member.GUID === params.guid;
+  });
+}
+
+function removeDeckCard(deck: FakeObject, members: Data[], index: number, respawn: Spawn) {
+  deck.data.DeckIDs?.splice(index, 1);
+  if (members.length === 1) {
+    const last = members.pop()!;
+    last.Transform = pose(deck);
+    deck.remainder = respawn({ data: last });
+    deck.destruct();
+  }
+}
+
+function takeMember(o: FakeObject, params: Data, respawn: Spawn) {
+  if (o.type === 'Infinite') {
+    return template(o.data, params);
+  }
+  const members: Data[] = o.data.ContainedObjects;
+  const i = memberIndex(members, params);
+  if (i < 0) {
+    throw new Error(`Missing piece in ${o.data.Nickname}`);
+  }
+  const data = members.splice(i, 1)[0]!;
+  if (o.type === 'Deck') {
+    removeDeckCard(o, members, i, respawn);
+  }
   return data;
 }
 
@@ -146,7 +167,7 @@ export function containerActions(o: FakeObject, nextGUID: () => string, respawn:
       return piece;
     },
     putObject: (piece: FakeObject) => {
-      if (o.type === 'Card' || o.type === 'Deck') {
+      if (isCardOrDeck(o)) {
         return stackCards(o, piece, respawn);
       }
       if (d.Name === 'Custom_Tile' || d.Name === 'Custom_Tile_Stack') {
