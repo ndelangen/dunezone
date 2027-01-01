@@ -15,7 +15,7 @@ export const COLORS = 'White Red Orange Green Blue Purple Yellow Teal Brown Pink
   ' '
 );
 
-function axes(v: Vec): [number, number, number] {
+export function axes(v: Vec): [number, number, number] {
   if (Array.isArray(v)) {
     return [v[0]!, v[1]!, v[2]!];
   }
