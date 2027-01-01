@@ -9,7 +9,7 @@ const meta = testingPreview.meta({
   args: { path: '/tutorial/tabletop-simulator' },
 });
 
-/** The page says its video is still to come, and the second hosting tab opens the steps for a community mod. */
+/** The page says its video and our table are still to come, and the second hosting tab opens the steps for a community mod. */
 export const HostAnotherMod = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
@@ -17,6 +17,7 @@ export const HostAnotherMod = meta.story({
       page.findByRole('heading', { name: 'Dune in Tabletop Simulator', level: 1 }, { timeout: 30_000 })
     ).resolves.toBeVisible();
     await expect(page.getByText('Video coming later')).toBeVisible();
+    await expect(page.getByText('To be released soon')).toBeVisible();
     await userEvent.click(page.getByRole('tab', { name: 'Host another mod' }));
     await expect(page.findByRole('link', { name: 'GF9 Dune 2nd Edition (opens in a new tab)' })).resolves.toBeVisible();
   },

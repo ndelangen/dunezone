@@ -116,23 +116,17 @@ function TabletopSimulatorGuide() {
 function StepActions({ actions }: Readonly<{ actions: readonly GuideAction[] }>) {
   return (
     <Group component="span" gap="sm">
-      {actions.map((action) =>
-        action.href === undefined ? (
-          <LabeledAction key={action.label} icon={<ArrowUpRight size={17} />} disabledReason={action.missing}>
-            {action.label}
-          </LabeledAction>
-        ) : (
-          <LabeledAction
-            key={action.label}
-            icon={<ArrowUpRight size={17} />}
-            href={action.href}
-            target="_blank"
-            rel="noopener"
-          >
-            {action.label}
-          </LabeledAction>
-        )
-      )}
+      {actions.map((action) => (
+        <LabeledAction
+          key={action.label}
+          icon={<ArrowUpRight size={17} />}
+          href={action.href}
+          target="_blank"
+          rel="noopener"
+        >
+          {action.label}
+        </LabeledAction>
+      ))}
     </Group>
   );
 }
@@ -267,6 +261,11 @@ function PartPanel({ part }: Readonly<{ part: GuidePart }>) {
       <AsymmetricSplitLayout narrowFallback="hide">
         <AsymmetricSplitLayout.Wide>
           <Stack gap="lg">
+            {part.soon ? (
+              <Group>
+                <StatusBadge tone="pending">{part.soon}</StatusBadge>
+              </Group>
+            ) : null}
             <Text>{part.lede}</Text>
             <StepList steps={part.steps} />
           </Stack>

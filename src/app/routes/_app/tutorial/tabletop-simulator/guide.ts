@@ -9,10 +9,7 @@ const STORE = 'https://store.steampowered.com/app/286160/Tabletop_Simulator/';
 const WORKSHOP = 'https://steamcommunity.com/sharedfiles/filedetails/?id=';
 export const DISCORD_MOD_GUIDE = `${WORKSHOP}2949968172`;
 
-/** `href` is left out while the page it opens does not exist yet; `missing` then says why. */
-export type GuideAction = Readonly<
-  { label: string; href: string; missing?: never } | { label: string; href?: never; missing: string }
->;
+export type GuideAction = Readonly<{ label: string; href: string }>;
 export type GuideStep = Readonly<{ title: string; body: string; actions?: readonly GuideAction[] }>;
 export type GuidePicture = Readonly<{ src: string; alt: string; aspect: number }>;
 export type GuidePart = Readonly<{
@@ -20,6 +17,8 @@ export type GuidePart = Readonly<{
   title: string;
   /** The tab's short name. */
   tab: string;
+  /** Said above the lede while the table is not out yet. */
+  soon?: string;
   lede: string;
   picture: GuidePicture;
   steps: readonly GuideStep[];
@@ -87,13 +86,13 @@ const HOST: GuidePart = {
   id: 'host',
   title: 'Host the Dune Zone table',
   tab: 'Host Dune Zone',
-  lede: 'Our own table. It loads the rulesets and factions published here on Dune Zone.',
+  soon: 'To be released soon',
+  lede: 'Our own table, with every ruleset and faction published here on Dune Zone.',
   picture: PICTURES.rulesets,
   steps: [
     {
       title: 'Subscribe to our table',
-      body: 'Press Subscribe on its Steam Workshop page. It is free, and Steam keeps it up to date.',
-      actions: [{ label: 'Open on the Steam Workshop', missing: 'Our table is not on the Workshop yet' }],
+      body: 'It is coming to the Steam Workshop, and we will link it here. Press Subscribe on its page: it is free, and Steam keeps it up to date.',
     },
     OPEN_A_SERVER,
     {
