@@ -153,7 +153,7 @@ function discoveryStock(...keys: string[]) {
     back: `/published/discs/${i}.back/token.jpg`,
   }));
   const supply = { asset: { type: 'bundle' }, members };
-  const shared = {};
+  const shared: Data[] = [];
   const plan: Data[] = [];
   const { Discoveries, Pieces } = s.modules();
   Discoveries.collect(shared, Pieces.asset(supply), supply, 'discovery');
