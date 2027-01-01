@@ -649,12 +649,7 @@ export function createOpening(services: Services) {
     }
     /* The medallion stays locked here, but TTS still reports the turn key. Turning skips the choices as on other steps. */
     if (step?.kind === 'storm' && hasOpening(play)) {
-      if (flip === oldFlip) {
-        placeStorm(play, color);
-      } else {
-        firstStorm.again(play, color);
-      }
-      return;
+      return flip === oldFlip ? placeStorm(play, color) : firstStorm.again(play, color);
     }
     if (!step) {
       if (weather(play)) {

@@ -209,9 +209,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     let drawn = 0;
     let total = 0;
     for (const entry of round.choices ?? [{ value: undefined }, { value: undefined }]) {
-      if (entry.value === undefined) {
-        drawn++;
-      }
+      drawn += entry.value === undefined ? 1 : 0;
       total += entry.value ?? random(0, 20);
     }
     const committed = round;
