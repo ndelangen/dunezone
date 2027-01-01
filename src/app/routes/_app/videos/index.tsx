@@ -18,14 +18,13 @@ import { PageLayout } from '@ui/layout/PageLayout';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowRight, ShieldCheck, Users, Video as VideoIcon } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 
 import { useVideoCategory, useVideoShelves } from '@db/videos';
 import type { Video } from '@db/videos';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
-import { Invitation } from '@app/widgets/video/Invitation';
 import {
   CategoryIcon,
   CategoryMark,
@@ -70,17 +69,29 @@ function ShelvesPage() {
             title="Videos"
             subtitle="Dune on screen"
             lede="Learn the game, study it, and watch whole games being played. Posted by the community from YouTube and Twitch."
+            action={<HeaderActions />}
           />
         </Stack>
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">
           <Shelves />
-          <Invitations />
           <ReviewLink />
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+/* In the header, as on the other catalogues: who to subscribe to, and the way to post a video. */
+function HeaderActions() {
+  return (
+    <Group justify="center">
+      <LabeledAction icon={<Users size={16} />} renderRoot={(props) => <Link {...props} to="/videos/channels" />}>
+        People to subscribe to
+      </LabeledAction>
+      <CallToAction renderRoot={(props) => <Link {...props} to="/videos/suggest" />}>Post a video</CallToAction>
+    </Group>
   );
 }
 
@@ -93,46 +104,6 @@ function ReviewLink() {
       </LabeledAction>
     </Group>
   ) : null;
-}
-
-/* Under the shelves: who to subscribe to, and the way to post a video that is not here yet. */
-function Invitations() {
-  return (
-    <>
-      <Invitation
-        label="People to subscribe to"
-        icon={<Users />}
-        title="Want the next one as it comes out?"
-        action={
-          <LabeledAction
-            emphasis="strong"
-            icon={<ArrowRight size={17} />}
-            renderRoot={(props) => <Link {...props} to="/videos/channels" />}
-          >
-            People to subscribe to
-          </LabeledAction>
-        }
-      >
-        These channels stream and post videos about Dune.
-      </Invitation>
-      <Invitation
-        label="Suggest a video"
-        icon={<VideoIcon />}
-        title="Know a video that belongs here?"
-        action={
-          <LabeledAction
-            emphasis="strong"
-            icon={<ArrowRight size={17} />}
-            renderRoot={(props) => <Link {...props} to="/videos/suggest" />}
-          >
-            Post a video
-          </LabeledAction>
-        }
-      >
-        Paste its YouTube or Twitch link, your own or someone else's, and it shows here right away.
-      </Invitation>
-    </>
-  );
 }
 
 const seeAll = (category: (typeof CATEGORIES)[number], total: number, more = false) => (
@@ -327,7 +298,7 @@ function NoVideos({ label, posted }: Readonly<{ label: string; posted: number }>
   return (
     <Surface padding="xl">
       {posted === 0 ? (
-        <EmptyResults title={`No ${label.toLowerCase()} yet`}>Post the first one below.</EmptyResults>
+        <EmptyResults title={`No ${label.toLowerCase()} yet`}>Post the first one.</EmptyResults>
       ) : (
         <EmptyResults title="No video matches">Try fewer words, another language or another source.</EmptyResults>
       )}
@@ -392,6 +363,7 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
           title={category.label}
           breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
           lede={category.about}
+          action={<HeaderActions />}
         />
       </PageLayout.Header>
       <PageLayout.Toolbar>
@@ -400,7 +372,6 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
       <PageLayout.Content>
         <Stack gap="lg">
           <CategoryVideos label={category.label} list={list} refine={refine} />
-          <Invitations />
         </Stack>
       </PageLayout.Content>
     </PageLayout>

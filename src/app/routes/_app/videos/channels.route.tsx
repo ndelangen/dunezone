@@ -11,20 +11,19 @@ import { NameDisc } from '@ui/content/NameDisc';
 import { Pending } from '@ui/content/Pending';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
+import { CallToAction } from '@ui/control/CallToAction';
 import { IconAction } from '@ui/control/IconAction';
-import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { EntityLinkList } from '@ui/list/EntityLinkList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
-import { ArrowRight, ExternalLink, Languages, Pencil, UserPlus } from 'lucide-react';
+import { ExternalLink, Languages, Pencil } from 'lucide-react';
 import { useId } from 'react';
 
 import { useVideoChannels } from '@db/videoChannels';
 import type { Channel } from '@db/videoChannels';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
-import { Invitation } from '@app/widgets/video/Invitation';
 import { AwaitingReview } from '@app/widgets/video/videoParts';
 import { CATEGORIES, sourceName } from '@app/widgets/video/videoWords';
 
@@ -199,27 +198,16 @@ function ChannelsPage() {
           title="People to subscribe to"
           breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
           lede="They stream and post videos about Dune."
+          action={
+            <CallToAction renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}>
+              Add a channel
+            </CallToAction>
+          }
         />
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">
           <Channels />
-          <Invitation
-            label="Add a channel"
-            icon={<UserPlus />}
-            title="Missing someone?"
-            action={
-              <LabeledAction
-                emphasis="strong"
-                icon={<ArrowRight size={17} />}
-                renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}
-              >
-                Add a channel
-              </LabeledAction>
-            }
-          >
-            Paste the address of a YouTube or Twitch channel, your own or someone else's, and it shows here right away.
-          </Invitation>
         </Stack>
       </PageLayout.Content>
     </PageLayout>
