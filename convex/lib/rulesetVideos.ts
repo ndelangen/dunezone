@@ -5,7 +5,7 @@ import { videoTagReader } from './videoTags';
 
 /* How many of the newest teachings a Ruleset's page considers, and how many it shows before its link to the rest. */
 const TEACHINGS_READ = 200;
-const TEACHINGS_SHOWN = 4;
+const TEACHINGS_SHOWN = 12;
 
 /**
  * The videos that teach a Ruleset, latest recording first, for its page.
