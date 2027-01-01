@@ -79,6 +79,11 @@ export function mount(xml: string, ids?: string[] | false, assets?: CustomAsset[
   }
 }
 
+/* A reload in TTS runs the script again and forgets its panels. Tests keep the module loaded. */
+export function forget() {
+  current = {};
+}
+
 export function clear() {
   current = {};
   UI.setXml('', []);

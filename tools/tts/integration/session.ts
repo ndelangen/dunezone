@@ -2,7 +2,13 @@
  * Runs a whole Dune Zone session from the TypeScript source on the fake table. A load creates a
  * fresh session, as TTS does when it runs the save's script again, and then calls onLoad.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { extname } from 'node:path';
+
 import { host, starterOptions } from '../build';
+import { forget as forgetFlights } from '../runtime/motion';
+import { forget as forgetPanels } from '../runtime/prompt';
 import { createSession } from '../runtime/session';
 import { smokeCatalogue } from '../scenarios/catalogue';
 import { createFakeTable } from './fakeTable';
@@ -14,6 +20,20 @@ let options: ReturnType<typeof starterOptions> | undefined;
 function sessionOptions() {
   options ??= starterOptions();
   return options;
+}
+
+const urls = new Map<string, string>();
+
+/** The published address of a file in public/, named by its hash, as the starter links it. */
+export function staticUrl(path: string) {
+  let url = urls.get(path);
+  if (!url) {
+    const file = new URL(`../../../public/${path.replace(/^\//, '')}`, import.meta.url);
+    const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
+    url = `https://dune.zone/published/files/${digest}${extname(path)}`;
+    urls.set(path, url);
+  }
+  return url;
 }
 
 /** A fresh copy of the fixture catalogue. A test can change any nested response. */
@@ -43,6 +63,9 @@ export function createTestSession(fixtures: Data = responses(), extra: Partial<F
   /* Runs the script again, as a reload does. The caller then decides when onLoad runs. */
   function start() {
     table.globals.clearContextMenu();
+    /* The modules stay loaded between sessions, so drop what a fresh script would not know. */
+    forgetFlights();
+    forgetPanels();
     const before = new Set(Object.keys(g));
     current = createSession({ ...sessionOptions(), unicode, math: { random: table.random } } as Parameters<
       typeof createSession
