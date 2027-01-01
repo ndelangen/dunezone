@@ -667,6 +667,88 @@ jobs:
       - name: Record this build pass for runs on the same inputs
         uses: ./.github/actions/record-pass
 
+  # Tabletop Simulator loads each model by the hash of its bytes, so a model a Mac builds must match the one
+  # the Linux deploy publishes, or a table built on the Mac names files the server does not have. This builds
+  # every model on both systems and model_parity_compare compares them byte for byte. It reruns only when a
+  # file the model build reads changes (scripts/tts/modelInputs.ts).
+  model_parity:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    if: ${{ !inputs.hosted_only && !inputs.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pinned like hosted_play_webgpu, because the system libraries come with the image.
+        os: [ubuntu-26.04, macos-26]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A reused pass restores the hash list that run recorded, so the comparison still has both systems.
+      - name: Reuse an earlier model build on the same inputs
+        id: prior
+        uses: ./.github/actions/prior-pass
+        with:
+          job: model_parity
+          record: model_parity-${{ matrix.os }}
+      - if: steps.prior.outputs.reuse != 'true'
+        uses: ./.github/actions/setup
+      # The battle wheel reads the paper texture generate:images encodes.
+      - if: steps.prior.outputs.reuse != 'true'
+        uses: ./.github/actions/generated-images
+      - name: Generate OBJ pieces
+        if: steps.prior.outputs.reuse != 'true'
+        run: bun run generate:objs
+      - name: Hash every model
+        if: steps.prior.outputs.reuse != 'true'
+        env:
+          LC_ALL: C
+        run: |
+          set -euo pipefail
+          mkdir -p test-results
+          (cd public/obj && find . -type f -print0 | sort -z | xargs -0 shasum -a 256) > "test-results/models-${{ matrix.os }}.sha256"
+          wc -l < "test-results/models-${{ matrix.os }}.sha256"
+      - name: Keep the hashes for the comparison
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: models-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+          path: test-results/models-${{ matrix.os }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record this model build for runs on the same inputs
+        uses: ./.github/actions/record-pass
+        with:
+          files: test-results/models-${{ matrix.os }}.sha256
+
+  model_parity_compare:
+    needs: model_parity
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    if: ${{ !inputs.hosted_only && !inputs.draft }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: models-${{ github.run_id }}-${{ github.run_attempt }}-*
+          merge-multiple: true
+          path: models
+        env:
+          # v8.0.2 (the latest) prints Node's Buffer() deprecation on every download (actions/download-artifact#484).
+          NODE_OPTIONS: --disable-warning=DEP0005
+      - name: Require the same bytes on macOS and Linux
+        run: |
+          set -euo pipefail
+          if diff -u models/models-ubuntu-26.04.sha256 models/models-macos-26.sha256 > models/differences.txt; then
+            echo "All $(wc -l < models/models-ubuntu-26.04.sha256) models are byte for byte the same on macOS and Linux." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          count="$(grep -c '^+[0-9a-f]' models/differences.txt || true)"
+          head -n 200 models/differences.txt
+          echo "::error::$count models differ between macOS and Linux. A Mac would build table files the deploy never publishes. Look for maths or a library that is not portable in scripts/generate-objs.ts and what it imports (scripts/tts/portableMath.ts covers Math)."
+          exit 1
+
   publisher_release:
     runs-on: ubuntu-26.04
     timeout-minutes: 15

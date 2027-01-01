@@ -334,7 +334,7 @@ from the last daily run that checked this commit or from the pull request that m
 that merge was up to date and its diff reached the closure. A red daily run opens or extends one
 issue labelled `hosted-play-daily`.
 Every other verify job but `lint` (`test`, `generate_and_build`, `browser_checks`, `game_release`,
-`publisher_release`, each story shard and each e2e shard) reuses an earlier pass instead of skipping on a diff. Each one hashes the git blobs of the files it
+`publisher_release`, each story shard, each e2e shard and each `model_parity` system) reuses an earlier pass instead of skipping on a diff. Each one hashes the git blobs of the files it
 reads, as
 [`scripts/lib/ci-job-inputs.ts`](../scripts/lib/ci-job-inputs.ts) lists them, and its last step
 uploads a `ci-pass-*` record named by that hash, holding its coverage report. On a pull request, a

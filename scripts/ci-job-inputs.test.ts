@@ -56,6 +56,7 @@ const ENTRY_POINTS: Record<ReusableJob, () => string[]> = {
     'scripts/verify-vectors.ts',
     'scripts/test-local-convex-isolation.ts',
   ],
+  model_parity: () => ['scripts/generate-objs.ts'],
   /* It excludes nothing but what no job reads, so the script tests stand in for the suite. */
   test: () => [...tracked(/^scripts\/.*\.test\.ts$/u), ...ROOT_CONFIGURATION],
   browser_checks: () => [
@@ -117,6 +118,22 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
   generate_and_build: {
     reads: ['src/app/ui/control/Button.tsx', 'media/vector/icon/drup.svg', 'docker-compose.convex-local.yml'],
     skips: ['src/app/ui/control/Button.stories.tsx', 'convex/rulebooks.test.ts', 'e2e/profile-edit.spec.ts'],
+  },
+  model_parity: {
+    reads: [
+      'scripts/tts/bidDial.ts',
+      'src/shared/svgToObj.ts',
+      'media/vector/icon/drup.svg',
+      'public/font/advokat-modern.woff',
+      'media/raster.lock.json',
+      '.github/workflows/reusable-verify.yml',
+    ],
+    skips: [
+      'scripts/tts/bidDial.test.ts',
+      'src/app/ui/control/Button.tsx',
+      'tools/tts/runtime/motion.ts',
+      'docs/deployment.md',
+    ],
   },
   test: {
     reads: [
