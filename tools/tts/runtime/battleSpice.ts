@@ -284,7 +284,7 @@ export function createBattleSpice(
     if (!needsReservation(dial)) {
       return dial;
     }
-    if (dial.opening || dial.seal) {
+    if (dial.opening) {
       return dial;
     }
     if (!hidden && coins(owner).length === 0) {
@@ -311,12 +311,7 @@ export function createBattleSpice(
     if (loose !== undefined) {
       return loose >= cost;
     }
-    const list = coins(owner);
-    const openingAtTable = dial.opening && !dial.opening.home;
-    if (openingAtTable && list.length === 0) {
-      return true;
-    }
-    return canDeposit(list, cost);
+    return canDeposit(coins(owner), cost);
   }
 
   function depositReserved(owner: string, list: GObject[]) {
@@ -332,7 +327,7 @@ export function createBattleSpice(
     return paid;
   }
 
-  /* Record exactly what the bank took so a later crest action cannot charge twice. */
+  /* Record exactly what the bank took. A shortfall asks the players to settle by hand. */
   function pay(play: Play, owner: string, dial: Dial, wheel: GObject) {
     const list = coins(owner);
     if (list.length === 0) {

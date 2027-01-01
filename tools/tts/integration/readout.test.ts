@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { parseXml } from './auction';
 import { createBattleTable } from './battle';
 import type { BattleTable } from './battle';
+import { createBattleStage } from './battleStage';
+import type { BattleStage } from './battleStage';
 import type { Data, FakeObject } from './fakeTable';
 import { responses, staticUrl } from './session';
 
@@ -26,6 +28,7 @@ function factions() {
 }
 
 let t: BattleTable;
+let b: BattleStage;
 let wheel: FakeObject;
 let rim: string;
 /* Record spawns too. A temporary copy of a private selection would still give it away. */
@@ -34,6 +37,7 @@ let delayed: string | undefined;
 
 beforeEach(() => {
   t = createBattleTable('advanced', false, factions());
+  b = createBattleStage(t);
   wheel = t.wheel;
   /* TTS exposes the saved child mesh as an attachment. The fake only registers children added through addAttachment. */
   const child = wheel.data.ChildObjects[0] as Data;
@@ -76,13 +80,45 @@ function dial(index: number, count = 1, owner: PlayerColor = 'White') {
 const attachments = (piece: FakeObject) =>
   (Object.values(piece.getAttachments() as Data) as Data[]).map((a) => [a.gm_notes, a.url] as [string, string]);
 const sorted = <T>(list: T[]) => [...list].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+const display = (owner: PlayerColor = 'White') => t.s.find(`dz:reveal:${owner}:advanced`);
+const displays = (owner: PlayerColor = 'White') =>
+  t.s.objects().filter((o) => o.getGMNotes() === `dz:reveal:${owner}:advanced`);
 
-function expectFaces(indices: number[] = [], loose: string[] = []) {
-  const expected: [string, string][] = [['dz:wheel-rim', rim]];
-  for (const i of indices) {
-    expected.push([`dz:readout:White:${i}`, t.s.find(`dz:dial:White:${i}`).data.CustomImage.ImageURL]);
+/* Both sides claim and mark ready on the battle panel. The countdown then reveals both plans. */
+function ready() {
+  b.claim();
+  b.flip('left');
+  b.flip('right', 'Red', 0);
+  expect(t.state().battle.stage).toBe('countdown');
+}
+
+/* Runs the clock until the plans are committed, before the crests turn to disclose them. */
+function launch() {
+  ready();
+  while (!t.state().wheels.White.opening) {
+    t.s.flush(1);
   }
-  expect(sorted(attachments(wheel))).toEqual(sorted(expected));
+}
+
+function reveal(duration?: number) {
+  launch();
+  t.s.flush(duration);
+  return display();
+}
+
+function resolve() {
+  b.flip('control');
+  t.s.flush();
+  expect(t.state().battle).toBeUndefined();
+}
+
+/* The private wheel keeps only its rim. The printed faces belong to the public display. */
+function expectFaces(piece: FakeObject | undefined, indices: number[] = [], loose: string[] = []) {
+  expect(attachments(wheel)).toEqual([['dz:wheel-rim', rim]]);
+  const expected = indices.map(
+    (i) => [`dz:readout:White:${i}`, t.s.find(`dz:dial:White:${i}`).data.CustomImage.ImageURL] as [string, string]
+  );
+  expect(piece ? sorted(attachments(piece)) : []).toEqual(sorted(expected));
   const waiting = t.s
     .objects()
     .map((o) => o.getGMNotes() as string)
@@ -91,41 +127,33 @@ function expectFaces(indices: number[] = [], loose: string[] = []) {
 }
 
 test("only the reveal prints each player's faces", () => {
-  const other = t.s.find('dz:wheel:Red:advanced');
-  const redHome = other.getPosition();
-  wheel.setPosition([-redHome.x, redHome.y, -redHome.z]);
-  wheel.zones = [t.private];
   dial(2, 3);
   dial(4);
   dial(0, 2);
   dial(1, 1, 'Red');
-  t.s.flip(wheel);
-  expectFaces();
-  wheel.zones = [];
-  wheel.setPosition([0, 0.9, 0]);
-  other.setPosition([5, 0.9, 0]);
-  t.s.flip(wheel);
-  reload();
-  expect(wheel.xml).toContain('>SEALED<');
   expect(wheel.data.Description).not.toContain('Scout');
-  t.s.rotate(other, 0, true, 'Red', 1);
+  launch();
   expect(prints).toHaveLength(0);
-  expectFaces();
+  expectFaces(undefined);
   t.s.flush();
-  expectFaces([2, 4]);
-  expect(wheel.data.Description).toContain('3 Scout (back)');
+  const face = display();
+  expectFaces(face, [2, 4]);
+  expect(prints.sort()).toEqual(['dz:readout:Red:1', 'dz:readout:White:2', 'dz:readout:White:4']);
+  expect(face.data.Description).toContain('3 Scout (back)');
   /* Only the total strength. */
-  expect((wheel.xml as string).split('>3<')).toHaveLength(2);
-  expect(wheel.xml).toContain('>2/3<');
-  const label = [...parseXml(wheel.xml).querySelectorAll('Text')].find((node) => node.textContent === 'supported')!;
+  expect((face.xml as string).split('>3<')).toHaveLength(2);
+  expect(face.xml).toContain('>2/3<');
+  const label = [...parseXml(face.xml).querySelectorAll('Text')].find((node) => node.textContent === 'supported')!;
   expect(label.getAttribute('fontSize')).toBe('34');
   expect(label.getAttribute('position')!.split(' ')[0]).toBe('80');
-  expect(attachments(other)).toEqual([['dz:readout:Red:1', t.s.find('dz:dial:Red:1').data.CustomImage.ImageURL]]);
-  t.s.flip(wheel);
-  expectFaces();
-  expect(wheel.xml).toBe('');
+  expect(attachments(display('Red'))).toEqual([
+    ['dz:readout:Red:1', t.s.find('dz:dial:Red:1').data.CustomImage.ImageURL],
+  ]);
+  resolve();
+  expect(displays()).toHaveLength(0);
+  expect(displays('Red')).toHaveLength(0);
+  expectFaces(undefined);
   expect(wheel.data.Description).not.toContain('Scout');
-  expect(attachments(other)).toHaveLength(1);
 });
 
 test('a selected leader stays physical beside the private troop readout', () => {
@@ -153,49 +181,51 @@ function partialReveal() {
   dial(2);
   dial(3);
   delayed = 'dz:readout:White:2';
-  t.s.flip(wheel, 60);
-  expectFaces([1, 3], [delayed]);
+  const face = reveal(60);
+  expectFaces(face, [1, 3], [delayed]);
   expect(t.s.find(delayed).getPosition().y).toBe(-2);
   delayed = undefined;
+  return face;
 }
 
 test('a reload rebuilds only the missing print', () => {
   partialReveal();
   reload();
-  expectFaces([1, 2, 3]);
-  expect(prints).toHaveLength(4);
-  expect(prints[3]).toBe('dz:readout:White:2');
+  expectFaces(display(), [1, 2, 3]);
+  const count = prints.length;
+  expect(prints.at(-1)).toBe('dz:readout:White:2');
   reload();
-  expectFaces([1, 2, 3]);
-  expect(prints).toHaveLength(4);
-  t.s.flip(wheel);
-  expectFaces();
+  expectFaces(display(), [1, 2, 3]);
+  expect(prints).toHaveLength(count);
+  resolve();
+  expectFaces(undefined);
 });
 
 test('a late print cannot join a new plan', () => {
   partialReveal();
-  t.s.flip(wheel, 0);
+  resolve();
   dial(4);
-  t.s.flip(wheel);
-  expectFaces([4]);
+  expectFaces(reveal(), [4]);
 });
 
 test('a reset discards a late print', () => {
   partialReveal();
-  t.s.flip(wheel);
-  expectFaces();
+  resolve();
+  expectFaces(undefined);
   reload();
-  expectFaces();
+  expectFaces(undefined);
 });
 
-test('a reload during the flip finishes the reveal once', () => {
+test('a reload during the reveal finishes it once', () => {
   t.plan();
-  t.s.flip(wheel, 1);
+  launch();
   expect(t.state().wheels.White.opening).toBeTruthy();
-  expectFaces();
+  expect(prints).toHaveLength(0);
   reload();
-  expectFaces([1]);
-  expect(prints).toHaveLength(1);
+  t.s.flush();
+  expect(displays()).toHaveLength(1);
+  expectFaces(display(), [1]);
+  expect(prints.filter((tag) => tag.startsWith('dz:readout:White:'))).toEqual(['dz:readout:White:1']);
 });
 
 test('four faces show separate counts and support on the wheel', () => {
@@ -209,14 +239,14 @@ test('four faces show separate counts and support on the wheel', () => {
   const fractions = [...ui.querySelectorAll('Text')].filter((node) => node.textContent!.includes('/'));
   expect(fractions.length).toBeGreaterThan(0);
   expect(fractions.every((node) => node.getAttribute('position')!.startsWith('-80 '))).toBe(true);
-  t.s.flip(wheel);
-  expectFaces([1, 2, 3, 4]);
-  expect(wheel.xml).not.toContain('>7 troops<');
+  const face = reveal();
+  expectFaces(face, [1, 2, 3, 4]);
+  expect(face.xml).not.toContain('>7 troops<');
   for (const name of ['2 Guard', '1 Scout (back)', '3 Ranger', '1 Pilot']) {
-    expect(wheel.data.Description).toContain(name);
+    expect(face.data.Description).toContain(name);
   }
   reload();
-  expectFaces([1, 2, 3, 4]);
+  expectFaces(display(), [1, 2, 3, 4]);
 });
 
 test('five faces keep the breakdown in the revealed wheel description', () => {
@@ -225,8 +255,8 @@ test('five faces keep the breakdown in the revealed wheel description', () => {
   }
   expect(wheel.xml).toContain('>5 troops<');
   expect(wheel.data.Description).not.toContain('Warden');
-  t.s.flip(wheel);
-  expect(wheel.xml).toContain('>5 troops<');
-  expect(wheel.data.Description).toContain('1 Warden');
-  expectFaces();
+  const face = reveal();
+  expect(face.xml).toContain('>5 troops<');
+  expect(face.data.Description).toContain('1 Warden');
+  expectFaces(face);
 });

@@ -401,6 +401,11 @@ function find(name)
     error("Missing object " .. name)
 end
 function rotate(o, spin, flip, color, duration)
+    -- Real TTS sends no rotate events for Q, E or F over a locked object.
+    if o.getLock() then
+        flush(duration)
+        return
+    end
     local old = o.getRotation()
     local yaw, face = old.y + spin, flip and 180 - old.z or old.z
     if tryObjectRotate(o, yaw, face, color, old.y, old.z) then
@@ -437,15 +442,16 @@ def plan_battle(game, lua, token):
     assert wheel.data.ChildObjects[2].CustomMesh.DiffuseURL
     assert not game.tryObjectEnterContainer(wheel, token)
     wheel.zones = lua.table(privacy["White"])
-    game.turn(wheel, 15, "Red")
+    # Locked wheels change strength through their context menu. Only the owner may use it.
+    wheel.menu["Add 0.5 strength"]("Red")
     assert not wheel.xml
     game.onObjectNumberTyped(wheel, "White", 3)
-    game.turn(wheel, -15)
+    wheel.menu["Subtract 0.5 strength"]("White")
     assert 'visibility="White"' in wheel.xml
     assert "2½" not in wheel.data.Nickname
     troops = game.find("dz:dial:White:1")
     game.onObjectNumberTyped(troops, "White", 2)
-    game.turn(wheel, 15)
+    wheel.menu["Add 0.5 strength"]("White")
     game.onObjectNumberTyped(troops, "White", 4)
     plan = json.loads(game.onSave())["wheels"]["White"]
     assert plan["strength"] == 2
@@ -487,12 +493,10 @@ def _restore_plan(game, load, wheel, token):
     assert 'visibility="White"' in wheel.xml
     assert "2½" in wheel.xml
     game.turn(token, -15)
-    game.flip(wheel, 10)
-    game.flip(wheel)  # A second flip cannot reset while the plan is opening.
-    assert wheel.data.Nickname.endswith("Strength 2½")
-    assert "visibility" not in wheel.xml
+    # Only the battle panel reveals a plan. A flip leaves the wheel private.
     game.flip(wheel)
-    assert wheel.xml == ""
+    assert 'visibility="White"' in wheel.xml
+    assert wheel.getRotation().z == 0
 
 
 def test_save():

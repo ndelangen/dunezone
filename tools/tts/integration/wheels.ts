@@ -68,23 +68,10 @@ export function createWheelTable(publicPlans = true) {
     return [wheel, troops] as const;
   }
 
+  /* Asks the mod whether a native flip may turn this wheel. */
   function request(wheel: FakeObject, color: PlayerColor) {
     const r = wheel.getRotation();
     return m().Wheel.tryRotate(tableObject(wheel), 180 - r.z, r.z, playState(play), color, r.y, r.y) as boolean;
-  }
-
-  function finish(wheel: FakeObject, color: PlayerColor) {
-    const r = wheel.getRotation();
-    wheel.setRotation({ x: 0, y: r.y, z: 180 - r.z });
-    m().Wheel.rotate(tableObject(wheel), 180 - r.z, r.z, playState(play), color);
-  }
-
-  function flipWheel(wheel: FakeObject, color: PlayerColor) {
-    if (!request(wheel, color)) {
-      return false;
-    }
-    finish(wheel, color);
-    return true;
   }
 
   function number(item: FakeObject, color: PlayerColor, value: number) {
@@ -118,8 +105,6 @@ export function createWheelTable(publicPlans = true) {
     addPiece,
     seat,
     request,
-    finish,
-    flipWheel,
     number,
     w,
     r,

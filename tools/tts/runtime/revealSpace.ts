@@ -14,7 +14,6 @@ type Spot = Point & {
   shiftX?: number;
   shiftZ?: number;
   wheel?: string;
-  home?: Point;
   cards: Destination[];
 };
 type Plan = {
@@ -282,7 +281,7 @@ function reserve(plans: Plan[], boxes: Box[], center?: Point): Shape[] | undefin
   const wheels: Disk[] = [];
   for (const { spot } of plans) {
     const wheel = { x: spot.x, z: spot.z, radius: 2.25 * Math.max(spot.sx, spot.sz) };
-    if (spot.home && !landingClear(wheel, boxes)) {
+    if (!landingClear(wheel, boxes)) {
       return undefined;
     }
     wheels.push(wheel);

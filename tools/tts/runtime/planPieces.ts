@@ -43,7 +43,7 @@ function owner(play: Pick<PlanPiecesPlay, 'plans'>, piece: GObject): LuaMultiRet
 
 function canPick(play: PlanPiecesPlay, owner: string, color?: string) {
   const dial = play.wheels?.[owner];
-  return owner === color && !dial?.pledge && !dial?.opening && !dial?.seal;
+  return owner === color && !dial?.pledge && !dial?.opening;
 }
 
 function privateFor(zone: GObject | undefined, color: string): zone is GObject {

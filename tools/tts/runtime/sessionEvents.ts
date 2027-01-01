@@ -171,7 +171,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     }
     const target = plan.lockTarget(player.color, id);
     if (target) {
-      battle.flipPrivate(session.state.play, target, player.color);
+      battle.toggleReady(session.state.play, target, player.color);
     }
   }
 

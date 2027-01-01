@@ -36,7 +36,7 @@ const hints: Record<string, string> = {
   'shipment-and-movement':
     'Gold arrows mark the first face-up crest in storm order. Flip it when done. It flips after three minutes. Flip it back for more time. The last flip resets the crests and advances the phase.',
   battle:
-    'Flip your rim crest when you finish all your battles. The phase advances when everyone is done and the last battle closes.\nDrop the marker on a territory. Flip a side to claim it, then flip that side when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.',
+    'Flip your rim crest when you finish all your battles. The phase advances when everyone is done and the last battle closes.\nDrop the marker on a territory. Flip a side to claim it, then flip that side when ready. Both plans reveal together. The spice you set aside goes to the bank. Settle any other cost by hand.',
   'spice-collection': 'Drop your crest on a spice pile to collect it.',
   'mentat-pause':
     "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip each faction's crest when ready.",

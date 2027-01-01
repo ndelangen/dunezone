@@ -1,6 +1,5 @@
 import { wrap } from './animation';
 import * as motion from './motion';
-import type { WheelFlips } from './wheelFlips';
 import { manualStrength } from './wheelGeometry';
 import { instructions } from './wheelModel';
 import { committed, display, frozen, identify } from './wheelState';
@@ -17,8 +16,7 @@ function spinStep(delta: number, mode?: string) {
 export function createWheelControls(
   { plan, forces, spice, table }: WheelServices,
   paint: Paint,
-  { privateDraft, canHandle }: Station,
-  { request }: WheelFlips
+  { privateDraft, canHandle }: Station
 ) {
   function set(object: GObject, play: WheelPlay, owner: string, mode: string, value: number) {
     play.wheels ??= {};
@@ -96,7 +94,10 @@ export function createWheelControls(
     return true;
   }
 
-  /* A spin changes the private dial without turning the crest in view of the table. */
+  /*
+   * Wheels stay locked, so TTS sends no Q, E or F over them.
+   * Only the troop and spice dials rotate; a wheel refuses any native turn.
+   */
   function tryRotate(
     object: GObject,
     flip: number,
@@ -106,36 +107,28 @@ export function createWheelControls(
     spin: number,
     oldSpin: number
   ) {
-    if (display(object)) {
+    if (display(object) || identify(object)) {
       return false;
     }
-    const tag = identify(object);
+    return !commit(object, color, play, undefined, spinStep(spin - oldSpin), flip !== oldFlip);
+  }
+
+  /* The wheel's context menu adjusts the private dial by one step. */
+  function adjust(wheel: GObject, play: WheelPlay, color: PlayerColor, delta: number) {
+    const tag = identify(wheel);
     if (!tag) {
-      return !commit(object, color, play, undefined, spinStep(spin - oldSpin), flip !== oldFlip);
+      return;
     }
     const { owner, mode } = tag;
     const dial = play.wheels?.[owner];
-    if (!canHandle(object, owner, dial, color) || committed(dial, play)) {
-      return false;
+    if (canHandle(wheel, owner, dial, color) && !committed(dial, play) && !frozen(dial)) {
+      set(wheel, play, owner, mode, (dial?.value ?? 0) + spinStep(delta, mode));
     }
-    if (dial?.revealed) {
-      return dial.payment?.status !== 'sending';
-    }
-    if (dial?.seal) {
-      return flip !== oldFlip;
-    }
-    if (flip !== oldFlip) {
-      return request(object, owner as PlayerSeatColor, play);
-    }
-    if (spin !== oldSpin) {
-      set(object, play, owner, mode, (dial?.value ?? 0) + spinStep(spin - oldSpin, mode));
-    }
-    return false;
   }
 
   /*
    * Locked wheels cannot rotate natively.
-   * Keep fractional changes in their context menus.
+   * Keep strength changes in their context menus.
    */
   function pin(wheel: GObject, play: WheelPlay) {
     const tag = identify(wheel);
@@ -148,7 +141,7 @@ export function createWheelControls(
     const step = tag.mode === 'advanced' ? '0.5' : '1';
     const change = (color: PlayerColor, delta: number) => {
       if (color === tag.owner && wheel.interactable && !motion.busy(wheel)) {
-        tryRotate(wheel, 0, 0, play, color, delta, 0);
+        adjust(wheel, play, color, delta);
       }
     };
     wheel.addContextMenuItem('Add ' + step + ' strength', (color) => change(color, 15));
