@@ -2,7 +2,7 @@
 
 `/robots.txt` advertises `https://dune.zone/sitemap.xml`. The index links to the landing pages,
 individual sitemaps for factions, rulesets, Rulebooks, FAQ questions, ruleset FAQ directories,
-profiles and Groups, and one sitemap per live Asset type. Each uses absolute production URLs.
+profiles, Groups and videos, and one sitemap per live Asset type. Each uses absolute production URLs.
 The index omits planned types, editors and pages that require sign-in.
 
 The database scan requests up to 200 records per batch with a two-megabyte target.
@@ -32,6 +32,12 @@ robots tag and their sitemap omits them. Crawlers can still fetch the page to re
 - A ruleset's FAQ directory enters `sitemap-ruleset-faq.xml` with its first question.
   The sitemap reads the same counts as the directory in one batch. Individual questions
   stay in `sitemap-faq.xml` while their ruleset remains live and eligible.
+
+- A video's page enters search once an admin has reviewed the video, since anyone signed in can
+  post one. It leaves while a viewer's flag waits for an answer. An address that names no listed
+  video returns 404. The videos page, its four category pages and the channels page are landing
+  pages, listed from [`videoPages.ts`](../../src/shared/videos/videoPages.ts). Each category page is
+  its own canonical at `/videos?category=`; a language, source or order on top is a filter variant.
 
 FAQ questions have no deleted state and Groups have no index on theirs. Both scans run in
 creation order and skip unavailable records. Groups and FAQ directories carry no modification date.

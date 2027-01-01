@@ -11,22 +11,21 @@ import { NameDisc } from '@ui/content/NameDisc';
 import { Pending } from '@ui/content/Pending';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
+import { CallToAction } from '@ui/control/CallToAction';
 import { IconAction } from '@ui/control/IconAction';
-import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { EntityLinkList } from '@ui/list/EntityLinkList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
-import { ArrowRight, ExternalLink, Languages, Pencil, UserPlus } from 'lucide-react';
+import { ExternalLink, Languages, Pencil } from 'lucide-react';
 import { useId } from 'react';
 
-import { useVideoChannels } from '@db/videoChannels';
+import { loadVideoChannels, useVideoChannels } from '@db/videoChannels';
 import type { Channel } from '@db/videoChannels';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
-import { pageHead } from '@app/routes/pageTitle';
-import { Invitation } from '@app/widgets/video/Invitation';
+import { publicPageHead } from '@app/routes/publicPage';
 import { AwaitingReview } from '@app/widgets/video/videoParts';
-import { CATEGORIES, sourceName } from '@app/widgets/video/videoWords';
+import { CATEGORIES, sourceName, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
 
 import styles from './channels.module.css';
 
@@ -36,7 +35,18 @@ import styles from './channels.module.css';
  */
 
 export const Route = createFileRoute('/_app/videos/channels')({
-  head: () => pageHead('People to subscribe to', { noindex: true }),
+  ssr: true,
+  codeSplitGroupings: [['loader'], ['component']],
+  loader: async () => await loadVideoChannels(),
+  head: ({ match }) =>
+    publicPageHead({
+      name: 'Dune board game channels on YouTube and Twitch',
+      pathname: '/videos/channels',
+      description:
+        "YouTube and Twitch channels about Gale Force Nine's Dune board game: who to subscribe to for tutorials, strategy, live games and news.",
+      trail: [VIDEOS_CRUMB],
+      match,
+    }),
   component: ChannelsPage,
 });
 
@@ -84,7 +94,7 @@ function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
         <div className={styles.who}>
           <NameDisc name={channel.name} src={channel.avatarUrl} size={72} />
           <Text fw={700} lh={1.3}>
-            <a id={nameId} href={channel.url} target="_blank" rel="noreferrer" className={styles.open}>
+            <a id={nameId} href={channel.url} target="_blank" rel="noreferrer nofollow ugc" className={styles.open}>
               {channel.name} <ExternalLink size={14} aria-hidden className={styles.away} />
             </a>
           </Text>
@@ -161,7 +171,7 @@ function OtherChannels({ channels }: Readonly<{ channels: readonly Channel[] }>)
 
 /* The listed channels, or the line that stands in for them. */
 function Channels() {
-  const { data } = useVideoChannels();
+  const { data } = useVideoChannels({ initialData: Route.useLoaderData() });
   if (!data) {
     return <Pending>Loading the channels</Pending>;
   }
@@ -195,31 +205,22 @@ function ChannelsPage() {
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
-        <PageTitle
-          title="People to subscribe to"
-          breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
-          lede="They stream and post videos about Dune."
-        />
+        <Stack gap="md" miw={0} align="center" ta="center">
+          <PageTitle
+            title="Dune board game channels"
+            breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
+            lede="People to subscribe to on YouTube and Twitch."
+            action={
+              <CallToAction renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}>
+                Add a channel
+              </CallToAction>
+            }
+          />
+        </Stack>
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">
           <Channels />
-          <Invitation
-            label="Add a channel"
-            icon={<UserPlus />}
-            title="Missing someone?"
-            action={
-              <LabeledAction
-                emphasis="strong"
-                icon={<ArrowRight size={17} />}
-                renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}
-              >
-                Add a channel
-              </LabeledAction>
-            }
-          >
-            Paste the address of a YouTube or Twitch channel, your own or someone else's, and it shows here right away.
-          </Invitation>
         </Stack>
       </PageLayout.Content>
     </PageLayout>

@@ -1,4 +1,5 @@
 import { Anchor, Checkbox, Group, Select, Stack, Text } from '@mantine/core';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import { byLatestRecording } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
@@ -18,14 +19,13 @@ import { PageLayout } from '@ui/layout/PageLayout';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowRight, ShieldCheck, Users, Video as VideoIcon } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 
-import { useVideoCategory, useVideoShelves } from '@db/videos';
+import { loadVideoCategory, loadVideoShelves, useVideoCategory, useVideoShelves } from '@db/videos';
 import type { Video } from '@db/videos';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
-import { pageHead } from '@app/routes/pageTitle';
-import { Invitation } from '@app/widgets/video/Invitation';
+import { publicPageHead } from '@app/routes/publicPage';
 import {
   CategoryIcon,
   CategoryMark,
@@ -35,7 +35,7 @@ import {
   VideoTile,
 } from '@app/widgets/video/videoParts';
 import { VideoShelf } from '@app/widgets/video/VideoShelf';
-import { CATEGORIES } from '@app/widgets/video/videoWords';
+import { CATEGORIES, CATEGORY_PAGES, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
 
 import styles from './index.module.css';
 
@@ -46,12 +46,36 @@ import styles from './index.module.css';
 
 const CATEGORY_IDS = CATEGORIES.map((category) => category.id);
 
+/* What a search result says about the videos page. */
+const VIDEOS_SEARCH = {
+  name: 'Dune board game videos: tutorials and playthroughs',
+  description:
+    "Videos about Gale Force Nine's Dune board game: how-to-play tutorials, strategy and faction guides, and full playthroughs from YouTube and Twitch.",
+};
+
 export const Route = createFileRoute('/_app/videos/')({
   validateSearch: (search: Record<string, unknown>): { category?: VideoCategory } => {
     const category = CATEGORY_IDS.find((id) => id === search.category);
     return category ? { category } : {};
   },
-  head: () => pageHead('Videos'),
+  ssr: true,
+  codeSplitGroupings: [['loader'], ['component']],
+  loaderDeps: ({ search }) => ({ category: search.category }),
+  loader: async ({ deps: { category } }) =>
+    category
+      ? { category, list: await loadVideoCategory(category) }
+      : { category: undefined, shelves: await loadVideoShelves() },
+  head: ({ match }) => {
+    const opened = CATEGORIES.find((entry) => entry.id === match.search.category);
+    return opened
+      ? publicPageHead({
+          ...CATEGORY_PAGES[opened.id].search,
+          pathname: `/videos?category=${opened.id}`,
+          trail: [VIDEOS_CRUMB],
+          match,
+        })
+      : publicPageHead({ ...VIDEOS_SEARCH, pathname: '/videos', match });
+  },
   component: VideosPage,
 });
 
@@ -67,20 +91,31 @@ function ShelvesPage() {
       <PageLayout.Header size="hero">
         <Stack gap="md" miw={0} align="center" ta="center">
           <PageTitle
-            title="Videos"
-            subtitle="Dune on screen"
-            lede="Learn the game, study it, and watch whole games being played. Posted by the community from YouTube and Twitch."
+            title="Dune board game videos"
+            lede="Learn how to play, sharpen your strategy and watch whole games being played. Posted by the community from YouTube and Twitch."
+            action={<HeaderActions />}
           />
         </Stack>
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">
           <Shelves />
-          <Invitations />
           <ReviewLink />
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+/* In the header, as on the other catalogues: who to subscribe to, and the way to post a video. */
+function HeaderActions() {
+  return (
+    <Group justify="center">
+      <LabeledAction icon={<Users size={16} />} renderRoot={(props) => <Link {...props} to="/videos/channels" />}>
+        People to subscribe to
+      </LabeledAction>
+      <CallToAction renderRoot={(props) => <Link {...props} to="/videos/suggest" />}>Post a video</CallToAction>
+    </Group>
   );
 }
 
@@ -93,46 +128,6 @@ function ReviewLink() {
       </LabeledAction>
     </Group>
   ) : null;
-}
-
-/* Under the shelves: who to subscribe to, and the way to post a video that is not here yet. */
-function Invitations() {
-  return (
-    <>
-      <Invitation
-        label="People to subscribe to"
-        icon={<Users />}
-        title="Want the next one as it comes out?"
-        action={
-          <LabeledAction
-            emphasis="strong"
-            icon={<ArrowRight size={17} />}
-            renderRoot={(props) => <Link {...props} to="/videos/channels" />}
-          >
-            People to subscribe to
-          </LabeledAction>
-        }
-      >
-        These channels stream and post videos about Dune.
-      </Invitation>
-      <Invitation
-        label="Suggest a video"
-        icon={<VideoIcon />}
-        title="Know a video that belongs here?"
-        action={
-          <LabeledAction
-            emphasis="strong"
-            icon={<ArrowRight size={17} />}
-            renderRoot={(props) => <Link {...props} to="/videos/suggest" />}
-          >
-            Post a video
-          </LabeledAction>
-        }
-      >
-        Paste its YouTube or Twitch link, your own or someone else's, and it shows here right away.
-      </Invitation>
-    </>
-  );
 }
 
 const seeAll = (category: (typeof CATEGORIES)[number], total: number, more = false) => (
@@ -172,7 +167,7 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
         <VideoByline video={video} />
         <CallToAction
           direction="forward"
-          renderRoot={(props) => <Link {...props} to="/videos/watch" search={{ v: video.sourceId }} />}
+          renderRoot={(props) => <Link {...props} to="/videos/watch" search={videoPageSearch(video.sourceId)} />}
         >
           Watch
         </CallToAction>
@@ -187,7 +182,8 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
  * Reads like a streaming service: the reader sees every category at once and browses by sliding.
  */
 function Shelves() {
-  const { data } = useVideoShelves();
+  const loaded = Route.useLoaderData();
+  const { data } = useVideoShelves({ initialData: loaded.shelves });
   if (!data) {
     return <Pending>Loading videos</Pending>;
   }
@@ -327,7 +323,7 @@ function NoVideos({ label, posted }: Readonly<{ label: string; posted: number }>
   return (
     <Surface padding="xl">
       {posted === 0 ? (
-        <EmptyResults title={`No ${label.toLowerCase()} yet`}>Post the first one below.</EmptyResults>
+        <EmptyResults title={`No ${label.toLowerCase()} yet`}>Post the first one.</EmptyResults>
       ) : (
         <EmptyResults title="No video matches">Try fewer words, another language or another source.</EmptyResults>
       )}
@@ -381,18 +377,24 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
     sources: ['youtube', 'twitch'],
   });
   const set = (change: Partial<Refine>) => setRefine((current) => ({ ...current, ...change }));
-  const { data: list } = useVideoCategory(category.id);
+  const loaded = Route.useLoaderData();
+  const { data: list } = useVideoCategory(category.id, {
+    initialData: loaded.category === category.id ? loaded.list : undefined,
+  });
   const languages = [...new Set(list?.videos.map((video) => video.language))].sort((one, other) =>
     one.localeCompare(other)
   );
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
-        <PageTitle
-          title={category.label}
-          breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
-          lede={category.about}
-        />
+        <Stack gap="md" miw={0} align="center" ta="center">
+          <PageTitle
+            title={CATEGORY_PAGES[category.id].title}
+            breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
+            lede={category.about}
+            action={<HeaderActions />}
+          />
+        </Stack>
       </PageLayout.Header>
       <PageLayout.Toolbar>
         <CategoryToolbar refine={refine} set={set} languages={languages} />
@@ -400,7 +402,6 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
       <PageLayout.Content>
         <Stack gap="lg">
           <CategoryVideos label={category.label} list={list} refine={refine} />
-          <Invitations />
         </Stack>
       </PageLayout.Content>
     </PageLayout>

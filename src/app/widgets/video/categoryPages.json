@@ -1,0 +1,30 @@
+{
+  "teaching": {
+    "title": "How to play the Dune board game",
+    "search": {
+      "name": "How to play the Dune board game: video tutorials",
+      "description": "Learn how to play Gale Force Nine's Dune board game with video tutorials that teach the rules, from setup and your first game to the advanced game."
+    }
+  },
+  "analysis": {
+    "title": "Dune board game strategy",
+    "search": {
+      "name": "Dune board game strategy, faction guides and reviews",
+      "description": "Strategy videos for Gale Force Nine's Dune board game: faction guides, bidding, battles, alliances and reviews, for players who know the rules."
+    }
+  },
+  "play": {
+    "title": "Dune board game playthroughs",
+    "search": {
+      "name": "Dune board game playthroughs: full games to watch",
+      "description": "Watch full playthroughs of Gale Force Nine's Dune board game, at real and online tables, from the opening storm to the last battle."
+    }
+  },
+  "announcement": {
+    "title": "Dune board game news",
+    "search": {
+      "name": "Dune board game news: releases, events and tournaments",
+      "description": "News videos about Gale Force Nine's Dune board game: new expansions and editions, events, tournaments and Dune Zone releases."
+    }
+  }
+}

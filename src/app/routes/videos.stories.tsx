@@ -25,6 +25,8 @@ export const ShelvesPhone = meta.story({ args: { path: '/videos' }, globals: pho
 /** One category whole, where a shelf's "All" link leads: narrowed by language and source, ordered by added or recorded. */
 export const Category = meta.story({ args: { path: '/videos?category=play' } });
 
+export const CategoryPhone = meta.story({ args: { path: '/videos?category=teaching' }, globals: phone });
+
 /** A video: the wide screen, then one pane with what it is on the left and what to watch next on the right. */
 export const Watch = meta.story({ args: { path: '/videos/watch?v=teFtMnO17_s' } });
 

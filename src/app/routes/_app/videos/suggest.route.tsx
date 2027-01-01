@@ -1,4 +1,5 @@
 import { Group, NumberInput, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import {
   PLAYERS_CATEGORY,
   VIDEO_LANGUAGES,
@@ -399,7 +400,7 @@ function SuggestPage() {
   const send = () => {
     tell({ type: 'sent' });
     post.mutate(args, {
-      onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
+      onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: videoPageSearch(sourceId) }),
       onError: (error) => tell({ type: 'refused', why: videoRefusal(error) }),
     });
   };

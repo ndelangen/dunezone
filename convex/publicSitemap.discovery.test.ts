@@ -315,3 +315,29 @@ test('an asset entry names the face its own listing draws, and nothing when that
   expect(await images('deck')).toEqual([drawn('authored'), undefined]);
   expect(await images('bundle')).toEqual([undefined]);
 });
+
+test('a video enters the sitemap once reviewed and leaves while a flag on it waits', async () => {
+  const t = applicationTest();
+  await t.run(async (ctx) => {
+    const posted_by = await ctx.db.insert('users', {});
+    const video = {
+      source: 'youtube' as const,
+      title: 'Learn Dune',
+      channel: 'A channel',
+      category: 'teaching' as const,
+      language: 'English',
+      rulesets: [],
+      factions: [],
+      posted_by,
+      created_at: 1,
+      open_flags: 0,
+    };
+    await ctx.db.insert('videos', { ...video, source_id: 'reviewed-_1', reviewed_at: 2 });
+    await ctx.db.insert('videos', { ...video, source_id: 'flagged-__1', reviewed_at: 2, open_flags: 1 });
+    await ctx.db.insert('videos', { ...video, source_id: 'just-posted' });
+  });
+  await expect(t.query(api.publicSitemap.page, { collection: 'videos', cursor: null })).resolves.toEqual({
+    entries: [{ pathname: '/videos/watch?v=reviewed-_1', lastmod: null }],
+    cursor: null,
+  });
+});

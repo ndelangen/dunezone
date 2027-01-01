@@ -1,4 +1,5 @@
 import { Divider, Group, Popover, Radio, Stack, Text, Tooltip } from '@mantine/core';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import {
   PLAYERS_CATEGORY,
   VIDEO_FLAG_REASONS,
@@ -7,7 +8,7 @@ import {
   videoSourceUrl,
 } from '@shared/videos/videos';
 import type { VideoSuggestionKind } from '@shared/videos/videos';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
 import { EmptyResults } from '@ui/block/EmptyResults';
 import { FormError } from '@ui/block/FormError';
@@ -33,16 +34,23 @@ import { CalendarDays, Clock, ExternalLink, Flag, Hourglass, Pencil, Plus, Send 
 import { Fragment, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
-import { useFlagVideo, useSuggestVideoDetail, useVideoPage, useViewerFlaggedVideo, videoRefusal } from '@db/videos';
+import {
+  loadVideoPage,
+  useFlagVideo,
+  useSuggestVideoDetail,
+  useVideoPage,
+  useViewerFlaggedVideo,
+  videoRefusal,
+} from '@db/videos';
 import type { Video, VideoFactionTag, VideoPage, VideoPoster } from '@db/videos';
 import { useViewerUserId } from '@app/db/viewerAccess';
 import { FactionsPicker } from '@app/pickers/FactionsPicker';
 import { PlayersPicker } from '@app/pickers/PlayersPicker';
 import { RulesetsPicker } from '@app/pickers/RulesetsPicker';
 import type { PickedTag, TagPicks } from '@app/pickers/tagPicks';
-import { pageHead } from '@app/routes/pageTitle';
+import { clipExcerpt, publicPageHead } from '@app/routes/publicPage';
 import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from '@app/widgets/video/videoParts';
-import { categoryOf, lengthOf, sourceName } from '@app/widgets/video/videoWords';
+import { categoryOf, lengthOf, sourceName, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
 
 import styles from './watch.module.css';
 
@@ -53,10 +61,51 @@ import styles from './watch.module.css';
  * `v` names the video by its id at its source.
  */
 
+/* A video that is not listed answers 404 and names nothing for search. */
+const MISSING = { name: 'Video', pathname: '/videos/watch', description: '', noindex: true };
+
+/* "A strategy video": how a sentence about one video names its kind. */
+const KIND_IN_WORDS: Record<Video['category'], string> = {
+  teaching: 'tutorial',
+  analysis: 'strategy video',
+  play: 'playthrough',
+  announcement: 'news video',
+};
+
+/**
+ * What a search result says about one video: its own title, and a description that names the game, which a video's title and summary may leave out.
+ * Only a video an admin has reviewed is offered to search, since anyone signed in can post one.
+ */
+function watchHead(video: Video) {
+  const length = video.minutes === null ? '' : `, ${lengthOf(video.minutes)}`;
+  const lead = `Dune board game ${KIND_IN_WORDS[video.category]} by ${video.channel} on ${sourceName(video.source)}${length}.`;
+  return publicPageHead({
+    name: video.title,
+    kind: /dune/i.test(video.title) ? undefined : 'Dune board game',
+    pathname: `/videos/watch?v=${encodeURIComponent(video.sourceId)}`,
+    description: clipExcerpt([lead, video.summary].filter(Boolean).join(' ')),
+    noindex: video.review !== 'reviewed',
+    image: video.thumbnailUrl,
+    social: { kind: 'Video', shape: 'landscape' },
+    trail: [VIDEOS_CRUMB],
+  });
+}
+
 export const Route = createFileRoute('/_app/videos/watch')({
-  validateSearch: (search: Record<string, unknown>): { v?: string } =>
-    typeof search.v === 'string' ? { v: search.v } : {},
-  head: () => pageHead('Video'),
+  validateSearch: (search: Record<string, unknown>): { v?: string | number } =>
+    typeof search.v === 'string' || typeof search.v === 'number' ? videoPageSearch(String(search.v)) : {},
+  ssr: true,
+  codeSplitGroupings: [['loader'], ['component', 'notFoundComponent']],
+  loaderDeps: ({ search }) => ({ v: String(search.v ?? '') }),
+  loader: async ({ deps: { v } }) => {
+    const page = await loadVideoPage(v);
+    if (!page) {
+      throw notFound();
+    }
+    return page;
+  },
+  notFoundComponent: Missing,
+  head: ({ loaderData, match }) => (loaderData ? watchHead(loaderData.video) : publicPageHead({ ...MISSING, match })),
   component: WatchPage,
 });
 
@@ -126,8 +175,8 @@ function useVideoEdits({ video, players, suggested }: VideoPage): Edits {
 }
 
 function WatchPage() {
-  const { v } = Route.useSearch();
-  const { data } = useVideoPage(v ?? '');
+  const { v } = Route.useLoaderDeps();
+  const { data } = useVideoPage(v, { initialData: Route.useLoaderData() });
   const signedIn = useViewerUserId() != null;
   if (data === undefined) {
     return (

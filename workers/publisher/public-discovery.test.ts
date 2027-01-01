@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vite-plus/test';
 
 import { BLOG_POST_PAGES, LISTED_BLOG_POST_PAGES } from '../../src/shared/blogPostSlugs';
 import { TUTORIAL_PAGES, MEDIA_PUBLIC_PAGES, RECORDLESS_PUBLIC_PAGES } from '../../src/shared/recordlessPublicPages';
+import { VIDEO_LANDING_PAGES } from '../../src/shared/videos/videoPages';
 import type { PublicCache } from './public-cache';
 import { handlePublicDiscovery } from './public-discovery';
 
@@ -37,7 +38,7 @@ test('the index and landing sitemap enumerate supported canonical paths without 
   expect(body).toContain('<loc>https://dune.zone/sitemap-factions.xml</loc>');
   expect(body).toContain('<loc>https://dune.zone/sitemap-token-disc.xml</loc>');
   expect(body).toContain('<loc>https://dune.zone/sitemap-board.xml</loc>');
-  for (const name of ['rulesets', 'rulebooks', 'faq', 'ruleset-faq', 'profiles', 'groups']) {
+  for (const name of ['rulesets', 'rulebooks', 'faq', 'ruleset-faq', 'profiles', 'groups', 'videos']) {
     expect(body).toContain(`<loc>https://dune.zone/sitemap-${name}.xml</loc>`);
   }
   const pages = await handlePublicDiscovery(request('/sitemap-pages.xml'), env, undefined, load);
@@ -52,6 +53,7 @@ test('the index and landing sitemap enumerate supported canonical paths without 
     ...TUTORIAL_PAGES,
     ...LISTED_BLOG_POST_PAGES,
     ...MEDIA_PUBLIC_PAGES,
+    ...VIDEO_LANDING_PAGES,
   ]) {
     expect(landing).toContain(`<loc>https://dune.zone${page}</loc>`);
   }

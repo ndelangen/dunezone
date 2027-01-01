@@ -111,7 +111,7 @@ what a query may do before rendering (`serverRenderedQuery` in `workers/publishe
 
 - A page renders on the server only when every parameter is one its render reads, once, with a value
   it accepts: `page` on the catalogues and a ruleset's FAQ, `askedPage` and `answeredPage` on a
-  profile, and `edition` and `loc` on a Rulebook. Page and Edition numbers are spelled as the pages
+  profile, `edition` and `loc` on a Rulebook, `category` on the videos page, and `v` on a video's page. Page and Edition numbers are spelled as the pages
   link them, with no leading zero and at most four digits; `loc` is spelled as the reader writes it.
   Each Rulebook locator is still its own cache entry and render.
 - Tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) redirect with 301 to the same address

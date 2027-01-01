@@ -1,5 +1,7 @@
+import { defaultParseSearch, defaultStringifySearch } from '@tanstack/react-router';
 import { expect, test } from 'vite-plus/test';
 
+import { isVideoPageId, videoPageSearch } from './videoPages';
 import {
   VIDEO_LANGUAGES,
   guessVideoLanguage,
@@ -73,3 +75,14 @@ test.each([
 ])('guesses the language of "%s" as %s', (title, language) => {
   expect(guessVideoLanguage(title)).toBe(language);
 });
+
+test.each(['teFtMnO17_s', '2301234567', '01234567', '12345678901'])(
+  'the page of video %s keeps one plain address through the router, which the server render accepts',
+  (sourceId) => {
+    const address = defaultStringifySearch(videoPageSearch(sourceId));
+    const read = (defaultParseSearch(address) as { v: string | number }).v;
+    expect(String(read)).toBe(sourceId);
+    expect(address).toBe(`?v=${sourceId}`);
+    expect(isVideoPageId(sourceId)).toBe(true);
+  }
+);

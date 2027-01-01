@@ -1,5 +1,6 @@
 import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { resolveAsset } from '@shared/media/resolveAsset';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import type { VideoCategory } from '@shared/videos/videos';
 import { Link } from '@tanstack/react-router';
 import { formatStableDate } from '@ui/content/dates';
@@ -78,7 +79,7 @@ function WatchLink({
   id,
 }: Readonly<{ video: Video; className?: string; children: ReactNode; id?: string }>) {
   return (
-    <Link to="/videos/watch" search={{ v: video.sourceId }} className={className} id={id}>
+    <Link to="/videos/watch" search={videoPageSearch(video.sourceId)} className={className} id={id}>
       {children}
     </Link>
   );

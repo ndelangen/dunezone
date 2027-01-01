@@ -2,6 +2,8 @@ import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 
 import type { Video } from '@db/videos';
 
+import categoryPages from './categoryPages.json';
+
 /* The words every place that lists videos shares: each category's names and what it holds, in the order the shelves stand. */
 export const CATEGORIES: readonly Readonly<{ id: VideoCategory; label: string; one: string; about: string }>[] = [
   {
@@ -29,6 +31,14 @@ export const CATEGORIES: readonly Readonly<{ id: VideoCategory; label: string; o
     about: 'News from Dune Zone and the community: releases, events and tournaments.',
   },
 ];
+
+type PageWords = Readonly<{ title: string; search: Readonly<{ name: string; description: string }> }>;
+
+/** Each category's own page in the words people search for: its heading, and the title and text a search result shows. */
+export const CATEGORY_PAGES: Readonly<Record<VideoCategory, PageWords>> = categoryPages;
+
+/** The videos page as the step above every other video page, in the trail a search result shows. */
+export const VIDEOS_CRUMB = { name: 'Videos', pathname: '/videos' };
 
 export const categoryOf = (video: Pick<Video, 'category'>) =>
   CATEGORIES.find((category) => category.id === video.category) ?? CATEGORIES[0];

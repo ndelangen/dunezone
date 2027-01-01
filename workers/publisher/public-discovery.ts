@@ -14,6 +14,7 @@ import {
   RECORDLESS_PUBLIC_PAGES,
   TOOL_PAGES,
 } from '../../src/shared/recordlessPublicPages';
+import { VIDEO_LANDING_PAGES } from '../../src/shared/videos/videoPages';
 import { readBoundedJson, runWithDeadline } from './http';
 import { publicCachedResponse, PUBLIC_CACHE_SECONDS } from './public-cache';
 import type { PublicCache } from './public-cache';
@@ -158,6 +159,7 @@ export async function handlePublicDiscovery(
               ...TOOL_PAGES,
               ...LISTED_BLOG_POST_PAGES,
               ...MEDIA_PUBLIC_PAGES,
+              ...VIDEO_LANDING_PAGES,
             ]
               .map((path) => `<url>${location(path)}</url>`)
               .join('')

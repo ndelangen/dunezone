@@ -13,6 +13,7 @@ import {
   TOOL_PAGES,
 } from '../src/shared/recordlessPublicPages.ts';
 import { STATIC_PAGES } from '../src/shared/staticPages.ts';
+import { VIDEO_LANDING_PAGES } from '../src/shared/videos/videoPages.ts';
 import { jpegProfile, pngDimensions } from '../workers/publisher/image-inspection.ts';
 
 /* Exercise the assembled Worker, including Static Assets precedence and the real TanStack entry. */
@@ -153,6 +154,7 @@ try {
     ...TOOL_PAGES,
     ...BLOG_POST_PAGES,
     ...MEDIA_PUBLIC_PAGES,
+    ...VIDEO_LANDING_PAGES,
   ];
   let rulebookPage: string | undefined;
   let groupPage: string | undefined;
@@ -399,12 +401,9 @@ try {
     '/admin/accounts',
     '/auth/oauth',
     '/imports',
-    '/videos',
     '/videos/add-channel',
-    '/videos/channels',
     '/videos/review',
     '/videos/suggest',
-    '/videos/watch',
     '/preview/sheet/atreides',
     '/media/topics',
     '/groups/create',
@@ -432,7 +431,12 @@ try {
   assert.equal(icon.status, 200);
   assert.match(icon.headers.get('Content-Type') ?? '', /^image\/svg\+xml/);
   assert.deepEqual(Buffer.from(await icon.arrayBuffer()), readFileSync('../../public/dune-zone-favicon.svg'));
-  for (const pathname of ['/__missing_page__', '/__missing_icon__.svg', '/tutorial/__missing_thumbnail__.webp']) {
+  for (const pathname of [
+    '/__missing_page__',
+    '/__missing_icon__.svg',
+    '/tutorial/__missing_thumbnail__.webp',
+    '/videos/watch',
+  ]) {
     const missing = await worker.fetch(pathname, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
     assert.equal(missing.status, 404, pathname);
     await missing.arrayBuffer();
