@@ -60,24 +60,44 @@ const SHARE: GuideStep = {
   body: 'Tell them the server name and the password. They can join from now on, and the table loads for them by itself.',
 };
 
+/** From nothing to a copy that runs. */
+export const GET: readonly GuideStep[] = [
+  {
+    title: 'Get Steam',
+    body: 'Tabletop Simulator is sold on Steam. Make a free account and install the Steam app if you have neither.',
+    actions: [{ label: 'Get Steam', href: 'https://store.steampowered.com/about/', kind: 'open' }],
+  },
+  {
+    title: 'Buy Tabletop Simulator',
+    body: 'Search the store for Tabletop Simulator, or open it here. It runs on Windows, macOS and Linux. With friends, look at the 4-pack: it costs less per player.',
+    actions: [{ label: 'Open on Steam', href: STORE, kind: 'open' }],
+  },
+  { title: 'Install and start it', body: 'Find it in your Steam library, press Install, then Play.' },
+];
+
+export const TUTORIAL: GuideStep = {
+  title: 'Play the built-in tutorial',
+  body: 'Open Tutorial from the main menu of Tabletop Simulator. Do this before your first game, so the others need not wait while you learn the controls.',
+};
+
+/** Getting into a game someone else hosts. */
+export const CONNECT: readonly GuideStep[] = [
+  { title: 'Ask the host for two things', body: 'The name of the server, and its password.' },
+  { title: 'Find the server', body: 'From the main menu choose Join. Type the server name in the search box.' },
+  {
+    title: 'Connect',
+    body: 'Click the server, press Connect and type the password. The table loads by itself, so there is no mod to download.',
+  },
+  { title: 'Take a seat', body: 'Pick a free color at the table. You are in.' },
+];
+
 export const JOIN: GuidePart = {
   id: 'join',
   title: 'Join a game',
   tab: 'Join a game',
   lede: 'Someone else is hosting. You only need Tabletop Simulator, with no mod to download.',
   picture: PICTURES.table,
-  steps: [
-    {
-      title: 'Get Tabletop Simulator',
-      body: 'It is a paid game on Steam, for Windows, macOS and Linux.',
-      actions: [{ label: 'Open on Steam', href: STORE, kind: 'open' }],
-    },
-    { title: 'Ask your host for the server', body: 'You need its name and its password.' },
-    {
-      title: 'Find it and connect',
-      body: 'From the main menu choose Join. Search for the server name, then press Connect.',
-    },
-  ],
+  steps: [GET[1]!, TUTORIAL, ...CONNECT],
 };
 
 export const HOST: GuidePart = {

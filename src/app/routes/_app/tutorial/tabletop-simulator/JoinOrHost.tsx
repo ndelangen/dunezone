@@ -15,26 +15,15 @@ import { KeyList } from './KeyList';
 const ICON = { join: <LogIn />, host: <Gamepad2 />, 'host-mod': <Wrench /> } as const;
 
 /** PROTOTYPE, tabs: the reader says what they came for and sees only those steps. */
-export function JoinOrHost({ opened = 'join' }: Readonly<{ opened?: GuidePart['id'] }>) {
-  const [part, setPart] = useState<GuidePart['id']>(opened);
+export function JoinOrHost({ opened }: Readonly<{ opened?: GuidePart['id'] }>) {
   return (
     <PageLayout>
       <PageLayout.Header size="hero">
-        <GuideTitle lede="Pick what you want to do and follow the steps. Joining takes three of them." />
+        <GuideTitle lede="Pick what you want to do and follow the steps." />
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">
-          <ConnectedTabs
-            value={part}
-            onValueChange={setPart}
-            ariaLabel="What do you want to do?"
-            items={PARTS.map((entry) => ({
-              value: entry.id,
-              label: entry.tab,
-              icon: ICON[entry.id],
-              panel: <PartPanel part={entry} />,
-            }))}
-          />
+          <GuideTabs opened={opened} />
           <Card title="Keys to know">
             <KeyList items={CONTROLS} />
           </Card>
@@ -42,6 +31,27 @@ export function JoinOrHost({ opened = 'join' }: Readonly<{ opened?: GuidePart['i
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+/** The three ways in, one tab each. */
+export function GuideTabs({
+  opened = 'join',
+  parts = PARTS,
+}: Readonly<{ opened?: GuidePart['id']; parts?: readonly GuidePart[] }>) {
+  const [part, setPart] = useState<GuidePart['id']>(opened);
+  return (
+    <ConnectedTabs
+      value={part}
+      onValueChange={setPart}
+      ariaLabel="What do you want to do?"
+      items={parts.map((entry) => ({
+        value: entry.id,
+        label: entry.tab,
+        icon: ICON[entry.id],
+        panel: <PartPanel part={entry} />,
+      }))}
+    />
   );
 }
 

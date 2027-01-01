@@ -4,16 +4,17 @@ import { pageHead } from '@app/routes/pageTitle';
 
 import { Chapters } from './Chapters';
 import { CheatSheet } from './CheatSheet';
+import { FirstGame } from './FirstGame';
 import { PARTS } from './guide';
 import type { GuidePart } from './guide';
 import { JoinOrHost } from './JoinOrHost';
 import { Walkthrough } from './Walkthrough';
 
 /*
- * PROTOTYPE, not for merging: four layouts of a guide to playing Dune in Tabletop Simulator, one Storybook story each.
+ * PROTOTYPE, not for merging: five layouts of a guide to playing Dune in Tabletop Simulator, one Storybook story each.
  * `variant` picks the layout and `part` the tab it opens on.
  */
-const VARIANTS = ['tabs', 'walkthrough', 'chapters', 'cheat-sheet'] as const;
+const VARIANTS = ['tabs', 'walkthrough', 'chapters', 'cheat-sheet', 'first-game'] as const;
 type Variant = (typeof VARIANTS)[number];
 
 export const Route = createFileRoute('/_app/tutorial/tabletop-simulator/')({
@@ -34,6 +35,8 @@ function GuidePage() {
       return <Chapters />;
     case 'cheat-sheet':
       return <CheatSheet />;
+    case 'first-game':
+      return <FirstGame />;
     default:
       return <JoinOrHost key={part} opened={part} />;
   }
