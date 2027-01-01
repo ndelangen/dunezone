@@ -19,7 +19,7 @@ export const HostAnotherMod = meta.story({
     await expect(page.getByText('Video coming later')).toBeVisible();
     await userEvent.click(page.getByRole('tab', { name: 'Host another mod' }));
     await expect(
-      page.findByRole('link', { name: 'GF9 Classic Dune 2nd Edition' }, { timeout: 10_000 })
+      page.findByRole('link', { name: 'GF9 Classic Dune 2nd Edition (opens in a new tab)' })
     ).resolves.toBeVisible();
   },
 });
