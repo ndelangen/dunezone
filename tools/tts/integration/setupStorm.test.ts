@@ -166,7 +166,7 @@ test('only the two private storm choices can finish the setup', () => {
     };
     firstStorm.place = () => {
       placed += 1;
-      return true;
+      return 2;
     };
     const events = t.s.session().events as Data;
     const begin = events.beginPlay;

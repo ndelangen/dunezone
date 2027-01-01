@@ -232,11 +232,11 @@ test('placing at random keeps a confirmed number and draws the missing one', () 
   control.start(play, medal, done);
   control.choose({ color: 'Blue' }, 'storm_1_Blue_plus');
   control.choose({ color: 'Blue' }, 'storm_1_Blue_confirm');
-  expect(control.place(play)).toBe(true);
+  expect(control.place(play)).toBe(1);
   expect(xml()).toBe('');
   expect(spin).toHaveBeenCalledWith(play, 17, expect.any(Function));
   expect(play.opening).toEqual({ index: 2, spinning: true });
-  expect(control.place(play)).toBe(false);
+  expect(control.place(play)).toBe(0);
   control.choose({ color: 'Orange' }, 'storm_1_Orange_confirm');
   expect(spin).toHaveBeenCalledTimes(1);
   land();
@@ -246,7 +246,7 @@ test('placing at random keeps a confirmed number and draws the missing one', () 
 test('placing at random draws both numbers before anyone chooses', () => {
   const { control, medal, play, spin } = fixture(new Set(), [4, 9]);
   control.start(play, medal, vi.fn());
-  control.place(play);
+  expect(control.place(play)).toBe(2);
   expect(spin).toHaveBeenCalledWith(play, 13, expect.any(Function));
 });
 
@@ -255,7 +255,7 @@ test('placing at random works with fewer than two seated players', () => {
   const done = vi.fn();
   control.start(play, medal, done);
   expect(xml()).toBe('');
-  expect(control.place(play)).toBe(true);
+  expect(control.place(play)).toBe(2);
   expect(spin).toHaveBeenCalledWith(play, 23, expect.any(Function));
   expect(medal.setDescription).toHaveBeenLastCalledWith('The storm moves a random distance. Watch the storm.');
   land();
@@ -274,4 +274,32 @@ test('a late joiner closer to the storm replaces a chooser and both choose again
   expect(xml()).toContain('stormPad_Orange');
   expect(xml()).toContain('stormPad_Blue');
   expect(xml()).not.toContain('stormPad_Red');
+});
+
+test('a random placement waiting for the marker keeps its total through roster changes', () => {
+  let wait: (() => void) | undefined;
+  vi.stubGlobal('Wait', {
+    frames: (task: () => void, frames: number) => {
+      if (frames === 15) {
+        wait = task;
+      } else {
+        task();
+      }
+    },
+  });
+  const vacant = new Set<PlayerSeatColor>(['Red', 'Blue', 'Orange']);
+  const { control, medal, play, spin, xml } = fixture(vacant, [8, 5]);
+  let held = true;
+  spin.mockImplementation(() => !held);
+  control.start(play, medal, vi.fn());
+  expect(control.place(play)).toBe(2);
+  expect(control.place(play)).toBe(0);
+  vacant.delete('Orange');
+  vacant.delete('Blue');
+  control.changed(play);
+  expect(xml()).toBe('');
+  held = false;
+  wait?.();
+  expect(spin).toHaveBeenLastCalledWith(play, 13, expect.any(Function));
+  expect(play.opening).toEqual({ index: 2, spinning: true });
 });
