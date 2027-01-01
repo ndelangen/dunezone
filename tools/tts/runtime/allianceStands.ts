@@ -48,31 +48,33 @@ function tokenId(path = '') {
       return parts[i + 1];
     }
   }
+  return undefined;
 }
 
 function allianceCardId(path: string) {
   const parts = path.split('/');
   const n = parts.length;
   if (n < 4 || parts[n - 3] !== 'alliance-cards') {
-    return;
+    return undefined;
   }
   const id = parts[n - 2];
   if (parts[n - 1] === 'card.jpg' && isAssetName(id)) {
     return id;
   }
+  return undefined;
 }
 
 /* A loose card in an old save may be across the table from its owner. */
 export function cardOwner(path: string, rows: Rows) {
   const id = allianceCardId(path);
   if (id === undefined) {
-    return;
+    return undefined;
   }
   let owner: number | undefined;
   for (const row of Object.values(rows)) {
     if (tokenId(row.token) === id) {
       if (owner !== undefined) {
-        return;
+        return undefined;
       }
       owner = row.seat;
     }
@@ -141,7 +143,8 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
       card = stand(face, token, name);
     } else {
       if (token === undefined) {
-        return warn('Missing alliance card and crest for ' + name);
+        warn('Missing alliance card and crest for ' + name);
+        return;
       }
       const tile = pieces.tile(name + ' alliance', token, undefined, 1.34, false, definition.data.themeColor);
       tile.Hands = false;
@@ -195,7 +198,7 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
     for (const other of objects) {
       const p = other.getPosition();
       if (other !== piece && (p.x - target.x) ** 2 + (p.z - target.z) ** 2 < (1.22 * scale) ** 2) {
-        return;
+        return undefined;
       }
     }
     function align(item: GObject | undefined, x: number, height: number) {

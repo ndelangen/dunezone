@@ -52,6 +52,7 @@ export function allowance(source = '') {
   ) {
     return number;
   }
+  return undefined;
 }
 
 export function instructions(
@@ -66,10 +67,10 @@ export function instructions(
         ? 'Wait for the troops to land.'
         : 'Check your reserves. Finish by hand, then right-click and choose Mark as revived.';
     }
-    return;
+    return undefined;
   }
   if (!occupied) {
-    return;
+    return undefined;
   }
   const n = allowance(row.revival);
   let prompt: string;

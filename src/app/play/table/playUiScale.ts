@@ -162,7 +162,7 @@ export function usePlayUiScaleRoot() {
     const from = drawn.current;
     if (!eases(from, userScale, motion)) {
       draw(userScale);
-      return;
+      return undefined;
     }
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {

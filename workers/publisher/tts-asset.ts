@@ -96,7 +96,7 @@ function markedBlow(
 function battlePriority(data: unknown) {
   const subtitle = z.object({ subName: z.string() }).safeParse(data);
   if (!subtitle.success) {
-    return;
+    return undefined;
   }
   const text = subtitle.data.subName;
   if (/\bweapon\b/i.test(text)) {
@@ -105,6 +105,7 @@ function battlePriority(data: unknown) {
   if (/\bdefen[cs]e\b/i.test(text)) {
     return 2;
   }
+  return undefined;
 }
 
 const dimensions = fallback(z.object({ physicalSize: PhysicalSize }).optional(), undefined);
@@ -125,12 +126,14 @@ function pileBackSource({ backMode, backToken, asset }: Face) {
   if (backMode === 'reference') {
     return backToken?.data;
   }
+  return undefined;
 }
 
 function pileBack(input: Face) {
   if (input.back && input.asset.type === 'token-disc') {
     return markedBack.safeParse(pileBackSource(input)).data;
   }
+  return undefined;
 }
 
 function pieceDetails(input: Face) {
@@ -253,24 +256,25 @@ const presetList = z.array(z.object({ key: z.string(), href: z.string().nullable
 
 function cardPresetKey({ type }: AssetAddress) {
   if (!type.startsWith('card-')) {
-    return;
+    return undefined;
   }
   return cardbackPresetKeySchema.safeParse(type === 'card-leaderability' ? 'leader-skill' : type.slice(5)).data;
 }
 
 async function presetBack(query: TtsQuery, { asset, back, backMode }: Omit<Supply, 'cardDeck'>) {
   if (back !== null || backMode !== null) {
-    return;
+    return undefined;
   }
   const key = cardPresetKey(asset);
   if (!key) {
-    return;
+    return undefined;
   }
   const presets = presetList.parse(await query('cardbackPresets:list', {}));
   const href = presets.find((row) => row.key === key)?.href;
   if (href?.replace(/\?v=[a-zA-Z0-9._~-]+$/, '') === publishedPath('cardback-preset', key)) {
     return href;
   }
+  return undefined;
 }
 
 export async function ttsAsset(query: TtsQuery, type: string, slug: string) {

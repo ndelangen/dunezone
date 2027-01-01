@@ -111,7 +111,7 @@ export function SortableRow<T extends { id: string }>({
   useDragMark(dragging);
   useEffect(() => {
     if (!dragging) {
-      return;
+      return undefined;
     }
     const track = (event: PointerEvent) => {
       if (event.pointerId !== held.current) {

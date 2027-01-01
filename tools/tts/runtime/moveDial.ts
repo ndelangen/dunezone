@@ -67,6 +67,7 @@ function travel(from: number, target: number, cut?: number): Travel | undefined 
   if (delta !== 0) {
     return { from, delta, elapsed: 0, seconds: 0.24 + Math.abs(delta) / 335 };
   }
+  return undefined;
 }
 
 export function dialArtwork(services: DialServices) {
@@ -159,6 +160,7 @@ export function dialArtwork(services: DialServices) {
       const [, angle] = services.snap(storm);
       return angle;
     }
+    return undefined;
   }
 
   return { arrows, bezel, countdown, light, gold, amber, stormAngle };

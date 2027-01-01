@@ -132,6 +132,7 @@ function reducer(state: State, action: Action): State {
         ? { ...state, phase: 'loading', fetching: true, slot: false, order: null }
         : state;
   }
+  throw new Error('Unreachable');
 }
 
 function initialState(src: string | null, priority: boolean): State {
@@ -202,7 +203,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || phase !== 'loading') {
-      return;
+      return undefined;
     }
     return requestOrder(root, (assigned) => dispatch({ type: 'ordered', order: assigned }));
   }, [phase]);
@@ -211,7 +212,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || phase !== 'loading' || fetching) {
-      return;
+      return undefined;
     }
     /* Measured as the tile enters fetch range, so a 40px avatar asks for a small copy rather than the full capture. */
     const inRange = () =>
@@ -221,7 +222,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
       });
     if (inFetchRange(root)) {
       inRange();
-      return;
+      return undefined;
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -276,7 +277,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
 
   useEffect(() => {
     if (!fetching || phase !== 'loading' || state.slot) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => {
       /* Bytes already here are a cache hit whose decode is still running, so wait for it rather than flash a slot. */
@@ -291,7 +292,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   /* Only an image in flight holds back the ones after it, and only until it lands or goes. */
   useEffect(() => {
     if (!fetching || !waiting || order === null) {
-      return;
+      return undefined;
     }
     const arrival = joinArrival(order);
     arrivalRef.current = arrival;
@@ -321,7 +322,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   /* Cancellation also settles the image, so a removed animation cannot strand a pool slot. */
   useEffect(() => {
     if (phase !== 'arriving') {
-      return;
+      return undefined;
     }
     let cancelled = false;
     void Promise.allSettled(artRef.current?.getAnimations().map((animation) => animation.finished) ?? []).then(() => {
@@ -337,7 +338,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   /* A retry counts when its timer fires, so one cancelled while it waits costs nothing. */
   useEffect(() => {
     if (phase !== 'missing' || !src || probe || retriesRef.current >= PUBLISHED_IMAGE_RETRIES) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => {
       retriesRef.current += 1;
@@ -349,7 +350,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   /* Both retries and sharper copies decode out of sight before the tile swaps in the new file. */
   useEffect(() => {
     if (!probe || !probeFile || !src) {
-      return;
+      return undefined;
     }
     let cancelled = false;
     const image = new Image();

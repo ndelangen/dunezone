@@ -39,6 +39,7 @@ function mutualOffer(state: SwapState, batch: Rulers, now: number) {
       }
     }
   }
+  return undefined;
 }
 
 export function createTradeLines(
@@ -167,7 +168,8 @@ export function createTradeLines(
       return;
     }
     if (!canTrade(state)) {
-      return cancel();
+      cancel();
+      return;
     }
     check(state);
     if (rulers !== batch) {
@@ -180,7 +182,8 @@ export function createTradeLines(
     if (offer) {
       accept(state, offer);
       if (seating.busy()) {
-        return cancel();
+        cancel();
+        return;
       }
     }
     if (changed) {

@@ -82,6 +82,7 @@ export function indexFor(list: readonly { slug: string }[], slug: string) {
       return i + 1;
     }
   }
+  return undefined;
 }
 
 /* A trade can resume only when every seat still has a distinct published family. */
@@ -112,7 +113,7 @@ export function restorePicks(
   }
   for (let i = 0; i < seats.length; i++) {
     if (!picks[i]) {
-      return;
+      return undefined;
     }
   }
   return { picks, guests };

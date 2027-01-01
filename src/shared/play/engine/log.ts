@@ -469,6 +469,7 @@ function resultEntries(
       case 'result-confetti-clear':
         return '{0} cleared the confetti.';
     }
+    throw new Error('Unreachable');
   })();
   if (!template || before.revision === next.revision) {
     return [];

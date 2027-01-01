@@ -208,6 +208,7 @@ export function threeRendererStackTreeShaking() {
         if (DREI_WEBGPU.test(id)) {
           return { code: withoutInspectorSettings(pureStaticAssignments(code)), map: null };
         }
+        return undefined;
       },
     },
   } satisfies Plugin;

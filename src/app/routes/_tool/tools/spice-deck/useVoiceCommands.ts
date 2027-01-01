@@ -72,7 +72,7 @@ export function useVoiceCommands(on: boolean, onCommand: (command: VoiceCommand)
   useEffect(() => {
     const Klass = recognitionClass();
     if (!on || !Klass) {
-      return;
+      return undefined;
     }
     let active = true;
     const recognition = new Klass();

@@ -221,7 +221,7 @@ export function createCases({ pieces, medal, vats, random }: CaseServices) {
 
   function plan(result: GObjectData[], { draws }: Supplies) {
     if (!draws) {
-      return;
+      return undefined;
     }
     const { tech } = draws;
     const count = draws.length + (tech ? 1 : 0);

@@ -632,6 +632,7 @@ function judgement(check: PlayReadinessCheck, rulesetBlocked: boolean, blocked: 
         ? 'A game can start with this ruleset and deal every faction checked.'
         : 'A game can start with this ruleset and deal every faction.';
   }
+  throw new Error('Unreachable');
 }
 
 /**

@@ -85,6 +85,7 @@ function creationReducer(state: CreationDraft, event: CreationEvent): CreationDr
         ? { ...state, cloneDesign: event.value }
         : { ...state, starterSettings: { ...state.starterSettings, design: event.value } };
   }
+  throw new Error('Unreachable');
 }
 
 function creationSubmission(draft: CreationDraft, page: RulebookCreationPageData) {

@@ -105,7 +105,7 @@ export function createLettering({ letters, unicode, model, url, tint, board, onl
     const palette = url(em !== undefined ? '/obj/books/foil.png' : fontRoot + 'ink.png');
     const layout = glyphLayout(letters, label, em, face, origin);
     if (!layout) {
-      return;
+      return undefined;
     }
     const { rows, scale, parked } = layout;
     for (let i = 0; i < rows.length; i++) {
@@ -147,7 +147,7 @@ export function createLettering({ letters, unicode, model, url, tint, board, onl
     const children: GObjectData[] = [];
     const label = { name: text, x: 0.5, y: 0.5, width };
     if (text.length > 56 || !compose(label, children, 1.12, em) || children.length === 0) {
-      return;
+      return undefined;
     }
     return {
       Name: 'BlockSquare',

@@ -59,6 +59,7 @@ function unsettledReducer(state: Unsettled, event: UnsettledEvent): Unsettled {
     case 'openSettled':
       return { ...state, open: null };
   }
+  throw new Error('Unreachable');
 }
 
 /** The server's variants in the order the viewer just gave them, until the server answers with that order itself. */

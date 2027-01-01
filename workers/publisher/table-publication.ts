@@ -182,7 +182,7 @@ async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, 
   }
   if (staged.etag !== pending.etag) {
     await staged.body.cancel();
-    return;
+    return undefined;
   }
   const image = identity.parse(staged.customMetadata);
   const { assetType, assetId, cacheToken } = image;
@@ -198,7 +198,7 @@ async function recover(bucket: Bucket, client: Confirmation, pending: R2Object, 
     customMetadata: image,
   });
   if (!claim) {
-    return;
+    return undefined;
   }
   const reservation = { image, bytes, claim, started };
   if (current) {

@@ -52,7 +52,7 @@ function useOverflow(row: RefObject<HTMLUListElement | null>, tiles: string) {
   useEffect(() => {
     const element = row.current;
     if (!element) {
-      return;
+      return undefined;
     }
     const measure = () => {
       const before = element.scrollLeft > 2;

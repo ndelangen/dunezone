@@ -69,6 +69,7 @@ export function prepare(kits: Kit[], seats: readonly PlayerSeatColor[], setupTar
   if (rows.length > 0) {
     return { roster, rows };
   }
+  return undefined;
 }
 
 export function current({ opening, predictions }: Play) {
@@ -76,6 +77,7 @@ export function current({ opening, predictions }: Play) {
   if (step?.kind === 'prediction') {
     return predictions?.rows.find((row) => row.seat === step.seat && row.id === step.id && row.order === step.order);
   }
+  return undefined;
 }
 
 export function ready(play: Play) {

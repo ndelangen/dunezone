@@ -90,7 +90,7 @@ function useToastLifetime(arrival: number) {
   const since = seenSince?.arrival === arrival ? seenSince.at : null;
   useEffect(() => {
     if (since === null || !Number.isFinite(lifetime)) {
-      return;
+      return undefined;
     }
     const gone = window.setTimeout(() => setDismissed(arrival), Math.max(0, since + lifetime - performance.now()));
     return () => window.clearTimeout(gone);

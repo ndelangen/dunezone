@@ -27,7 +27,7 @@ export function drawingBounds(
   const [a, b, c, d, e, f] = transform;
   const determinant = a * d - b * c;
   if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
-    return;
+    return undefined;
   }
   const xs: number[] = [];
   const ys: number[] = [];
@@ -38,7 +38,7 @@ export function drawingBounds(
     }
   }
   if ([...xs, ...ys].some((value) => !Number.isFinite(value))) {
-    return;
+    return undefined;
   }
   return [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
 }

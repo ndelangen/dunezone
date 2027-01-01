@@ -19,7 +19,7 @@ export function backOf(data: GObjectData) {
   const cards = data.ContainedObjects;
   const last = cards?.at(-1) ?? data;
   if (last.CardID === undefined) {
-    return;
+    return undefined;
   }
   const key = Math.floor(last.CardID / 100);
   for (const sheets of [last.CustomDeck ?? {}, data.CustomDeck ?? {}]) {
@@ -28,6 +28,7 @@ export function backOf(data: GObjectData) {
       return { back: sheet.BackURL, face: sheet.FaceURL };
     }
   }
+  return undefined;
 }
 
 export function doubleBack(back: string, nextDeckId: NextDeckId) {
@@ -59,15 +60,15 @@ function singleCardDeck(data: GObjectData): GObjectData {
 function wrap(data: GObjectData, nextDeckId: NextDeckId) {
   const single = data.Name === 'CardCustom' || data.Name === 'Card';
   if (!single && data.Name !== 'Deck' && data.Name !== 'DeckCustom') {
-    return;
+    return undefined;
   }
   const contents = data.ContainedObjects;
   if (contents?.at(-1)?.GMNotes === cover) {
-    return;
+    return undefined;
   }
   const sheet = backOf(data);
   if (!sheet) {
-    return;
+    return undefined;
   }
 
   const guard = doubleBack(sheet.back, nextDeckId);

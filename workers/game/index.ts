@@ -1103,7 +1103,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   private updateConnectionAuthorization(socket: WebSocket, connection: Connection) {
     const pass = connection.pass;
     if (!pass) {
-      return;
+      return undefined;
     }
     if (this.seatPasses().revoked(pass)) {
       this.deny(socket, false);
@@ -1132,6 +1132,7 @@ export class GameRoom extends DurableObject<GameEnv> {
       this.sendAdmission(socket, status);
       return connection.everAuthorized ? 'activity' : undefined;
     }
+    return undefined;
   }
 
   /** A guest is announced once, as a spectator with nothing to take; afterwards nothing about it changes. */
@@ -1428,14 +1429,14 @@ export class GameRoom extends DurableObject<GameEnv> {
   ): ClientMessage | undefined {
     if (typeof input !== 'string' || input.length > CLIENT_MESSAGE_LIMIT) {
       this.deny(socket);
-      return;
+      return undefined;
     }
     let message: ClientMessage;
     try {
       message = clientMessageSchema.parse(JSON.parse(input));
     } catch {
       this.deny(socket);
-      return;
+      return undefined;
     }
     refillBuckets(connection, Date.now());
     if (isMovingPointer(message) || message.type === 'pose') {
@@ -1446,6 +1447,7 @@ export class GameRoom extends DurableObject<GameEnv> {
       return this.withinCommandBudget(socket, connection, message);
     }
     this.refuseRate(socket);
+    return undefined;
   }
 
   /*
@@ -1463,16 +1465,17 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     if (connection.motionTokens <= -RATE_BURST) {
       this.refuseRate(socket);
-      return;
+      return undefined;
     }
     this.metrics.motionDropped++;
     if (connection.announced !== 'authorized' || !this.authorized(socket)) {
-      return;
+      return undefined;
     }
     /* Keep the latest deferred cursor so a hand that stops still parks at its final position. */
     if (message.type === 'pointer' && message.seq > (connection.deferredPointer?.seq ?? connection.pointerSeq)) {
       connection.deferredPointer = message;
     }
+    return undefined;
   }
 
   /* Commands and nudges over budget are refused individually; the socket stays open. */
@@ -1482,7 +1485,7 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     if (connection.commandTokens < 1) {
       this.send(socket, { type: 'rejected', requestId: messageId(message), message: COMMAND_RATE_REFUSAL });
-      return;
+      return undefined;
     }
     connection.commandTokens--;
     return message;
@@ -1694,7 +1697,7 @@ export class GameRoom extends DurableObject<GameEnv> {
 
   private describeDraw(connection: Connection, message: CommitMessage) {
     if (message.type !== 'command' || message.action.kind !== 'deck-draw') {
-      return;
+      return undefined;
     }
     const viewer = connection.viewer!;
     return describeCardDraw(

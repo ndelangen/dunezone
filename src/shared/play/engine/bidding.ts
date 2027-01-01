@@ -51,7 +51,7 @@ export function biddingDeadline(snapshot: StoredSnapshot): number {
 /** The pass the bidder makes once a faction's time runs out. */
 export function expireBidding(snapshot: StoredSnapshot, now: number): StoredSnapshot | undefined {
   if (!snapshot.bidding || !biddingDeadline(snapshot)) {
-    return;
+    return undefined;
   }
   const next = expireBid(snapshot.bidding, context(snapshot, now));
   return next && commit(snapshot, next);

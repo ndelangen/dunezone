@@ -128,6 +128,7 @@ function applyTableAction(
     case 'box-hide':
       return hideBoxTokensInState(state, action.type, action.hidden, actorName);
   }
+  throw new Error('Unreachable');
 }
 
 function actionablePiece(state: TableState, action: Extract<TableAction, { pieceId: string }>): TablePiece {
@@ -171,6 +172,7 @@ export function applyPieceAction(
     case 'spice-blow':
       return placeSpiceBlowInState(state, piece, action, actorName);
   }
+  throw new Error('Unreachable');
 }
 
 /** Whether a piece may be taken out of the game: markers, faction tokens and pieces in a battle or the game box stay. */

@@ -78,11 +78,13 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
 
   function resize(count: number) {
     if (count < 2 || count > seatColors.length) {
-      return fail(`Choose between 2 and ${seatColors.length} seats.`);
+      fail(`Choose between 2 and ${seatColors.length} seats.`);
+      return;
     }
     const [kept, needed] = seating.compact(session.seats, count);
     if (!kept) {
-      return fail(`${needed} seats have players or cards. Choose at least ${needed}.`);
+      fail(`${needed} seats have players or cards. Choose at least ${needed}.`);
+      return;
     }
     setSeats(count, false, kept);
     draft.show(session.state as ActiveDraft);
@@ -193,7 +195,8 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     if (supplement && !saved) {
       setupProgress.clear();
       draft.show(state as ActiveDraft);
-      return preview();
+      preview();
+      return;
     }
     welcome.clear();
     if (saved) {
@@ -201,7 +204,8 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     }
     if (restoreSwap(state, saved)) {
       session.state.pending = undefined;
-      return frameSetup('swap');
+      frameSetup('swap');
+      return;
     }
     placeDraft(session.state as ActiveDraft, saved);
   }
@@ -210,7 +214,8 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     const opening = session.state;
     const rule = opening.catalogue!.rulesets[index - 1];
     if (!supplement && !saved && rule.ready !== true && !opening.allRulesets) {
-      return message('Choose Show all rulesets to play with borrowed pieces.');
+      message('Choose Show all rulesets to play with borrowed pieces.');
+      return;
     }
     if (!supplement && !saved && opening.pending?.rule === rule.slug) {
       saved = opening.pending;
@@ -239,19 +244,30 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
          */
         if (!data) {
           if (!supplement || saved?.stage === 'swap') {
-            return saved ? retrySave() : fail('Ruleset unavailable. Flip to retry.');
+            if (saved) {
+              retrySave();
+            } else {
+              fail('Ruleset unavailable. Flip to retry.');
+            }
+            return;
           }
           const restore = saved ? { extra: saved.extra, skin: saved.skin } : retry;
           state.failedExtra = { index, restore };
           if (!saved) {
-            return fail(borrowRetry);
+            fail(borrowRetry);
+            return;
           }
         } else if (supplement) {
           state.supplement = data;
           state.extraIndex = index;
           state.failedExtra = undefined;
         } else if (!('factions' in data)) {
-          return saved ? retrySave() : fail('Ruleset unavailable. Flip to retry.');
+          if (saved) {
+            retrySave();
+          } else {
+            fail('Ruleset unavailable. Flip to retry.');
+          }
+          return;
         } else if (prepareRules(state, rule, index, data, saved)) {
           return;
         }
@@ -259,6 +275,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       },
       supplement ? 'supplement' : primaryMode
     );
+    return undefined;
   }
 
   function refresh(saved?: SavedSetup) {
@@ -277,17 +294,19 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
         return;
       }
       if (!data?.rulesets?.[0]) {
-        return fail(
+        fail(
           code === 0
             ? 'Could not reach dune.zone. Flip the coin to retry.\nIf prompted, the host must allow web requests.'
             : 'Flip the coin to reload the catalogue.'
         );
+        return;
       }
       opening.catalogue = data;
       opening.busy = false;
       const index = saved?.rule === undefined ? undefined : indexFor(data.rulesets, saved.rule);
       if (index !== undefined) {
-        return rules(index, false, saved);
+        rules(index, false, saved);
+        return;
       }
       welcome.create(opening);
       setupProgress.stage('Setting out rulesets', undefined, undefined, welcome.landed);
@@ -312,7 +331,8 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
 
   function turnSwap(state: SetupState, key: string | number) {
     if (key === 'start') {
-      return build();
+      build();
+      return;
     }
     if (key === 'redraft') {
       swapping.clear();
@@ -327,7 +347,8 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
 
   function startSwap(active: ActiveDraft) {
     if (!active.board) {
-      return fail('Turn the top right symbol to borrow a map.');
+      fail('Turn the top right symbol to borrow a map.');
+      return;
     }
     const draw = draft.deal(active);
     if (!draw) {
@@ -337,21 +358,22 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     frameSetup('swap', true);
     /* Swapping calls claim only after it has set the crest notes and tint. */
     swapping.create(active as SwapState, false, undefined, draw as Draw);
-    return draft.clear(draw);
+    draft.clear(draw);
   }
 
   function turnSupply(active: ActiveDraft, step?: number) {
     const current = active.failedExtra?.index ?? active.extraIndex;
     const index = cycle(current, step, active.catalogue.rulesets.length + 1);
     if (index > 0) {
-      return rules(index, true);
+      rules(index, true);
+      return;
     }
     active.supplement = undefined;
     active.extraIndex = 0;
     active.failedExtra = undefined;
     boardChoice(active, active.skin?.id);
     preview();
-    return draft.show(active);
+    draft.show(active);
   }
 
   function turn(key?: string | number, step?: number) {
@@ -360,35 +382,47 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       return;
     }
     if (state.stage === 'welcome') {
-      return key === 'retry' ? refresh(state.pending) : rules(key as number);
+      if (key === 'retry') {
+        refresh(state.pending);
+      } else {
+        rules(key as number);
+      }
+      return;
     }
     if (state.stage === 'swap') {
-      return turnSwap(state, key);
+      turnSwap(state, key);
+      return;
     }
     const active = state as ActiveDraft;
     if (key === 'start') {
-      return startSwap(active);
+      startSwap(active);
+      return;
     }
     if (key === 'rule') {
       setupProgress.clear();
       draft.clear();
       session.state = { stage: 'welcome', catalogue: active.catalogue, page: 1, allRulesets: active.allRulesets };
       frameSetup('welcome');
-      return welcome.create(session.state);
+      welcome.create(session.state);
+      return;
     }
     if (key === 'supply') {
-      return turnSupply(active, step);
+      turnSupply(active, step);
+      return;
     }
     if (key === 'count') {
-      return resize(2 + cycle(session.seats.length - 2, step, seatColors.length - 1));
+      resize(2 + cycle(session.seats.length - 2, step, seatColors.length - 1));
+      return;
     }
     if (key === 'skin') {
       if (active.skins.length === 0) {
-        return draft.message('This ruleset offers only the classic board.');
+        draft.message('This ruleset offers only the classic board.');
+        return;
       }
       active.skinIndex = cycle(active.skinIndex, step, active.skins.length + 1);
       active.skin = active.skins[active.skinIndex - 1];
-      return preview();
+      preview();
+      return;
     }
     active.page = cycle(active.page - 1, step, active.pages.length) + 1;
     draft.show(active, undefined, step);

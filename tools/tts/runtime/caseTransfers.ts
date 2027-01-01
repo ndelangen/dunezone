@@ -151,7 +151,8 @@ export function withdraw(
     for (let i = 0; i < piles.length; i++) {
       const piece = piles[i];
       if (piece.isDestroyed() || inHandOrHidden(piece)) {
-        return failed();
+        failed();
+        return;
       }
       const card = uncover(piece);
       if (card !== piece) {
@@ -174,17 +175,20 @@ function putCoveredDeck(
 ) {
   function confirm(id: string) {
     if (!pile.isDestroyed() || bag.isDestroyed()) {
-      return fail();
+      fail();
+      return;
     }
     const entries = bag.getObjects() as ObjectData[];
     if (entries.some((item) => item.guid === id)) {
-      return done();
+      done();
+      return;
     }
     fail();
   }
 
   if (pile.isDestroyed() || bag.isDestroyed() || pile.getQuantity() !== expected.count + 1 || !protectedDeck(pile)) {
-    return fail();
+    fail();
+    return;
   }
   pile.setName(expected.name);
   pile.setGMNotes(expected.tag);
@@ -215,7 +219,8 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
     const original = pile.getData();
     const sheet = backOf(original);
     if (!sheet || bag.isDestroyed()) {
-      return done(issue);
+      done(issue);
+      return;
     }
     const expected = {
       tag: role ?? original.GMNotes ?? '',
@@ -226,7 +231,8 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
 
     const guard = createCover(bag, pile, sheet.back);
     if (!guard) {
-      return done(issue);
+      done(issue);
+      return;
     }
     guard.interactable = false;
     services.onlyFor(guard);
@@ -246,7 +252,8 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
 
     function insert() {
       if (pile.isDestroyed() || guard.isDestroyed() || bag.isDestroyed()) {
-        return fail();
+        fail();
+        return;
       }
       /* TTS places the lower card at the bottom, even when two cards form a new deck. */
       const p = pile.getPosition();
@@ -255,7 +262,8 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
       release(pile);
       const deck = pile.putObject(guard);
       if (!deck) {
-        return fail();
+        fail();
+        return;
       }
       pile = deck;
       mark(pile);
@@ -295,7 +303,8 @@ export function createPacking(services: PackingServices, shared: (this: void, pi
           inHandOrHidden(piece) ||
           hasHolder(piece.held_by_color)
         ) {
-          return finish();
+          finish();
+          return;
         }
         store(bag, piece, role, name, finish);
       }, 2);

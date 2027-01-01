@@ -2260,6 +2260,7 @@ async function verifyRegular() {
       return socket.close();
     }
     socket.connectToServer();
+    return undefined;
   });
   const sentBeforeOfflineReload = b.sent.length;
   const socketsBeforeOfflineReload = b.sockets.length;

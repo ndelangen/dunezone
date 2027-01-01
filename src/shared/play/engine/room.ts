@@ -800,7 +800,7 @@ export class Room {
     clearAll = false
   ): StoredSnapshot | undefined {
     if (!snapshot.pendingTraitors.length) {
-      return;
+      return undefined;
     }
     const reserved = new Set<string>();
     const remainingCarries = clearAll ? [] : this.carries.values();

@@ -55,7 +55,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
    */
   function privateStation(wheel: GObject, owner: string, savedZone?: string) {
     if (wheel.isDestroyed() || hasHolder(wheel.held_by_color)) {
-      return;
+      return undefined;
     }
     let zone = plan.zoneOf(wheel);
     const fallback =
@@ -64,22 +64,23 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
       zone = getObjectFromGUID(savedZone);
     }
     if (zone?.getGMNotes() !== 'dz:private' || (savedZone !== undefined && zone.getGUID() !== savedZone)) {
-      return;
+      return undefined;
     }
     const data = zone.getData();
     if (data.Name !== 'FogOfWarTrigger' || data.FogColor !== owner || data.FogReverseHiding) {
-      return;
+      return undefined;
     }
     const p = wheel.getPosition();
     if (Math.abs(p.y - zone.getPosition().y) > zone.getScale().y / 2 || !table.covers(zone, p, 0)) {
-      return;
+      return undefined;
     }
     if (fallback && overlapsFog(savedZone, p, table.covers)) {
-      return;
+      return undefined;
     }
     if (atStation(p, owner) && !wheel.is_face_down && !motion.busy(wheel)) {
       return zone.getGUID();
     }
+    return undefined;
   }
 
   function visit(owner: string) {
@@ -91,6 +92,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
         return wheel.getPosition();
       }
     }
+    return undefined;
   }
 
   function hold(wheel: GObject, owner: string) {
@@ -119,7 +121,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     for (const piece of getObjects()) {
       if (identify(piece)?.owner === owner) {
         if (wheel) {
-          return;
+          return undefined;
         }
         wheel = piece;
       }
@@ -128,7 +130,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     const inventory = planPieces.signature(play, owner);
     /* An empty signature represents a legal plan without physical pieces. */
     if (!wheel || zone === undefined || inventory === undefined || !wheel.getLock() || wheel.interactable === false) {
-      return;
+      return undefined;
     }
     return { wheel, zone, inventory };
   }
@@ -178,12 +180,12 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
 
   function prepared(play: WheelPlay, owner: string, target: Target) {
     if (typeof target.x !== 'number' || typeof target.y !== 'number' || typeof target.z !== 'number') {
-      return;
+      return undefined;
     }
     const dial = play.wheels?.[owner];
     const pledge = dial?.pledge;
     if (!dial || !pledge || pledge.battle !== play.battle?.id || !spice.valid(play, owner, dial)) {
-      return;
+      return undefined;
     }
     const wheel = motion.find(pledge.wheel);
     if (
@@ -194,13 +196,13 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
       wheel.interactable ||
       planPieces.signature(play, owner, true) !== pledge.inventory
     ) {
-      return;
+      return undefined;
     }
     if (
       distanceSquared(wheel.getPosition(), pledge) > 0.1 ** 2 ||
       !inRoom(target, table.publicRadius(seats().length), wheel.getScale().x)
     ) {
-      return;
+      return undefined;
     }
     return { wheel, dial };
   }

@@ -66,7 +66,8 @@ export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
     const purse = pieces.personalCase('Spice', 'dz:purse:' + seat, 'spice', 0.8, contents);
     put(purse, table.caseX, table.leaderRail);
     if (token === undefined || tokenBack === undefined) {
-      return warn('Missing faction token for ' + name);
+      warn('Missing faction token for ' + name);
+      return;
     }
     const crest = pieces.tile(name, token, tokenBack, 1.9, false, data.themeColor);
     crest.CustomImage.CustomTile.Thickness = ring.depth;
@@ -133,6 +134,7 @@ export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
     if (order && (!token || token === order.token) && !order.token.isDestroyed()) {
       return order.amounts[color];
     }
+    return undefined;
   }
 
   /* Another player's flip moves the private prompt to the face that lands. */

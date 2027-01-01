@@ -164,7 +164,7 @@ function useFocusOnRaise(
   useEffect(() => {
     const element = frame.current;
     if (!element) {
-      return;
+      return undefined;
     }
     const click = (event: MouseEvent) => {
       const target = event.target;

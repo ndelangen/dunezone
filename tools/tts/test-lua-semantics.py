@@ -6,7 +6,9 @@ simulator with the rest of the end-to-end tier.
 """
 
 import json
+import subprocess
 import unittest
+from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
@@ -85,6 +87,21 @@ class LuaSemanticsTest(unittest.TestCase):
         flashed = [o.getGMNotes() for o in self.game.getObjects().values() if o.flashed]
         expected = ["dz:terrain:5", "dz:terrain:6", "dz:reserve:1:1", "dz:reserve:1:2"]
         self.assertCountEqual(flashed, expected)
+
+
+class VoidReturnTest(unittest.TestCase):
+    def test_a_function_that_returns_nothing_returns_one_nil(self):
+        # TTS's Lua keeps "no value" in a local, and type() on it raised an error during setup.
+        # Standard Lua shows the same difference as a count of returned values.
+        root = Path(__file__).resolve().parents[2]
+        fixture = root / "scripts/tts/fixtures/voidReturns.ts"
+        script = subprocess.check_output(["bun", "tools/tts/compileLua.ts", str(fixture)], cwd=root, text=True)
+        lua = LuaRuntime()
+        lua.execute("function log(text) end")
+        exports = lua.execute(script)
+        count = lua.eval("function(f, arg) return select('#', f(arg)) end")
+        self.assertEqual(count(exports.reveal, None), 1)
+        self.assertEqual(count(exports.reveal, "shown"), 1)
 
 
 if __name__ == "__main__":

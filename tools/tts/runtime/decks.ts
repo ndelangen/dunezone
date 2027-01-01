@@ -122,7 +122,8 @@ export function createDecks(services: Services) {
       flight.step !== play.phaseStep ||
       !checkPiles(flight, slots)
     ) {
-      return transfer.stop();
+      transfer.stop();
+      return;
     }
     if (flight.current) {
       auction.order = flight;

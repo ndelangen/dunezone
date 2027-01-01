@@ -25,7 +25,7 @@ export function savedId(memo = '', url = '') {
   const prefix = site + factions;
   const end = url.indexOf(suffix, prefix.length);
   if (!url.startsWith(prefix) || end <= prefix.length) {
-    return;
+    return undefined;
   }
   const id = url.slice(prefix.length, end);
   return containsOnly(id, idChars) ? id : undefined;
@@ -34,7 +34,7 @@ export function savedId(memo = '', url = '') {
 // A draft can name an edition only under this faction's publication path.
 export function draftUrl({ id, sheet }: { id?: string; sheet?: unknown }) {
   if (!factionId(id)) {
-    return;
+    return undefined;
   }
   const path = factions + id + suffix;
   if (sheet === undefined) {
@@ -44,6 +44,7 @@ export function draftUrl({ id, sheet }: { id?: string; sheet?: unknown }) {
   if (typeof sheet === 'string' && sheet.startsWith(prefix) && containsOnly(sheet.slice(prefix.length), versionChars)) {
     return site + sheet;
   }
+  return undefined;
 }
 
 type Reader = (this: void, url?: string) => void;
@@ -60,11 +61,11 @@ export function currentUrl(
   response: Pick<WebRequest, 'is_error' | 'response_code' | 'getResponseHeader'>
 ) {
   if (response.is_error || response.response_code !== 200) {
-    return;
+    return undefined;
   }
   const mime = response.getResponseHeader?.('Content-Type');
   if (mime && mime !== '' && !mime.toLowerCase().startsWith('application/pdf')) {
-    return;
+    return undefined;
   }
   const etag = response.getResponseHeader?.('ETag') ?? '';
   const version = etag.slice(1, -1);
@@ -76,13 +77,13 @@ export function currentUrl(
 
 function resolvedUrl(url: string, response: WebRequest, resolve: ResolveFile) {
   if (response.is_error || response.response_code !== 200 || response.text === undefined) {
-    return;
+    return undefined;
   }
   let data;
   try {
     data = JSON.decode<{ files?: Record<string, unknown> }>(response.text);
   } catch {
-    return;
+    return undefined;
   }
   if (data && typeof data === 'object' && data.files && typeof data.files === 'object') {
     const href = resolve(url, data.files);
@@ -90,6 +91,7 @@ function resolvedUrl(url: string, response: WebRequest, resolve: ResolveFile) {
       return href;
     }
   }
+  return undefined;
 }
 
 // Readers of the same faction share one request. Reuse resolved files until the next load.
@@ -113,14 +115,17 @@ export function sheetUrls(resolve: ResolveFile) {
 
   function lookup(id: string | undefined, key: string, done: Reader, draft?: string) {
     if (!factionId(id)) {
-      return done(undefined);
+      done(undefined);
+      return;
     }
     if (resolved[id]) {
-      return done(resolved[id]);
+      done(resolved[id]);
+      return;
     }
     const request: Request = requests[id] ?? { readers: {} };
     if (draft && request.checkingEdition) {
-      return done(draft);
+      done(draft);
+      return;
     }
     request.readers[key] = done;
     if (draft) {
@@ -144,7 +149,8 @@ export function sheetUrls(resolve: ResolveFile) {
       preview(request.previewUrl);
     }
     if (Object.keys(request.readers).length === 0) {
-      return finish();
+      finish();
+      return;
     }
     WebRequest.head(url, (reply) => finish(currentUrl(url, reply)));
   }
@@ -168,7 +174,8 @@ export function sheetUrls(resolve: ResolveFile) {
       }
       resolved[id] = resolvedUrl(url, response, resolve);
       if (resolved[id]) {
-        return finish(resolved[id]);
+        finish(resolved[id]);
+        return;
       }
       checkEdition(request, url, finish);
     });

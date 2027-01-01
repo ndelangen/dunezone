@@ -45,12 +45,14 @@ export function hit(battle: Battle, point: Pick<Point, 'x' | 'z'>) {
       }
     }
   }
+  return undefined;
 }
 
 export function faction(play: Play, side?: Side) {
   if (side) {
     return play.order?.find((row) => row.seat === side.seat);
   }
+  return undefined;
 }
 
 /* Both seats stay in the save even when the table calls no winner. */

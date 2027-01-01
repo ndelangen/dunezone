@@ -58,7 +58,7 @@ function usePendingDrop(battle: PublicBattle | null | undefined, inBattle: boole
   }
   useEffect(() => {
     if (!pending) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => setPending(null), PENDING_MS);
     return () => clearTimeout(timer);

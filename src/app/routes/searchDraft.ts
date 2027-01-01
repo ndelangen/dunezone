@@ -21,7 +21,7 @@ export function useSearchDraft(committed: string, commit: (query: string) => voi
 
   useEffect(() => {
     if (draft.trim() === committed) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => commit(draft), QUERY_COMMIT_DELAY_MS);
     return () => clearTimeout(timer);

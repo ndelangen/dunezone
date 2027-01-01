@@ -15,7 +15,7 @@ export function useServerUnreachable(waiting: boolean) {
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
     if (!waiting) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => setStalled(true), SERVER_WAIT_MS);
     return () => {

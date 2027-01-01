@@ -115,7 +115,7 @@ function usePlatePose(
 ) {
   useLayoutEffect(() => {
     if (!plates || !plateId) {
-      return;
+      return undefined;
     }
     const plate = pose.current;
     plates.set(plateId, plate);

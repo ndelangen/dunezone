@@ -71,6 +71,7 @@ function animateLanding(
         object.setInvisibleTo([]);
         hidden = false;
       }
+      return undefined;
     },
     settle
   );
@@ -110,7 +111,7 @@ export function createSweep(pieces: Pieces, paint: (this: void, piece: GObject, 
   /* Only a still-covered table calls this. A save mid-reveal settles directly. */
   function reveal({ details }: Play) {
     if (Time?.time === undefined || !details) {
-      return;
+      return undefined;
     }
     if (details[0] && !details[0].landing) {
       recover(details, pieces);
@@ -125,7 +126,7 @@ export function createSweep(pieces: Pieces, paint: (this: void, piece: GObject, 
       }
     }
     if (!details[0] || !flights.has(details[0])) {
-      return;
+      return undefined;
     }
     sweep = { details, flights, start: Time.time, duration, total };
     return total;
@@ -153,7 +154,8 @@ export function createSweep(pieces: Pieces, paint: (this: void, piece: GObject, 
       }
     }
     if (!sweep || !flight) {
-      return settle();
+      settle();
+      return;
     }
     sweep.start ??= Time.time;
     const elapsed = Time.time - sweep.start;
@@ -161,7 +163,8 @@ export function createSweep(pieces: Pieces, paint: (this: void, piece: GObject, 
     /* Late downloads join the sweep without extending the deal. */
     const duration = Math.min(sweep.duration, sweep.total - elapsed - delay);
     if (duration < 0.1) {
-      return settle();
+      settle();
+      return;
     }
     flight.finish = settle;
     animateLanding(object, face, target, delay, duration, settle);

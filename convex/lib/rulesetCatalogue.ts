@@ -15,6 +15,7 @@ export function rulesetCatalogueOrderOf(sort: RulesetCatalogueSort | undefined):
     case undefined:
       return { sort: 'name', direction: 'asc' };
   }
+  throw new Error('Unreachable');
 }
 
 /**

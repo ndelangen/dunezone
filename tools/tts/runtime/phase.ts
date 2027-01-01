@@ -72,6 +72,7 @@ export function createPhase(services: Services) {
       title.TextTool?.setValue(setupHeading(play, opening));
       return true;
     }
+    return undefined;
   }
 
   function revivalTitle(play: PhasePlay, remaining: number) {
@@ -145,12 +146,14 @@ export function createPhase(services: Services) {
       return;
     }
     if (first !== page.first || count !== page.count || page.steps !== opening.ordered) {
-      return start(play);
+      start(play);
+      return;
     }
     setupTitle(play);
     for (let i = 1; i <= count; i++) {
       coins.showSetup(parts[String(i)], opening, i, current);
     }
+    return undefined;
   }
 
   function start(play: PhasePlay) {
@@ -300,13 +303,14 @@ export function createPhase(services: Services) {
       play.result ||
       play.auction?.standalone
     ) {
-      return;
+      return undefined;
     }
     if (canAdvance(play) && order.finishTurns(play, delta)) {
       override = undefined;
       select(play, skipStorm(play, play.phaseStep + 1, 1));
       return true;
     }
+    return undefined;
   }
 
   function spinCoin(play: PhasePlay, piece: GObject, delta: number, accepted: boolean) {
@@ -336,10 +340,10 @@ export function createPhase(services: Services) {
 
   function step(play: PhasePlay, piece: GObject, color: PlayerColor, delta: number, canAdvance: CanAdvance) {
     if (spinning || play.queue || piece.isDestroyed() || piece.getLock()) {
-      return;
+      return undefined;
     }
     if (coins.indexOf(piece) !== view(play).current || !table.participating(color)) {
-      return;
+      return undefined;
     }
     const target = skipStorm(play, (play.phaseStep ?? 0) + delta, delta);
     const accepted = proceed(play, color, target, canAdvance);

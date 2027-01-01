@@ -82,13 +82,13 @@ function openingSeats({ counts, bidder }: Services, play: Play, { active, manual
     }
   }
   if (rows.length === 0) {
-    return;
+    return undefined;
   }
   const choice = play.auction.nextOpener;
   const selected =
     active?.turn ?? (choice && eligible[choice.seat] ? choice.seat : bidder.nextSeat(play, eligible, active?.opener));
   if (selected === null) {
-    return;
+    return undefined;
   }
   return { rows, selected, candidates: rows.map((row) => row.seat).join(',') };
 }
@@ -194,11 +194,12 @@ function paymentPanel(
 function liveBid(play: Play) {
   const bid = play.bidder;
   if (bid?.lot === undefined || bid.lot !== play.auction.current) {
-    return;
+    return undefined;
   }
   if (bid.turn !== undefined || bid.high !== undefined) {
     return bid;
   }
+  return undefined;
 }
 
 type BoardImages = { assets: CustomAsset[]; faces: Faces; key: string };
@@ -460,7 +461,7 @@ function sameOffer(view: View, bid: BoardBid) {
 
 function countdown(bid: BoardBid | undefined, prepared?: boolean, untimed?: boolean) {
   if (prepared || bid?.turn === undefined) {
-    return;
+    return undefined;
   }
   return bid.paused || untimed ? undefined : bid.seconds;
 }
@@ -477,13 +478,13 @@ export function createBidBoard(services: Services) {
   function action(id: string, bid?: BoardBid) {
     const view = current;
     if (!view || view.bid !== bid) {
-      return;
+      return undefined;
     }
     if (view.setup) {
       return actions[id];
     }
     if (!bid || !sameOffer(view, bid)) {
-      return;
+      return undefined;
     }
     if (picker && picker.choice === bidder.choosing(bid)) {
       return picker.actions[id] ?? actions[id];

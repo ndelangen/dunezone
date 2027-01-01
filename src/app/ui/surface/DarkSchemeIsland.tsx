@@ -95,7 +95,7 @@ export function DarkSchemeIsland({ children }: { children: ReactNode }) {
   const [tooltipHost] = useState(() => (typeof document === 'undefined' ? undefined : createTooltipHost()));
   useLayoutEffect(() => {
     if (!tooltipHost) {
-      return;
+      return undefined;
     }
     document.body.append(tooltipHost);
     return () => tooltipHost.remove();

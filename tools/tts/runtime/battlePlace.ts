@@ -90,7 +90,7 @@ function rowLimit(z: number) {
   for (const { low, high, half } of strips) {
     const far = Math.max(Math.abs(z + low), Math.abs(z + high));
     if (far >= radius) {
-      return;
+      return undefined;
     }
     limit = Math.min(limit, Math.sqrt(radius ** 2 - far ** 2) - half);
   }
@@ -109,7 +109,7 @@ function closerGap(left: number, right: number, target: number, best?: number) {
 function nearest(blocked: Box[], { x: target, z }: Point) {
   const limit = rowLimit(z);
   if (limit === undefined) {
-    return;
+    return undefined;
   }
   let left = -limit;
   let best: number | undefined;
@@ -130,7 +130,7 @@ function rimDepth(x: number, above: boolean) {
   for (const { half, high, low } of strips) {
     const edge = Math.abs(x) + half;
     if (edge >= radius) {
-      return;
+      return undefined;
     }
     const extent = Math.sqrt(radius ** 2 - edge ** 2);
     limit = Math.min(limit, extent - (above ? high : -low));

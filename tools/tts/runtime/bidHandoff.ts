@@ -47,21 +47,23 @@ export function createBidHandoff(seats: (this: void) => readonly PlayerSeatColor
 
   function activeLot({ auction, bidder }: BidTable) {
     if (!bidder?.lot || bidder.lot !== auction?.current) {
-      return;
+      return undefined;
     }
     if (!bidder.paused && auction.prepared === undefined) {
       return bidder;
     }
+    return undefined;
   }
 
   function liveSeat(play: BidTable, busy?: boolean) {
     if (busy || play.queue) {
-      return;
+      return undefined;
     }
     const bidder = activeLot(play);
     if (bidder && Turns?.enable) {
       return bidder.turn ?? bidder.high;
     }
+    return undefined;
   }
 
   /* A delayed handoff must use the current turn. */

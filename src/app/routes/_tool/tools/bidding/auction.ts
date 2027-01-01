@@ -406,6 +406,7 @@ export function applyAuctionAction(state: AuctionState, input: AuctionAction): A
       );
     }
   }
+  throw new Error('Unreachable');
 }
 
 /** Recovery preserves the current auction but never resumes it without an explicit action. */

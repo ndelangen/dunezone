@@ -52,7 +52,7 @@ export function useFeedback() {
   const sending = draft.status === 'sending';
   useEffect(() => {
     if (!sending) {
-      return;
+      return undefined;
     }
     const timer = window.setTimeout(
       () => setDraft((current) => (current.status === 'sending' ? { ...current, status: 'waiting' } : current)),

@@ -116,6 +116,7 @@ function reduceProfileEdit(state: ProfileEditState, event: ProfileEditEvent): Pr
         baseline: { ...state.baseline, username: event.username, avatarUrl: event.avatarUrl },
       };
   }
+  throw new Error('Unreachable');
 }
 type LoadedAvatarPreview = { url: string; status: 'ready' | 'unavailable' };
 
@@ -778,6 +779,7 @@ function reduceSignInMethods(state: SignInMethodsState, event: SignInMethodsEven
     case 'settled':
       return { ...state, busy: null };
   }
+  throw new Error('Unreachable');
 }
 
 /*
@@ -818,6 +820,7 @@ function reduceResync(state: ResyncState, event: ResyncEvent): ResyncState {
     case 'settled':
       return { ...state, busy: null };
   }
+  throw new Error('Unreachable');
 }
 
 /** What the profile took from a method, in a sentence. */

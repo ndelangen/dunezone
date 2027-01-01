@@ -43,6 +43,7 @@ function readerKey(tag: string, chars: string) {
       return tag.slice(prefix.length, end);
     }
   }
+  return undefined;
 }
 
 function pdf(piece: GObject) {
@@ -76,6 +77,7 @@ function keepPage(
     return piece.destruct();
   }
   copies[url] = piece;
+  return undefined;
 }
 
 function savedPages(seats: readonly PlayerSeatColor[]) {
@@ -129,7 +131,7 @@ export function createRulebooks(
       label.destruct();
     }
     if (page.isDestroyed()) {
-      return;
+      return undefined;
     }
     const data = pdf(page);
     if (data && data.PDFUrl !== guideUrl) {
@@ -257,7 +259,8 @@ export function createRulebooks(
       if (reader.stage === 'welcome') {
         welcome.reading(rule.name);
       }
-      return openBooks(reader, rule, books);
+      openBooks(reader, rule, books);
+      return;
     }
     if (reader.stage !== 'welcome') {
       guide(reader);
@@ -266,7 +269,7 @@ export function createRulebooks(
       }
     }
     const message = books ? 'No rulebook PDF is published for ' : 'Could not load the rulebooks for ';
-    return table.notify(message + rule.name + '. Visit ' + site + '/rulesets/' + rule.slug, color);
+    table.notify(message + rule.name + '. Visit ' + site + '/rulesets/' + rule.slug, color);
   }
 
   function read(reader: Reader, rule: Library, switchFromGuide: boolean, color: PlayerColor, get: FetchBooks) {
@@ -274,10 +277,12 @@ export function createRulebooks(
       (rule.slug !== undefined && (reader.slug === rule.slug || reader.request === rule.slug)) ||
       (reader.guide && !switchFromGuide)
     ) {
-      return close(reader);
+      close(reader);
+      return;
     }
     if (rule.slug === undefined) {
-      return guide(reader);
+      guide(reader);
+      return;
     }
     close(reader);
     reader.request = rule.slug;
@@ -373,7 +378,12 @@ export function createRulebooks(
   function toggleGuide(color: PlayerColor) {
     const reader = privateReader(color);
     if (reader) {
-      return reader.guide ? close(reader) : guide(reader);
+      if (reader.guide) {
+        close(reader);
+      } else {
+        guide(reader);
+      }
+      return;
     }
   }
 
@@ -384,12 +394,13 @@ export function createRulebooks(
     const key = readerKey(object.getGMNotes() ?? '', letters);
     const owner = key && readers[key];
     if (!owner) {
-      return;
+      return undefined;
     }
     for (const [id, volume] of Object.entries(owner.volumes)) {
       if (volume?.page === object) {
         if (owner.stage !== 'draft') {
-          return close(owner);
+          close(owner);
+          return undefined;
         }
         const index = Number(id);
         delete owner.volumes[index];
@@ -402,6 +413,7 @@ export function createRulebooks(
         }, 1);
       }
     }
+    return undefined;
   }
 
   return { preview, start, toggle, toggleGuide, destroy };

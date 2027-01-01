@@ -8,11 +8,11 @@ export function isAssetName(name: string) {
 
 export function meshGroup(path: string) {
   if (!path.startsWith('/obj/') || !path.endsWith('.obj')) {
-    return;
+    return undefined;
   }
   const slash = path.indexOf('/', 5);
   if (slash < 0 || !isAssetName(path.slice(slash + 1, -4))) {
-    return;
+    return undefined;
   }
   const group = path.slice(5, slash);
   return usesOnly(group, letters + '_') ? group : undefined;

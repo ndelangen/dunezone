@@ -105,6 +105,7 @@ export class Participation {
       case 'seat-depart':
         return this.depart(change);
     }
+    throw new Error('Unreachable');
   }
 
   private request(change: SeatCommand, seat: string | undefined): SeatPlan {

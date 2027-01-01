@@ -49,7 +49,7 @@ export function WhisperThreads({
   });
   useEffect(() => {
     if (!subscribe) {
-      return;
+      return undefined;
     }
     return subscribe((whisper) => {
       const element = bar.current;

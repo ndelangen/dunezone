@@ -85,7 +85,8 @@ export function createMoveClock(services: Services) {
   function show(play: ClockPlay, id?: number, restart?: boolean) {
     const { turns } = play;
     if (id === undefined || !turns) {
-      return stop();
+      stop();
+      return;
     }
     const dial = follow(play, turns, id);
     if (turns.battle) {
@@ -108,13 +109,14 @@ export function createMoveClock(services: Services) {
     const { id, dial, turns } = current;
     const times = turns.elapsed;
     if (turns.battle || !times) {
-      return;
+      return undefined;
     }
     const row = faction(play, id);
     const key = String(row.seat);
     const before = times[key];
     if (paused(play)) {
-      return dial.draw(before, true);
+      dial.draw(before, true);
+      return undefined;
     }
     const elapsed = before + delta;
     times[key] = elapsed;
@@ -129,6 +131,7 @@ export function createMoveClock(services: Services) {
       );
     }
     dial.draw(elapsed, false);
+    return undefined;
   }
 
   function isCurrent(timer: Active | undefined, play: ClockPlay): timer is Active {
@@ -137,7 +140,7 @@ export function createMoveClock(services: Services) {
 
   function tick(play: ClockPlay, delta?: number) {
     if (!isCurrent(clock, play) || delta === undefined) {
-      return;
+      return undefined;
     }
     if (!clock.dial.hasRim()) {
       aim(play, clock);
@@ -158,14 +161,15 @@ export function createMoveClock(services: Services) {
 
   function activeTimer(play: ClockPlay, step: number | undefined, color: PlayerColor) {
     if (!clock?.turns.movement || !isCurrent(clock, play)) {
-      return;
+      return undefined;
     }
     if (step !== play.phaseStep || play.queue) {
-      return;
+      return undefined;
     }
     if (table.participating(color)) {
       return clock;
     }
+    return undefined;
   }
 
   function controls<T extends ClockPlay>(play: T, coin: GObject, refresh: (this: void, play: T) => void) {

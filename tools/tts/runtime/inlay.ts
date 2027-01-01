@@ -52,6 +52,7 @@ function emblem(row?: Emblem) {
       return path;
     }
   }
+  return undefined;
 }
 
 function prepare(kits: Kit[]) {
@@ -100,6 +101,7 @@ export function createInlay({ seats, table, pieces, version }: Services) {
     if (path) {
       return art(path, row.color, size);
     }
+    return undefined;
   }
 
   function reuse(seat: number, tag?: string, color?: string) {

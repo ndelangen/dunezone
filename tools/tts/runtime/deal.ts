@@ -30,7 +30,7 @@ function orderFor({ opening, seats, dealt, kind, cards }: Request, row: Recipien
   const key = String(row.seat);
   const count = { traitors: opening.count, skills: 2, fate: 1, treachery: row.count }[kind];
   if (count <= 0 || dealt[key] !== undefined) {
-    return;
+    return undefined;
   }
   const color = seats[row.seat - 1];
   if (zoneCount(color) < 1) {
@@ -39,7 +39,7 @@ function orderFor({ opening, seats, dealt, kind, cards }: Request, row: Recipien
   const present = cards.held[color] ?? 0;
   if (present >= count) {
     dealt[key] = present;
-    return;
+    return undefined;
   }
   if (present > 0) {
     return 'Check the deal and finish by hand.';
@@ -144,10 +144,12 @@ function dealFrom(request: Request, pile: GObject, orders: Target[]) {
   function sendLastCard(target: Target) {
     const last = request.rescan();
     if (typeof last === 'string') {
-      return done(last);
+      done(last);
+      return;
     }
     if (last.count !== 1 || last.held[target.color] !== undefined) {
-      return done('Check the last card and finish by hand.');
+      done('Check the last card and finish by hand.');
+      return;
     }
     if (send(last.piles[0], target)) {
       complete();
@@ -170,7 +172,8 @@ function dealFrom(request: Request, pile: GObject, orders: Target[]) {
 
   function distribute() {
     if (!ready(pile)) {
-      return done('Check the deck before continuing.');
+      done('Check the deck before continuing.');
+      return;
     }
     if (kind !== 'treachery' && wasDeck) {
       pile.shuffle();
@@ -180,13 +183,15 @@ function dealFrom(request: Request, pile: GObject, orders: Target[]) {
 
   function moveToCenter() {
     if (!ready(pile)) {
-      return done('Stack the cards face down first.');
+      done('Stack the cards face down first.');
+      return;
     }
     request.home(pile, () => Wait.frames(distribute, 12));
   }
 
   if (kind === 'treachery') {
-    return distribute();
+    distribute();
+    return;
   }
   Wait.frames(moveToCenter, 4);
 }
@@ -194,14 +199,17 @@ function dealFrom(request: Request, pile: GObject, orders: Target[]) {
 export function start(request: Request) {
   const orders = recipients(request);
   if (typeof orders === 'string') {
-    return request.done(orders);
+    request.done(orders);
+    return;
   }
   if (orders.length === 0) {
-    return request.done();
+    request.done();
+    return;
   }
   const pile = preparePile(request, orders);
   if (typeof pile === 'string') {
-    return request.done(pile);
+    request.done(pile);
+    return;
   }
   dealFrom(request, pile, orders);
 }
