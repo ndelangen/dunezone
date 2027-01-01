@@ -40,11 +40,11 @@ function amountFitsReserve(amount: number, reserve: SpiceReserve): boolean {
 /* Pickup and confirmation read the current seat's permission and balance, never an earlier projection. */
 function withdrawableReserve(table: TableProjection | null | undefined, amount: number): SpiceReserve | undefined {
   if (!table?.canHandleTable) {
-    return;
+    return undefined;
   }
   const reserve = table.snapshot.spiceReserve;
   if (!reserve) {
-    return;
+    return undefined;
   }
   return amountFitsReserve(amount, reserve) ? reserve : undefined;
 }
@@ -127,7 +127,7 @@ export function KeyboardSpicePlacement({ client, table }: Readonly<{ client: Tab
   );
   useEffect(() => {
     if (!placement) {
-      return;
+      return undefined;
     }
     const validate = () => {
       const size = measurePreview(token.current);
@@ -156,7 +156,7 @@ export function KeyboardSpicePlacement({ client, table }: Readonly<{ client: Tab
   }, [placement, table, renderer, camera, finish]);
   useEffect(() => {
     if (!active) {
-      return;
+      return undefined;
     }
     window.addEventListener('blur', cancel);
     window.addEventListener('resize', finish);

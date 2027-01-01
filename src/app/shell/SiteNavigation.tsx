@@ -180,7 +180,7 @@ function useVisibleLinkCount(
     const group = groupRef.current;
     const measure = measureRef.current;
     if (!group || !measure) {
-      return;
+      return undefined;
     }
 
     const compute = () => {

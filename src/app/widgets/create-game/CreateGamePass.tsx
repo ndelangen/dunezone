@@ -100,6 +100,7 @@ export function createGameDraftReducer(state: CreateGameDraft, event: CreateGame
     case 'refused':
       return { ...state, refusal: event.reason };
   }
+  throw new Error('Unreachable');
 }
 
 /* The name the game will carry: the custom one once typed, else the generated one. */

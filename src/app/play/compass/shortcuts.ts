@@ -96,7 +96,7 @@ export function useShortcutKeys(enabled: boolean, onShortcut: (shortcut: Shortcu
   const run = useEffectEvent(onShortcut);
   useEffect(() => {
     if (!enabled) {
-      return;
+      return undefined;
     }
     const listener = (event: KeyboardEvent) => {
       const shortcut = shortcutOf(event);

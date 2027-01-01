@@ -75,12 +75,12 @@ function restorePose(piece: GObject, old: Pose, target: Pose) {
 /* Leave visible segments in place. The first countdown corrects their angles and hides expired ones. */
 export function reuseTimer(piece: GObject | undefined, data: TimerData, pivot: number) {
   if (!piece) {
-    return;
+    return undefined;
   }
   const old: TimerData = piece.getData();
   if (!matchesTimer(old, data)) {
     piece.destruct();
-    return;
+    return undefined;
   }
   const parked = old.Transform.posY === hidden;
   restorePose(piece, old.Transform, {

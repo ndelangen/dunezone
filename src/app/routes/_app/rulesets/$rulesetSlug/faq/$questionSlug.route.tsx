@@ -230,7 +230,7 @@ function useScrollToHashedAnswer(
   const answerAnchors = JSON.stringify(answers.map((row) => [row.id, row.author?.slug ?? null]));
   useEffect(() => {
     if (!itemId) {
-      return;
+      return undefined;
     }
     const anchors = JSON.parse(answerAnchors) as [string, string | null][];
     const scrollToHash = () => {

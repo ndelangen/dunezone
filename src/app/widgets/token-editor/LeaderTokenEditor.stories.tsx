@@ -23,6 +23,7 @@ function Editor() {
         case 'remember':
           return { ...current, memory: { ...current.memory, ...event.update } };
       }
+      throw new Error('Unreachable');
     },
     {
       draft: DUKE_PRAD_VIDAL_TOKEN,

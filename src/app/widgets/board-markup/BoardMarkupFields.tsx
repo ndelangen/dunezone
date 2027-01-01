@@ -493,7 +493,7 @@ export function boardMarkupEditing({
 export function useBrushEscape(active: boolean, setBrush: (tintId: string | null) => void) {
   useEffect(() => {
     if (!active) {
-      return;
+      return undefined;
     }
     const stop = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {

@@ -156,6 +156,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         }
         object.setPosition(vector(x, y + (1 - t) * 2.1, z + (1 - t) * 1.25));
         object.setRotation(vector(-18 * (1 - t), 0, 0));
+        return undefined;
       },
       () => {
         item.arriving = false;
@@ -236,11 +237,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
 
   function toggle(state: WelcomeState, object: GObject, color: PlayerColor) {
     if (!scope || scope !== object || state !== active || state.busy || !table.participating(color)) {
-      return;
+      return undefined;
     }
     if (held()) {
       message('Set down the tokens first.');
-      return;
+      return undefined;
     }
     state.page = 1;
     state.allRulesets = state.allRulesets ? undefined : true;
@@ -279,10 +280,12 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     if (covers.length === 0) {
       if (state.busy) {
         loading('Connecting to dune.zone');
-        return message(permission);
+        message(permission);
+        return;
       }
       coin('Flip to reload the catalogue', 0, -1.7, 0);
-      return message('No rulesets ready. Flip the coin to check again.');
+      message('No rulesets ready. Flip the coin to check again.');
+      return;
     }
     for (const cover of covers) {
       ruleset(cover.rule, cover.index, cover.x, cover.z, cover.delay);
@@ -306,11 +309,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
 
   function choose(state: WelcomeState, item: Entry, color: PlayerColor, direction: number): Choice {
     if (state.busy || !table.participating(color)) {
-      return;
+      return undefined;
     }
     if (held(item)) {
       message('Set down the tokens first.');
-      return;
+      return undefined;
     }
     if ('index' in item) {
       return item.index;
@@ -320,6 +323,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
     state.page = (((state.page ?? 1) - 1 + item.step * direction + pages) % pages) + 1;
     create(state);
+    return undefined;
   }
 
   function locate(object: GObject) {
@@ -328,6 +332,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     if (item && item.object.getGUID() === object.getGUID()) {
       return { item, key };
     }
+    return undefined;
   }
 
   function restore(item: Entry) {
@@ -343,7 +348,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
 
   function destroy(state: WelcomeState, object: GObject) {
     if (active !== state) {
-      return;
+      return undefined;
     }
     const previous = entries;
     if (scope === object) {
@@ -356,7 +361,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
     const found = locate(object);
     if (!found) {
-      return;
+      return undefined;
     }
     const { item, key } = found;
     delete entries[key];
@@ -366,6 +371,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       }
       restore(item);
     }, 1);
+    return undefined;
   }
 
   function rotate(
@@ -400,7 +406,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   function drop(state: WelcomeState, color: PlayerColor, object: GObject) {
     if (object === scope) {
       home(object, [0, flat.y, -bannerZ - 2.5], [0, 0, 0]);
-      return;
+      return undefined;
     }
     const item = locate(object)?.item;
     if (item) {
@@ -410,6 +416,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         return choose(state, item, color, 1);
       }
     }
+    return undefined;
   }
 
   return {

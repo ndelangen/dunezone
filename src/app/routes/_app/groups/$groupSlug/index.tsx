@@ -436,6 +436,7 @@ async function confirmThenAssign(
     }
   }
   await onAssign(item);
+  return undefined;
 }
 
 /** The shell both add-buttons wear, so the two directions cannot drift apart in their words. */

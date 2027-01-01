@@ -148,6 +148,7 @@ function welcomeReducer(state: WelcomeState, event: WelcomeEvent): WelcomeState 
     case 'failed':
       return { ...state, loading: false, leaving: false, error: event.error };
   }
+  throw new Error('Unreachable');
 }
 type RulesetChoice = Awaited<ReturnType<typeof readBiddingRulesets>>[number];
 async function loadNewTableSetup(rulesets: RulesetChoice[], selectedId: string | null) {
@@ -485,6 +486,7 @@ function localReducer(state: Local, event: LocalEvent): Local {
         ? { ...state, panelOpen: false }
         : { ...state, panel: event.panel, panelSide: event.side, panelOpen: true };
   }
+  throw new Error('Unreachable');
 }
 type State = Omit<AuctionState, 'seats'> &
   Local & {
@@ -1883,7 +1885,7 @@ function Countdown({ deadline }: Readonly<{ deadline: number | null }>) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (deadline === null) {
-      return;
+      return undefined;
     }
     const timer = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(timer);

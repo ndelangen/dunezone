@@ -33,12 +33,12 @@ function troop(piece: GObject) {
 
 function stackHeight(piece: GObject, pointer: Pointer) {
   if (piece.isDestroyed() || !troop(piece) || hasHolder(piece.held_by_color)) {
-    return;
+    return undefined;
   }
   const { x, z } = piece.getPosition();
   const radius = Math.sqrt(x * x + z * z);
   if (radius > pointer.tip + 1) {
-    return;
+    return undefined;
   }
   const { size, center } = piece.getBounds?.() ?? piece.getBoundsNormalized();
   let top = 0.68 + size.y;
@@ -336,6 +336,7 @@ export function createBidNeedle(services: Services) {
         return false;
       }
       piece.setRotation(vector(0, sweep(start, delta, t), 0));
+      return undefined;
     });
   }
 
@@ -380,6 +381,7 @@ export function createBidNeedle(services: Services) {
         last = level;
         hand.setVectorLines(pulse(level, tint));
       }
+      return undefined;
     });
   }
 

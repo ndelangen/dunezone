@@ -29,11 +29,13 @@ function holdClear(piece: GObject, stop: Stop) {
 export function createUnsoldReturn({ transfer, piles, wellAt, update }: Table) {
   function recover(piece: GObject, key: ReturnSlot, guid: string, occupied: GObject | undefined, stop: Stop) {
     if (occupied) {
-      return holdClear(piece, stop);
+      holdClear(piece, stop);
+      return;
     }
     arc(piece, position(key), 0, 0.38, 0.84, () => {
       if (piles(guid)[key]) {
-        return holdClear(piece, stop);
+        holdClear(piece, stop);
+        return;
       }
       stop();
     });
@@ -59,10 +61,12 @@ export function createUnsoldReturn({ transfer, piles, wellAt, update }: Table) {
           Wait.frames(confirm, 3);
           return;
         }
-        return stop();
+        stop();
+        return;
       }
       if (slots[key] || !canDraw(draw) || !inOrder(draw, expected)) {
-        return stop();
+        stop();
+        return;
       }
       complete(key, draw);
     }
@@ -85,7 +89,8 @@ export function createUnsoldReturn({ transfer, piles, wellAt, update }: Table) {
     }
     const saved = auction.order;
     if (!saved || saved.step !== play.phaseStep || bid.lot !== saved.current?.guid) {
-      return stop();
+      stop();
+      return;
     }
     const order = saved;
     const token = transfer.moving();
@@ -103,7 +108,8 @@ export function createUnsoldReturn({ transfer, piles, wellAt, update }: Table) {
       order.treachery = recordPile(draw);
       auction.returning = undefined;
       if (key === 'waiting') {
-        return advance();
+        advance();
+        return;
       }
       auction.current = undefined;
       auction.order = undefined;
@@ -112,13 +118,15 @@ export function createUnsoldReturn({ transfer, piles, wellAt, update }: Table) {
       auction.closed = play.phaseStep;
       transfer.finish();
       update(play);
+      return undefined;
     }
 
     function advance(): void {
       const key = order.waiting ? 'waiting' : 'current';
       const original = order[key];
       if (!original) {
-        return stop();
+        stop();
+        return;
       }
       const source = original;
       const expected = [...source.cards, ...(order.treachery?.cards ?? [])];
@@ -130,31 +138,38 @@ export function createUnsoldReturn({ transfer, piles, wellAt, update }: Table) {
         const piece = find(source.guid);
         const slots = piles(source.guid);
         if (!piece || !matches(piece, source)) {
-          return stop();
+          stop();
+          return;
         }
         if (!checkPiles(order, slots, key) || order.step !== play.phaseStep || play.bidder !== bid) {
-          return recover(piece, key, source.guid, slots[key], stop);
+          recover(piece, key, source.guid, slots[key], stop);
+          return;
         }
         if (slots.treachery && !merge(piece, slots.treachery)) {
-          return stop();
+          stop();
+          return;
         }
         Wait.frames(confirm, 3);
       }
       if (auction.returning) {
         const piece = find(source.guid);
         if (piece && wellAt(piece.getPosition()) === 'treachery' && matches(piece, source)) {
-          return stack();
+          stack();
+          return;
         }
-        return confirm();
+        confirm();
+        return;
       }
       const slots = piles();
       const piece = slots[key];
       if (!piece || !checkPiles(order, slots)) {
-        return stop();
+        stop();
+        return;
       }
       const target = stackPosition(piece, slots.treachery);
       auction.returning = key;
       arc(piece, target, 0, 0.38, 0.84, stack);
+      return undefined;
     }
     advance();
   };

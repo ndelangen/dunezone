@@ -45,6 +45,7 @@ function tagKey(tag: string) {
   if (tag?.startsWith(prefix) && tag.length > prefix.length) {
     return tag.slice(prefix.length);
   }
+  return undefined;
 }
 
 function outside(p: Vector, x: number, z: number, radius: number) {
@@ -227,6 +228,7 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     if (key !== undefined && parts[key] && !parts[key].isDestroyed() && parts[key].getGUID() === piece.getGUID()) {
       return key;
     }
+    return undefined;
   }
 
   /* Players need the wreath to resume a paused game. Rebuild it once TTS removes the old piece. */
@@ -289,7 +291,7 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
   function drop(piece: GObject, play: Play, color: PlayerColor) {
     const coin = parts.coin;
     if (!coin || coin.isDestroyed()) {
-      return;
+      return undefined;
     }
     const key = keyOf(piece);
     if (key === 'coin') {
@@ -306,7 +308,7 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
     }
     const seat = play.suddenDeath ? rimSeats[piece.getGUID()] : order.seat(piece);
     if (seat === undefined || !rows[seat] || !onWreath(coin, p)) {
-      return;
+      return undefined;
     }
     nominate(piece, play, color, seat);
     return true;
@@ -344,7 +346,7 @@ export function createResult({ axis, pieces, order, ring, table }: Services) {
   function rotate(piece: GObject, flip: number, oldFlip: number, play: Play, color: PlayerColor) {
     const key = keyOf(piece);
     if (key === undefined) {
-      return;
+      return undefined;
     }
     if (key !== 'coin') {
       afterTurn(piece, () => show(play));

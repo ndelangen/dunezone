@@ -30,19 +30,20 @@ function startingDecks(s: Opening): Deck[] | undefined {
   const decks: Deck[] = [];
   if ((s.treachery ?? 0) > 0) {
     if (!complete(s.treacherySource, s.treachery)) {
-      return;
+      return undefined;
     }
     decks.push({ key: 'treachery', role: treachery, source: s.treacherySource });
   }
   if (s.fate) {
     if (!complete(s.fateSource, s.fateCount)) {
-      return;
+      return undefined;
     }
     decks.push({ key: 'fate', role: fate, source: s.fateSource });
   }
   if (decks.length > 0) {
     return decks;
   }
+  return undefined;
 }
 
 function resetDecks(s: Opening): Deck[] | undefined {
@@ -53,6 +54,7 @@ function resetDecks(s: Opening): Deck[] | undefined {
   if (step?.kind === 'treachery') {
     return startingDecks(s);
   }
+  return undefined;
 }
 
 function canReset(s: Opening) {
@@ -64,7 +66,7 @@ function spawn(data: GObjectData) {
     return spawnObjectData({ data });
   } catch {
     /* The caller can still discard a partial replacement and keep every original. */
-    return;
+    return undefined;
   }
 }
 
@@ -76,7 +78,7 @@ function spawnReplacements(replacements: Replacement[]) {
       for (const other of spawned) {
         other.destruct();
       }
-      return;
+      return undefined;
     }
     spawned.push(pile);
   }
@@ -168,7 +170,8 @@ export function createOpeningCards(services: Services) {
 
   function storePile(box: GObject, s: Opening, job: Job, done: Done) {
     if (box.isDestroyed()) {
-      return done('Check the deck case.');
+      done('Check the deck case.');
+      return;
     }
     const { role } = job;
     const spot = center(s, role);
@@ -180,19 +183,23 @@ export function createOpeningCards(services: Services) {
       spot,
       (previous) => {
         if (!previous) {
-          return done('Check the cards beside the case.');
+          done('Check the cards beside the case.');
+          return;
         }
         const total = previous.reduce((n, piece) => n + Math.max(1, piece.getQuantity()), job.count);
         const current = scan(role, 'pack');
         if (typeof current === 'string') {
-          return done(current);
+          done(current);
+          return;
         }
         if (current.count !== total) {
-          return done('Check the remaining cards.');
+          done('Check the remaining cards.');
+          return;
         }
         const pile = stack(current, role);
         if (!pile) {
-          return done('Stack the remaining cards by type first.');
+          done('Stack the remaining cards by type first.');
+          return;
         }
         shuffle(pile);
         shared.store(box, pile, role, extras.titles[role], done);
@@ -203,39 +210,47 @@ export function createOpeningCards(services: Services) {
   function pack(play: Setup, done: Done) {
     const s = play.opening;
     if (s.skillsJoining) {
-      return done('Wait for the deck to land.');
+      done('Wait for the deck to land.');
+      return;
     }
     const roles = s.steps[s.index - 1].kind === 'treachery' ? [fate] : [traitors, skills];
     const box = shared.ensure();
     if (!box || hasHolder(box.held_by_color)) {
-      return done('Set the deck case down first.');
+      done('Set the deck case down first.');
+      return;
     }
 
     /* Let a simultaneous drop register in its destination zone before counting. */
     Wait.frames(() => {
       const jobs = remaining(box, roles);
       if (typeof jobs === 'string') {
-        return done(jobs);
+        done(jobs);
+        return;
       }
       const store = (i: number): void => {
         const job = jobs[i];
         if (!job) {
           const late = remaining(box, roles);
           if (typeof late === 'string') {
-            return done(late);
+            done(late);
+            return;
           }
           if (late.length > 0) {
-            return done('More cards arrived. Advance again to pack them.');
+            done('More cards arrived. Advance again to pack them.');
+            return;
           }
           returns.leave(play);
-          return done();
+          done();
+          return;
         }
         storePile(box, s, job, (problem) => {
           if (problem) {
-            return done(problem);
+            done(problem);
+            return;
           }
           store(i + 1);
         });
+        return undefined;
       };
       store(0);
     }, 3);
@@ -245,21 +260,24 @@ export function createOpeningCards(services: Services) {
     const s = play.opening;
     const originals = resetDecks(s);
     if (!originals) {
-      return done('This save needs the original cards to restore the deck.');
+      done('This save needs the original cards to restore the deck.');
+      return;
     }
     /* A mixed Fate pile or failed second spawn must leave the original Treachery cards untouched. */
     const replacements: Replacement[] = [];
     for (const { key, role, source } of originals) {
       const cards = scan(role, 'reset');
       if (typeof cards === 'string') {
-        return done(cards);
+        done(cards);
+        return;
       }
       const spot = role === treachery ? treacherySpot(play) : center(s, role);
       replacements.push({ key, old: cards.piles, data: freshDeck(role, source, spot) });
     }
     const spawned = spawnReplacements(replacements);
     if (!spawned) {
-      return done('Could not restore the cards. The original cards are still in place.');
+      done('Could not restore the cards. The original cards are still in place.');
+      return;
     }
     if (originals[0].role === traitors) {
       returns.leave(play);
@@ -275,7 +293,8 @@ export function createOpeningCards(services: Services) {
     Wait.frames(() => {
       for (const pile of spawned) {
         if (pile.isDestroyed()) {
-          return done('Check the restored deck.');
+          done('Check the restored deck.');
+          return;
         }
         shuffle(pile);
       }
@@ -286,16 +305,20 @@ export function createOpeningCards(services: Services) {
   function act(play: Setup, action: string, seat: number | undefined, done: Done) {
     const s = play.opening;
     if (s.skillsJoining) {
-      return done('Wait for the deck to land.');
+      done('Wait for the deck to land.');
+      return;
     }
     if (action === 'reset') {
-      return reset(play, done);
+      reset(play, done);
+      return;
     }
     if (action !== 'deal' && action !== 'skills' && action !== 'treachery' && !(action === 'fate' && s.fate)) {
-      return done('Choose a setup action.');
+      done('Choose a setup action.');
+      return;
     }
     if (action === 'deal' && s.manualTraitors) {
-      return done('Deal this traitor deck by hand.');
+      done('Deal this traitor deck by hand.');
+      return;
     }
     const kind = action === 'deal' ? 'traitors' : action;
     const role = { traitors, skills, treachery, fate }[kind];
@@ -303,9 +326,10 @@ export function createOpeningCards(services: Services) {
     const original = !s.traitorsPlaced && Object.keys(dealt).length === 0;
     const cards = scan(role, action, original, s.returned);
     if (typeof cards === 'string') {
-      return done(cards);
+      done(cards);
+      return;
     }
-    return deal({
+    deal({
       opening: s,
       seat,
       seats: seats(),

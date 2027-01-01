@@ -74,7 +74,7 @@ export function ReadAloud({
   const keyboardToggle = useEffectEvent(changeMode);
   useEffect(() => {
     if (!supported) {
-      return;
+      return undefined;
     }
     const press = (event: KeyboardEvent) => {
       const target = event.target;

@@ -138,6 +138,7 @@ function bayKey(tag: string) {
   if (tag.startsWith(standby)) {
     return tag.slice(standby.length);
   }
+  return undefined;
 }
 
 /* The original labels and lettered trays sat 1.95 inches below the pile. */
@@ -152,6 +153,7 @@ function legacySlot(key: string | undefined, piece: GObject) {
       }
     }
   }
+  return undefined;
 }
 
 function findTrays(queue?: GObjectData[]) {

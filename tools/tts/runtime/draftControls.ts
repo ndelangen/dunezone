@@ -51,6 +51,7 @@ export function missing({ rules, failedDecks, borrowDecks }: Pick<Draft, 'rules'
   if (borrowDecks) {
     return 'Borrow decks';
   }
+  return undefined;
 }
 
 export function createDraftControls(

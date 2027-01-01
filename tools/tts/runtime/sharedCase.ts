@@ -128,7 +128,8 @@ export function createSharedCase(services: Services) {
     }
 
     if (!animate || (p.x - x) ** 2 + (p.z - z) ** 2 < 0.01) {
-      return settle();
+      settle();
+      return;
     }
     const startScale = piece.getScale();
     const startYaw = piece.getRotation().y;
@@ -149,6 +150,7 @@ export function createSharedCase(services: Services) {
           vector(p.x + (x - p.x) * t, p.y + (height - p.y) * t + 2.8 * Math.sin(Math.PI * t), p.z + (z - p.z) * t)
         );
         piece.setRotation(vector(0, startYaw + turn * t, 0));
+        return undefined;
       },
       () => {
         traveling = undefined;
@@ -160,7 +162,8 @@ export function createSharedCase(services: Services) {
   function dock(centered: boolean, animate?: boolean, done?: Callback) {
     const piece = find();
     if (piece) {
-      return move(piece, centered, animate, done);
+      move(piece, centered, animate, done);
+      return;
     }
     done?.();
   }

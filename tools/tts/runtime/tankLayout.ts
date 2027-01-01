@@ -15,6 +15,7 @@ function slide(piece: GObject, point: Point, y: number, settled: Settled) {
     home(piece, [point.x, y, point.z], [0, 180, piece.is_face_down ? 180 : 0], settled);
     return true;
   }
+  return undefined;
 }
 
 function grid(count: number, width: number, depth: number, limit: number) {

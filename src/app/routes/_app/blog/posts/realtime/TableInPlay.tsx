@@ -174,7 +174,7 @@ export function TableInPlay() {
   useEffect(() => {
     const picture = pictureRef.current;
     if (!picture) {
-      return;
+      return undefined;
     }
     let watched: HTMLImageElement | null = null;
     const ready = () => setPictureReady(true);
@@ -214,7 +214,7 @@ export function TableInPlay() {
 
   useEffect(() => {
     if (!playing) {
-      return;
+      return undefined;
     }
     if (!players.current) {
       const wanderers = PLAYERS.map((player) => new Wanderer(player.start, player.speed));

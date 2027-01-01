@@ -153,13 +153,13 @@ function usePaneGeometry({ fit, ratio, preview, sidebar, previewTools }: PaneGeo
     const sidebarContent = sidebarContentRef.current;
     const previewFrame = previewFrameRef.current;
     if (!root) {
-      return;
+      return undefined;
     }
     if (!sidebarContent) {
-      return;
+      return undefined;
     }
     if (!previewFrame) {
-      return;
+      return undefined;
     }
 
     return observePaneGeometry(root, sidebarContent, previewFrame, setStickyPane);

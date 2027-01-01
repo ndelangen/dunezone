@@ -64,7 +64,7 @@ function IndexPage() {
   const motionAllowed = useMotionAllowed();
   useEffect(() => {
     if (!motionAllowed || typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -418,10 +418,10 @@ function useNearbyArtwork<Region extends HTMLElement = HTMLDivElement>() {
   useEffect(() => {
     const element = region.current;
     if (!element) {
-      return;
+      return undefined;
     }
     if (typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const observer = new IntersectionObserver(
       (entries) => {

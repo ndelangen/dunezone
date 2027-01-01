@@ -41,7 +41,7 @@ export function assetPath({ type, slug }: Asset) {
 
 function allStorm(supply?: Candidate) {
   if (!supply || supply.membersTruncated) {
-    return;
+    return undefined;
   }
   return stormCards(supply.members, (member) => member.asset.type);
 }
@@ -236,13 +236,15 @@ export function loadSupplies(
         take(entry.asset, entry.slot, shared);
       }
       if (failedCard !== undefined) {
-        return fail('Could not load ' + failedCard + '. Click Start to retry.');
+        fail('Could not load ' + failedCard + '. Click Start to retry.');
+        return;
       }
       for (const slot of ['spice', 'treachery']) {
         if (!filled[slot]) {
           if (failed[slot]) {
             current().failedDecks = failed;
-            return fail('Could not load the ' + slot + ' deck. Click Start to retry or Redraft to borrow one.');
+            fail('Could not load the ' + slot + ' deck. Click Start to retry or Redraft to borrow one.');
+            return;
           }
           issues.push('Playing without a ' + slot + ' deck.');
         }
@@ -250,7 +252,8 @@ export function loadSupplies(
       ready(shared, data[spice.path]!, issues);
     }
     if (extraRequests.length === 0) {
-      return finish({});
+      finish({});
+      return;
     }
     batch(extraRequests, 'Loading extra decks', finish);
   });

@@ -34,7 +34,7 @@ export function SpiceBankInteraction({ radius }: Readonly<{ radius: number }>) {
 
   useEffect(() => {
     if (!hovered || !enabled) {
-      return;
+      return undefined;
     }
     const canvas = get().renderer.domElement;
     canvas.style.cursor = 'pointer';

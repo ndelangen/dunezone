@@ -109,7 +109,8 @@ function deposit(
   }
   const amount = coins.getQuantity();
   if (amount <= 1) {
-    return put(coins);
+    put(coins);
+    return;
   }
   splitStack(coins, target, amount, put);
 }

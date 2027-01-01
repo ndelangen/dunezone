@@ -62,6 +62,7 @@ function nearMark({ x, z }: Point, clear: Clear) {
       }
     }
   }
+  return undefined;
 }
 
 function nearLabel(label: Label, clear: Clear) {
@@ -80,6 +81,7 @@ function nearLabel(label: Label, clear: Clear) {
   if (clear(cx, cz)) {
     return { x: cx, z: cz };
   }
+  return undefined;
 }
 
 type Inside = (this: void, point: Point) => boolean;
@@ -103,6 +105,7 @@ function existingSpice(board: Board, inside: Inside) {
       return { x: p.x, z: p.z, pile };
     }
   }
+  return undefined;
 }
 
 function clearSpot(board: Board, rings: Mark[][], origin: Point, x: number, z: number, inset: number) {
@@ -128,11 +131,11 @@ function spot(
 ): Landing | undefined {
   const inside = (p: Point) => contains(rings, [p.x - origin.x, p.z - origin.z]);
   if (drop && !inside(drop)) {
-    return;
+    return undefined;
   }
   const marks = points ? printedMarks(points, inside) : undefined;
   if (marks && marks.length === 0) {
-    return;
+    return undefined;
   }
   if (radius === undefined) {
     const pile = existingSpice(board, inside);

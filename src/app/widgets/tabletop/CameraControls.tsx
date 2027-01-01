@@ -256,7 +256,7 @@ function useCloseLook(
 
   useEffect(() => {
     if (!enabled) {
-      return;
+      return undefined;
     }
     const onWheel = (event: WheelEvent) => {
       /* Ctrl with the wheel is the browser's zoom and a trackpad's pinch; that stays theirs. */
@@ -294,7 +294,7 @@ function useCloseLook(
   const look = useContext(CameraLookContext);
   useEffect(() => {
     if (!enabled || !look) {
-      return;
+      return undefined;
     }
     return look.subscribe((spot) => {
       setView((current) => {
@@ -311,7 +311,7 @@ function useCloseLook(
   /* The cursor over the scene gives the table the keys, ahead of a control the last click left focused. */
   useEffect(() => {
     if (!keyboard) {
-      return;
+      return undefined;
     }
     const enter = () => keyboard.hoverTable(true);
     const leave = () => keyboard.hoverTable(false);
@@ -327,7 +327,7 @@ function useCloseLook(
   /* The pan keys answer at every distance, so a look backed all the way out slides too (#2666). */
   useEffect(() => {
     if (!keyboard) {
-      return;
+      return undefined;
     }
     keyboard.setPanAvailable(true);
     const stopListening = keyboard.onPanChange(invalidate);
@@ -390,7 +390,7 @@ function useTableOverlayRects(canvas: HTMLCanvasElement): readonly ScreenRect[] 
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     let frame = 0;
     /* The toggle settles under the toolbar a moment after the canvas shrinks, so a change is measured again once it has settled. */

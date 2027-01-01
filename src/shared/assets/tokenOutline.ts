@@ -80,4 +80,5 @@ export function tokenOutline(shape: TokenShape): { radius?: string; clipPath?: s
     case 'square':
       return { radius: '8px' };
   }
+  throw new Error('Unreachable');
 }

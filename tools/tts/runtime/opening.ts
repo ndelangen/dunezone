@@ -104,6 +104,7 @@ function weather({ phases, phaseStep }: Play) {
       return phase;
     }
   }
+  return undefined;
 }
 
 function medalData([posX, posY, posZ]: VectorTuple, rotY: number): GObjectData {
@@ -265,7 +266,8 @@ export function createOpening(services: Services) {
     const current = play.phaseStep;
     piece.clearContextMenu();
     if (step?.kind === 'storm' && hasOpening(play)) {
-      return stormMenu(play, piece, step);
+      stormMenu(play, piece, step);
+      return;
     }
 
     const valid = () =>
@@ -310,7 +312,8 @@ export function createOpening(services: Services) {
     }
     rail.show(play, step);
     if (!step || !opening) {
-      return showWeather(play);
+      showWeather(play);
+      return;
     }
     phase.refresh(play);
     const title = phase.setupLabel(opening, step);
@@ -368,7 +371,8 @@ export function createOpening(services: Services) {
     }
     rail.restore();
     if (!wanted) {
-      return rail.show(play);
+      rail.show(play);
+      return;
     }
     if (stepOf(opening)) {
       cards.start(play);
@@ -414,7 +418,8 @@ export function createOpening(services: Services) {
         progress.clear();
         services.snaps.refresh(play);
         if (!stepOf(play.opening)) {
-          return phase.beginPlay(play);
+          phase.beginPlay(play);
+          return;
         }
         show(play);
       });
@@ -430,7 +435,8 @@ export function createOpening(services: Services) {
     if (problem !== undefined) {
       busy = false;
       printToAll(`${problem} ${skipHint}`, gold);
-      return show(play);
+      show(play);
+      return;
     }
     let completed = false;
     function advance(issue?: string) {
@@ -442,7 +448,8 @@ export function createOpening(services: Services) {
       if (issue !== undefined) {
         progress.clear();
         printToAll(issue + ' Flip or turn the setup medallion to retry.', gold);
-        return show(play);
+        show(play);
+        return;
       }
       services.terrain.clearGuides(play);
       play.opening.index++;
@@ -510,17 +517,21 @@ export function createOpening(services: Services) {
     }
     if (step.kind === 'treachery' && decks.dealing()) {
       // A second turn can arrive while the draw pile is still flying in.
-      return after(play, 2, () => perform(play, skip));
+      after(play, 2, () => perform(play, skip));
+      return;
     }
     if (!skip) {
       if (!prediction.ready(play)) {
-        return finish(play, 'The predicting faction still needs to lock its choice.');
+        finish(play, 'The predicting faction still needs to lock its choice.');
+        return;
       }
       if (needsReady(step) && !services.order.ready(play)) {
-        return finish(play, 'Flip the remaining crests first.');
+        finish(play, 'Flip the remaining crests first.');
+        return;
       }
     }
     finish(play);
+    return undefined;
   }
 
   function press(play: Play, piece: GObject, color: PlayerColor) {
@@ -533,7 +544,8 @@ export function createOpening(services: Services) {
       return;
     }
     if (seat !== undefined) {
-      return cardAction(play, step.kind === 'traitors' ? 'deal' : 'treachery', seat, color);
+      cardAction(play, step.kind === 'traitors' ? 'deal' : 'treachery', seat, color);
+      return;
     }
     const allowed =
       step.kind === 'traitors'
@@ -574,7 +586,8 @@ export function createOpening(services: Services) {
       return;
     }
     if (!medal && weather(play)) {
-      return start(play);
+      start(play);
+      return;
     }
     show(play);
   }
@@ -585,7 +598,7 @@ export function createOpening(services: Services) {
 
   function number(piece: GObject, color: PlayerColor, count: number, play: Play) {
     if (!isMedal(piece)) {
-      return;
+      return undefined;
     }
     const { opening } = play;
     if (
@@ -636,11 +649,11 @@ export function createOpening(services: Services) {
     oldSpin?: number
   ) {
     if (!isMedal(piece) || busy) {
-      return;
+      return undefined;
     }
     const angle = spin === undefined || oldSpin === undefined ? 0 : (((spin - oldSpin) % 360) + 360) % 360;
     if (flip === oldFlip && angle === 0) {
-      return;
+      return undefined;
     }
     const step = stepOf(play.opening);
     if (step?.kind === 'forces' && layout.revealing(play)) {
@@ -649,13 +662,15 @@ export function createOpening(services: Services) {
     }
     /* The medallion stays locked here, but TTS still reports the turn key. Turning skips the choices as on other steps. */
     if (step?.kind === 'storm' && hasOpening(play)) {
-      return flip === oldFlip ? placeStorm(play, color) : firstStorm.again(play, color);
+      const act = flip === oldFlip ? placeStorm : firstStorm.again;
+      act(play, color);
+      return undefined;
     }
     if (!step) {
       if (weather(play)) {
         rotateWeather(play, color, flip !== oldFlip, angle);
       }
-      return;
+      return undefined;
     }
     busy = true;
     after(play, 18, () => {
@@ -666,6 +681,7 @@ export function createOpening(services: Services) {
       }
       perform(play, flip === oldFlip);
     });
+    return undefined;
   }
 
   function drop(piece: GObject, play: Play, color: PlayerColor) {

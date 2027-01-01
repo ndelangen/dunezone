@@ -45,6 +45,7 @@ export function createSources(
       const [path, query] = pieces.jpgPath(url);
       return '/published/' + path.slice(prefix.length) + query;
     }
+    return undefined;
   }
 
   function originalPrint(card: GObjectData, pile: GObjectData): Print | undefined {
@@ -53,7 +54,7 @@ export function createSources(
     const front = publication(face);
     const back = publication(reverse);
     if (!front || !back) {
-      return;
+      return undefined;
     }
     const print: Print = { front, back };
     const battlePriority = pieces.battlePriority({ memo: card.Memo });
@@ -71,14 +72,14 @@ export function createSources(
         if (card.GMNotes === role && !card.ContainedObjects) {
           const print = originalPrint(card, pile);
           if (!print) {
-            return;
+            return undefined;
           }
           source.push(print);
         }
       }
     }
     if (source.length === 0 || (expected !== undefined && source.length !== expected)) {
-      return;
+      return undefined;
     }
     return source.sort((a, b) => (a.front < b.front ? -1 : 1));
   }
@@ -136,7 +137,7 @@ export function createSources(
     for (const piece of getObjects()) {
       if (count(piece, role) > 0) {
         if (expected === undefined) {
-          return;
+          return undefined;
         }
         data.push(piece.getData());
       }

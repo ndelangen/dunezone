@@ -92,6 +92,7 @@ export function createDeckBidding(
     if (typeof value === 'number' && color && bidder.startManual(play, bidders, value, color)) {
       return 'start';
     }
+    return undefined;
   }
 
   const update: Update = (play, action, color, value) => {
@@ -119,13 +120,13 @@ export function createDeckBidding(
 
   function openBidder(play: DeckPlay, color: PlayerColor) {
     if (!participating(color)) {
-      return;
+      return undefined;
     }
     if (transfer.busy() || play.queue || !play.auction || !play.tanks || !placed() || play.phaseStep === undefined) {
       return printToColor('Wait until the table is ready.', color);
     }
     if (dialOpen(play)) {
-      return;
+      return undefined;
     }
     const opening = play.opening;
     if (opening?.index !== undefined && opening.steps?.[opening.index - 1]) {
@@ -138,6 +139,7 @@ export function createDeckBidding(
       untimed: play.auction.untimed,
     };
     update(play);
+    return undefined;
   }
 
   function tick(play: DeckPlay, delta?: number) {

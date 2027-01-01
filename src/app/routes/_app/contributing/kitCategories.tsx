@@ -42,7 +42,7 @@ function FittedExampleText({
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) {
-      return;
+      return undefined;
     }
     const measure = () => {
       const fitted = node.getAttribute('textLength');

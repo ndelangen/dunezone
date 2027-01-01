@@ -56,6 +56,7 @@ function reducer(state: State, event: Event): State {
     case 'keepWaiting':
       return { ...state, error: false, waits: state.waits + 1 };
   }
+  throw new Error('Unreachable');
 }
 
 /* What the canvas's `data-board` says: the map drawn, a Retry offered, or still on its way. */
@@ -151,7 +152,7 @@ export default function AuthoredBoard({
   /* A load or preparation that never settles is answered, rather than leaving the table without its map; a hidden page pauses the count. */
   useEffect(() => {
     if (painted || !pageShown) {
-      return;
+      return undefined;
     }
     const software = loaded && rendersInSoftware();
     const stalled = setTimeout(() => {

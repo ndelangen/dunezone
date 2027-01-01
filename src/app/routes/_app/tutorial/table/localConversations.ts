@@ -73,6 +73,7 @@ export class LocalConversations {
       case 'conversation-send':
         return this.send(request);
     }
+    throw new Error('Unreachable');
   }
 
   /* Clearing also reads what it cleared, only through a message the conversation has, and is logged when it clears more, as in the Worker. */
@@ -95,6 +96,7 @@ export class LocalConversations {
       const newest = Number.MAX_SAFE_INTEGER;
       this.deliver({ type: 'log-history', tab: 'game', before: newest, ...this.table().logPage('game', newest) });
     }
+    return undefined;
   }
 
   /** Gives a page that just connected the learner's conversations as they stand, as the Worker does with each view. */
@@ -163,6 +165,7 @@ export class LocalConversations {
     }
     this.save(learner, request.peerId, table.viewer().displayName, request.text, request.requestId);
     this.answer(learner, request.peerId, seated);
+    return undefined;
   }
 
   /** The other side answers a moment later: the player written to, or on the table chat the first other player. */

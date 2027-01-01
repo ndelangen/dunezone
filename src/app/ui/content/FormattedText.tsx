@@ -44,6 +44,7 @@ function renderInline(nodes: readonly FormattedTextInlineNode[]): ReactNode {
           </FormattedMark>
         );
     }
+    throw new Error('Unreachable');
   });
 }
 

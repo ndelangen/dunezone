@@ -110,7 +110,7 @@ export function createSeating({ seats, table, tint }: Services) {
   function observe(color?: PlayerColor) {
     if (!changing) {
       if (!lateMove || lateMove.waiting()) {
-        return;
+        return undefined;
       }
       const move = lateMove;
       lateMove = undefined;
@@ -124,6 +124,7 @@ export function createSeating({ seats, table, tint }: Services) {
       }
     }
     changing.sync?.();
+    return undefined;
   }
 
   /* Redrafting stops the polls. TTS can still complete an accepted switch. */
@@ -138,24 +139,28 @@ export function createSeating({ seats, table, tint }: Services) {
   function assign(picks: readonly FactionColors[], done: (this: void) => void) {
     /* A trade may exchange factions while TTS is still switching colors. */
     if (lateMove) {
-      return done();
+      done();
+      return;
     }
     const current = seats();
     const colors = seatColors.filter((color) => current.includes(color) || !occupant(color));
     const target = preferredSeats(current, picks, colors, { tint, rgb: stringColorToRGB });
     const occupants = roster(current);
     if (current.every((color, i) => color === target[i])) {
-      return done();
+      done();
+      return;
     }
     const plan = schedule(current, target, colors, occupants.players);
     if (!plan) {
       printToAll('All 16 colors are occupied. Everyone keeps their seat color.');
-      return done();
+      done();
+      return;
     }
     const { moves, spare } = plan;
     if (!table.prepareHands(target, spare)) {
       printToAll('Seat colors stayed the same. Check the affected hands for cards or extra hand zones.');
-      return done();
+      done();
+      return;
     }
 
     switchColors(target, moves, occupants, done);
@@ -207,11 +212,14 @@ export function createSeating({ seats, table, tint }: Services) {
       const refused = () => rollback(index - 1);
       if (!move) {
         if (!target.every((color, i) => present(i, color))) {
-          return refused();
+          refused();
+          return;
         }
-        return finish(true);
+        finish(true);
+        return;
       }
       attempt(move.seat - 1, move.from, move.to, () => advance(index + 1), refused);
+      return undefined;
     }
 
     function rollback(index: number): void {
@@ -220,7 +228,8 @@ export function createSeating({ seats, table, tint }: Services) {
       }
       const move = moves[index];
       if (!move) {
-        return finish(false);
+        finish(false);
+        return;
       }
       attempt(
         move.seat - 1,
@@ -229,6 +238,7 @@ export function createSeating({ seats, table, tint }: Services) {
         () => rollback(index - 1),
         () => finish(false)
       );
+      return undefined;
     }
 
     function attempt(
@@ -242,7 +252,8 @@ export function createSeating({ seats, table, tint }: Services) {
         return table.handHasItems(from) || table.handHasItems(to);
       }
       if (seats()[i] !== from || !present(i, from) || occupant(to) || handsBusy()) {
-        return refused();
+        refused();
+        return;
       }
 
       /* Commit only verified moves. Even a refused rollback must keep each player
@@ -251,11 +262,11 @@ export function createSeating({ seats, table, tint }: Services) {
       function sync(): true | undefined {
         const live = seats();
         if (live[i] !== from || occupant(from) === players[i] || !present(i, to)) {
-          return;
+          return undefined;
         }
         if (handsBusy()) {
           blocked = true;
-          return;
+          return undefined;
         }
         const other = live.indexOf(to);
         if (other >= 0) {
@@ -292,6 +303,7 @@ export function createSeating({ seats, table, tint }: Services) {
                 table.assignHands(seats());
                 return true;
               }
+              return undefined;
             },
           };
         }
@@ -304,16 +316,19 @@ export function createSeating({ seats, table, tint }: Services) {
         }
         request.sync?.();
         if (!request.sync) {
-          return confirmed();
+          confirmed();
+          return;
         }
         if (blocked) {
           request.sync = undefined;
-          return finish(false);
+          finish(false);
+          return;
         }
         if (!accepted) {
           request.sync = undefined;
           request.expected[to] = undefined;
-          return refused();
+          refused();
+          return;
         }
 
         /* An acknowledgement can precede both the roster and the event. */
@@ -327,6 +342,7 @@ export function createSeating({ seats, table, tint }: Services) {
           return;
         }
         timeout();
+        return undefined;
       }
       confirm(0);
     }

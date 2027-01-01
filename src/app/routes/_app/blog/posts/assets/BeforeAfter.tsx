@@ -25,6 +25,7 @@ function reduce(state: State, event: Event): State {
     case 'slid':
       return { split: event.split, readerHolds: true };
   }
+  throw new Error('Unreachable');
 }
 
 /**

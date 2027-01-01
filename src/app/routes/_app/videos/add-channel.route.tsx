@@ -79,7 +79,7 @@ function useChannelPage(address: string | null, signedIn: boolean): Lookup {
   const asked = signedIn ? address : null;
   useEffect(() => {
     if (asked === null) {
-      return;
+      return undefined;
     }
     let current = true;
     const rest = setTimeout(() => {

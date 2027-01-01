@@ -40,7 +40,7 @@ function resting(piece?: GObject): piece is GObject {
 function nearestPile(token: GObject) {
   const p = token.getPosition();
   if (p.x ** 2 + p.z ** 2 > 15 ** 2) {
-    return;
+    return undefined;
   }
   let pile: GObject | undefined;
   let best = token.getScale().x ** 2;
@@ -88,6 +88,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
     if (seat !== undefined && seats()[seat - 1] && table.participating(color)) {
       return seat;
     }
+    return undefined;
   }
 
   function number(piece: GObject, color: PlayerColor, amount: number, play: Play) {
@@ -139,6 +140,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
     if (seat !== undefined && crests.typedAmount(seat, color, piece) === undefined) {
       return seat;
     }
+    return undefined;
   }
 
   function receipt(play: PaymentPlay, sender: number, receiver: number, amount: number, confirm?: Confirm) {
@@ -177,14 +179,16 @@ export function createPayments(kit: Services, settings: BankSettings) {
       return;
     }
     if (!onPlate && recipient(coins) === to) {
-      return delivery.collect(coins, to, color);
+      delivery.collect(coins, to, color);
+      return;
     }
     const from = seatOf(seats(), color);
     if (from === undefined || !seating.occupant(seats()[from - 1])) {
       return;
     }
     if (from === to && !onPlate) {
-      return delivery.collect(coins, to, color);
+      delivery.collect(coins, to, color);
+      return;
     }
     if (!resting(token) || table.privateZone(token)) {
       return;
@@ -211,7 +215,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
           if ('payee' in order) {
             table.notify("Check the recipient's token. No spice moved.", color);
           }
-          return;
+          return undefined;
         }
         target = { token, receiver };
       }
@@ -225,12 +229,12 @@ export function createPayments(kit: Services, settings: BankSettings) {
   function transfer(play: TransferPlay, seat: number, color: PlayerColor, order: Order) {
     const target = destination(order, seat, color);
     if (!target) {
-      return;
+      return undefined;
     }
     const source = findCase(seat, true);
     if (!resting(source)) {
       table.notify("Check the paying faction's spice case.", color);
-      return;
+      return undefined;
     }
     const { token, receiver } = target;
     const { amount } = order;
@@ -238,19 +242,19 @@ export function createPayments(kit: Services, settings: BankSettings) {
     if (receiver !== undefined) {
       if (!resting(findCase(receiver, true)) || table.privateZone(token)) {
         table.notify("Check the recipient's crest and spice case.", color);
-        return;
+        return undefined;
       }
       const indices = cases.selectSpice(source, amount, color);
       if (!indices) {
-        return;
+        return undefined;
       }
       const plan = delivery.plan(play, { from: seat, to: receiver, color });
       if (!plan) {
-        return;
+        return undefined;
       }
       delivery.draw({ source, indices, amount }, plan, done);
     } else if (!cases.withdraw(source, amount, color, token, done)) {
-      return;
+      return undefined;
     }
     /* A split payment replaces the wheel's offer for the full cost. */
     return seats()[seat - 1];
@@ -266,7 +270,7 @@ export function createPayments(kit: Services, settings: BankSettings) {
   ) {
     if (crests.typedAmount(seat, color) !== undefined) {
       table.notify('Flip the crest to cancel your typed payment first.', color);
-      return;
+      return undefined;
     }
     /* Only the owner sees why a transfer failed. */
     const owner = seats()[seat - 1];
@@ -313,7 +317,8 @@ export function createPayments(kit: Services, settings: BankSettings) {
     const p = piece.getPosition();
     const { own, other, plate } = spiceTargets(p, color);
     if (own) {
-      return give(piece, own, play, color);
+      give(piece, own, play, color);
+      return;
     }
     const bank = findCase();
     if (bank && onBank(piece, bank, p)) {

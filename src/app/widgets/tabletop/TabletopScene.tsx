@@ -710,7 +710,7 @@ function useCanvasHoverReset() {
   const { renderer } = useThree();
   useEffect(() => {
     if (!connected || !cancel) {
-      return;
+      return undefined;
     }
     const canvas = renderer.domElement;
     const leave = (event: PointerEvent) => cancel(event);

@@ -171,6 +171,7 @@ export function applyAlliance(state: AllianceState, action: AllianceAction, cont
     case 'alliance-break':
       return breakAway(state, { from: context.factionId, to: action.factionId });
   }
+  throw new Error('Unreachable');
 }
 
 /** How the viewer's faction stands with one faction at the table; an alliance either side is in never stops an offer (#2978). */

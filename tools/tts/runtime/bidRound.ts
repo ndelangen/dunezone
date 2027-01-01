@@ -112,6 +112,7 @@ function submit(bid: Round, seat: number, action?: string): BidEvent | undefined
     bid.passed[String(seat)] = true;
     return { kind: action === 'skip' ? 'skip' : 'pass', seat };
   }
+  return undefined;
 }
 
 export function change(bid: Round, amount: number) {
@@ -138,7 +139,7 @@ export function change(bid: Round, amount: number) {
 export function createBidRound(nextSeat: NextSeat) {
   function advance(play: BidTable, bid: Round, eligible: Eligible, action?: string) {
     if (!bid.turn) {
-      return;
+      return undefined;
     }
     const event = submit(bid, bid.turn, action);
     if (event && action === 'timeout') {
@@ -158,6 +159,7 @@ export function createBidRound(nextSeat: NextSeat) {
     if (bid.turn && (!eligible[bid.turn] || (!bid.start?.solo && challengers(bid, eligible).length === 0))) {
       return advance(play, bid, eligible);
     }
+    return undefined;
   }
 
   function back(play: BidTable, bid: Round, eligible: Eligible, color: PlayerColor): BidEvent | undefined {
@@ -170,7 +172,7 @@ export function createBidRound(nextSeat: NextSeat) {
     const seat = nextSeat(play, candidates, bid.turn, true);
     if (!seat) {
       printToColor('No other bidder is available.', color);
-      return;
+      return undefined;
     }
     const event = bid.start && advance(play, bid, eligible);
     if (bid.passed) {
@@ -185,7 +187,7 @@ export function createBidRound(nextSeat: NextSeat) {
     switch (command) {
       case 'pause':
         bid.paused = true;
-        return;
+        return undefined;
       case 'resume':
         bid.paused = undefined;
         return reconcile(play, bid, eligible);
@@ -193,7 +195,7 @@ export function createBidRound(nextSeat: NextSeat) {
         return advance(play, bid, eligible, command);
       case 'confirm': {
         if (!bid.high) {
-          return;
+          return undefined;
         }
         const event = bid.start && advance(play, bid, eligible);
         bid.turn = undefined;
@@ -202,6 +204,7 @@ export function createBidRound(nextSeat: NextSeat) {
       case 'back':
         return back(play, bid, eligible, color);
     }
+    return undefined;
   }
 
   function moderate(play: BidTable, bid: Round, eligible: Eligible, command: string, color: PlayerColor) {

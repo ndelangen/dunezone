@@ -84,15 +84,15 @@ export function createPlanPieces(services: Services) {
   function add(play: PlanPiecesPlay, color: string, wheel: GObject, piece: GObject, kind: PlanPiece['kind']) {
     const zone = plan.zoneOf(wheel);
     if (!privateFor(zone, color)) {
-      return;
+      return undefined;
     }
     const guid = piece.getGUID();
     if (guid === undefined || guid === '' || piece.getLock()) {
-      return;
+      return undefined;
     }
     const [existing] = owner(play, piece);
     if (existing !== undefined) {
-      return;
+      return undefined;
     }
     play.plans ??= {};
     const items = (play.plans[color] ??= []);
@@ -102,7 +102,7 @@ export function createPlanPieces(services: Services) {
     if (kind === 'card') {
       if (items.filter((item) => item.kind === 'card').length >= 4) {
         table.notify('Pick up one of the four cards before adding another.', color as PlayerSeatColor);
-        return;
+        return undefined;
       }
       priority = pieces.battlePriority(piece);
       at = cardPosition(items, priority);
@@ -120,6 +120,7 @@ export function createPlanPieces(services: Services) {
       return true;
     }
     items.splice(at, 1);
+    return undefined;
   }
 
   function closeGap(play: PlanPiecesPlay, color: string, item: PlanPiece) {
@@ -202,7 +203,8 @@ export function createPlanPieces(services: Services) {
         return;
       }
       if (base.isDestroyed()) {
-        return putDown(play, guid);
+        putDown(play, guid);
+        return;
       }
       if (!hasHolder(base.held_by_color)) {
         // Allow one frame for onObjectDrop before cleaning up an interrupted grab.
@@ -285,14 +287,14 @@ export function createPlanPieces(services: Services) {
     for (const item of list(play, color)) {
       const piece = find(item.guid);
       if (!piece || piece.isDestroyed() || hasHolder(piece.held_by_color)) {
-        return;
+        return undefined;
       }
       fan.finish(item);
       if (sealed ? !piece.getLock() || piece.interactable : piece.getLock() || piece.interactable === false) {
-        return;
+        return undefined;
       }
       if (!inPlace(piece, item, color, !!sealed)) {
-        return;
+        return undefined;
       }
       ids.push(item.guid);
       resolved?.push(piece);

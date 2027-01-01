@@ -326,12 +326,12 @@ function useNestedTabsLayerGeometry({
     const root = rootRef.current;
     if (!root || levelIndex >= levelCount) {
       setGeometry(null);
-      return;
+      return undefined;
     }
     const elements = nestedTabsGeometryElements(root, levelIndex, levelCount);
     if (!elements) {
       setGeometry(null);
-      return;
+      return undefined;
     }
     return observeNestedTabsLayerGeometry({ elements, last: levelIndex === levelCount - 1, setGeometry });
   }, [
@@ -438,7 +438,7 @@ function NestedTabsTooltip({
   const open = shown !== 'closed';
   useEffect(() => {
     if (!open) {
-      return;
+      return undefined;
     }
     const dismiss = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {

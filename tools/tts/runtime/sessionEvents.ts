@@ -226,7 +226,8 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   function beginPlay(play: EventPlay) {
     if (!play.phases || play.phases.length === 0) {
       opening.phase(play);
-      return discoveries.phase(play);
+      discoveries.phase(play);
+      return;
     }
     phase.start(play);
     phaseChanged(play);

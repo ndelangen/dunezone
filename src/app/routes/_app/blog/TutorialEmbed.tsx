@@ -54,7 +54,7 @@ function useNear(rootRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const arriving = new IntersectionObserver(
       (entries) => {
