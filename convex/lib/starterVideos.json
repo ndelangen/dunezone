@@ -177,7 +177,7 @@
     "minutes": 29,
     "recordedOn": "2026-12-04",
     "language": "English",
-    "rulesets": ["GF9"],
+    "rulesets": ["GF9 2.0"],
     "factions": [],
     "note": "A phase by phase teach of the second edition rules."
   },
@@ -931,7 +931,7 @@
     "minutes": 25,
     "recordedOn": "2026-11-06",
     "language": "English",
-    "rulesets": ["GF9"],
+    "rulesets": ["GF9 2.0"],
     "factions": [],
     "note": "The second edition is unboxed and compared with first edition components."
   },

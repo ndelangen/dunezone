@@ -154,6 +154,7 @@ import type * as lib_rulesetCover from "../lib/rulesetCover.js";
 import type * as lib_rulesetDetailPage from "../lib/rulesetDetailPage.js";
 import type * as lib_rulesetFactionLinks from "../lib/rulesetFactionLinks.js";
 import type * as lib_rulesetSlots from "../lib/rulesetSlots.js";
+import type * as lib_rulesetVideos from "../lib/rulesetVideos.js";
 import type * as lib_slugAllocation from "../lib/slugAllocation.js";
 import type * as lib_slugCounters from "../lib/slugCounters.js";
 import type * as lib_spiceCardBoard from "../lib/spiceCardBoard.js";
@@ -384,6 +385,7 @@ const fullApi: ApiFromModules<{
   "lib/rulesetDetailPage": typeof lib_rulesetDetailPage;
   "lib/rulesetFactionLinks": typeof lib_rulesetFactionLinks;
   "lib/rulesetSlots": typeof lib_rulesetSlots;
+  "lib/rulesetVideos": typeof lib_rulesetVideos;
   "lib/slugAllocation": typeof lib_slugAllocation;
   "lib/slugCounters": typeof lib_slugCounters;
   "lib/spiceCardBoard": typeof lib_spiceCardBoard;
