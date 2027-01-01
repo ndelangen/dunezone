@@ -28,6 +28,19 @@ function xyz(point: Point): VectorTuple {
   return [point[0], point[1], point[2]];
 }
 
+/**
+ * Clear a piece's momentum.
+ * TTS keeps a locked piece kinematic, and a new one for its first few frames, and Unity logs a warning if a script sets a kinematic body's velocity.
+ * Such a body has no momentum to clear.
+ */
+export function halt(piece: GObject) {
+  if (piece.getComponent?.('Rigidbody')?.get('isKinematic') === true) {
+    return;
+  }
+  piece.setVelocity?.(vector(0, 0, 0));
+  piece.setAngularVelocity?.(vector(0, 0, 0));
+}
+
 /* TTS assigns the permanent GUID in the spawn callback. */
 function key(piece: GObject): Key {
   if (piece.spawning) {

@@ -66,6 +66,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       ColorDiffuse: tint(parchment),
       CustomMesh: {
         MeshURL: model('/obj/books/logo.obj'),
+        /* The logo's own triangles span over 500 model units, which PhysX warns about. Rulesets drop by position. */
+        ColliderURL: model('/obj/copperplate/collider.obj'),
         MaterialIndex: 3,
         TypeIndex: 4,
         Convex: false,

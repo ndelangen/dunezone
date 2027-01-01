@@ -1,4 +1,6 @@
 /** Build the meshes and textures used by Tabletop Simulator under public/obj. */
+/* Install first: the model files a Mac builds must match the ones the Linux deploy publishes. */
+import './tts/installPortableMath';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 

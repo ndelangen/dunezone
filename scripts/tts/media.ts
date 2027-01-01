@@ -18,6 +18,8 @@ const OBJ_INPUTS = [
   'scripts/generate-vectors.ts',
   'scripts/generate-objs.ts',
   'scripts/tts/obj.ts',
+  'scripts/tts/portableMath.ts',
+  'scripts/tts/installPortableMath.ts',
   'src/shared/svgToObj.ts',
   'scripts/tts/bidDial.ts',
   'scripts/tts/bidType.ts',
