@@ -14,8 +14,12 @@
   margin-inline: calc(-1 * var(--list-inset));
 }
 
-/* The field brings its own air, so where it comes first it takes back the gap above it and stands midway between the edge and its line. */
-.search:first-child {
+/*
+ * The field brings its own air, so at the very top of a pane it takes back the gap above it and stands midway between the edge and its line.
+ * A Stack may stand under a title, so a list inside one counts only where that Stack opens the pane.
+ */
+:not(:global(.mantine-Stack-root)) > .search:first-child,
+:not(:global(.mantine-Stack-root)) > :global(.mantine-Stack-root):first-child > .search:first-child {
   margin-top: calc(-1 * var(--space-sm));
 }
 
