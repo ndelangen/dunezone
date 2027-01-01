@@ -229,7 +229,7 @@ function handStation(kind: keyof typeof hands, [distance, width]: Station) {
  * One quad along the long hand would span about 700, and PhysX warns when TTS loads a triangle over 500.
  */
 function blade([from, fromWidth]: Station, [to, toWidth]: Station): Station[] {
-  const steps = Math.ceil((to - from) / 250);
+  const steps = Math.max(1, Math.ceil((to - from) / 250));
   return Array.from({ length: steps - 1 }, (_, i) => {
     const t = (i + 1) / steps;
     return [from + t * (to - from), fromWidth + t * (toWidth - fromWidth)];

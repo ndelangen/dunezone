@@ -86,15 +86,15 @@ function kernelCos(x: number, y: number) {
   return 1 - qx - (0.5 * z - qx - (z * r - x * y));
 }
 
-/** The largest argument the three-part reduction keeps accurate: 2^19 · π/2. */
+/** The medium-size reduction of msun's e_rem_pio2.c stays accurate below about 2^20 · π/2, which is the high word 0x413921fb. */
 const REDUCTION_LIMIT = 0x41_39_21_fb;
 
 /** Reduce x to y0 + y1 in [-π/4, π/4] and return the quadrant. */
 function reduce(x: number): [number, number, number] {
   const hx = high(x);
   const ix = hx & 0x7f_ff_ff_ff;
-  if (ix > REDUCTION_LIMIT) {
-    throw new RangeError(`Portable trigonometry only reduces angles up to 823,549 radians, not ${x}`);
+  if (ix >= REDUCTION_LIMIT) {
+    throw new RangeError(`Portable trigonometry only reduces angles below 1,647,099 radians, not ${x}`);
   }
   const t = Math.abs(x);
   const n = Math.trunc(t * 6.36619772367581382433e-1 + 0.5);
