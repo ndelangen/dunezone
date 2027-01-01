@@ -21,7 +21,7 @@ export function createSwapping(kit: Services, progress: Progress) {
   const { seats, seating, inlay } = kit;
   const board = createSwapBoard(kit);
   const { stage, locate, write, message } = board;
-  const lines = createTradeLines(kit, board, check, accept, may);
+  const lines = createTradeLines(kit, board, check, accept, allowed);
   const view = createSwapView(kit, board, progress, seated);
   let occupants: Partial<Record<number, Occupant | typeof departed>> = {};
   let redraft = false;

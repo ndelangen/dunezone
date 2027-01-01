@@ -277,3 +277,12 @@ test('a full table waits until all crests land', () => {
   s.flush(60);
   expect(picks()).toEqual([...reversed(before.slice(0, 2)), ...before.slice(2)]);
 });
+
+test('a trade line on another seated crest names its player', () => {
+  deal();
+  const names = state().seats as PlayerSeatColor[];
+  press(names[0], 'crest:2');
+  s.flush(21);
+  expect(strokes()).toHaveLength(0);
+  expect(piece('status').data.Text.Text).toBe(`Only ${names[1]} can do that.`);
+});

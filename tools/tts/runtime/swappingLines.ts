@@ -38,7 +38,7 @@ export function createTradeLines(
   board: Board,
   check: (this: void, state: SwapState) => void,
   accept: (this: void, state: SwapState, offer: Offer) => void,
-  may: (this: void, seat: number, color: PlayerColor) => boolean
+  allowed: (this: void, seat: number, color: PlayerColor) => boolean
 ) {
   const { stage, droppedOn, locate } = board;
   let rulers: Rulers = {};
@@ -172,7 +172,7 @@ export function createTradeLines(
     }
     check(state);
     const hit = droppedOn(p, true);
-    if (!hit || rulers[hit.seat] || !canMeasure(state, hit.seat) || !may(hit.seat, color)) {
+    if (!hit || rulers[hit.seat] || !canMeasure(state, hit.seat) || !allowed(hit.seat, color)) {
       return;
     }
     const seat = hit.seat;
