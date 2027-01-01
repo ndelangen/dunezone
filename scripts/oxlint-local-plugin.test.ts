@@ -658,3 +658,26 @@ export const probe = <TextInput label="Name" />;
     expect(reports(kit)).toBe(0);
   });
 });
+
+describe('velocity-through-halt', { timeout: TEST_BUDGET_MS }, () => {
+  const RUNTIME = 'tools/tts/runtime';
+  const setters = `
+export function halt(piece: { setVelocity?: (v: number[]) => void; setAngularVelocity?: (v: number[]) => void }) {
+  piece.setVelocity?.([0, 0, 0]);
+  piece.setAngularVelocity?.([0, 0, 0]);
+}
+export function still(piece: { setVelocity?: (v: number[]) => void; setAngularVelocity?: (v: number[]) => void }) {
+  piece.setVelocity?.([0, 0, 0]);
+  piece['setAngularVelocity']?.([0, 0, 0]);
+}
+`;
+  const reports = (output: string) => output.split('local(velocity-through-halt)').length - 1;
+
+  test('reports each velocity set outside halt in the TTS runtime', async () => {
+    expect(reports(await lintDiagnostics('probe.ts', setters, RUNTIME))).toBe(2);
+  });
+
+  test('leaves runtime tests alone', async () => {
+    expect(reports(await lintDiagnostics('probe.test.ts', setters, RUNTIME))).toBe(0);
+  });
+});

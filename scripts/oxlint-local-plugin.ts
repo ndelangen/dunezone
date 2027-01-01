@@ -1076,6 +1076,46 @@ const controlBlockLabelRule: Rule = {
   },
 };
 
+const VELOCITY_RULE_NAME = 'velocity-through-halt';
+const VELOCITY_SETTERS = new Set(['setVelocity', 'setAngularVelocity']);
+
+/**
+ * Keeps every velocity write in Tabletop Simulator's runtime inside `halt` (tools/tts/runtime/motion.ts), which skips a kinematic piece.
+ * TTS logs a warning for each velocity set on a kinematic body, and setup once logged it for every locked piece it stilled.
+ */
+const velocityThroughHaltRule: Rule = {
+  meta: {
+    name: VELOCITY_RULE_NAME,
+    messages: {
+      velocityThroughHalt:
+        'Still a piece with `halt` from tools/tts/runtime/motion.ts, which skips a kinematic piece; TTS warns when a kinematic body gets a velocity.',
+    },
+  },
+  create(context) {
+    const insideHalt = (node: LintNode) => {
+      for (let scope: LintNode | null = node.parent; scope; scope = scope.parent) {
+        if (scope.type === 'FunctionDeclaration' && scope.id?.name === 'halt') {
+          return true;
+        }
+      }
+      return false;
+    };
+    return {
+      MemberExpression(node) {
+        const name =
+          !node.computed && node.property.type === 'Identifier'
+            ? node.property.name
+            : node.property.type === 'Literal'
+              ? String(node.property.value)
+              : undefined;
+        if (name !== undefined && VELOCITY_SETTERS.has(name) && !insideHalt(node)) {
+          context.report({ node, messageId: 'velocityThroughHalt' });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: {
     name: 'local',
@@ -1094,5 +1134,6 @@ export default {
     [EYEBROW_RULE_NAME]: eyebrowRule,
     [EMPTY_NOTE_RULE_NAME]: emptyNoteRule,
     [CONTROL_LABEL_RULE_NAME]: controlBlockLabelRule,
+    [VELOCITY_RULE_NAME]: velocityThroughHaltRule,
   },
 };
