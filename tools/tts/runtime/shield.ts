@@ -150,9 +150,9 @@ export function createShield({ api, seats, table, sheets, resolve }: Services) {
     place(result, shield, 0, 6.05, seat - 1);
   }
 
-  function start(play: Play, bindSeat: Bind) {
+  function start(play: Play, bindSeat: Bind, objects = getObjects()) {
     const shields: Partial<Record<number, GObject>> = {};
-    for (const piece of getObjects()) {
+    for (const piece of objects) {
       const seat = taggedSeat(piece.getGMNotes(), prefix);
       if (seat !== undefined) {
         shields[seat] = restoreShield(piece);

@@ -227,6 +227,9 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
     let plate: GObject | undefined = tags[plateTag + seat];
     if (usesWell(piece, layout.reserves[seat]) && !plate) {
       plate = restoreMissingWell(state, seat, piece);
+      if (plate) {
+        tags[plateTag + seat] = plate;
+      }
     }
     piece.setDescription(instructions);
     if (!plate || piece.type === 'Card') {
@@ -245,6 +248,7 @@ export function createStands({ pieces, medal, table, seats }: Kit) {
     for (const key in layout.reserves) {
       restoreStand(state, Number(key), ready);
     }
+    return state.tags;
   }
 
   return { place, restoreCard, restoreWells };

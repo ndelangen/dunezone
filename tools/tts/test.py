@@ -3,6 +3,7 @@
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
@@ -13,6 +14,7 @@ if here not in sys.path:
     sys.path.insert(0, here)
 
 from compiled_table import fresh_save, static_url
+from measure import observe_load
 from smoke_payments import check_payments, check_transfers
 from smoke_phases import check_phases, check_sudden_death_result
 from smoke_setup import check_opening, check_seat_changes, offer_trade, start_play
@@ -494,6 +496,7 @@ def _restore_plan(game, load, wheel, token):
 
 
 def test_save():
+    totals = Counter()
     root = Path(__file__).resolve().parents[2]
     save = fresh_save()
     _check_starter(save)
@@ -509,8 +512,9 @@ def test_save():
 
     def load(saved):
         lua.execute(save["LuaScript"])
-        game.onLoad(saved)
-        game.flush()
+        with observe_load(game, saved, totals):
+            game.onLoad(saved)
+            game.flush()
 
     def check_relief(name, symbol):
         piece = game.find(name)
@@ -553,7 +557,11 @@ def test_save():
     check_transfers(game, load)
     check_sudden_death_result(game, load)
     assert len(game.views) == before
+    return totals
 
 
 if __name__ == "__main__":
-    test_save()
+    counts = test_save()
+    # Allow two more scans per load than the current average. Each auction has nine arcs and a warning.
+    assert counts["loads"] and counts["scans"] <= 46 * counts["loads"], counts
+    assert counts["auction_loads"] and counts["retained"] >= 10 * counts["auction_loads"], counts
