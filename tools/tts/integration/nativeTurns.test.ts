@@ -1,5 +1,5 @@
 /* Ported from test-native-turns.py: the shared empty-space menu toggles TTS turns. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createTestSession } from './session';
 import type { TestSession } from './session';

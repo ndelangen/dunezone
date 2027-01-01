@@ -1,5 +1,5 @@
 /* Ported from test-tank-revivals.py: revival claims when troops split, move or leave the Tanks. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
 import { createReserveTable } from './reserves';

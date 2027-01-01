@@ -1,5 +1,5 @@
 /* Ported from rulebook_catalogue.py: catalogue previews, draft books and failed requests for published editions. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data } from './fakeTable';
@@ -188,8 +188,7 @@ test('many books with repeated titles do not collapse or require paging', () => 
   expect(t.count(INDEX)).toBe(1);
 });
 
-/* The Python suite also made table.remove raise past the end, as TTS does. That is a Lua runtime
- * check for the compiled mod, so it belongs with the simulator suites. */
+/* The fake table makes a shift on an empty array throw, as table.remove does in TTS. */
 test('one book stops the batch before a second remove', () => {
   t.fixtures[INDEX] = { books: [GUIDE] };
   t.draft();

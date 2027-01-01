@@ -1,5 +1,5 @@
 /* Ported from test-readout.py: the printed troop faces on the battle wheel. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { createBattleTable } from './battle';

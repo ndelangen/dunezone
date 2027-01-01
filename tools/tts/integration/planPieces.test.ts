@@ -1,5 +1,5 @@
 /* Ported from test-plan-pieces.py: real cards and leaders onto and off the private battle wheel. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import type { BattleMode } from './battle';
 import { createBattleTable } from './battle';

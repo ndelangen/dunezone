@@ -1,5 +1,5 @@
 /* Ported from test-payments.py: loose spice dropped on the faction crests and plates. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { createBattleTable } from './battle';

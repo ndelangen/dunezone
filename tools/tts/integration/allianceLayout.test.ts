@@ -1,5 +1,5 @@
 /* Ported from test-alliance-layout.py: clearance around hovering stands, shipments and spice wells. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createAllianceTable } from './alliances';
 import type { AllianceTable, Link } from './alliances';

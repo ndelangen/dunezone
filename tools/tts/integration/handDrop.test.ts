@@ -1,5 +1,5 @@
 /* Ported from test-hand-drop.py: a loose treachery card dropped on a shield goes to that shield's owner. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createBattleTable } from './battle';
 import type { BattleTable } from './battle';

@@ -1,5 +1,5 @@
 /* Ported from test-revival-claims.py: revival claims when a transfer stalls or casualties move by hand. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';

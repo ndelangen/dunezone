@@ -1,5 +1,5 @@
 /* Ported from test-phase-history.py: homebrew phases revisited after the storm and the crests move. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';

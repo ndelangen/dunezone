@@ -1,5 +1,5 @@
 /* Ported from test-leaders.py: real leader tiles are dealt and return to their private wells. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { finishSetup } from './battle';
 import type { FakeObject } from './fakeTable';

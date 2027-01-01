@@ -1,5 +1,5 @@
 /* Ported from test-terrain.py: the board sweep, and saves made while the territories are still landing. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses, staticUrl } from './session';

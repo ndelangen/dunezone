@@ -1,5 +1,5 @@
 /* Ported from test-attachments.py: saves made while attached models are still loading. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { answerStorm } from './battle';
 import type { Data, FakeObject } from './fakeTable';
@@ -18,7 +18,17 @@ beforeEach(() => {
   fixtures['boards/plain'].details[0].decals = [
     { model: '/obj/icon/balance.obj', center: [0, 0], rotation: 30, size: 1, outline: true },
   ];
-  s = createTestSession(fixtures);
+  /* Each response is read once, so a reload that fetched the board again would fail. */
+  s = createTestSession(fixtures, {
+    fetch: (key: string) => {
+      if (!(key in fixtures)) {
+        throw new Error(`No fixture answers ${key}`);
+      }
+      const value = fixtures[key];
+      delete fixtures[key];
+      return value;
+    },
+  });
   delay = new Set([DECAL, RELIEF]);
   /* Both downloads stay pending until a reload, which discards their native callbacks. */
   const spawn = s.game.spawnObjectData;

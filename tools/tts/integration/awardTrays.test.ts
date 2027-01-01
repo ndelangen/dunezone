@@ -1,5 +1,5 @@
 /* Ported from test-award-trays.py: the card trays through setup, reload and migration from earlier saves. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable } from './auction';
 import type { AuctionTable } from './auction';

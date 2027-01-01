@@ -3,7 +3,7 @@
  * begin() loads a fresh table from a two-faction swap save and records every catalogue request;
  * missing and failing keys answer with an HTTP error one frame later.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { expectControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';

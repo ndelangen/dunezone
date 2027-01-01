@@ -1,5 +1,5 @@
 /* Ported from test-prompt.py: the table's prompts through delayed UI callbacks. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { byText, createStormTable } from './stormPrompt';
 import type { StormTable } from './stormPrompt';

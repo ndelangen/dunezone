@@ -1,5 +1,5 @@
 /* Ported from test-sudden-death-revival.py: the Revival tile and Tanks in Fremen-only Sudden Death rounds. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { createRevivalTable } from './revival';

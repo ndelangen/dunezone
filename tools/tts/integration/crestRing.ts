@@ -3,7 +3,7 @@
  * players, spawns their crests and the map, then starts the ring and the storm directly. A dealt
  * table instead runs a real draft and trade.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import { clickControl } from './controls';

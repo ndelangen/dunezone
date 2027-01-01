@@ -3,7 +3,7 @@
  * CommitmentTest in test-commitments.py. The fixture sets how White's troops are paid for and
  * whether they have a back face.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { finishSetup } from './battle';
 import type { Data, FakeObject } from './fakeTable';

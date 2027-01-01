@@ -1,5 +1,5 @@
 /* Ported from test-award-rounds.py: bidding eligibility and switching between automatic and manual rounds. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable, expectBalances } from './auction';
 import type { AuctionTable } from './auction';

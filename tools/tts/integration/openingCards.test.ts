@@ -2,7 +2,7 @@
  * Ported from test-opening-cards.py with its OpeningPacking and OpeningTreachery mixins: setup card
  * transfers, hidden zones, the shared case and reloads.
  */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import * as Motion from '../runtime/motion';
 import type { Data, FakeObject } from './fakeTable';
@@ -64,19 +64,7 @@ test('a loose battle card keeps its group during setup and spawn recovery', () =
   Motion.resumeSpawn(card as never);
   expect(card.memo).toBe('');
   expect(card.getPosition().z).toBe(6);
-
-  /* Older saves can have a hole in a tuple. Lua's length operator can stop at that hole. */
-  card.memo = 'dz:landing:[3,1,6,null,true]';
-  Motion.resumeSpawn(card as never);
-  expect(card.memo).toBe('');
-  expect(card.getLock()).toBe(true);
-  card.setScale([0.001, 0.001, 0.001]);
-  card.memo = 'dz:stowed:[1,false,"dz:battle:1",null,9,[2,1,2]]';
-  Motion.unstow(card as never, true);
-  expect([card.getPosition().x, card.getPosition().z]).toEqual([3, 9]);
-  expect(card.getScale().x).toBe(2);
-  expect(card.getLock()).toBeFalsy();
-  expect(Pieces.battlePriority(card)).toBe(1);
+  /* Saved tuples with a hole need Lua's length operator, so test-lua-semantics.py covers them. */
 });
 
 test('an individual then an all deal deals once, even after cards leave the hand', () => {

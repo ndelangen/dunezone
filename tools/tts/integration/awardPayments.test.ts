@@ -1,5 +1,5 @@
 /* Ported from test-award-payments.py: payment, cancellation and pending receipts after a winning bid. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { AMBER_BID, BLUE_BID, createAuctionTable, expectBalances } from './auction';
 import type { AuctionTable } from './auction';

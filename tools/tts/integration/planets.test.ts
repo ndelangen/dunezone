@@ -1,5 +1,5 @@
 /* Ported from test-planets.py: the planet artwork and native stacks in a faction kit. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { createTestSession, sessionOptions, staticUrl } from './session';

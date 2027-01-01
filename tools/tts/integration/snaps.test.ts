@@ -1,5 +1,5 @@
 /* Ported from test-snaps.py: the rotation snaps and tag filters the table gives its pieces. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createLeaderTable, roster } from './leaders';

@@ -1,5 +1,5 @@
 /* Ported from setup_decks.py: the visibility and arrival order of the supply decks and their trays. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { LEADERS, positionXz, SEATS, setupData, SETUP_COIN } from './setupFixtures';

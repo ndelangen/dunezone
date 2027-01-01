@@ -1,5 +1,5 @@
 /* Ported from test-commitments.py: the physical battle dials and their private readout on the wheel. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { dealCommitments, elements } from './commitments';
 import type { CommitmentTable, DealOptions } from './commitments';

@@ -1,5 +1,5 @@
 /* Ported from test-wheel.py: the battle wheels seal, pair and reveal their plans. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
 import { createWheelTable, editable, frozenPiece, shows } from './wheels';

@@ -3,7 +3,7 @@
  * session runs without onLoad: each test builds the play state it needs and starts the tanks,
  * the order and the revival phase directly, as the Python probes did.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';

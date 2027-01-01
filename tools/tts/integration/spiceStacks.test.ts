@@ -1,5 +1,5 @@
 /* Ported from test-spice-stacks.py: the spice case shortcuts with finite and infinite bags. */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';
@@ -218,7 +218,7 @@ function stack(amount: number) {
     expect(new Set(tiles.map((o) => o.getPosition().y)).size).toBe(amount);
     for (const tile of tiles) {
       expect(tile.is_face_down || tile.getLock()).toBeFalsy();
-      expect(tile.getScale().x).toBeCloseTo(0.4);
+      expect(tile.getScale().x).toBeCloseTo(0.4, 7);
     }
   }
   return tiles;
@@ -228,8 +228,8 @@ function expectBankDraw(tile: FakeObject) {
   const p = tile.getPosition();
   const b = bank.getPosition();
   expect(Math.hypot(p.x, p.z)).toBeGreaterThan(17.8 + 0.4);
-  expect(Math.hypot(p.x - b.x, p.z - b.z)).toBeCloseTo(1.74);
-  expect(b.x * (p.x - b.x) + b.z * (p.z - b.z)).toBeCloseTo(0);
+  expect(Math.hypot(p.x - b.x, p.z - b.z)).toBeCloseTo(1.74, 7);
+  expect(b.x * (p.x - b.x) + b.z * (p.z - b.z)).toBeCloseTo(0, 7);
 }
 
 test('an infinite bank and the native menu', () => {
@@ -266,7 +266,7 @@ function expectTurnCrestClearance(count: number, fixed: [FakeObject, number][]) 
   for (const crest of crests) {
     /* The nearest edge should sit just beyond the heading, even when flipped. */
     const gap = crest.getPosition().z - title.z - crest.getScale().x;
-    expect(gap).toBeCloseTo(0.28);
+    expect(gap).toBeCloseTo(0.28, 7);
   }
   const pieces: [FakeObject, number][] = [
     ...fixed,
@@ -313,10 +313,10 @@ test('the bank matches the phase medallions without resizing the purse', () => {
   tracks(6);
   const phase = s.find('dz:phase:1').getBoundsNormalized().size;
   const scale = bank.getScale();
-  expect(scale.x * 2).toBeCloseTo(phase.x);
-  expect(scale.z * 2).toBeCloseTo(phase.z);
-  expect(scale.y).toBeCloseTo(phase.y);
-  expect(bank.getPosition().y - scale.y / 2).toBeCloseTo(0.5);
+  expect(scale.x * 2).toBeCloseTo(phase.x, 7);
+  expect(scale.z * 2).toBeCloseTo(phase.z, 7);
+  expect(scale.y).toBeCloseTo(phase.y, 7);
+  expect(bank.getPosition().y - scale.y / 2).toBeCloseTo(0.5, 7);
   expect(copy(purse.getScale())).toEqual({ x: 0.8, y: 0.1, z: 0.8 });
 });
 
@@ -324,9 +324,9 @@ function expectBankOnArc(count: number) {
   const p = bank.getPosition();
   const first = s.find('dz:phase:1').getPosition();
   const step = Math.min(6.05, 53.2 / Math.max(1, count - 1));
-  expect(Math.atan2(first.x, first.z) - Math.atan2(p.x, p.z)).toBeCloseTo((step * Math.PI) / 180);
-  expect(Math.hypot(p.x, p.z)).toBeCloseTo(18.82);
-  expect(p.y).toBeCloseTo(0.551);
+  expect(Math.atan2(first.x, first.z) - Math.atan2(p.x, p.z)).toBeCloseTo((step * Math.PI) / 180, 7);
+  expect(Math.hypot(p.x, p.z)).toBeCloseTo(18.82, 7);
+  expect(p.y).toBeCloseTo(0.551, 7);
   expect(bank.getLock()).toBeTruthy();
 }
 
@@ -382,7 +382,7 @@ test('a reload without a track moves the original bank but keeps a player placem
   expect(copy(bank.getScale())).toEqual({ x: 0.75, y: 0.102, z: 0.75 });
   expect(bank.data.CustomMesh.DiffuseURL).toBe(artwork);
   for (const axis of ['x', 'y', 'z'] as const) {
-    expect(bank.getPosition()[axis]).toBeCloseTo(p[axis]);
+    expect(bank.getPosition()[axis]).toBeCloseTo(p[axis], 7);
   }
   bank.setPosition([19.92, p.y, 4.5]);
   reload();
@@ -474,7 +474,7 @@ test('a native stack returns one coin without a drop event', () => {
 test('an old bank takes the coin back into stock', () => {
   initSpice(2, 1, 3, true);
   expect(copy(bank.getScale())).toEqual({ x: 0.75, y: 0.102, z: 0.75 });
-  expect(bank.getPosition().y).toBeCloseTo(0.561);
+  expect(bank.getPosition().y).toBeCloseTo(0.561, 7);
   s.dropOn(spicePile(1), bank);
   expect(bank.getQuantity()).toBe(5);
 });
@@ -507,8 +507,8 @@ test('a helper draws into the case hidden zone without learning its balance', ()
   typed(purse, 'Orange', 2);
   expect(purse.getQuantity()).toBe(5);
   for (const tile of stack(2)) {
-    expect(tile.getPosition().x).toBeCloseTo(spot.x);
-    expect(tile.getPosition().z).toBeCloseTo(spot.z);
+    expect(tile.getPosition().x).toBeCloseTo(spot.x, 7);
+    expect(tile.getPosition().z).toBeCloseTo(spot.z, 7);
   }
   expect(recipient).not.toBe('Orange');
 });
@@ -523,8 +523,8 @@ test('the host can draw for an empty seat only under its own cover', () => {
   take(purse, 1, 'White');
   expect(purse.getQuantity()).toBe(2);
   const [tile] = stack(1);
-  expect(tile.getPosition().x).toBeCloseTo(spot.x);
-  expect(tile.getPosition().z).toBeCloseTo(spot.z);
+  expect(tile.getPosition().x).toBeCloseTo(spot.x, 7);
+  expect(tile.getPosition().z).toBeCloseTo(spot.z, 7);
 });
 
 test('the hidden zone covers even the largest private stack', () => {

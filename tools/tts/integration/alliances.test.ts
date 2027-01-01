@@ -1,5 +1,5 @@
 /* Ported from test-alliances.py: offer, accept and break alliances with the physical cards and crests. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createAllianceTable } from './alliances';
 import type { AllianceTable } from './alliances';

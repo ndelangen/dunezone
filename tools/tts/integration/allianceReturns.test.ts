@@ -1,5 +1,5 @@
 /* Ported from test-alliance-returns.py: when a stand returns home, changes partners or snaps to a plate. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createAllianceTable } from './alliances';
 import type { AllianceTable } from './alliances';

@@ -1,5 +1,5 @@
 /* Ported from test-bid-manual.py: card-free auctions through the real seat, dial and phase callbacks. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable, expectBalances } from './auction';
 import type { AuctionTable } from './auction';

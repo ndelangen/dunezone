@@ -1,5 +1,5 @@
 /* Ported from test-revealspace.py: where the physical cards land when the wheels reveal both plans. */
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createWheelPair, frozenPiece } from './wheelPair';

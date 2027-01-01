@@ -2,7 +2,7 @@
  * Named battles on the battle table, ported from BattleActions and BattleStage in
  * test-battle-stage.py: the physical marker, the side crests and the private wheels.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { createBattleTable } from './battle';
 import type { BattleTable } from './battle';

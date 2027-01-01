@@ -3,7 +3,7 @@
  * pile reports its members the way TTS does and can be cut, so a test can follow every card
  * through a deal, successive offers and a no-sale return.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { restore } from '../runtime/motion';
 import { createAuctionTable } from './auction';

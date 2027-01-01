@@ -1,5 +1,5 @@
 /* Ported from test-storm-spin.py: the opening storm turns its wedge and the physical marker. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createCrestRing, dist, spot } from './crestRing';
 import type { CrestRingTable } from './crestRing';

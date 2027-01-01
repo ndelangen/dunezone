@@ -1,5 +1,5 @@
 /* Ported from test-bid-moderator.py: each player's private options through the central bidder. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { bidOptionButton, createAuctionTable, parseXml } from './auction';
 import type { AuctionTable } from './auction';

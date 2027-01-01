@@ -1,5 +1,5 @@
 /* Ported from test-full-crests.py: full hands turn over their crest without losing manual opt-outs. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable } from './auction';
 import type { AuctionTable } from './auction';

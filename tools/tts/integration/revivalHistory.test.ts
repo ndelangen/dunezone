@@ -1,5 +1,5 @@
 /* Ported from test-revival-history.py: Revival across turn boundaries, and reloads of the saved claims. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';

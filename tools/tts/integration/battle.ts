@@ -3,7 +3,7 @@
  * The opening is played from the welcome stage, so the planners, crests, purses and bank are the
  * ones a real session builds.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { createTestSession, responses } from './session';

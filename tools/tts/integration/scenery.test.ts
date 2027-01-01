@@ -1,5 +1,5 @@
 /* Ported from test-scenery.py: which pieces players can use after a deal or a saved game. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { createSceneryTable, forceSteps, hiddenColors, matching, TANK_HEIGHTS } from './scenery';

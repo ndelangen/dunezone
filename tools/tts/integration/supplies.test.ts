@@ -1,5 +1,5 @@
 /* Ported from test-supplies.py: deck selection and retries in the starter, before the map is placed. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { staticUrl } from './session';

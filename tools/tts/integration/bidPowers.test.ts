@@ -1,5 +1,5 @@
 /* Ported from test-bid-powers.py: auction suggestions and the payment picker, including older saves. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { AMBER_BID, BLUE_BID, bidOptionButton, createAuctionTable, expectBalances, parseXml } from './auction';
 import type { AuctionTable } from './auction';

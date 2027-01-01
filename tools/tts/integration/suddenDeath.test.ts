@@ -1,5 +1,5 @@
 /* Ported from test-sudden-death.py: play past turn ten and return to it with the phase coin's E and Q. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { createRevivalTable } from './revival';

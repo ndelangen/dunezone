@@ -1,5 +1,5 @@
 /* Ported from test-seating.py: TTS color changes against the deal, trades, hands and saves. */
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import { COLORS } from './fakeTable';
@@ -192,8 +192,8 @@ function expectPlayers() {
     expect(player.steam_id, color).toBe(i < occupied ? `private-${i}` : undefined);
     expect(player.host, color).toBe(i === 0 && occupied > 0);
     const position = hand(color)!.getPosition();
-    expect(position.x).toBeCloseTo(positions[i].x);
-    expect(position.z).toBeCloseTo(positions[i].z);
+    expect(position.x).toBeCloseTo(positions[i].x, 7);
+    expect(position.z).toBeCloseTo(positions[i].z, 7);
   });
   expect(g().Player.Grey.steam_id).toBe('spectator');
   expect(g().Player.Black.steam_id).toBe('gm');
@@ -663,7 +663,7 @@ describe('a color change that lands late', () => {
     s.flush();
     expect(seats()).toEqual(COLORS.slice(0, 2));
     expect(hand('Red')!.getGUID()).toBe(red.getGUID());
-    expect(red.getPosition().z).toBeCloseTo(positions[1].z);
+    expect(red.getPosition().z).toBeCloseTo(positions[1].z, 7);
   });
 });
 

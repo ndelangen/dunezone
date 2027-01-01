@@ -1,5 +1,5 @@
 /* Ported from test-beacon.py: the moving battle marker and reloads. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { axes } from './fakeTable';
 import type { Data, FakeObject } from './fakeTable';

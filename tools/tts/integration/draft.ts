@@ -1,5 +1,5 @@
 /* The draft table from test-draft.py: a large catalogue, the draft stage loaded and its pieces by kind. */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';

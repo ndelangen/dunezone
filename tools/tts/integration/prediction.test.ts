@@ -1,5 +1,5 @@
 /* Ported from test-prediction.py: private predictions and physical reveals. */
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { finishSetup } from './battle';

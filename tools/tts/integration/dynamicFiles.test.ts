@@ -1,5 +1,5 @@
 /* Ported from test-dynamic-files.py: different publications sharing the same stored file. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { finishSetup } from './battle';
 import type { Data } from './fakeTable';

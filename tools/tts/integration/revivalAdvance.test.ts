@@ -1,5 +1,5 @@
 /* Ported from test-revival-advance.py: the phase tracker advancing while other factions can still revive. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
 import { createRevivalTable } from './revival';

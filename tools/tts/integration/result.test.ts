@@ -1,5 +1,5 @@
 /* Ported from test-result.py: the Mentat Pause result wreath. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import type { Data, FakeObject } from './fakeTable';

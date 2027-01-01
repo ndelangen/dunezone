@@ -1,5 +1,5 @@
 /* Ported from test-weather.py: the spice and storm cards in the physical trays. */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';
@@ -290,7 +290,7 @@ test('a mine places one printed token without spending its yield', () => {
   expect(dropCoin(0, 0)).toBeFalsy();
   const mine = s.find('dz:blow:mine4');
   expect(xz(mine)).toEqual([0, 0]);
-  expect(mine.getScale().x).toBeCloseTo(0.32);
+  expect(mine.getScale().x).toBeCloseTo(0.32, 7);
   const image = mine.data.CustomImage;
   expect(image.ImageURL).toBe('https://dune.zone/api/tts/v1/images/discs/mine4/token.jpg?v=2');
   expect(image.ImageSecondaryURL).toBe(image.ImageURL);

@@ -1,5 +1,5 @@
 /* Ported from test-phase-completion.py: when the last movement or battle turn advances the phase. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { isEmpty, parseXml } from './auction';
 import { createBattleStage } from './battleStage';

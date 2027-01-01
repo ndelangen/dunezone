@@ -1,5 +1,5 @@
 /* Ported from draft_selection.py: choosing factions and keeping the selected row while browsing. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { expectControl } from './controls';
 import type { DraftTable } from './draft';

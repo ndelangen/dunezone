@@ -1,5 +1,5 @@
 /* Ported from test-battle-click.py: the public battle pieces through the native pickup veto. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { createBattleStage } from './battleStage';

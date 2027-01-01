@@ -635,8 +635,11 @@ fake started at 1.
 Checks that depend on Lua itself belong in the end-to-end tier. Examples are
 numeric and string keys, `nil` and `false`, and the starter's preamble. The
 Python checks that remain load the compiled starter in Lupa. They are a
-smoke run of a whole game in `test.py`, the TTS API stubs, the dialing rules
-and the static file map. They retire once the simulator runs TypeScript
+smoke run of a whole game in `test.py`, the TTS API stubs, the dialing rules,
+the static file map and `test-lua-semantics.py`, which holds the cases only Lua
+can show. The fake table mirrors one Lua rule for runtime code: a `shift` on an
+empty array throws, as `table.remove` does in TTS. Other differences it does
+not catch include truthy `0` and `''` in Lua and its floored `%`. They retire once the simulator runs TypeScript
 scenarios in CI. When a Python check needs to inspect a module inside the
 save, `compiled_table.py` adds its name to the test script only. Players load
 the same starter without those extra names.

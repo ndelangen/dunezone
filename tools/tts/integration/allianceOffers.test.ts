@@ -1,5 +1,5 @@
 /* Ported from test-alliance-offers.py: how offers work across seats, alliances and saved games. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createAllianceTable } from './alliances';
 import type { AllianceTable, Link } from './alliances';

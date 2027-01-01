@@ -134,7 +134,8 @@ export function createTestSession(
     forgetPanels();
     const before = new Set(Object.keys(g));
     current = createSession({
-      ...sessionOptions(),
+      /* The mod decodes fresh options on every load, so a session cannot change the next one's. */
+      ...(JSON.parse(JSON.stringify(sessionOptions())) as ReturnType<typeof sessionOptions>),
       unicode,
       math: { random: (low?: number, high?: number) => random(low, high) },
     } as Parameters<typeof createSession>[0]);

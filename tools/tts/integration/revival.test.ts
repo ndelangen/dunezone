@@ -1,5 +1,5 @@
 /* Ported from test-revival.py: the revival checklist with real tank splits. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createRevivalTable } from './revival';

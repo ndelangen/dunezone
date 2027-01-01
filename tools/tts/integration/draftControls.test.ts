@@ -1,5 +1,5 @@
 /* Ported from draft_controls.py: draft controls, and recovering missing boards or decks. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl, expectControl } from './controls';
 import type { DraftTable } from './draft';

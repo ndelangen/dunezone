@@ -1,5 +1,5 @@
 /* Ported from test-bid-journal.py: the history controls with independent TTS seats. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable, parseXml } from './auction';
 import type { AuctionTable } from './auction';

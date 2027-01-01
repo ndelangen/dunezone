@@ -1,5 +1,5 @@
 /* Ported from test-bid-bonus.py: an optional Harkonnen bonus against the ordered physical piles. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { createOrderTable } from './auctionOrder';

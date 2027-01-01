@@ -1,5 +1,5 @@
 /* Ported from rulebook_readers.py: private rulebooks, bookmarks and where each reader's shelf sits. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import type { RulebookTable } from './rulebooks';

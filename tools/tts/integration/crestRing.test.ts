@@ -1,5 +1,5 @@
 /* Ported from test-ring.py: players move physical faction crests and the storm order follows them. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createCrestRing, dealCrestRing, dist, spot } from './crestRing';
 import type { CrestRingTable } from './crestRing';

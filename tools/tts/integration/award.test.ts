@@ -1,5 +1,5 @@
 /* Ported from test-award.py: the central bidder and native hand transfers. */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable } from './auction';
 import type { AuctionTable } from './auction';

@@ -1,5 +1,5 @@
 /* Ported from test-battle-stage-reveal.py: what goes public at the reveal and how the battle ends. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { isEmpty } from './auction';
 import { createBattleStage } from './battleStage';
@@ -293,7 +293,7 @@ test('the resolve uses the only call', () => {
   const [announcement, color] = messages.at(-1)!;
   expect(announcement).toContain('Hill');
   expect(announcement).toContain('Blue');
-  /* TTS rejects a number as a chat colour. */
+  /* TTS rejects a number as a chat colour, as the old Lua passed gsub's count. */
   expect(typeof color).not.toBe('number');
 });
 

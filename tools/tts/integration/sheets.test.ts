@@ -1,5 +1,5 @@
 /* Ported from test-sheets.py: native faction sheets without a server. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data } from './fakeTable';

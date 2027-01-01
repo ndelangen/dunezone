@@ -1,5 +1,5 @@
 /* Ported from test-tradelines.py: the Trade line Game Key. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import { COLORS, axes } from './fakeTable';

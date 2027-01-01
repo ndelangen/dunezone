@@ -2,7 +2,7 @@
  * Real leader tiles dealt at every chair, ported from LeaderTest in test-leaders.py. Each faction
  * has a roster of 3, 5, 6 or 8 leaders, so the wells cover short and long rows.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses } from './session';

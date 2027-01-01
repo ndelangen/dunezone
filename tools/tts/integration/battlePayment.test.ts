@@ -1,5 +1,5 @@
 /* Ported from test-battle-payment.py: battle payments from a revealed planner to the bank. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { createBattleTable } from './battle';

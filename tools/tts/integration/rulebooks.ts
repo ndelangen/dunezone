@@ -1,5 +1,5 @@
 /* The rulebook table from test-rulebooks.py: published editions, the table guide and private readers. */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';

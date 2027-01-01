@@ -3,7 +3,7 @@
  * draft is picked, both crests confirm the swap and the trade starts at once. The checks say which
  * pieces players can use after a deal or a saved game.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';

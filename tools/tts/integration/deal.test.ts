@@ -1,5 +1,5 @@
 /* Ported from test-deal.py: the faction deal and trades on a simulated frame clock. */
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { clickControl, expectControl } from './controls';
 import { axes } from './fakeTable';
@@ -123,9 +123,9 @@ function expectLanding() {
       expect(medal.data.CustomImage.ImageSecondaryURL).toBe(medal.data.CustomImage.ImageURL);
     }
     expect(text(`name:${i}`)).toBeTruthy();
-    expect(crest.getRotation().z).toBeCloseTo(0);
-    expect(crest.getPosition().x).toBeCloseTo(base.getPosition().x);
-    expect(crest.getPosition().z).toBeCloseTo(base.getPosition().z);
+    expect(crest.getRotation().z).toBeCloseTo(0, 7);
+    expect(crest.getPosition().x).toBeCloseTo(base.getPosition().x, 7);
+    expect(crest.getPosition().z).toBeCloseTo(base.getPosition().z, 7);
   }
 }
 
@@ -361,15 +361,15 @@ test('a second offer retargets the first midflight', () => {
     expect(p.interactable && !p.getLock()).toBe(true);
   }
   const [p, q] = [first.getPosition(), second.getPosition()];
-  expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(3.48);
-  expect(first.getScale().x).toBeCloseTo(1.54);
+  expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(3.48, 7);
+  expect(first.getScale().x).toBeCloseTo(1.54, 7);
   /* Only three seats have live offers. */
   expect(paths()).toHaveLength(15);
   s.dropOn(piece('crest:4'), target);
   expect(first.isDestroyed()).toBe(false);
   expect(first.getScale().x).toBeLessThan(1.54);
   s.turn(piece('offer:4:3'), 15);
-  expect(first.getScale().x).toBeCloseTo(1.54);
+  expect(first.getScale().x).toBeCloseTo(1.54, 7);
   s.flip(target);
   expect(paths()).toHaveLength(12);
 });
@@ -542,7 +542,7 @@ test('the deal reuses single-face medals and locks in multi-state variants', () 
     expect(Object.keys(crest.getVectorLines() ?? {})).toHaveLength(0);
     const scale = crest.getScale();
     expect(scale.x).toBeGreaterThan(radius);
-    expect(scale.x).toBeCloseTo(2.05);
+    expect(scale.x).toBeCloseTo(2.05, 7);
     expect(scale.z).toBe(scale.x);
     expect(scale.y).toBe(1);
   }

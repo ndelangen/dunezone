@@ -1,5 +1,5 @@
 /* Ported from test-bid-opener.py: choosing an opening faction through the auction's crest row. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { AMBER_BID, createAuctionTable, expectBalances, parseXml } from './auction';
 import type { AuctionTable } from './auction';

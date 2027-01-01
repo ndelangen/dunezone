@@ -1,5 +1,5 @@
 /* Ported from test-first-storm.py: the opening storm's private number stepper. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createStormTable } from './stormPrompt';
 import type { StormTable } from './stormPrompt';

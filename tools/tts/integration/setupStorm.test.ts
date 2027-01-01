@@ -1,5 +1,5 @@
 /* Ported from setup_storm.py: the weather and first storm controls, including saves from earlier releases. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { positionXyz, SETUP_COIN } from './setupFixtures';

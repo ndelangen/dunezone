@@ -1,5 +1,5 @@
 /* Ported from test-readers.py: faction sheets during trades and play. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';

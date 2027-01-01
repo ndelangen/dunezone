@@ -1,5 +1,5 @@
 /* Ported from test-rulebook-case.py: the movable rulebooks in the shared case. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses } from './session';

@@ -1,5 +1,5 @@
 /* Ported from test-opening-rail.py: the deal controls, and cards between hands, shields and the table. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl, expectControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';

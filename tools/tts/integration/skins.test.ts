@@ -1,5 +1,5 @@
 /* Ported from test-skins.py: independently cached ruleset and board revisions. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { reachPlacement } from './battle';
 import { clickControl } from './controls';

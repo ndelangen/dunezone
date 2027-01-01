@@ -1,5 +1,5 @@
 /* Ported from test-movement-clock.py: timed movement and untimed battle turns on the faction rim. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { isEmpty } from './auction';
 import type { Data, FakeObject } from './fakeTable';

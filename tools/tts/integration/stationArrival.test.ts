@@ -1,5 +1,5 @@
 /* Ported from test-station-arrival.py: private wheels and public stations arrive after the opening storm. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { answerStorm } from './battle';
 import type { Data } from './fakeTable';

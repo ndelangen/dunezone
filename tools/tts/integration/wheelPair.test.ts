@@ -1,5 +1,5 @@
 /* Ported from test-wheel-pair.py: the two battle wheels during readiness, reveal and resolution. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
 import { createWheelPair, editable, frozenPiece, hiddenFrom } from './wheelPair';

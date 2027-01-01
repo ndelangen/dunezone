@@ -1,5 +1,5 @@
 /* Ported from test-inlay.py: the seat emblems and the tank symbols. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import type { Data, FakeObject } from './fakeTable';

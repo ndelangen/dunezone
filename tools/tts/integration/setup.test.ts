@@ -1,5 +1,5 @@
 /* Ported from test-setup.py: the opening deal with late TTS callbacks. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { inventory, PLANNERS, positionXyz, SEATS, setupData } from './setupFixtures';

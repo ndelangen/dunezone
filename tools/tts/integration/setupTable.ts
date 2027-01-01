@@ -4,7 +4,7 @@
  * callbacks are delayed and the next piece can finish first. A reload keeps the physical objects
  * but loses the callbacks.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { answerStorm } from './battle';
 import type { Data, FakeObject } from './fakeTable';

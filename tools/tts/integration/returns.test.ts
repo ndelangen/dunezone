@@ -1,5 +1,5 @@
 /* Ported from test-returns.py: private traitor withdrawals against the setup script. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createOpeningTable } from './openingCards';

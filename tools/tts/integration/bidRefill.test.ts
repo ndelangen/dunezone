@@ -1,5 +1,5 @@
 /* Ported from test-bid-refill.py: a short auction draw refills only from the public treachery discards. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createOrderTable } from './auctionOrder';
 import type { OrderTable } from './auctionOrder';

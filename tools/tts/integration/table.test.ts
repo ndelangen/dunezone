@@ -1,5 +1,5 @@
 /* Ported from test-table.py: delayed table colliders, color switches and private zones. */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import { COLORS, axes } from './fakeTable';
@@ -109,7 +109,7 @@ function expectSupported(count: number) {
   expect(Object.values(floor.hidden ?? {})).toEqual(expect.arrayContaining(['White', 'Red', 'Grey', 'Black']));
   const p = floor.getPosition();
   const size = floor.getScale();
-  expect(p.y + size.y / 2).toBeCloseTo(0.5);
+  expect(p.y + size.y / 2).toBeCloseTo(0.5, 7);
   const half = table().privateWidth(count) / 2;
   for (let seat = 1; seat <= count; seat += 1) {
     for (const x of [-half, half]) {
@@ -231,9 +231,9 @@ function expectChairs(colors: string[], hiddenZones = false) {
     const shift = hiddenZones ? zone.getScale().z / (2 * table().scale(count)) - 5.7 : 6.65;
     const chair = table().station(count, i + 1, 0, -shift);
     expect(zone.getGMNotes()).toBe(hiddenZones ? 'dz:private' : 'dz:hand');
-    expect(zone.getPosition().x).toBeCloseTo(chair.x);
-    expect(zone.getPosition().z).toBeCloseTo(chair.z);
-    expect(zone.getRotation().y).toBeCloseTo((360 - (i * 360) / count) % 360);
+    expect(zone.getPosition().x).toBeCloseTo(chair.x, 7);
+    expect(zone.getPosition().z).toBeCloseTo(chair.z, 7);
+    expect(zone.getRotation().y).toBeCloseTo((360 - (i * 360) / count) % 360, 7);
   });
   return Object.fromEntries(Object.entries(found).map(([color, o]) => [color, o.getGUID()]));
 }
@@ -243,12 +243,12 @@ function expectScreenWidth(count: number) {
   const width = table().privateWidth(count) as number;
   expect(width).toBeGreaterThan(17);
   if (count <= 7) {
-    expect(width).toBeCloseTo(20.3);
+    expect(width).toBeCloseTo(20.3, 7);
   }
   const lines = Object.values(model.getVectorLines() ?? {}) as Data[];
   [-1, 1].forEach((side, i) => {
     const [x] = axes(lines[i].points[0]);
-    expect(x).toBeCloseTo(side * (width / 2 - 0.58) * table().scale(count));
+    expect(x).toBeCloseTo(side * (width / 2 - 0.58) * table().scale(count), 7);
   });
   return width;
 }
@@ -264,18 +264,18 @@ function expectHandOverlap(count: number, hand: FakeObject, zone: FakeObject, wi
   expect(Math.abs(side) + size.x / 2).toBeLessThan(span.x / 2);
   expect(Math.abs(pos.y - center.y) + size.y / 2).toBeLessThan(span.y / 2);
   const scale = table().scale(count);
-  expect(side).toBeCloseTo(0);
-  expect(span.x).toBeCloseTo(width * scale);
-  expect(size.x).toBeCloseTo(Math.max(15, width - 2.9) * scale);
+  expect(side).toBeCloseTo(0, 7);
+  expect(span.x).toBeCloseTo(width * scale, 7);
+  expect(size.x).toBeCloseTo(Math.max(15, width - 2.9) * scale, 7);
   expect(pos.y - size.y / 2).toBeLessThan(0.513);
   expect(pos.y + size.y / 2).toBeLessThan(1.8);
   /* The centred spread overlaps this player's hidden zone at its rear rail. */
   expect((span.z + size.z) / 2 - Math.abs(depth)).toBeGreaterThan(0.5 * scale);
   expect(span.z).toBeGreaterThan(11.4 * scale);
   if (count <= 8) {
-    expect(span.z).toBeCloseTo(12.6 * scale);
+    expect(span.z).toBeCloseTo(12.6 * scale, 7);
   }
-  expect(Math.hypot(center.x, center.z) - span.z / 2).toBeCloseTo(table().publicRadius(count));
+  expect(Math.hypot(center.x, center.z) - span.z / 2).toBeCloseTo(table().publicRadius(count), 7);
 }
 
 test.each(Array.from({ length: 15 }, (_, i) => i + 2))(
@@ -320,10 +320,10 @@ test('extend the stock fog without moving the shield or an occupied hand', () =>
     table().privacy(colors);
     s.flush(4);
     expect(zones('FogOfWarTrigger').Red.getGUID()).toBe(original);
-    expect(zone.getScale().x).toBeCloseTo(20.3);
-    expect(zone.getScale().z).toBeCloseTo(12.6);
+    expect(zone.getScale().x).toBeCloseTo(20.3, 7);
+    expect(zone.getScale().z).toBeCloseTo(12.6, 7);
     const p = zone.getPosition();
-    expect(Math.hypot(p.x, p.z) - zone.getScale().z / 2).toBeCloseTo(table().publicRadius(6));
+    expect(Math.hypot(p.x, p.z) - zone.getScale().z / 2).toBeCloseTo(table().publicRadius(6), 7);
     expect(hand.getPosition().y).toBe(5.25);
     expect(hand.cards[0].getGUID()).toBe(item.getGUID());
   }
@@ -331,7 +331,7 @@ test('extend the stock fog without moving the shield or an occupied hand', () =>
   s.game.onObjectLeaveZone(hand, item);
   s.flush(4);
   expectChairs(colors);
-  expect(hand.getPosition().y).toBeCloseTo(1.12);
+  expect(hand.getPosition().y).toBeCloseTo(1.12, 7);
 });
 
 test('a loaded stock hand reaches resting cards without moving', () => {
@@ -366,9 +366,9 @@ test('a loaded stock hand reaches resting cards without moving', () => {
     const floor = pos.y - hand.getScale().y / 2;
     expect(floor).toBeGreaterThan(0.51);
     expect(floor).toBeLessThan(0.513);
-    expect(white.getScale().y).toBeCloseTo(1.17);
+    expect(white.getScale().y).toBeCloseTo(1.17, 7);
     for (const other of shifted) {
-      expect(other.getScale().y).toBeCloseTo(1.17);
+      expect(other.getScale().y).toBeCloseTo(1.17, 7);
     }
   }
 });
@@ -389,15 +389,15 @@ test('widen the stock zones in place after the last card leaves', () => {
   table().privacy(colors);
   s.flush(4);
   for (const color of ['Red', 'White']) {
-    expect(fog[color].getScale().x).toBeCloseTo(20.3);
+    expect(fog[color].getScale().x).toBeCloseTo(20.3, 7);
   }
-  expect(hands.White.getScale().x).toBeCloseTo(17.4);
-  expect(red.getScale().x).toBeCloseTo(15);
+  expect(hands.White.getScale().x).toBeCloseTo(17.4, 7);
+  expect(red.getScale().x).toBeCloseTo(15, 7);
   expect(red.cards[0].getGUID()).toBe(item.getGUID());
   red.cards = [];
   s.game.onObjectLeaveZone(red, item);
   s.flush(4);
-  expect(red.getScale().x).toBeCloseTo(17.4);
+  expect(red.getScale().x).toBeCloseTo(17.4, 7);
   expectChairs(colors);
 });
 
@@ -596,11 +596,11 @@ test('move the tagged hand even when the native first hand is custom', () => {
     expect(s.game.Player.Red.getHandCount()).toBe(2);
     expect(managed.isDestroyed()).toBe(false);
     const expected = table().station(count, 2, 0, -6.65);
-    expect(managed.getPosition().x).toBeCloseTo(expected.x);
-    expect(managed.getPosition().z).toBeCloseTo(expected.z);
-    expect(managed.getRotation().y).toBeCloseTo(360 - 360 / count);
+    expect(managed.getPosition().x).toBeCloseTo(expected.x, 7);
+    expect(managed.getPosition().z).toBeCloseTo(expected.z, 7);
+    expect(managed.getRotation().y).toBeCloseTo(360 - 360 / count, 7);
     const width = Math.max(15, table().privateWidth(count) - 2.9);
-    expect(managed.getScale().x).toBeCloseTo(width * table().scale(count));
+    expect(managed.getScale().x).toBeCloseTo(width * table().scale(count), 7);
     expect([custom.getPosition().x, custom.getPosition().z]).toEqual([12, 11]);
     expect([custom.getRotation().y, custom.getScale().x]).toEqual([37, 4]);
     expect(custom.cards[0].type).toBe('Card');

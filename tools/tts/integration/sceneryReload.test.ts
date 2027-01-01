@@ -1,5 +1,5 @@
 /* Ported from test-scenery-reload.py: scenery and saved positions while the board loads. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createSceneryTable, hiddenColors } from './scenery';

@@ -1,5 +1,5 @@
 /* Ported from test-crestmenu.py: right-clicking faction crests with two players. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { answerStorm } from './battle';
 import type { Data, FakeObject } from './fakeTable';

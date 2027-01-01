@@ -1,5 +1,5 @@
 /* Ported from test-reserve-plates.py: public reserve plates, shipments and troop returns on planets. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createReserveTable } from './reserves';

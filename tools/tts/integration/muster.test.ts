@@ -1,5 +1,5 @@
 /* Ported from test-muster.py: turning a faction crest during setup finds the reserves and starting territories. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';

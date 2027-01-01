@@ -1,5 +1,5 @@
 /* Ported from test-battle-stage.py: named battles through the physical marker, side crests and wheels. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createBattleStage } from './battleStage';
 import type { BattleStage } from './battleStage';

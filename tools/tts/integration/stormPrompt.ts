@@ -4,7 +4,7 @@
  * prompt asks of them. With prompts, the UI also records its fades, as test-prompt.py did.
  */
 import { DOMParser } from 'linkedom';
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { createTestSession } from './session';

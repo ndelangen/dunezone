@@ -1,5 +1,5 @@
 /* Ported from rulebook_guide.py: following setup and play from the table guide, including on older saves. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { answerStorm } from './battle';
 import type { Data, FakeObject } from './fakeTable';

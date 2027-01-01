@@ -1,5 +1,5 @@
 /* Ported from draft_variants.py: searching the catalogue and switching between variants of a family. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { DraftTable } from './draft';
 import {

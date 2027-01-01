@@ -1,5 +1,5 @@
 /* Ported from test-auction-order.py: each treachery card through a deal, successive offers and a no-sale return. */
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable } from './auction';
 import { createOrderTable } from './auctionOrder';

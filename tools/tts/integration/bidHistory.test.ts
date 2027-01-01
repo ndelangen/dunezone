@@ -1,5 +1,5 @@
 /* Ported from test-bid-history.py: the public bid history in the saved state. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { createAuctionTable, isEmpty, parseXml } from './auction';
 import type { AuctionTable } from './auction';

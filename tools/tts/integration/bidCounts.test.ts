@@ -1,5 +1,5 @@
 /* Ported from test-bid-counts.py: the glyphs and crest assets in the treachery tray. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import { parseXml } from './auction';

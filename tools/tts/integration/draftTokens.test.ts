@@ -1,5 +1,5 @@
 /* Ported from draft_tokens.py: crest placement, motion and native Tabletop Simulator states. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { DraftTable } from './draft';
 import {

@@ -661,10 +661,22 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
   const json = JSON as unknown as Data;
   const previous = new Map<string, unknown>(Object.keys(globals).map((key) => [key, g[key]]));
   const handlers = new Set<string>();
+  const shift = Array.prototype.shift;
+  /*
+   * The mod's shift compiles to table.remove(items, 1), which MoonSharp rejects on an empty table.
+   * Mirror that for runtime code only, so the tests' own arrays behave as usual.
+   */
+  function strictShift(this: unknown[]) {
+    if (this.length === 0 && new Error().stack?.includes('/tools/tts/runtime/')) {
+      throw new Error('table.remove past the end of an empty table, which TTS rejects');
+    }
+    return shift.call(this);
+  }
   const install = () => {
     json.encode = (value: unknown) => JSON.stringify(value);
     json.decode = (text: string) => JSON.parse(text);
     Object.assign(g, globals);
+    Array.prototype.shift = strictShift;
   };
 
   return {
@@ -686,6 +698,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
       }
       delete json.encode;
       delete json.decode;
+      Array.prototype.shift = shift;
     },
     rememberHandlers: (names: string[]) => names.forEach((name) => handlers.add(name)),
     now: () => now,

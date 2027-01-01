@@ -1,5 +1,5 @@
 /* Ported from test-leader-skills.py: published deck member types place leader skills during Traitors. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { setupData } from './setupFixtures';

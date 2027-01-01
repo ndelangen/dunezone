@@ -1,5 +1,5 @@
 /* Ported from test-shield.py: shield menus, private readers and save restoration in a two-player game. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';

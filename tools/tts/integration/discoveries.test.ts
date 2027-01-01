@@ -1,5 +1,5 @@
 /* Ported from test-discoveries.py: deal the selected ruleset's Tech and Discovery tokens. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { answerStorm } from './battle';
 import type { Data, FakeObject } from './fakeTable';

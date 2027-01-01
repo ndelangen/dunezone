@@ -1,5 +1,5 @@
 /* Ported from test-lettering.py: territory name visibility and fit inside stronghold insets. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';

@@ -1,5 +1,5 @@
 /* Ported from test-revival-checklist.py: the revival checklist, crest actions and progress across reloads. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { isEmpty } from './auction';
 import type { Data } from './fakeTable';

@@ -1,5 +1,5 @@
 /* Ported from test-battle-spice.py: private battle plans draw their support from the real spice case. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { createBattleTable } from './battle';
 import type { BattleMode, BattleTable } from './battle';

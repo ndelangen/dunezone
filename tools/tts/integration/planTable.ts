@@ -1,5 +1,5 @@
 /* The preview fixture from test-plan.py, shared with the plan-pieces suite. */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { createBattleTable } from './battle';

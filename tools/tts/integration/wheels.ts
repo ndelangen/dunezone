@@ -3,7 +3,7 @@
  * an advanced wheel and Red on a kiss wheel. Each has a leader and a card, either already on its
  * plan or waiting behind its shield, and starts on the numbers 6 and 4.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';

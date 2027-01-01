@@ -1,5 +1,5 @@
 /* Ported from test-wheel-gestures.py: players drop the troop and spice discs on a private wheel. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { dealCommitments } from './commitments';
 import type { CommitmentTable } from './commitments';

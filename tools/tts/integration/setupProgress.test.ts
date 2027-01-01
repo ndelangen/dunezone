@@ -1,5 +1,5 @@
 /* Ported from test-setup-progress.py: the starter with a slow host, delayed UI and repeated guest inputs. */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import type { Data } from './fakeTable';

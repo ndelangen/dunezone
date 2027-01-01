@@ -3,7 +3,7 @@
  * in test-wheel-pair.py. Both plans are on their wheels, so each side can ready and the pair can
  * launch to the two reveal spots.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
 import { createWheelTable, editable, frozenPiece } from './wheels';

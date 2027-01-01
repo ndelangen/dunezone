@@ -1,5 +1,5 @@
 /* The shared control tile checks from smoke_table.py. */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
 import type { TestSession } from './session';

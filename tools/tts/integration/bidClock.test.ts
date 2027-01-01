@@ -1,5 +1,5 @@
 /* Ported from test-bid-clock.py: the auction clock through the table's frame callback. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { AMBER_BID, createAuctionTable, expectBalances } from './auction';
 import type { AuctionTable } from './auction';

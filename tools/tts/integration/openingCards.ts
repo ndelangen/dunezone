@@ -3,7 +3,7 @@
  * test-opening-cards.py. Decks deal into recorded hands, and each table begins an opening with
  * the traitor, treachery and fate decks it asks for.
  */
-import { expect } from 'vitest';
+import { expect } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession } from './session';

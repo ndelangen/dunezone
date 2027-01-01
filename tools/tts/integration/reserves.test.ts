@@ -1,5 +1,5 @@
 /* Ported from test-reserves.py: single troops and native tile stacks dropped on public crests. */
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createReserveTable } from './reserves';

@@ -1,5 +1,5 @@
 /* Ported from test-plan.py: owner-only battle previews on the private wheels. */
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import type { BattleMode } from './battle';

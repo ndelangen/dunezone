@@ -92,7 +92,7 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
     skips: [
       'src/app/ui/control/Button.stories.tsx',
       'workers/game/room.test.ts',
-      'tools/tts/test-draft.py',
+      'tools/tts/test-dialing.py',
       'tools/tts/requirements-ci.txt',
     ],
   },
@@ -124,7 +124,7 @@ const SAMPLES: Record<ReusableJob, { reads: string[]; skips: string[] }> = {
       'e2e/shards.json',
       '.storybook/preview.tsx',
       'tools/tts/runtime/session.ts',
-      'tools/tts/test-draft.py',
+      'tools/tts/test-dialing.py',
       'tools/tts/requirements-ci.txt',
       'some-new-root-file.json',
     ],
