@@ -1,7 +1,7 @@
 import * as motion from './motion';
 import { home, ring } from './swappingBoard';
 import type { Board, Draw, Progress, Services } from './swappingBoard';
-import { bySeat, note, offerSlot, settled, short, waiting } from './swappingOffers';
+import { bySeat, note, offerSlot, settled, short } from './swappingOffers';
 import type { Faction, Offer, SwapState } from './swappingOffers';
 import { vector } from './vector';
 
@@ -156,14 +156,18 @@ export function createSwapView(
       return;
     }
     const scale = table.scale(seats().length);
+    /*
+     * Sheets lean up in front of the seat, tilted toward the player.
+     * They lean further back than play's reading sheet, so the top view shows their face too.
+     */
     function page(side: string, pick: Faction, x: number) {
-      const at = position(seat, table.radius(seats().length), 0.56, x * scale);
-      sheets.show(prefix + side, pick, color, { at, yaw: 180 + yaw(seat), scale: scale * 1.24 }, hint);
+      const at = position(seat, table.radius(seats().length) - 4.12 * scale, 0.51 + 1.55 * scale, x * scale);
+      sheets.show(prefix + side, pick, color, { at, yaw: 180 + yaw(seat), pitch: 50, scale: scale * 0.925 }, hint);
     }
-    page(':own', state.picks[seat - 1], -5.04);
+    page(':own', state.picks[seat - 1], -3.9);
     if (offer) {
       comparisons[seat] = offer;
-      page(':other', state.picks[offer.origin - 1], 5.04);
+      page(':other', state.picks[offer.origin - 1], 3.9);
     }
     hint();
   }
@@ -217,9 +221,18 @@ export function createSwapView(
     return short(state.picks[seat - 1].name, 16) + ' (' + seats()[seat - 1] + ')';
   }
 
+  /* Seats nobody sits in don't count, unless nobody is seated at all. */
+  function readyCount(state: SwapState) {
+    const all = state.picks.map((_, i) => i + 1);
+    const seatedSeats = all.filter((seat) => seated(seat));
+    const counted = seatedSeats.length > 0 ? seatedSeats : all;
+    const ready = counted.filter((seat) => state.picks[seat - 1].ready).length;
+    return `${ready} of ${counted.length} ready`;
+  }
+
   function showWaiting(state: SwapState, missing: number[]) {
     const name = waitingName(state, missing[0]);
-    write('help', `${seats().length - waiting(state).length} of ${seats().length} ready`);
+    write('help', readyCount(state));
     message('Waiting for ' + name + (missing.length > 1 ? '  +' + (missing.length - 1) : ''));
   }
 
@@ -309,12 +322,12 @@ export function createSwapView(
     if (startable) {
       /* The last open seat has nobody left to trade with. */
       write('help', 'Click Start to begin.');
-      message(missing.length > 0 ? 'Waiting for ' + waitingName(state, missing[0]) : 'All factions ready');
+      message('Waiting for ' + waitingName(state, missing[0]));
     } else if (missing.length === 1) {
       showWaiting(state, missing);
     } else {
       write('help', 'Flip your crest when ready.');
-      message(`${colors.length - waiting(state).length} of ${colors.length} ready`);
+      message(readyCount(state));
     }
     return false;
   }

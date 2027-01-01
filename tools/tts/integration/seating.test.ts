@@ -376,6 +376,8 @@ test('the last open seat does not hold up setup', () => {
 
 test('empty seats do not hold up setup', () => {
   deal([{}, {}, {}], { seated: 1 });
+  /* The ready count only counts the seated player. */
+  expect(text('help')).toBe('0 of 1 ready');
   s.flip(s.find('dz:swap:crest:1'));
   s.flush();
   expect(state()).toHaveProperty('map');
@@ -848,4 +850,20 @@ test('the colors survive a trade reload and a play reload', () => {
   load(state());
   expect(expectPlayers()).toEqual(colors);
   expect(privateColors()).toEqual(new Set(colors));
+});
+
+test('a player in a color the table does not use takes a vacant seat at the deal', () => {
+  s = createTestSession(responses());
+  g().Player.White.seated = false;
+  Object.assign(g().Player.Yellow, { seated: true, host: true, steam_id: 'host' });
+  s.load(JSON.stringify({ stage: 'draft', count: 2, rule: 'kiss' }));
+  expect(JSON.parse(s.save()).seats).toEqual(['White', 'Red']);
+  for (let i = 1; i <= 2; i++) {
+    s.flip(s.find(`dz:draft:crest:${i}`));
+  }
+  clickControl(s, 'dz:draft:start', 'Yellow');
+  const saved = JSON.parse(s.save());
+  expect(saved.stage).toBe('swap');
+  const host = COLORS.find((color) => g().Player[color].steam_id === 'host' && g().Player[color].seated);
+  expect(saved.seats).toContain(host);
 });

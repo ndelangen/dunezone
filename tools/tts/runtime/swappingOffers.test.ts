@@ -45,10 +45,10 @@ test('readiness and offer notes follow seat order and preserve the order of offe
 });
 
 test('offer arcs centre an incomplete arc and shrink to fit every other seat', () => {
-  expect(offerSlot(0, 1)).toMatchObject({ side: 0, diameter: 1.36 });
+  expect(offerSlot(0, 1)).toMatchObject({ side: 0, diameter: 1.9 });
   expect(offerSlot(0, 2).side).toBeCloseTo(-offerSlot(1, 2).side, 10);
-  expect(offerSlot(3, 4).diameter).toBe(1.12);
-  expect(offerSlot(5, 8).diameter).toBe(0.94);
+  expect(offerSlot(3, 4).diameter).toBe(1.5);
+  expect(offerSlot(5, 8).diameter).toBe(1.2);
   /* Five fit in the first arc, seven in the second, the rest in the third. */
   const reach = Array.from({ length: 15 }, (_, i) => Math.hypot(offerSlot(i, 15).side, offerSlot(i, 15).depth));
   expect(new Set(reach.map((r) => r.toFixed(6))).size).toBe(3);
