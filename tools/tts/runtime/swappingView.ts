@@ -156,10 +156,13 @@ export function createSwapView(
       return;
     }
     const scale = table.scale(seats().length);
-    /* Sheets stand up in front of the seat, tilted toward the player, as the reading sheet does in play. */
+    /*
+     * Sheets lean up in front of the seat, tilted toward the player.
+     * They lean further back than play's reading sheet, so the top view shows their face too.
+     */
     function page(side: string, pick: Faction, x: number) {
-      const at = position(seat, table.radius(seats().length) - 4.12 * scale, 0.51 + 1.99 * scale, x * scale);
-      sheets.show(prefix + side, pick, color, { at, yaw: 180 + yaw(seat), pitch: 76, scale: scale * 0.925 }, hint);
+      const at = position(seat, table.radius(seats().length) - 4.12 * scale, 0.51 + 1.55 * scale, x * scale);
+      sheets.show(prefix + side, pick, color, { at, yaw: 180 + yaw(seat), pitch: 50, scale: scale * 0.925 }, hint);
     }
     page(':own', state.picks[seat - 1], -3.9);
     if (offer) {
