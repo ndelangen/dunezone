@@ -7,6 +7,18 @@
  * Tangent reaches three, and pow with a fractional exponent about 25.
  */
 
+/*
+ * The routines below are ported from FreeBSD's msun, which carries these notices:
+ *
+ * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+ * Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.
+ *
+ * Developed at SunPro, a Sun Microsystems, Inc. business.
+ * Permission to use, copy, modify, and distribute this
+ * software is freely granted, provided that this notice
+ * is preserved.
+ */
+
 const view = new DataView(new ArrayBuffer(8));
 
 function high(x: number) {
