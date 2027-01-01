@@ -43,7 +43,69 @@ export function responses(seats: 2 | 6 = 2): Data {
 
 export type TestSession = ReturnType<typeof createTestSession>;
 
-export function createTestSession(fixtures: Data = responses(), extra: Partial<FakeTableOptions> = {}) {
+/*
+ * The modules a probe reaches by name, as the Python suites bound them in compiled_table.py. Read
+ * them again after a reload: each session builds its own.
+ */
+export function bindings(running: ReturnType<typeof createSession>) {
+  const modules = running.modules as unknown as Data;
+  const { kit, stations, bids } = modules;
+  return {
+    Tabletop: kit.table,
+    Pieces: kit.pieces,
+    Ring: kit.ring,
+    Seating: kit.seating,
+    Inlay: kit.inlay,
+    Vats: kit.vats,
+    Discoveries: kit.discoveries,
+    Sheets: kit.sheets,
+    Terrain: kit.terrain,
+    Lettering: kit.lettering,
+    Storm: kit.storm,
+    SpiceSpot: kit.spots,
+    Forces: kit.forces,
+    SharedCase: kit.sharedCase,
+    Payments: stations.payments,
+    Alliance: stations.alliance,
+    Plan: stations.plan,
+    Leaders: stations.equipment.leaders,
+    Kit: stations.equipment.kit,
+    Wheel: stations.wheel,
+    Tanks: stations.tanks,
+    BidJournal: bids.journal,
+    BidCounts: bids.counts,
+    BidModerator: bids.moderator,
+    Layout: modules.placement.layout,
+    Prompt: modules.prompt,
+    SetupProgress: modules.setupProgress,
+    Extras: modules.extras,
+    Decks: modules.decks,
+    MoveClock: modules.moveClock,
+    Order: modules.order,
+    Result: modules.result,
+    Phase: modules.phase,
+    Revival: modules.revival,
+    Beacon: modules.beacon,
+    Strike: modules.battle.rail.strike,
+    Prediction: modules.prediction,
+    PredictionView: modules.prediction.view,
+    FirstStorm: modules.firstStorm,
+    Returns: modules.returns,
+    Opening: modules.opening,
+    OpeningCards: modules.openingCards,
+    OpeningRail: modules.openingRail,
+  } as Record<string, Data>;
+}
+
+export type TestSessionOptions = Partial<FakeTableOptions> & {
+  /* The starter's host object. Probe suites that drive modules directly start on an empty table. */
+  host?: boolean;
+};
+
+export function createTestSession(
+  fixtures: Data = responses(),
+  { host: withHost = true, ...extra }: TestSessionOptions = {}
+) {
   const table = createFakeTable({
     fetch: (key) => {
       if (!(key in fixtures)) {
@@ -54,7 +116,9 @@ export function createTestSession(fixtures: Data = responses(), extra: Partial<F
     ...extra,
   });
   table.install();
-  table.spawnObjectData({ data: JSON.parse(JSON.stringify(host)) as Data });
+  if (withHost) {
+    table.spawnObjectData({ data: JSON.parse(JSON.stringify(host)) as Data });
+  }
   const g = globalThis as unknown as Data;
   const unicode = (unit: string) => unit.codePointAt(0) ?? 0;
 
@@ -95,6 +159,8 @@ export function createTestSession(fixtures: Data = responses(), extra: Partial<F
       }
       return current;
     },
+    /* The running session's modules by their probe names. */
+    modules: () => bindings(current!),
     save: () => g.onSave() as string,
     state: () => JSON.parse(g.onSave() as string) as Data,
   };
