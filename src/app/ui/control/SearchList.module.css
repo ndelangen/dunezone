@@ -32,6 +32,17 @@
   outline: none;
 }
 
+/* A select at the field's end is words on the same line: lit while focused, in place of a box of its own. */
+.field select {
+  padding-inline-start: var(--space-sm);
+  border: 0;
+  outline: none;
+}
+
+.field select:focus-visible {
+  color: var(--color-focus-ring);
+}
+
 /* The glass stands on the same edge as the rows' pictures. */
 .field .glass {
   justify-content: flex-start;
