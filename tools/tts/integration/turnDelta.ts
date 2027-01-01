@@ -1,5 +1,5 @@
-/* Unwrap successive dial readings. At exactly half a turn, use the nearest even
- * revolution so the travel direction matches the original IEEE remainder.
+/* Unwrap successive dial readings.
+ * At half a turn, the nearest even revolution preserves the direction of the IEEE remainder.
  */
 export function turnDelta(degrees: number) {
   const turns = degrees / 360;

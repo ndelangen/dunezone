@@ -228,6 +228,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       welcome.loading('Preparing the draft');
     }
     message('Loading ' + rule.name);
+    const primaryMode = saved ? undefined : 'draft';
     get<Rules | Source>(
       'rulesets/' + rule.id,
       (data) => {
@@ -256,7 +257,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
         }
         showBoard(state, selected, supplement, saved);
       },
-      supplement ? 'supplement' : saved ? undefined : 'draft'
+      supplement ? 'supplement' : primaryMode
     );
   }
 

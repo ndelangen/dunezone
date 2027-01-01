@@ -7,6 +7,13 @@ import * as motion from './motion';
 import type { Skin } from './terrain';
 import { vector } from './vector';
 
+function parkArrow(item: Item) {
+  if (!item.parked) {
+    motion.park(item.object);
+    item.parked = true;
+  }
+}
+
 const skinX = -10.8;
 const skinZ = 13.48;
 const arrowYaw: Partial<Record<keyof typeof controls, number>> = { prev: -90, next: 90 };
@@ -194,13 +201,6 @@ export function createDraftControls(
     motion.unpark(item.object, item.p, vector(0, item.yaw, 0));
     item.object.setLock(false);
     item.object.interactable = true;
-  }
-
-  function parkArrow(item: Item) {
-    if (!item.parked) {
-      motion.park(item.object);
-      item.parked = true;
-    }
   }
 
   function arrows({ arrowX, arrowZ }: Plan<Family>, single?: Family) {

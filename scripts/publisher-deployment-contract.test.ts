@@ -639,9 +639,12 @@ describe('production TTS starter check', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  test('accepts a starter that joins the site and the API path at run time', async () => {
+  test.each([
+    `local site = "${APPLICATION_ORIGIN}"\nlocal api = site .. "${api}"`,
+    `local site="${APPLICATION_ORIGIN}"\n\n-- Catalogue\nlocal api=site.."${api}"`,
+  ])('accepts a starter that joins the site and API path at run time (%#)', async (assignment) => {
     const { fetcher, starter, verify } = responses();
-    starter.LuaScript = `local site = "${APPLICATION_ORIGIN}"\nlocal api = site .. "${api}"\nlocal label = "Seats:\\n"`;
+    starter.LuaScript = `${assignment}\nlocal label = "Seats:\\n"`;
     const bytes = await jpeg();
     fetcher
       .mockResolvedValueOnce(pngResponse())

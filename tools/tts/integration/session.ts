@@ -134,10 +134,11 @@ export function createTestSession(
   /* A test can replace Lua's math.random, as the Python probes did, for the sessions that follow. */
   let random: (low?: number, high?: number) => number = table.random;
 
-  /* Runs the script again, as a reload does. The caller then decides when onLoad runs. */
-  function start() {
+  /* Let a reload schedule fresh waits before the new handlers replace the old ones. */
+  function start(between?: () => void) {
     if (current) {
       table.discardCallbacks();
+      between?.();
     }
     table.globals.clearContextMenu();
     /* The modules stay loaded between sessions, so drop what a fresh script would not know. */

@@ -11,7 +11,7 @@ import { addCards, containerActions, newDeck } from './fakeContainers';
 // oxlint-disable-next-line typescript/no-explicit-any
 export type Data = Record<string, any>;
 type Vec = number[] | { x?: number; y?: number; z?: number };
-/* Each group implements a subset. Its inputs follow TTS even when the result is a partial fixture. */
+/* Inputs follow TTS even when the result is a partial fixture. */
 type ObjectMethods = {
   [K in keyof GObject]?: GObject[K] extends (...args: infer A) => unknown
     ? (...args: A) => unknown

@@ -1,4 +1,3 @@
-import { isFileDigest } from '../../../src/shared/tableFilePath';
 import type { Draft } from './draftTable';
 import { api } from './files';
 import type { Get, Rules, SetupSession } from './sessionCatalogue';
@@ -109,9 +108,6 @@ export function createPageReader(
       let target = page ? url + '?files=' + page : url;
       const snapshot = first?.fileSnapshot;
       if (snapshot !== undefined) {
-        if (!isFileDigest(snapshot)) {
-          return finish(200);
-        }
         target += '&snapshot=' + snapshot;
       }
       let answered = false;

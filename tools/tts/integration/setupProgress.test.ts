@@ -355,6 +355,8 @@ describe('setup progress', () => {
     ['invalid linked flag', 200, { factions: [{ id: 'a', slug: 'a', name: 'Amber', linked: 'no' }] }],
     ['missing primary factions', 200, { factions: undefined }],
     ['invalid artwork map', 200, { files: 42, draftReady: true, fileSnapshot: 'b'.repeat(64), nextFilePage: 2 }],
+    ['artwork list', 200, { files: ['/published/example.jpg'] }],
+    ['invalid snapshot', 200, { nextFilePage: 2, fileSnapshot: 'broken' }],
     ['invalid artwork URL', 200, { files: { '/back.jpg': true } }],
     ['invalid readiness flag', 200, { draftReady: 'yes' }],
     ['missing slots', 200, { slots: undefined }],

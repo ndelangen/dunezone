@@ -270,8 +270,7 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
   });
 
   function start(between?: () => void) {
-    const session = s.start();
-    between?.();
+    const session = s.start(between);
     session.session.seats = [...script.seats] as typeof session.session.seats;
     session.session.state.play = saved ? JSON.parse(saved) : (initial ?? defaultPlay)();
     play = session.session.state.play as AuctionPlay;

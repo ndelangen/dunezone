@@ -19,7 +19,7 @@ execFileSync(
   [
     'run',
     'test',
-    /* Cold workers each hash the starter assets and compile the mod. Limit concurrent builds. */
+    /* Limit concurrent builds because cold workers each hash the assets and compile the mod. */
     '--maxWorkers=3',
     'tools/tts/runtime',
     'tools/tts/integration',

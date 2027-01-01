@@ -1,4 +1,5 @@
 import { BATTLE_DIALING } from '../../../src/shared/rulesets/battleDialingModes';
+import { isFileDigest } from '../../../src/shared/tableFilePath';
 
 type Row = Record<string, unknown>;
 
@@ -75,11 +76,26 @@ function board(value: unknown) {
   );
 }
 
+/* An empty map and an empty array both decode to an empty Lua table.
+ * Check the actual keys before using the manifest as a path lookup.
+ */
+function manifest(files: unknown) {
+  if (!row(files)) {
+    return false;
+  }
+  for (const path in files) {
+    if (!text(path) || !path.startsWith('/') || !text(files[path])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function validArtwork(value: Row) {
-  const files = value.files;
   return (
     optionalFlag(value.draftReady) &&
-    (files === undefined || (row(files) && Object.values(files).every((file) => text(file))))
+    (value.fileSnapshot === undefined || isFileDigest(value.fileSnapshot)) &&
+    (value.files === undefined || manifest(value.files))
   );
 }
 
