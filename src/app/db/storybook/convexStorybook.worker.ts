@@ -445,6 +445,7 @@ async function handleLifecycleRequest(request: WorkerRequest): Promise<unknown> 
       },
     });
     storyNow = STORYBOOK_NOW;
+    completedMutations.clear();
     world = createWorld(request.seed);
     await world;
     storyNow = STORYBOOK_NOW + (request.elapsedMs ?? 0);
@@ -534,6 +535,8 @@ type Subscription = {
 
 type Connection = {
   id: number;
+  /** The client's session, which outlives a reconnect: a mutation it sends again is answered from `completedMutations`. */
+  sessionId: string | null;
   mode: StoryQueryMode;
   version: { querySet: number; identity: number; ts: number };
   queries: Map<number, Subscription>;
@@ -541,6 +544,9 @@ type Connection = {
 };
 
 const connections = new Map<number, Connection>();
+
+/* A reconnecting client sends again every mutation it has not seen commit, as it would to a deployment, which runs each once. */
+const completedMutations = new Map<string, Map<number, Record<string, unknown>>>();
 
 function encodeTs(value: number): string {
   const bytes = new Uint8Array(8);
@@ -632,6 +638,43 @@ function argsWithPinnedEnd(subscription: Subscription) {
   return args;
 }
 
+type Page = { page: unknown[]; continueCursor: string; isDone: boolean };
+
+function isPage(value: unknown): value is Page {
+  const page = value as Partial<Page> | null;
+  return !!page && Array.isArray(page.page) && typeof page.continueCursor === 'string';
+}
+
+/**
+ * A page keeps the range it first read, as a deployment's journal keeps it: its end is pinned at the cursor it first reported, or, for a page that read to the end, at the end itself ('_end_cursor'), so it grows with new rows rather than pushing them onto the next page.
+ * A pinned row that is deleted still ends the range: convex-test then reports the page as done, so the pinned end stands in for it.
+ */
+function keepPageEnd(subscription: Subscription, value: unknown) {
+  if (!isPage(value)) {
+    return value;
+  }
+  if (!subscription.endCursor) {
+    subscription.endCursor = value.continueCursor;
+    return value;
+  }
+  if (subscription.endCursor !== '_end_cursor' && value.continueCursor !== subscription.endCursor) {
+    return { ...value, continueCursor: subscription.endCursor, isDone: false };
+  }
+  return value;
+}
+
+function journalEnd(journal: unknown): string | undefined {
+  if (typeof journal !== 'string') {
+    return undefined;
+  }
+  try {
+    const { endCursor } = JSON.parse(journal) as { endCursor?: unknown };
+    return typeof endCursor === 'string' ? endCursor : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Runs one subscribed query and returns its modification, or null when its answer has not changed. */
 async function evaluate(connection: Connection, queryId: number, subscription: Subscription) {
   let modification: Record<string, unknown>;
@@ -641,19 +684,16 @@ async function evaluate(connection: Connection, queryId: number, subscription: S
     if (value === NEVER_ANSWERED) {
       return null;
     }
-    const json = convexToJson(value as Value);
-    const page = value as { continueCursor?: unknown; isDone?: unknown; page?: unknown } | null;
-    if (
-      !subscription.endCursor &&
-      page &&
-      Array.isArray(page.page) &&
-      typeof page.continueCursor === 'string' &&
-      !page.isDone
-    ) {
-      subscription.endCursor = page.continueCursor;
-    }
+    const result = keepPageEnd(subscription, value);
+    const json = convexToJson(result as Value);
     fingerprint = JSON.stringify(json);
-    modification = { type: 'QueryUpdated', queryId, value: json, logLines: [], journal: null };
+    modification = {
+      type: 'QueryUpdated',
+      queryId,
+      value: json,
+      logLines: [],
+      journal: subscription.endCursor ? JSON.stringify({ endCursor: subscription.endCursor }) : null,
+    };
   } catch (error) {
     const { message, data } = describeError(error);
     fingerprint = `error:${message}:${JSON.stringify(data ?? null)}`;
@@ -710,13 +750,14 @@ async function refreshAll() {
 }
 
 type ClientMessage =
-  | { type: 'Connect' }
+  | { type: 'Connect'; sessionId: string }
   | {
       type: 'ModifyQuerySet';
       baseVersion: number;
       newVersion: number;
       modifications: Array<
-        { type: 'Add'; queryId: number; udfPath: string; args: JSONValue[] } | { type: 'Remove'; queryId: number }
+        | { type: 'Add'; queryId: number; udfPath: string; args: JSONValue[]; journal?: string }
+        | { type: 'Remove'; queryId: number }
       >;
     }
   | { type: 'Authenticate'; tokenType: 'User' | 'None' | 'Admin'; value?: string; baseVersion: number }
@@ -726,34 +767,60 @@ type ClientMessage =
 async function respond(connection: Connection, message: Extract<ClientMessage, { type: 'Mutation' | 'Action' }>) {
   const kind = message.type === 'Mutation' ? 'mutation' : 'action';
   const responseType = message.type === 'Mutation' ? 'MutationResponse' : 'ActionResponse';
+  const completed = connection.sessionId === null ? undefined : completedMutations.get(connection.sessionId);
+  const earlier = kind === 'mutation' ? completed?.get(message.requestId) : undefined;
+  if (earlier) {
+    sendFrame(connection, earlier);
+    transition(connection, []);
+    return;
+  }
+  let response: Record<string, unknown>;
   try {
     const args = jsonToConvex(message.args[0] ?? {}) as Record<string, unknown>;
     const result = await runFromClient(kind, message.udfPath, args, connection.identity);
     ts += 1;
-    sendFrame(connection, {
+    response = {
       type: responseType,
       requestId: message.requestId,
       success: true,
       result: convexToJson(result as Value),
       logLines: [],
       ...(kind === 'mutation' ? { ts: encodeTs(ts) } : {}),
-    });
+    };
   } catch (error) {
     ts += 1;
     const { message: text, data } = describeError(error);
-    sendFrame(connection, {
+    response = {
       type: responseType,
       requestId: message.requestId,
       success: false,
       result: text,
       logLines: [],
       ...(data === undefined ? {} : { errorData: data }),
-    });
+    };
   }
+  if (kind === 'mutation') {
+    if (completed) {
+      completed.set(message.requestId, response);
+    }
+    /* A mutation resolves once the Transition after its response reaches its timestamp, with its new answers. */
+    sendFrame(connection, response);
+    await refreshAll();
+    return;
+  }
+  /* An action resolves on its response, so the answers its writes changed go first, as a deployment has pushed them by then. */
   await refreshAll();
+  sendFrame(connection, response);
 }
 
 async function handleClientMessage(connection: Connection, message: ClientMessage) {
+  if (message.type === 'Connect') {
+    connection.sessionId = message.sessionId;
+    if (!completedMutations.has(message.sessionId)) {
+      completedMutations.set(message.sessionId, new Map());
+    }
+    return;
+  }
   if (message.type === 'ModifyQuerySet') {
     if (message.baseVersion !== connection.version.querySet) {
       sendFrame(connection, { type: 'FatalError', error: `Query set version ${message.baseVersion} is out of step.` });
@@ -762,7 +829,12 @@ async function handleClientMessage(connection: Connection, message: ClientMessag
     const modifications = [];
     for (const change of message.modifications) {
       if (change.type === 'Add') {
-        const subscription: Subscription = { udfPath: change.udfPath, args: change.args[0] ?? {} };
+        /* A client that reconnects resends each page's journal, so the page keeps the range it had. */
+        const subscription: Subscription = {
+          udfPath: change.udfPath,
+          args: change.args[0] ?? {},
+          endCursor: journalEnd(change.journal),
+        };
         connection.queries.set(change.queryId, subscription);
         modifications.push(await evaluate(connection, change.queryId, subscription));
       } else {
@@ -779,6 +851,8 @@ async function handleClientMessage(connection: Connection, message: ClientMessag
       clientFor(await world, identity);
       connection.identity = identity;
     } catch (error) {
+      /* A deployment drops the refused identity too; the client reconnects and signs in again. */
+      connection.identity = undefined;
       sendFrame(connection, {
         type: 'AuthError',
         error: describeError(error).message,
@@ -802,6 +876,7 @@ function handleSocketMessage(message: WorkerSocketMessage): Promise<void> | void
   if (message.operation === 'socketOpen') {
     connections.set(message.connection, {
       id: message.connection,
+      sessionId: null,
       mode: message.mode,
       version: { querySet: 0, identity: 0, ts: 0 },
       queries: new Map(),
@@ -839,7 +914,12 @@ globalThis.setTimeout = ((callback: (...args: unknown[]) => void, milliseconds?:
       refreshQueued = true;
       enqueue(async () => {
         refreshQueued = false;
-        await (await world).test.finishInProgressScheduledFunctions();
+        /* Bounded, so a scheduled function that never settles, or keeps rescheduling itself, cannot hold up every later message. */
+        const current = await world;
+        await Promise.race([
+          current.test.finishInProgressScheduledFunctions(),
+          new Promise((resolve) => nativeSetTimeout(resolve, 1000)),
+        ]);
         ts += 1;
         await refreshAll();
       });

@@ -194,6 +194,16 @@ const parameters = {
   },
 };
 
+const STORY_QUERY_MODES: readonly StoryQueryMode[] = ['live', 'neverAnswers', 'seatFactionsResolve'];
+
+/* A misspelt mode fails the story rather than quietly answering every query. */
+function storyQueryMode(value: unknown): StoryQueryMode | undefined {
+  if (value === undefined || STORY_QUERY_MODES.includes(value as StoryQueryMode)) {
+    return value as StoryQueryMode | undefined;
+  }
+  throw new Error(`Unknown convexQueries mode: ${JSON.stringify(value)}`);
+}
+
 const preview = definePreview({
   addons: [addonDocs()],
   loaders: [loadStorybookDatabase],
@@ -295,7 +305,7 @@ const preview = definePreview({
         <StorybookDatabaseProvider
           key={prepared.key}
           identity={identity ?? undefined}
-          queries={parameters.convexQueries as StoryQueryMode | undefined}
+          queries={storyQueryMode(parameters.convexQueries)}
           prepared={prepared}
         >
           <Story />

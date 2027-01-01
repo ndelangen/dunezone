@@ -6,7 +6,8 @@ import type { WorkerIdentity } from './protocol';
  */
 
 type SocketBackend = {
-  open: (connection: number, deliver: (data: string) => void) => void;
+  /** `fail` closes the socket from the server's side, as a dropped connection would. */
+  open: (connection: number, deliver: (data: string) => void, fail: () => void) => void;
   send: (connection: number, data: string) => void;
   close: (connection: number) => void;
 };
@@ -27,11 +28,20 @@ export function storySocketClass(backend: SocketBackend): typeof WebSocket {
     onerror: ((event: Event) => void) | null = null;
 
     constructor(readonly url: string) {
-      backend.open(this.connection, (data) => {
-        if (this.readyState === StoryWebSocket.OPEN) {
-          this.onmessage?.(new MessageEvent('message', { data }));
+      backend.open(
+        this.connection,
+        (data) => {
+          if (this.readyState === StoryWebSocket.OPEN) {
+            this.onmessage?.(new MessageEvent('message', { data }));
+          }
+        },
+        () => {
+          if (this.readyState !== StoryWebSocket.CLOSED) {
+            this.readyState = StoryWebSocket.CLOSED;
+            this.onclose?.(new CloseEvent('close', { code: 1011, reason: 'The story backend stopped.' }));
+          }
         }
-      });
+      );
       queueMicrotask(() => {
         if (this.readyState === StoryWebSocket.CONNECTING) {
           this.readyState = StoryWebSocket.OPEN;
@@ -83,15 +93,21 @@ const UNCONFIGURED: Record<string, string> = {
 
 function encodeTs(value: number) {
   const bytes = new Uint8Array(8);
+  /* The inert server's timestamp never leaves zero. */
   bytes[0] = value & 0xff;
-  bytes[1] = (value >> 8) & 0xff;
   return btoa(String.fromCharCode(...bytes));
 }
 
 export function inertSocketClass(): typeof WebSocket {
   const servers = new Map<
     number,
-    { deliver: (data: string) => void; querySet: number; identity: number; ts: number }
+    {
+      deliver: (data: string) => void;
+      querySet: number;
+      identity: number;
+      ts: number;
+      ping: ReturnType<typeof setInterval>;
+    }
   >();
   const reply = (connection: number, message: Record<string, unknown>) => {
     const server = servers.get(connection);
@@ -110,8 +126,19 @@ export function inertSocketClass(): typeof WebSocket {
     reply(connection, { type: 'Transition', startVersion: start, endVersion: end, modifications: [] });
   };
   return storySocketClass({
-    open: (connection, deliver) => servers.set(connection, { deliver, querySet: 0, identity: 0, ts: 0 }),
-    close: (connection) => servers.delete(connection),
+    /* Pings keep an idle client from deciding the server has gone, which it does after a minute of silence. */
+    open: (connection, deliver) =>
+      servers.set(connection, {
+        deliver,
+        querySet: 0,
+        identity: 0,
+        ts: 0,
+        ping: setInterval(() => reply(connection, { type: 'Ping' }), 20_000),
+      }),
+    close: (connection) => {
+      clearInterval(servers.get(connection)?.ping);
+      servers.delete(connection);
+    },
     send: (connection, data) => {
       const message = JSON.parse(data) as {
         type: string;

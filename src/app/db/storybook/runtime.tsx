@@ -26,7 +26,7 @@ type WorkerRequestPayload = WithoutId<WorkerRequest>;
 export class ConvexStorybookWorker {
   private readonly worker = new Worker(new URL('./convexStorybook.worker.ts', import.meta.url), { type: 'module' });
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
-  private readonly sockets = new Map<number, (data: string) => void>();
+  private readonly sockets = new Map<number, { deliver: (data: string) => void; fail: () => void }>();
   private nextId = 1;
   /** False once the worker crashed or stopped, so it is never handed to another story. */
   healthy = true;
@@ -35,7 +35,7 @@ export class ConvexStorybookWorker {
     this.worker.addEventListener('message', (event: MessageEvent<WorkerResponse | WorkerSocketDelivery>) => {
       const response = event.data;
       if ('socket' in response) {
-        this.sockets.get(response.socket)?.(response.data);
+        this.sockets.get(response.socket)?.deliver(response.data);
         return;
       }
       const pending = this.pending.get(response.id);
@@ -56,6 +56,11 @@ export class ConvexStorybookWorker {
     this.worker.addEventListener('error', (event) => {
       this.healthy = false;
       this.rejectPending(new Error(event.message));
+      /* The story's client hears its connection drop instead of waiting on answers that will never come. */
+      for (const socket of this.sockets.values()) {
+        socket.fail();
+      }
+      this.sockets.clear();
     });
   }
 
@@ -71,10 +76,10 @@ export class ConvexStorybookWorker {
     });
   }
 
-  /** Carries one stand-in WebSocket's frames; `deliver` hears the worker's, and null stops listening. */
-  socket(connection: number, deliver: ((data: string) => void) | null) {
-    if (deliver) {
-      this.sockets.set(connection, deliver);
+  /** Carries one stand-in WebSocket's frames: `deliver` hears the worker's, `fail` hears it crash, and null stops listening. */
+  socket(connection: number, socket: { deliver: (data: string) => void; fail: () => void } | null) {
+    if (socket) {
+      this.sockets.set(connection, socket);
     } else {
       this.sockets.delete(connection);
     }
@@ -202,8 +207,8 @@ export class ConvexStorybookWorkerClient {
     }
     const client = new ConvexReactClient('https://storybook.convex.cloud', {
       webSocketConstructor: storySocketClass({
-        open: (connection, deliver) => {
-          this.worker.socket(connection, deliver);
+        open: (connection, deliver, fail) => {
+          this.worker.socket(connection, { deliver, fail });
           this.worker.send({ operation: 'socketOpen', connection, mode });
         },
         send: (connection, data) => {
