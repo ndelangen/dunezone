@@ -1,5 +1,5 @@
 import { Divider, Group, Popover, Radio, Stack, Text, Tooltip } from '@mantine/core';
-import { VIDEO_FLAG_REASONS, VIDEO_TAGS_MAX, videoSourceUrl } from '@shared/videos/videos';
+import { PLAYERS_CATEGORY, VIDEO_FLAG_REASONS, VIDEO_TAGS_MAX, videoSourceUrl } from '@shared/videos/videos';
 import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
@@ -12,6 +12,7 @@ import { formatStableDate } from '@ui/content/dates';
 import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
 import { Pending } from '@ui/content/Pending';
+import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { IconAction } from '@ui/control/IconAction';
@@ -23,20 +24,21 @@ import { Surface } from '@ui/surface';
 import { Card } from '@ui/surface/Card';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { CalendarDays, Clock, ExternalLink, Flag, Hourglass, Pencil, Plus, Send } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { useFlagVideo, useSuggestVideoDetail, useVideoPage, useViewerFlaggedVideo, videoRefusal } from '@db/videos';
 import type { Video, VideoFactionTag, VideoPage, VideoPoster } from '@db/videos';
 import { useViewerUserId } from '@app/db/viewerAccess';
 import { FactionsPicker } from '@app/pickers/FactionsPicker';
+import { PlayersPicker } from '@app/pickers/PlayersPicker';
 import { RulesetsPicker } from '@app/pickers/RulesetsPicker';
 import type { PickedTag, TagPicks } from '@app/pickers/tagPicks';
 import { pageHead } from '@app/routes/pageTitle';
+import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from '@app/widgets/video/videoParts';
+import { categoryOf, lengthOf, sourceName } from '@app/widgets/video/videoWords';
 
 import { LanguageSearch } from './LanguageSearch';
-import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from './videoParts';
-import { categoryOf, lengthOf, sourceName } from './videos';
 import styles from './watch.module.css';
 
 /*
@@ -56,19 +58,21 @@ export const Route = createFileRoute('/_app/videos/watch')({
 const SIGN_IN = 'Sign in to help';
 const PENDING = 'Suggested by a viewer.\nAn admin will review this.';
 
-type Tag = Readonly<{ id: string; name: string; pending: boolean; figure?: ReactNode }>;
+type Tag = Readonly<{ id: string; name: string; pending: boolean; figure?: ReactNode; link?: ReactNode }>;
 
 /* Spelled out rather than read off the hook below: a type that names a local function keeps that function, and the data module it calls, in the route definition every page loads. */
 type Edits = Readonly<{
   language: Tag;
   rulesets: readonly Tag[];
   factions: readonly Tag[];
+  players: readonly Tag[];
   flagged: boolean;
   flaggedByViewer: boolean;
   refusal: string | null;
   correctLanguage: (value: string) => void;
   addRulesets: (ids: string[]) => void;
   addFactions: (ids: string[]) => void;
+  addPlayers: (ids: string[]) => void;
   flag: (reason: string) => void;
 }>;
 
@@ -76,7 +80,7 @@ type Edits = Readonly<{
  * What the page shows of a video's language, Rulesets and factions, and the ways to change them.
  * A suggestion is saved at once and comes back from the backend marked as waiting, so everyone sees it, not only who made it.
  */
-function useVideoEdits({ video, suggested }: VideoPage): Edits {
+function useVideoEdits({ video, players, suggested }: VideoPage): Edits {
   const suggest = useSuggestVideoDetail();
   const flag = useFlagVideo();
   const mine = useViewerFlaggedVideo(video.sourceId);
@@ -97,12 +101,14 @@ function useVideoEdits({ video, suggested }: VideoPage): Edits {
       : { id: video.language, name: video.language, pending: false },
     rulesets: tags(video.rulesetTags, 'ruleset'),
     factions: tags(video.factionTags.map(pictured), 'faction'),
+    players: tags(players.map(linked), 'player'),
     flagged: video.review === 'flagged',
     flaggedByViewer: mine,
     refusal,
     correctLanguage: send('language'),
     addRulesets: send('ruleset'),
     addFactions: send('faction'),
+    addPlayers: send('player'),
     flag: (reason: string) => {
       setRefusal(null);
       flag.mutate({ videoId: video.id, reason }, { onError: (error) => setRefusal(videoRefusal(error)) });
@@ -205,11 +211,16 @@ function ReviewNotice({ page: { video, postedBy } }: Readonly<{ page: VideoPage 
 const posterName = (poster: VideoPoster) => poster?.username ?? 'A member';
 const addedOn = (video: Video) => formatStableDate(new Date(video.addedAt).toISOString());
 
+const linked = ({ id, name, slug, image }: VideoPage['players'][number]) => ({
+  id,
+  name,
+  link: <ProfileLink slug={slug} name={name} image={image} />,
+});
 const pictured = (tag: VideoFactionTag) => ({ id: tag.id, name: tag.name, figure: <FactionTokens factions={[tag]} /> });
 
 /**
  * One line of tags, all from the kit: the settled ones as a chip list, and each suggested one as a pending badge that says on hover that an admin will review it.
- * A settled faction has its token beside its name.
+ * A settled faction has its token beside its name, and a settled player is a link to their profile.
  * A suggested one stays a plain pending badge until an admin accepts it.
  */
 function Tags({ tags, empty }: Readonly<{ tags: readonly Tag[]; empty: string }>) {
@@ -220,7 +231,10 @@ function Tags({ tags, empty }: Readonly<{ tags: readonly Tag[]; empty: string }>
   }
   return (
     <Group gap="sm">
-      <ChipList items={settled.map(({ id, name, figure }) => ({ key: id, label: name, figure }))} />
+      {settled.map((tag) => (tag.link ? <Fragment key={tag.id}>{tag.link}</Fragment> : null))}
+      <ChipList
+        items={settled.filter((tag) => !tag.link).map(({ id, name, figure }) => ({ key: id, label: name, figure }))}
+      />
       {pending.map((tag) => (
         <Tooltip key={tag.id} label={PENDING} multiline withArrow>
           <span>
@@ -379,8 +393,8 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
   );
 }
 
-/* The three lines a viewer can add to: the language, the Rulesets and the factions, each a kit field block with its way to suggest beside its name. */
-function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
+/* The lines a viewer can add to: the language, the Rulesets, the factions and, for a game being played, its players, each a kit field block with its way to suggest beside its name. */
+function Related({ edits, signedIn, played }: Readonly<{ edits: Edits; signedIn: boolean; played: boolean }>) {
   return (
     <div className={styles.related}>
       <ControlBlock
@@ -460,13 +474,45 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
           </Group>
         }
       />
+      {played ? (
+        <div className={styles.players}>
+          <ControlBlock
+            title="Players"
+            description={
+              'The people at the table who have a Dune Zone profile.\nThe video shows on their profile once an admin has reviewed it.'
+            }
+            input={
+              <Group gap="sm">
+                <Tags tags={edits.players} empty="No players named yet." />
+                <SuggestIcon
+                  label="Suggest players"
+                  icon={<Plus size={14} />}
+                  signedIn={signedIn}
+                  title="Who is playing?"
+                >
+                  {(close) => (
+                    <SuggestTags
+                      picker={PlayersPicker}
+                      tags={edits.players}
+                      onSend={(ids) => {
+                        edits.addPlayers(ids);
+                        close();
+                      }}
+                    />
+                  )}
+                </SuggestIcon>
+              </Group>
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /**
  * Everything about the video on one pane under the screen, the layout Norbert picked (2026-12-30).
- * Left, what it is: its kind and the facts that tell videos apart (length, when it was recorded), the summary, who made and posted it, then the language, Rulesets and factions with the way to suggest one.
+ * Left, what it is: its kind and the facts that tell videos apart (length, when it was recorded), the summary, who made and posted it, then the language, Rulesets, factions and players with the way to suggest more.
  * Right, what to watch next: more of its kind.
  * The two actions, watching it at its source and flagging it, stand in the toolbar beside the way back.
  */
@@ -512,7 +558,7 @@ function About({ page, edits, signedIn }: Readonly<{ page: VideoPage; edits: Edi
             {`Added to Dune Zone on ${addedOn(video)} by ${posterName(postedBy)}.`}
           </Text>
           <Divider w="100%" />
-          <Related edits={edits} signedIn={signedIn} />
+          <Related edits={edits} signedIn={signedIn} played={video.category === PLAYERS_CATEGORY} />
         </Stack>
         <Stack gap="sm">
           <Eyebrow tone="accent">{`More ${categoryOf(video).label.toLowerCase()}`}</Eyebrow>

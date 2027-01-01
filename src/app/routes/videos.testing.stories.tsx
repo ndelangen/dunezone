@@ -2,16 +2,15 @@ import { testingPreview } from '@sb/preview';
 import { expect, userEvent } from 'storybook/test';
 
 import { db } from '@db/storybook';
-import { withFactionVariants } from '@app/pickers/factionVariants.stories.fixture';
 
 import { pageStoryMeta } from './storybookConfig';
-import { openVideoPicker } from './videos.stories.fixture';
+import { openVideoPicker, withVideoTags } from './videos.stories.fixture';
 
 const meta = testingPreview.meta({
   title: 'Videos',
   ...pageStoryMeta,
   args: { path: '/videos/watch?v=teFtMnO17_s' },
-  parameters: { ...pageStoryMeta.parameters, database: db(withFactionVariants) },
+  parameters: { ...pageStoryMeta.parameters, database: db(withVideoTags) },
 });
 
 /** Two factions are picked, one of them let go again, and the rest are sent together and show as suggested. */
@@ -42,5 +41,19 @@ export const CorrectTheLanguage = meta.story({
     await userEvent.clear(field);
     await userEvent.type(field, 'swed{Enter}');
     await expect(await page.findByText('Swedish, suggested')).toBeVisible();
+  },
+});
+
+/** A player is found by name, suggested, and waits for an admin; the people already named stay ticked. */
+export const SuggestAPlayer = meta.story({
+  args: { path: '/videos/watch?v=Js_WINTqtjo' },
+  play: async ({ canvasElement }) => {
+    const page = await openVideoPicker(canvasElement, 'Suggest players');
+    await expect(await page.findByRole('button', { name: 'Chani' }, { timeout: 10_000 })).toBeDisabled();
+    await userEvent.type(page.getByRole('searchbox', { name: 'Search players' }), 'gurn');
+    await userEvent.click(await page.findByRole('button', { name: 'Gurney' }, { timeout: 10_000 }));
+    await userEvent.click(page.getByRole('button', { name: 'Suggest' }));
+    await expect(await page.findByText('Gurney, suggested')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Chani' })).toHaveAttribute('href', '/profiles/chani');
   },
 });

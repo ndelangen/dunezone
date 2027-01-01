@@ -26,10 +26,17 @@ import { useVideoCategory, useVideoShelves } from '@db/videos';
 import type { Video } from '@db/videos';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
+import {
+  CategoryIcon,
+  CategoryMark,
+  ReviewMark,
+  VideoByline,
+  VideoFrame,
+  VideoTile,
+} from '@app/widgets/video/videoParts';
+import { CATEGORIES } from '@app/widgets/video/videoWords';
 
 import styles from './index.module.css';
-import { CategoryIcon, CategoryMark, ReviewMark, VideoByline, VideoFrame, VideoTile } from './videoParts';
-import { CATEGORIES } from './videos';
 
 /*
  * The videos page as shelves, the layout Norbert picked (2026-12-30).

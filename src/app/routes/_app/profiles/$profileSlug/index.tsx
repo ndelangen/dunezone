@@ -20,7 +20,17 @@ import { FaqList } from '@ui/list/FaqList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Card } from '@ui/surface/Card';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { CheckCircle2, Link2, LogOut, MessageCircleReply, Pencil, Shield, UserPlus, UsersRound } from 'lucide-react';
+import {
+  CheckCircle2,
+  Link2,
+  LogOut,
+  MessageCircleReply,
+  Pencil,
+  Shield,
+  UserPlus,
+  UsersRound,
+  Video,
+} from 'lucide-react';
 
 import { isPublicPageNotFound, loadPublicPage } from '@db/core/publicPage';
 import { forgetStoredPlayTables } from '@db/playTables';
@@ -29,6 +39,7 @@ import { loadProfileBySlug, profileAvatarUrl, useCurrentProfile, useProfileBySlu
 import { publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { detailError, RouteNotFound } from '@app/routes/routeStates';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
+import { VideoTile } from '@app/widgets/video/videoParts';
 
 import styles from './index.module.css';
 import { profileDescription } from './profileDescription';
@@ -344,6 +355,16 @@ function ProfileDetailPage() {
             <Section icon={<Shield size={20} aria-hidden />} title="Factions created">
               <ProfileFactions page={page} isSelf={isSelf} />
             </Section>
+
+            {page.playedVideos.length === 0 ? null : (
+              <Section icon={<Video size={20} aria-hidden />} title="Videos played in">
+                <TileGrid size="wide" aria-label="Videos played in">
+                  {page.playedVideos.map((video) => (
+                    <VideoTile key={video.id} video={video} tokens />
+                  ))}
+                </TileGrid>
+              </Section>
+            )}
 
             <ProfileFaqActivity
               lists={page.faqLists}

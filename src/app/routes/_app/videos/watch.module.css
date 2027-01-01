@@ -35,7 +35,7 @@
   }
 }
 
-/* The three lines a viewer can add to: stacked on a narrow pane, side by side once there is room for three. */
+/* The lines a viewer can add to: stacked on a narrow pane, side by side once there is room for three. */
 .related {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -47,6 +47,11 @@
   .related {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* A table seats more people than one column holds, so the players take a line of their own. */
+.players {
+  grid-column: 1 / -1;
 }
 
 .popover {

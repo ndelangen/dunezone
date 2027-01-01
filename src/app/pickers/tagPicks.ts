@@ -1,4 +1,4 @@
-import type { SearchListRow } from '@ui/control/SearchList';
+import type { SearchListRow, SearchListStatus } from '@ui/control/SearchList';
 
 /** A thing picked to tag something with. */
 export type PickedTag = Readonly<{ id: string; name: string }>;
@@ -26,3 +26,12 @@ export function toggled(picked: readonly PickedTag[], offered: readonly PickedTa
   const pressed = offered.find((tag) => tag.id === id);
   return without.length < picked.length || !pressed ? without : [...picked, { id: pressed.id, name: pressed.name }];
 }
+
+/* How far a paged read has got, in the search list's words; anything else means it has read them all. */
+const STATUS: Partial<Record<string, SearchListStatus>> = {
+  LoadingFirstPage: 'loading',
+  CanLoadMore: 'more',
+  LoadingMore: 'loading-more',
+};
+
+export const searchStatus = (status: string): SearchListStatus => STATUS[status] ?? 'done';

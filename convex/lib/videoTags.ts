@@ -5,6 +5,7 @@ import { NAMED_VIDEO_FACTIONS, NAMED_VIDEO_RULESETS, OTHER_RULESET } from '../..
 import type { QueryCtx } from '../types';
 import { familyAt, mergedInto } from './factionAddresses';
 import { factionSharedValidator } from './factionData';
+import { memoised } from './memoised';
 
 /*
  * The factions and Rulesets a video is tagged with.
@@ -56,15 +57,9 @@ async function readRuleset(ctx: QueryCtx, stored: string): Promise<RulesetTag | 
 
 /* Reads each stored tag once per query, and drops those that lead nowhere or repeat one already read. */
 function tagReader<Tag extends { id: string }>(read: (stored: string) => Promise<Tag | null>) {
-  const known = new Map<string, Promise<Tag | null>>();
+  const once = memoised(read);
   return async (stored: readonly string[]): Promise<Tag[]> => {
-    const tags = await Promise.all(
-      stored.map((value) => {
-        const tag = known.get(value) ?? read(value);
-        known.set(value, tag);
-        return tag;
-      })
-    );
+    const tags = await Promise.all(stored.map(once));
     const live = tags.filter((tag) => tag !== null);
     return [...new Map(live.map((tag) => [tag.id, tag])).values()];
   };

@@ -58,6 +58,7 @@ export const SNAPSHOT_REBUILD_CONTRACT = {
     'videos',
     'video_flags',
     'video_suggestions',
+    'video_players',
     'publication_jobs',
     'publication_job_listings',
     'publication_assets',

@@ -992,4 +992,12 @@ export default defineSchema({
     .index('by_video_created', ['video_id', 'created_at'])
     .index('by_created', ['created_at'])
     .index('by_suggested_by', ['suggested_by']),
+  /** One person who plays in a video of a game, which their profile then shows. */
+  video_players: defineTable({
+    video_id: v.id('videos'),
+    user_id: v.id('users'),
+    created_at: v.number(),
+  })
+    .index('by_video_user', ['video_id', 'user_id'])
+    .index('by_user_created', ['user_id', 'created_at']),
 });

@@ -2,8 +2,8 @@ import { DAY, HOUR, MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v } from 'convex/values';
 
 import {
+  PLAYERS_CATEGORY,
   VIDEO_CATEGORIES,
-  VIDEO_SOURCES,
   VIDEO_FLAG_REASONS,
   VIDEO_SUGGESTION_KINDS,
   VIDEO_TAGS_MAX,
@@ -21,8 +21,15 @@ import { optionalActiveUserId } from './lib/accountLifecycle';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { profileSummaryReader } from './lib/profileSummary';
 import { STARTER_VIDEOS } from './lib/starterVideos';
-import { videoFactionTagValidator, videoRulesetTagValidator, videoTagReader } from './lib/videoTags';
-import type { VideoTagReader } from './lib/videoTags';
+import { byRowRecording, videoCard, videoCardValidator, videoCategoryCardValidator } from './lib/videoCards';
+import {
+  addVideoPlayers,
+  loadVideoPlayers,
+  removeVideoPlayers,
+  videoPlayerReader,
+  videoPlayerValidator,
+} from './lib/videoPlayers';
+import { videoTagReader } from './lib/videoTags';
 import type { MutationCtx, QueryCtx } from './types';
 
 /* How many videos one shelf shows before its "All" link, and how many a category page lists. */
@@ -49,64 +56,7 @@ const limiter = new RateLimiter(components.rateLimiter, {
   videoAlertRetry: { kind: 'token bucket', rate: 1, period: 10 * MINUTE, capacity: 1 },
 });
 
-const categoryValidator = v.union(...VIDEO_CATEGORIES.map((category) => v.literal(category)));
-const sourceValidator = v.union(...VIDEO_SOURCES.map((source) => v.literal(source)));
 const suggestionKindValidator = v.union(...VIDEO_SUGGESTION_KINDS.map((kind) => v.literal(kind)));
-
-const videoCardValidator = v.object({
-  id: v.id('videos'),
-  source: sourceValidator,
-  sourceId: v.string(),
-  title: v.string(),
-  channel: v.string(),
-  category: categoryValidator,
-  language: v.string(),
-  recordedOn: v.union(v.string(), v.null()),
-  minutes: v.union(v.number(), v.null()),
-  summary: v.union(v.string(), v.null()),
-  thumbnailUrl: v.union(v.string(), v.null()),
-  rulesetTags: v.array(videoRulesetTagValidator),
-  factionTags: v.array(videoFactionTagValidator),
-  /* The tags by name alone, for pages opened before the tags above existed (1 January 2027); they can go in a later release. */
-  rulesets: v.array(v.string()),
-  factions: v.array(v.string()),
-  addedAt: v.number(),
-  review: v.union(v.literal('reviewed'), v.literal('new'), v.literal('flagged')),
-});
-
-function reviewOf(video: Doc<'videos'>) {
-  if (video.open_flags > 0) {
-    return 'flagged' as const;
-  }
-  return video.reviewed_at === undefined ? ('new' as const) : ('reviewed' as const);
-}
-
-async function card(tags: VideoTagReader, video: Doc<'videos'>) {
-  const [rulesetTags, factionTags] = await Promise.all([tags.rulesets(video.rulesets), tags.factions(video.factions)]);
-  return {
-    id: video._id,
-    source: video.source,
-    sourceId: video.source_id,
-    title: video.title,
-    channel: video.channel,
-    category: video.category,
-    language: video.language,
-    recordedOn: video.recorded_on ?? null,
-    minutes: video.minutes ?? null,
-    summary: video.summary ?? null,
-    thumbnailUrl: video.thumbnail_url ?? null,
-    rulesetTags,
-    factionTags,
-    rulesets: rulesetTags.map(({ name }) => name),
-    factions: factionTags.map(({ name }) => name),
-    addedAt: video.created_at,
-    review: reviewOf(video),
-  };
-}
-
-/* A video row in the order its card would sort by, so a shelf reads the tags of only the videos it shows. */
-const byRowRecording = (first: Doc<'videos'>, second: Doc<'videos'>) => byLatestRecording(dated(first), dated(second));
-const dated = (video: Doc<'videos'>) => ({ recordedOn: video.recorded_on ?? null, addedAt: video.created_at });
 
 const newestIn = (ctx: QueryCtx, category: VideoCategory, limit: number) =>
   ctx.db
@@ -129,7 +79,7 @@ export const shelves = publicQuery({
     featured: v.union(videoCardValidator, v.null()),
     shelves: v.array(
       v.object({
-        category: categoryValidator,
+        category: videoCategoryCardValidator,
         total: v.number(),
         more: v.boolean(),
         videos: v.array(videoCardValidator),
@@ -147,7 +97,7 @@ export const shelves = publicQuery({
           category,
           total: Math.min(rows.length, CATEGORY_PAGE_SIZE),
           more,
-          videos: await Promise.all(shown.map((video) => card(tags, video))),
+          videos: await Promise.all(shown.map((video) => videoCard(tags, video))),
         };
       })
     );
@@ -162,12 +112,12 @@ export const shelves = publicQuery({
  * `more` says older videos exist past the page's size, so the page can say it is not showing them all.
  */
 export const category = publicQuery({
-  args: { category: categoryValidator },
+  args: { category: videoCategoryCardValidator },
   returns: v.object({ videos: v.array(videoCardValidator), more: v.boolean() }),
   handler: async (ctx, args) => {
     const rows = await newestIn(ctx, args.category, CATEGORY_PAGE_SIZE + 1);
     const tags = videoTagReader(ctx);
-    const videos = await Promise.all(rows.slice(0, CATEGORY_PAGE_SIZE).map((video) => card(tags, video)));
+    const videos = await Promise.all(rows.slice(0, CATEGORY_PAGE_SIZE).map((video) => videoCard(tags, video)));
     return { videos, more: rows.length > CATEGORY_PAGE_SIZE };
   },
 });
@@ -176,13 +126,21 @@ const posterValidator = v.union(v.object({ slug: v.string(), username: v.union(v
 
 type Suggested = { kind: (typeof VIDEO_SUGGESTION_KINDS)[number]; value: string };
 
-/* A suggestion as the page names it, or null when its Faction or Ruleset is gone. */
-async function suggestedTag(tags: VideoTagReader, { kind, value }: Suggested) {
+type TagKind = Exclude<Suggested['kind'], 'language'>;
+type NamedTag = { id: string; name: string };
+type TagReaders = Record<TagKind, (stored: readonly string[]) => Promise<NamedTag[]>>;
+
+/* How each kind of tag reads from what is stored: as the live record it stands for. */
+function suggestionReaders(ctx: QueryCtx | MutationCtx, tags = videoTagReader(ctx)): TagReaders {
+  return { ruleset: tags.rulesets, faction: tags.factions, player: videoPlayerReader(ctx) };
+}
+
+/* A suggestion as the page names it, or null when its Faction, Ruleset or person is gone. */
+async function suggestedTag(readers: TagReaders, { kind, value }: Suggested): Promise<NamedTag | null> {
   if (kind === 'language') {
     return { id: value, name: value };
   }
-  const [tag = null] = kind === 'ruleset' ? await tags.rulesets([value]) : await tags.factions([value]);
-  return tag;
+  return (await readers[kind]([value]))[0] ?? null;
 }
 
 /** One video's page: the video, who posted it, what viewers suggested and have not had answered, and more of its kind. */
@@ -192,6 +150,7 @@ export const watch = publicQuery({
     v.object({
       video: videoCardValidator,
       postedBy: posterValidator,
+      players: v.array(videoPlayerValidator),
       /* `value` is what the page says; `id` is the tag it stands for, which a picker marks as already there. */
       suggested: v.array(v.object({ kind: suggestionKindValidator, value: v.string(), id: v.string() })),
       more: v.array(videoCardValidator),
@@ -203,8 +162,9 @@ export const watch = publicQuery({
     if (!video) {
       return null;
     }
-    const [poster, suggestions, siblings] = await Promise.all([
+    const [poster, players, suggestions, siblings] = await Promise.all([
       profileSummaryReader(ctx)(video.posted_by),
+      loadVideoPlayers(ctx, video._id),
       ctx.db
         .query('video_suggestions')
         .withIndex('by_video_created', (q) => q.eq('video_id', video._id))
@@ -212,16 +172,18 @@ export const watch = publicQuery({
       newestIn(ctx, video.category, MORE_SIZE + 1),
     ]);
     const tags = videoTagReader(ctx);
-    const named = await Promise.all(suggestions.map((row) => suggestedTag(tags, row)));
+    const readers = suggestionReaders(ctx, tags);
+    const named = await Promise.all(suggestions.map((row) => suggestedTag(readers, row)));
     const others = siblings.filter((row) => row._id !== video._id).slice(0, MORE_SIZE);
     return {
-      video: await card(tags, video),
+      video: await videoCard(tags, video),
       postedBy: poster ? { slug: poster.slug, username: poster.username } : null,
+      players,
       suggested: suggestions.flatMap(({ kind }, nth) => {
         const tag = named[nth];
         return tag ? [{ kind, value: tag.name, id: tag.id }] : [];
       }),
-      more: await Promise.all(others.map((row) => card(tags, row))),
+      more: await Promise.all(others.map((row) => videoCard(tags, row))),
     };
   },
 });
@@ -295,12 +257,14 @@ export const post = mutation({
     link: v.string(),
     title: v.string(),
     channel: v.string(),
-    category: categoryValidator,
+    category: videoCategoryCardValidator,
     language: v.string(),
     recordedOn: v.union(v.string(), v.null()),
     minutes: v.union(v.number(), v.null()),
     rulesets: v.array(v.string()),
     factions: v.array(v.string()),
+    /* The profiles of the people who play in it, for a video of a game; a page opened before players existed sends none. */
+    players: v.optional(v.array(v.string())),
     summary: v.string(),
   },
   returns: v.object({ sourceId: v.string(), existed: v.boolean() }),
@@ -332,6 +296,9 @@ export const post = mutation({
       ...(user?.isAdmin ? { reviewed_at: now } : {}),
       open_flags: 0,
     });
+    if (args.category === PLAYERS_CATEGORY) {
+      await addVideoPlayers(ctx, videoId, (args.players ?? []).slice(0, VIDEO_TAGS_MAX));
+    }
     if (link.source === 'youtube') {
       await ctx.scheduler.runAfter(0, internal.videoThumbnails.copy, { videoId });
     }
@@ -429,19 +396,28 @@ async function suggestLanguage(turn: Turn, language: string) {
   }
 }
 
-/* Adds the picked factions or Rulesets the video does not carry and nobody has suggested yet. */
-async function suggestTags(turn: Turn, kind: 'ruleset' | 'faction', values: readonly string[]) {
-  const tags = videoTagReader(turn.ctx);
-  const read = kind === 'ruleset' ? tags.rulesets : tags.factions;
-  const ids = async (stored: readonly string[]) => (await read(stored)).map(({ id }) => id);
-  const carried = kind === 'ruleset' ? turn.video.rulesets : turn.video.factions;
-  const waiting = turn.open.filter((row) => row.kind === kind).map((row) => row.value);
-  const picked = await ids(values);
+/* What a video already carries of one kind of tag, by id. */
+async function carriedTags({ ctx, video }: Turn, kind: TagKind, readers: TagReaders): Promise<string[]> {
+  const tags =
+    kind === 'player'
+      ? await loadVideoPlayers(ctx, video._id)
+      : await readers[kind](kind === 'ruleset' ? video.rulesets : video.factions);
+  return tags.map(({ id }) => id);
+}
+
+/* Adds the picked factions, Rulesets or players the video does not carry and nobody has suggested yet. */
+async function suggestTags(turn: Turn, kind: TagKind, values: readonly string[]) {
+  if (kind === 'player' && turn.video.category !== PLAYERS_CATEGORY) {
+    refuse('Only a video of a game has players.');
+  }
+  const readers = suggestionReaders(turn.ctx);
+  const picked = await readers[kind](values);
   if (picked.length === 0) {
     refuse('Pick a value from the list.');
   }
-  const known = await ids([...carried, ...waiting]);
-  const added = picked.filter((id) => !known.includes(id));
+  const waiting = await readers[kind](turn.open.filter((row) => row.kind === kind).map((row) => row.value));
+  const known = [...(await carriedTags(turn, kind, readers)), ...waiting.map(({ id }) => id)];
+  const added = picked.map(({ id }) => id).filter((id) => !known.includes(id));
   requireRoom(added.length === 0 ? 0 : turn.open.length + added.length);
   for (const value of added) {
     await spendSuggestion(turn);
@@ -451,7 +427,7 @@ async function suggestTags(turn: Turn, kind: 'ruleset' | 'faction', values: read
 
 /**
  * Suggests details for a video: they show at once, marked, until an admin accepts or declines each.
- * Factions and Rulesets may come several at a time, and either all of them are saved or none.
+ * Factions, Rulesets and players may come several at a time, and either all of them are saved or none.
  */
 export const suggest = mutation({
   args: {
@@ -573,6 +549,7 @@ export const reviewQueue = adminQuery({
   handler: async (ctx) => {
     const profile = profileSummaryReader(ctx);
     const tags = videoTagReader(ctx);
+    const readers = suggestionReaders(ctx, tags);
     const poster = async (userId: Id<'users'>) => {
       const summary = await profile(userId);
       return summary ? { slug: summary.slug, username: summary.username } : null;
@@ -592,7 +569,7 @@ export const reviewQueue = adminQuery({
     const flagged = await Promise.all(
       flaggedRows.map(async (video) => {
         return {
-          video: await card(tags, video),
+          video: await videoCard(tags, video),
           postedBy: await poster(video.posted_by),
           reasons: await flagReasons(ctx, video),
           seen: video.flag_version ?? 0,
@@ -601,7 +578,7 @@ export const reviewQueue = adminQuery({
     );
     const fresh = await Promise.all(
       freshRows.map(async (video) => ({
-        video: await card(tags, video),
+        video: await videoCard(tags, video),
         postedBy: await poster(video.posted_by),
         seen: video.flag_version ?? 0,
       }))
@@ -613,9 +590,9 @@ export const reviewQueue = adminQuery({
           ? {
               id: row._id,
               kind: row.kind,
-              value: (await suggestedTag(tags, row))?.name ?? 'No longer on the site',
+              value: (await suggestedTag(readers, row))?.name ?? 'No longer on the site',
               suggestedBy: await poster(row.suggested_by),
-              video: await card(tags, video),
+              video: await videoCard(tags, video),
             }
           : null;
       })
@@ -699,10 +676,25 @@ export const remove = mutation({
       .withIndex('by_video_created', (q) => q.eq('video_id', video._id))
       .take(QUEUE_SIZE);
     await Promise.all(suggestions.map((row) => ctx.db.delete(row._id)));
+    await removeVideoPlayers(ctx, video._id);
     await ctx.db.delete(video._id);
     return null;
   },
 });
+
+/* Writes an accepted suggestion onto its video. */
+async function applySuggestion(ctx: MutationCtx, video: Doc<'videos'>, { kind, value }: Suggested) {
+  switch (kind) {
+    case 'language':
+      return await ctx.db.patch(video._id, { language: value });
+    case 'ruleset':
+      return await ctx.db.patch(video._id, { rulesets: [...new Set([...video.rulesets, value])] });
+    case 'faction':
+      return await ctx.db.patch(video._id, { factions: [...new Set([...video.factions, value])] });
+    case 'player':
+      return await addVideoPlayers(ctx, video._id, [value]);
+  }
+}
 
 /** An admin answers a suggested detail: accepting writes it onto the video, declining only drops it. */
 export const answerSuggestion = mutation({
@@ -716,13 +708,7 @@ export const answerSuggestion = mutation({
     }
     const video = await ctx.db.get('videos', suggestion.video_id);
     if (video && args.accept) {
-      if (suggestion.kind === 'language') {
-        await ctx.db.patch(video._id, { language: suggestion.value });
-      } else if (suggestion.kind === 'ruleset') {
-        await ctx.db.patch(video._id, { rulesets: [...new Set([...video.rulesets, suggestion.value])] });
-      } else {
-        await ctx.db.patch(video._id, { factions: [...new Set([...video.factions, suggestion.value])] });
-      }
+      await applySuggestion(ctx, video, suggestion);
     }
     await ctx.db.delete(suggestion._id);
     return null;

@@ -56,8 +56,18 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2027-01-01',
-    title: 'Tidier video lists',
+    title: 'Players and better tags for videos',
     changes: [
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'Name the people who play in a video of a game; it then shows on their profile.',
+      },
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'Tag a video with any faction or Ruleset on the site, several at once, and pick its language from a hundred.',
+      },
       {
         kind: 'fixed',
         area: 'Site',

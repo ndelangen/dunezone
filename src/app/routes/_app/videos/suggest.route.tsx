@@ -1,5 +1,6 @@
 import { Group, NumberInput, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import {
+  PLAYERS_CATEGORY,
   VIDEO_LANGUAGES,
   VIDEO_NOTE_MAX,
   VIDEO_TITLE_MAX,
@@ -26,12 +27,13 @@ import { useEffect, useReducer, useState } from 'react';
 import { lookUpYouTubeVideo, usePostVideo, videoRefusal } from '@db/videos';
 import { useViewerUserId } from '@app/db/viewerAccess';
 import { FactionsPicker } from '@app/pickers/FactionsPicker';
+import { PlayersPicker } from '@app/pickers/PlayersPicker';
 import { RulesetsPicker } from '@app/pickers/RulesetsPicker';
 import type { PickedTag } from '@app/pickers/tagPicks';
 import { pageHead } from '@app/routes/pageTitle';
+import { CATEGORIES } from '@app/widgets/video/videoWords';
 
 import styles from './suggest.module.css';
-import { CATEGORIES } from './videos';
 
 /*
  * Posting a video.
@@ -101,6 +103,7 @@ type Draft = {
   minutes: number | string;
   rulesets: readonly PickedTag[];
   factions: readonly PickedTag[];
+  players: readonly PickedTag[];
   summary: string;
 };
 
@@ -114,6 +117,7 @@ const EMPTY_DRAFT: Draft = {
   minutes: '',
   rulesets: [],
   factions: [],
+  players: [],
   summary: '',
 };
 
@@ -157,6 +161,7 @@ function postArgs(draft: Draft, named: Found, language: string) {
     minutes: draft.minutes === '' ? null : Number(draft.minutes),
     rulesets: draft.rulesets.map(({ id }) => id),
     factions: draft.factions.map(({ id }) => id),
+    players: draft.category === PLAYERS_CATEGORY ? draft.players.map(({ id }) => id) : [],
     summary: draft.summary,
   };
 }
@@ -340,6 +345,23 @@ function TagFields({ draft, set }: DraftFields) {
   );
 }
 
+/* Asked only for a game being played. */
+function PlayersField({ draft, set }: DraftFields) {
+  return (
+    <PickerField
+      title="Players (optional)"
+      description={
+        'The people at the table who have a Dune Zone profile.\nThe video shows on their profile once an admin has reviewed it.'
+      }
+      chooseLabel="Choose players"
+      clearLabel="Clear players"
+      loadingLabel="Loading players"
+      {...pickedField(draft.players, 'Choose players', () => set({ players: [] }))}
+      picker={() => <PlayersPicker picked={draft.players} onChange={(players) => set({ players })} />}
+    />
+  );
+}
+
 function SummaryField({ draft, set }: DraftFields) {
   return (
     <ControlBlock
@@ -399,6 +421,7 @@ function SuggestPage() {
             <LanguageAndDate draft={draft} set={set} language={language} />
             <LengthField draft={draft} set={set} />
             <TagFields draft={draft} set={set} />
+            {draft.category === PLAYERS_CATEGORY ? <PlayersField draft={draft} set={set} /> : null}
             <SummaryField draft={draft} set={set} />
             {refusal ? <FormError title="The video was not posted">{refusal}</FormError> : null}
             <Group>

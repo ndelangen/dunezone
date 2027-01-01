@@ -10,6 +10,9 @@ import { SPOKEN_LANGUAGES } from './languages';
 export const VIDEO_CATEGORIES = ['teaching', 'analysis', 'announcement', 'play'] as const;
 export type VideoCategory = (typeof VIDEO_CATEGORIES)[number];
 
+/* The kind of video that has players: a game being played. */
+export const PLAYERS_CATEGORY: VideoCategory = 'play';
+
 export const VIDEO_SOURCES = ['youtube', 'twitch'] as const;
 export type VideoSource = (typeof VIDEO_SOURCES)[number];
 
@@ -33,7 +36,7 @@ export const NAMED_VIDEO_RULESETS: Readonly<Record<string, string>> = {
 /* The Ruleset tag for a video whose rules are not on the site. */
 export const OTHER_RULESET = 'Other';
 
-/* How many factions, and how many Rulesets, one video or one suggestion may name. */
+/* How many factions, Rulesets or players one post or one suggestion may name. */
 export const VIDEO_TAGS_MAX = 12;
 
 /* Every language a video can be listed in; "Another language" refuses nobody whose language the list lacks. */
@@ -47,7 +50,7 @@ export const VIDEO_FLAG_REASONS = [
 ] as const;
 
 /* What a viewer may suggest about a video someone else posted. */
-export const VIDEO_SUGGESTION_KINDS = ['language', 'ruleset', 'faction'] as const;
+export const VIDEO_SUGGESTION_KINDS = ['language', 'ruleset', 'faction', 'player'] as const;
 export type VideoSuggestionKind = (typeof VIDEO_SUGGESTION_KINDS)[number];
 
 export const VIDEO_NOTE_MAX = 400;

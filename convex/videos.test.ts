@@ -418,3 +418,55 @@ test('a Ruleset tag is a live Ruleset, one of the first names, or Other', async 
   const second = await t.query(api.videos.watch, { sourceId: 'hiofWvad3vQ' });
   expect(second?.video.rulesets).toEqual(['GF9 classic']);
 });
+
+test('the players of a game are named by profile, and their profiles show it once an admin has reviewed it', async () => {
+  const { t, viewer, admin, poster } = await people();
+  const [posterProfile, viewerProfile] = await t.run(async (ctx) => {
+    const users = await ctx.db.query('users').collect();
+    const profile = async (name: string) => {
+      const user = users.find((row) => row.name === name)!;
+      const times = { created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+      const slug = name.toLowerCase();
+      return await ctx.db.insert('profiles', {
+        ...times,
+        user_id: user._id,
+        username: name,
+        slug,
+        account_state: 'active',
+      });
+    };
+    return [await profile('Poster'), await profile('Viewer')];
+  });
+  const sourceId = 'hiofWvad3vQ';
+  const play = { ...details, link: `https://youtu.be/${sourceId}`, category: 'play' as const };
+  await poster.mutation(api.videos.post, { ...play, players: [posterProfile, 'nobody', posterProfile] });
+  const page = async () => (await t.query(api.videos.watch, { sourceId }))!;
+  const videoId = (await page()).video.id;
+  expect((await page()).players).toEqual([{ id: posterProfile, slug: 'poster', name: 'Poster', image: null }]);
+
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'player', value: [viewerProfile, posterProfile] });
+  expect((await page()).suggested).toEqual([{ kind: 'player', value: 'Viewer', id: viewerProfile }]);
+  const played = async (slug: string) =>
+    (await t.query(api.profiles.pageBySlug, { slug })).playedVideos.map((video) => video.sourceId);
+  expect(await played('poster')).toEqual([]);
+
+  const queue = await admin.query(api.videos.reviewQueue, {});
+  await admin.mutation(api.videos.keep, { videoId, seen: queue.fresh[0].seen });
+  expect(await played('poster')).toEqual([sourceId]);
+  /* A suggested player is not a player until an admin accepts it. */
+  expect(await played('viewer')).toEqual([]);
+  await admin.mutation(api.videos.answerSuggestion, { suggestionId: queue.suggestions[0].id, accept: true });
+  expect(await played('viewer')).toEqual([sourceId]);
+  expect((await page()).players.map(({ name }) => name)).toEqual(['Poster', 'Viewer']);
+
+  await admin.mutation(api.videos.remove, { videoId });
+  expect(await played('viewer')).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query('video_players').collect())).toEqual([]);
+});
+
+test('only a video of a game has players', async () => {
+  const { viewer, videoId } = await posted();
+  await expect(viewer.mutation(api.videos.suggest, { videoId, kind: 'player', value: ['anyone'] })).rejects.toThrow(
+    'Only a video of a game'
+  );
+});

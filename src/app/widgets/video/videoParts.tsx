@@ -13,14 +13,14 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { Video, VideoFactionTag } from '@db/videos';
+import { BASE_FACTION_TOKENS } from '@app/widgets/faction-token/baseFactionTokens';
 import { Token } from '@game/assets/faction/token/Token';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
-import { BASE_FACTION_TOKENS } from '../baseFactionTokens';
 import styles from './videoParts.module.css';
-import { categoryOf, lengthOf, sourceName } from './videos';
+import { categoryOf, lengthOf, sourceName } from './videoWords';
 
-/* The parts the videos pages share: the picture frame, the marks, and the two shapes a video takes in a list. */
+/* The parts the videos pages and a player's profile share: the picture frame, the marks, and the two shapes a video takes in a list. */
 
 const CATEGORY_TONE: Record<VideoCategory, StatusBadgeTone> = {
   teaching: 'positive',

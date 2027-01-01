@@ -1,4 +1,5 @@
 import { Group, Stack, Text } from '@mantine/core';
+import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
 import { FormError } from '@ui/block/FormError';
@@ -27,9 +28,9 @@ import {
 import type { Video, VideoPoster } from '@db/videos';
 import { useViewerIsAdmin, useViewerUserId } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
+import { VideoRow } from '@app/widgets/video/videoParts';
 
 import styles from './review.module.css';
-import { VideoRow } from './videoParts';
 
 /*
  * The admin's page for everything the community posted that no admin has looked at yet.
@@ -54,10 +55,11 @@ type Entry = Readonly<{
   drop: ReactNode;
 }>;
 
-const SUGGESTED: Record<'language' | 'ruleset' | 'faction', string> = {
+const SUGGESTED: Record<VideoSuggestionKind, string> = {
   language: 'Language',
   ruleset: 'Related Ruleset',
   faction: 'Related faction',
+  player: 'Player',
 };
 
 const by = (poster: VideoPoster) => poster?.username ?? 'a member';

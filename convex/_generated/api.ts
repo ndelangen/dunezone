@@ -165,6 +165,8 @@ import type * as lib_userImageDelivery from "../lib/userImageDelivery.js";
 import type * as lib_userImageIngest from "../lib/userImageIngest.js";
 import type * as lib_utils from "../lib/utils.js";
 import type * as lib_variantMerge from "../lib/variantMerge.js";
+import type * as lib_videoCards from "../lib/videoCards.js";
+import type * as lib_videoPlayers from "../lib/videoPlayers.js";
 import type * as lib_videoTags from "../lib/videoTags.js";
 import type * as members from "../members.js";
 import type * as migrations from "../migrations.js";
@@ -388,6 +390,8 @@ const fullApi: ApiFromModules<{
   "lib/userImageIngest": typeof lib_userImageIngest;
   "lib/utils": typeof lib_utils;
   "lib/variantMerge": typeof lib_variantMerge;
+  "lib/videoCards": typeof lib_videoCards;
+  "lib/videoPlayers": typeof lib_videoPlayers;
   "lib/videoTags": typeof lib_videoTags;
   members: typeof members;
   migrations: typeof migrations;

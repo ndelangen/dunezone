@@ -1,5 +1,40 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
+import { ref } from '@db/storybook';
+import type { StorybookDatabase } from '@db/storybook';
+import { withFactionVariants } from '@app/pickers/factionVariants.stories.fixture';
+
+const PLAYERS = ['Irulan', 'Stilgar', 'Chani', 'Gurney', 'Thufir', 'Jessica'];
+
+/** The factions and Rulesets a video may be tagged with, and a table of people: three named on one game, one of them on a second. */
+export function withVideoTags(baseline: StorybookDatabase) {
+  withFactionVariants(baseline);
+  const at = Date.parse('2026-12-30T12:00:00Z');
+  const video_id = ref('video:Js_WINTqtjo');
+  for (const name of PLAYERS) {
+    const key = `player:${name.toLowerCase()}`;
+    baseline.users.push({ $key: key, name });
+    baseline.profiles.push({
+      $key: `profile:${name.toLowerCase()}`,
+      user_id: ref(key),
+      username: name,
+      slug: name.toLowerCase(),
+      account_state: 'active',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    });
+  }
+  for (const name of PLAYERS.slice(0, 3)) {
+    baseline.video_players.push({ video_id, user_id: ref(`player:${name.toLowerCase()}`), created_at: at });
+  }
+  baseline.video_players.push({
+    video_id: ref('video:ZoYrZiwKYyk'),
+    user_id: ref('player:irulan'),
+    created_at: at,
+  });
+  return baseline;
+}
+
 /**
  * Opens one of the pickers beside a video's details, as a viewer would.
  * The button only answers once the page knows the viewer is signed in, which is when it says it opens something.

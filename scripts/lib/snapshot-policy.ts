@@ -197,6 +197,7 @@ export const snapshotPolicy = {
   videos: { drop: 'links people posted, which a rebuild does not need' },
   video_flags: { drop: 'who flagged which video' },
   video_suggestions: { drop: 'who suggested which detail' },
+  video_players: { drop: 'who played in which video' },
   rulebook_edition_illustrations: { drop: 'derived from Edition Contents, which the snapshot projects' },
   rulebook_drafts: { drop: 'unpublished drafts; the load seeds each live Rulebook a draft from its current Edition' },
   publication_jobs: { drop: 'work claims that must never run outside production' },
