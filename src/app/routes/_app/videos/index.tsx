@@ -1,5 +1,5 @@
 import { Anchor, Checkbox, Group, Select, Stack, Text, ThemeIcon } from '@mantine/core';
-import { VIDEO_LANGUAGES } from '@shared/videos/videos';
+import { VIDEO_LANGUAGES, byLatestRecording } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
@@ -124,7 +124,7 @@ const seeAll = (category: (typeof CATEGORIES)[number], total: number, more = fal
   </Anchor>
 );
 
-/* The newest video, large: its picture beside its title, summary and the way in. */
+/* The most recently recorded video, large: its picture beside its title, summary and the way in. */
 function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }>) {
   return (
     <Surface as="article" aria-label={video.title} padding="none" className={styles.featured}>
@@ -159,7 +159,7 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
 
 /**
  * Shelves.
- * The newest video large on top, then one line per category that scrolls sideways, newest first.
+ * The most recently recorded video large on top, then one line per category that scrolls sideways, latest recording first.
  * Reads like a streaming service: the reader sees every category at once and browses by sliding.
  */
 function Shelves() {
@@ -202,20 +202,15 @@ function Shelves() {
 }
 
 const LANGUAGES: string[] = ['Every language', ...VIDEO_LANGUAGES];
-const ORDERS = ['Newest on Dune Zone', 'Most recently recorded', 'Oldest recording first'];
+const ORDERS = ['Latest recording', 'Oldest recording', 'Newest on Dune Zone'];
 
 type Refine = { query: string; language: string; order: string; sources: VideoSource[] };
 type RefineFields = { refine: Refine; set: (change: Partial<Refine>) => void };
 
-/* The day a video sorts by: its recording date, or the day it was added when it has none. */
-function recordedDay(video: Video): string {
-  return video.recordedOn ?? new Date(video.addedAt).toISOString().slice(0, 10);
-}
-
 const SORTS: Record<string, (first: Video, second: Video) => number> = {
-  [ORDERS[0]]: (first, second) => second.addedAt - first.addedAt,
-  [ORDERS[1]]: (first, second) => recordedDay(second).localeCompare(recordedDay(first)),
-  [ORDERS[2]]: (first, second) => recordedDay(first).localeCompare(recordedDay(second)),
+  [ORDERS[0]]: byLatestRecording,
+  [ORDERS[1]]: (first, second) => byLatestRecording(second, first),
+  [ORDERS[2]]: (first, second) => second.addedAt - first.addedAt,
 };
 
 /* The videos the toolbar leaves, in the chosen order. */
