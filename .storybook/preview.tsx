@@ -286,6 +286,7 @@ const preview = definePreview({
     },
     (Story, { parameters, loaded }) => {
       const database = parameters.database as DatabaseDefinition | undefined;
+      const queries = storyQueryMode(parameters.convexQueries);
       if (!database) {
         return (
           <InertConvexProvider>
@@ -305,7 +306,7 @@ const preview = definePreview({
         <StorybookDatabaseProvider
           key={prepared.key}
           identity={identity ?? undefined}
-          queries={storyQueryMode(parameters.convexQueries)}
+          queries={queries}
           prepared={prepared}
         >
           <Story />

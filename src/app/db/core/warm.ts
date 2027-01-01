@@ -15,8 +15,19 @@ export const LOADER_HOLD_MS = 30_000;
 /* Sweeping the pointer over a long list preloads every link; past this many holds the oldest is released. */
 const HOLD_LIMIT = 32;
 type WatchingClient = Pick<ConvexReactClient, 'watchQuery'>;
-type Hold = { client: WatchingClient; unsubscribe: () => void; timer: ReturnType<typeof setTimeout>; until: number };
+type Hold = { unsubscribe: () => void; timer: ReturnType<typeof setTimeout>; until: number };
 const warm = new Map<string, Hold>();
+const clientIds = new WeakMap<WatchingClient, number>();
+let nextClientId = 0;
+
+function clientId(client: WatchingClient) {
+  let id = clientIds.get(client);
+  if (id === undefined) {
+    id = nextClientId++;
+    clientIds.set(client, id);
+  }
+  return id;
+}
 
 function release(key: string) {
   const held = warm.get(key);
@@ -69,16 +80,15 @@ export function keepWarm<Query extends FunctionReference<'query'>>(
   if (typeof client?.watchQuery !== 'function') {
     return;
   }
-  const key = JSON.stringify([getFunctionName(fn), convexToJson(args)]);
+  /* Each client keeps its own holds: a hold taken through one client cannot answer another, and must not be cut short by it. */
+  const key = JSON.stringify([clientId(client), getFunctionName(fn), convexToJson(args)]);
   const until = Date.now() + holdMs;
   const held = warm.get(key);
-  if (held?.client === client) {
+  if (held) {
     extend(key, held, until, holdMs);
     return;
   }
-  /* A hold taken through another client (the previous story's, in Storybook) cannot answer this one. */
-  release(key);
   const unsubscribe = client.watchQuery(fn, args as never).onUpdate(() => undefined);
-  warm.set(key, { client, unsubscribe, timer: setTimeout(() => release(key), holdMs), until });
+  warm.set(key, { unsubscribe, timer: setTimeout(() => release(key), holdMs), until });
   releaseOverflow();
 }

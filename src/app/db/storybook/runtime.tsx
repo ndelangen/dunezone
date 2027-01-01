@@ -259,7 +259,6 @@ export class ConvexStorybookWorkerClient {
     this.worker.terminate();
   }
 
-  /* Closed once the unmounting tree has let go: Convex's auth provider clears its client's auth as it unmounts, which a closed client refuses. */
   /* Sent even once the story has ended, so the worker stops answering a connection that no one hears. */
   private closeSocket(connection: number) {
     if (this.connections.delete(connection)) {
@@ -268,6 +267,7 @@ export class ConvexStorybookWorkerClient {
     }
   }
 
+  /* Closed once the unmounting tree has let go: Convex's auth provider clears its client's auth as it unmounts, which a closed client refuses. */
   private closeConvexClients() {
     /* The worker hears its connections close now, ahead of any reseed, even though the clients themselves close a moment later. */
     for (const connection of this.connections) {

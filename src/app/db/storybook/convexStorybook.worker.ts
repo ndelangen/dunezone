@@ -3,11 +3,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { convexTest } from 'convex-test';
-import { createFunctionHandle, makeFunctionReference } from 'convex/server';
+import { createFunctionHandle, getFunctionName, makeFunctionReference } from 'convex/server';
 import type { WithoutSystemFields } from 'convex/server';
 import { Base64, convexToJson, jsonToConvex } from 'convex/values';
 import type { JSONValue, Value } from 'convex/values';
 
+import { api } from '../../../../convex/_generated/api';
 import type { Doc, Id, TableNames } from '../../../../convex/_generated/dataModel';
 import type { DatabaseWriter, MutationCtx } from '../../../../convex/_generated/server';
 import { applicationTriggers } from '../../../../convex/lib/applicationTriggers';
@@ -623,14 +624,19 @@ const NEVER_ANSWERED = Symbol('neverAnswered');
 async function answer(connection: Connection, subscription: Subscription, args: Record<string, unknown>) {
   if (
     connection.mode === 'neverAnswers' &&
-    subscription.udfPath !== 'profiles:session' &&
+    subscription.udfPath !== getFunctionName(api.profiles.session) &&
     !('paginationOpts' in args)
   ) {
     return NEVER_ANSWERED;
   }
-  if (connection.mode === 'seatFactionsResolve' && subscription.udfPath === 'factions:pageSlug') {
+  if (connection.mode === 'seatFactionsResolve' && subscription.udfPath === getFunctionName(api.factions.pageSlug)) {
     const { id } = args as { id: string };
-    const holder = await runFromClient('query', 'factions:slugTaken', { slug: id }, connection.identity);
+    const holder = await runFromClient(
+      'query',
+      getFunctionName(api.factions.slugTaken),
+      { slug: id },
+      connection.identity
+    );
     return holder === 'live' ? id : null;
   }
   return await runFromClient('query', subscription.udfPath, args, connection.identity);
@@ -778,7 +784,8 @@ async function respond(connection: Connection, message: Extract<ClientMessage, {
   const earlier = kind === 'mutation' ? completed?.get(message.requestId) : undefined;
   if (earlier) {
     sendFrame(connection, earlier);
-    transition(connection, []);
+    /* Always: the client settles a replayed mutation only on the Transition after it, even at an unchanged timestamp. */
+    transition(connection, [], {}, true);
     return;
   }
   let response: Record<string, unknown>;
