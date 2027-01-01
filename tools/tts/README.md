@@ -616,10 +616,30 @@ the TTS callbacks. `sessionSave.ts` reads existing games and writes the next
 save. The starter includes a short Lua preamble that passes table data and
 native functions to the compiled code.
 
-Keep unit tests beside the TypeScript they exercise. Use the compiled save to
-check TTS events, object lifetimes and reloads. When a test needs to inspect a
-module inside the save, `compiled_table.py` adds its name to the test script
-only. Players load the same starter without those extra names.
+Tests come in three tiers. Each one checks the behavior at a different scale.
+
+| Tier        | What it checks                                                    | Where it lives                            |
+| ----------- | ----------------------------------------------------------------- | ----------------------------------------- |
+| Unit        | One module, with the TTS API replaced by Vitest mocks             | `runtime/*.test.ts`, beside the module    |
+| Integration | A whole session from the TypeScript source on a shared fake table | `integration/*.test.ts`                   |
+| End to end  | The compiled starter in Lua, as a whole mod or in part            | `scenarios/` on the simulator, `test*.py` |
+
+Start with a unit test. Write an integration test when the behavior spans
+modules, TTS callbacks, reloads or the frame clock. `integration/session.ts`
+runs a session on the fake table in `integration/fakeTable.ts`. The fake
+records chat, the global UI and callbacks, and runs waits when a test calls
+`flush`. Use the helpers in `integration/` for shared steps such as the draft,
+the deal and control clicks. Arrays in the source start at 0, where the Lua
+fake started at 1.
+
+Checks that depend on Lua itself belong in the end-to-end tier. Examples are
+numeric and string keys, `nil` and `false`, and the starter's preamble. The
+Python checks that remain load the compiled starter in Lupa. They are a
+smoke run of a whole game in `test.py`, the TTS API stubs, the dialing rules
+and the static file map. They retire once the simulator runs TypeScript
+scenarios in CI. When a Python check needs to inspect a module inside the
+save, `compiled_table.py` adds its name to the test script only. Players load
+the same starter without those extra names.
 
 Use the simulator's piece and player checks first. For details they can't
 read, such as the cards inside a packed deck, add a read-only function to
@@ -627,14 +647,15 @@ read, such as the cards inside a packed deck, add a read-only function to
 the same TTS types. It can import types from the mod. The runner leaves
 the mod's implementation out so the same checks can run against older saves.
 
-Both test suites use the catalogue in `scenarios/catalogue.ts`. The Python
-tests ask Bun for the two-seat version once and decode a fresh copy for each
-test. The simulator uses six seats with five leaders each, so six traitors
-remain in the deck after the deal.
+The integration tests, the Python smoke run and the simulator share the
+catalogue in `scenarios/catalogue.ts`. The first two use the two-seat version,
+with a fresh copy for each test. The simulator uses six seats with five
+leaders each, so six traitors remain in the deck after the deal.
 
 ```sh
 bun x tsc --noEmit -p tools/tts/runtime
-bun run test tools/tts/runtime scripts/tts/compileLua.test.ts
+bun x tsc --noEmit -p tools/tts/integration
+bun run test tools/tts/runtime tools/tts/integration scripts/tts/compileLua.test.ts
 ```
 
 The site build generates the models. To test them locally, generate the images
@@ -648,8 +669,7 @@ bun x vp test run workers/publisher/tts*.test.ts scripts/tts/*.test.ts
 ```
 
 With `lupa` installed in a Python virtual environment, run the compiled save with
-simulated objects. The tests include interrupted deals, missing attachments and
-the starting troop guide.
+simulated objects. The smoke run plays a whole game from the welcome screen.
 
 ```sh
 (cd tools/tts && python3 -B test.py && python3 -B -m unittest -f test-*.py)
