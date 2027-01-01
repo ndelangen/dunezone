@@ -33,4 +33,6 @@ test('the sitemap lists exactly the routes under /create, and every creator tuto
 
 test('both catalogues and the Tabletop Simulator guide are listed', () => {
   expect(TUTORIAL_PAGES).toEqual(expect.arrayContaining(['/tutorial', '/create', TABLETOP_SIMULATOR_GUIDE]));
+  const tree = readFileSync(fileURLToPath(new URL('../../../routeTree.gen.ts', import.meta.url)), 'utf8');
+  expect(tree).toContain(`'${TABLETOP_SIMULATOR_GUIDE}'`);
 });
