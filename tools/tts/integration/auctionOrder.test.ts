@@ -339,24 +339,27 @@ for (const count of [4, 8]) {
     }
   }
 }
-test.each(beforeCut)('a reload before the cut or bottom card callback (%i lots, frame %i, fresh %s)', (count, frames, fresh) => {
-  const o = table();
-  o.prepare(9, count, fresh, 'reversed');
-  o.t.dealLots(frames);
-  /* TTS finishes spawning the halves even though the old callbacks are gone. */
-  o.t.script.afterStart.push(() => {
-    o.t.s.wait(() => {
-      for (const piece of o.t.s.objects()) {
-        piece.spawning = false;
-      }
-    }, 2);
-  });
-  o.t.reload();
-  o.startPrepared();
-  o.expectOffer(0, count);
-  passTwice(o);
-  o.expectReturned();
-});
+test.each(beforeCut)(
+  'a reload before the cut or bottom card callback (%i lots, frame %i, fresh %s)',
+  (count, frames, fresh) => {
+    const o = table();
+    o.prepare(9, count, fresh, 'reversed');
+    o.t.dealLots(frames);
+    /* TTS finishes spawning the halves even though the old callbacks are gone. */
+    o.t.script.afterStart.push(() => {
+      o.t.s.wait(() => {
+        for (const piece of o.t.s.objects()) {
+          piece.spawning = false;
+        }
+      }, 2);
+    });
+    o.t.reload();
+    o.startPrepared();
+    o.expectOffer(0, count);
+    passTwice(o);
+    o.expectReturned();
+  }
+);
 
 const retries: [number, boolean][] = [
   [4, false],

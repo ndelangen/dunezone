@@ -116,7 +116,7 @@ function preload() {
     });
   }
   t.decks.start(t.play);
-  const parked = Object.fromEntries(
+  const parked: Record<string, FakeObject> = Object.fromEntries(
     t.s
       .objects()
       .filter((o) => o.getGMNotes().startsWith('dz:preload:bay:'))

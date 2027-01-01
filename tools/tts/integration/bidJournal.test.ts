@@ -21,13 +21,18 @@ function click(color: string, action = 'bidHistoryOpen') {
 
 function panels() {
   const root = parseXml(t.s.ui.xml).querySelector('root')!;
-  return new Map([...root.children].filter((node) => node.tagName === 'Panel').map((node) => [node.getAttribute('visibility'), node]));
+  return new Map(
+    [...root.children].filter((node) => node.tagName === 'Panel').map((node) => [node.getAttribute('visibility'), node])
+  );
 }
 
 /* Each word appears, in this order, as Python's list.index required. */
 function expectOrder(log: (string | null)[], ...order: string[]) {
   const positions = order.map((word) => log.indexOf(word));
-  expect(positions.every((at) => at >= 0), `${order.join(', ')} in ${log.join(' | ')}`).toBe(true);
+  expect(
+    positions.every((at) => at >= 0),
+    `${order.join(', ')} in ${log.join(' | ')}`
+  ).toBe(true);
   expect([...positions].sort((a, b) => a - b)).toEqual(positions);
 }
 

@@ -33,8 +33,7 @@ export function createOrderTable(t: AuctionTable = createAuctionTable()) {
     const pile = t.s.spawnObjectData({ data });
     if (pile.type === 'Deck') {
       /* New TTS cards can have no GUID until someone draws them. */
-      pile.getObjects = () =>
-        members.map((card, index) => ({ guid: card.GUID ?? '', index, gm_notes: card.GMNotes }));
+      pile.getObjects = () => members.map((card, index) => ({ guid: card.GUID ?? '', index, gm_notes: card.GMNotes }));
       const take = pile.takeObject;
       pile.takeObject = (opts: Data) => {
         if (flags.deferSplit && opts.index === members.length - 1) {
@@ -202,6 +201,9 @@ export function createOrderTable(t: AuctionTable = createAuctionTable()) {
     flags,
     get cards() {
       return cards;
+    },
+    set cards(value: string[]) {
+      cards = value;
     },
     stack,
     pack,

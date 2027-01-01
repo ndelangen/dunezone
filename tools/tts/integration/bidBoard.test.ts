@@ -22,7 +22,9 @@ afterEach(() => {
 const anchor = () => t.s.find('dz:bay:tray:reserve');
 
 function heldLabel(seat: number) {
-  return [...parseXml(anchor().xml).querySelectorAll('Text')].find((node) => node.getAttribute('id') === `bidHeld${seat}`);
+  return [...parseXml(anchor().xml).querySelectorAll('Text')].find(
+    (node) => node.getAttribute('id') === `bidHeld${seat}`
+  );
 }
 
 function expectHand(seat: number, count: number, inactive = false) {

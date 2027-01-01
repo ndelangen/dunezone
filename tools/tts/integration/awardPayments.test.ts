@@ -193,21 +193,16 @@ test('cancel keeps the sale available', () => {
   expectBalances(t, 6, 6, 23);
 });
 
-test.each(['Bank', 'Pay Blue'])(
-  "a helper gets a private failure notice without the winner's balance (%s)",
-  (payee) => {
-    t.sale('White', 2);
-    const before = t.s.messages.private.length;
-    expect(t.payBid(payee, 'Red')).toBe(true);
-    const notices = Object.fromEntries(
-      t.s.messages.private.slice(before).map(({ message, color }) => [color, message])
-    );
-    expect(notices.Red).toBe('Payment failed. No spice moved.');
-    expect(notices.White).toBe("There isn't enough loose spice in that case.");
-    expect(t.play.auction.payment).toBeUndefined();
-    expectBalances(t, 2);
-  }
-);
+test.each(['Bank', 'Pay Blue'])("a helper gets a private failure notice without the winner's balance (%s)", (payee) => {
+  t.sale('White', 2);
+  const before = t.s.messages.private.length;
+  expect(t.payBid(payee, 'Red')).toBe(true);
+  const notices = Object.fromEntries(t.s.messages.private.slice(before).map(({ message, color }) => [color, message]));
+  expect(notices.Red).toBe('Payment failed. No spice moved.');
+  expect(notices.White).toBe("There isn't enough loose spice in that case.");
+  expect(t.play.auction.payment).toBeUndefined();
+  expectBalances(t, 2);
+});
 
 test('insufficient spice can be paid after receiving funds', () => {
   t.sale('White', 2);

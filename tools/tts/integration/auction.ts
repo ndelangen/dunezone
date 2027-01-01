@@ -337,9 +337,11 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
     };
   }
 
-  function reload() {
+  /* `between` runs after the old callbacks are gone and before the new session starts. */
+  function reload(between?: () => void) {
     saved = s.save();
     s.discardCallbacks();
+    between?.();
     start();
   }
 
@@ -403,7 +405,8 @@ export function expectBalances(
   if (bags.join() !== [white, red, bank].join()) {
     throw new Error(`Expected cases ${[white, red, bank].join(', ')}, found ${bags.join(', ')}`);
   }
-  const sorted = (record: Record<string, number>) => JSON.stringify(Object.entries(record).sort());
+  const sorted = (record: Record<string, number>) =>
+    JSON.stringify(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
   if (sorted(stacks) !== sorted(pending) || pendingCount !== Object.keys(pending).length) {
     throw new Error(`Expected pending spice ${JSON.stringify(pending)}, found ${JSON.stringify(stacks)}`);
   }

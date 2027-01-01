@@ -97,8 +97,11 @@ const settings = {
   openingRules,
 } satisfies StarterSettings;
 
-/* The save supplies data and native Lua utilities. The compiled entry owns all TTS handlers. */
-const script = [
+/*
+ * The save supplies data and native Lua utilities. The compiled entry owns all TTS handlers.
+ * Compiling takes seconds, so it waits for a build: the integration tests import this file for its options only.
+ */
+const script = () => [
   luaLicense,
   'local runtime = (function(require, ...)\n' + runtimeLua() + '\nend)()',
   'local options = JSON.decode([====[' + JSON.stringify(settings) + ']====])',
@@ -170,7 +173,7 @@ export function buildTtsStarter() {
   const LuaScript = [
     'local tableFiles = JSON.decode([====[' + JSON.stringify(fileNames) + ']====])',
     `local sceneryVersion = "?v=${sceneryVersion(ttsTableFiles)}"`,
-    script,
+    script(),
   ].join('\n');
   return { ttsStarter: JSON.stringify({ ...starter, LuaScript }), ttsTableFiles };
 }
