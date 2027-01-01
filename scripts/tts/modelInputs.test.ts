@@ -2,10 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 
+import sharp from 'sharp';
 import { describe, expect, test } from 'vite-plus/test';
 
+import type { RasterLock } from '../../src/shared/media/rasterLock';
 import { globToRegExp } from '../lib/hosted-play-closure';
 import { importedFiles } from '../lib/import-graph';
+import { planVariants } from '../media-variants';
 import { MODEL_CODE, MODEL_FILES, MODEL_INPUTS } from './modelInputs';
 
 /*
@@ -35,14 +38,13 @@ function namedFiles(file: string): string[] {
   );
 }
 
-function ignored(path: string): boolean {
-  try {
-    execFileSync('git', ['check-ignore', '--quiet', '--no-index', path], { cwd: root });
-    return true;
-  } catch {
-    return false;
-  }
-}
+/* Every file generate:images writes under public/, planned from the raster lock as the generator plans it. */
+const lock = JSON.parse(readFileSync(resolve(root, 'media/raster.lock.json'), 'utf8')) as RasterLock;
+const generated = new Set(
+  Object.keys(lock).flatMap((key) =>
+    planVariants(key, lock[key], sharp.versions).map((variant) => `public/${variant.legacyPath}`)
+  )
+);
 
 describe('the model build inputs', () => {
   test('name every module the model build and the texture encoder import, and no other', async () => {
@@ -63,11 +65,9 @@ describe('the model build inputs', () => {
     expect(named.filter((path) => !inputs.some((input) => input.test(path)))).toEqual([]);
   });
 
-  /* The paper texture is the one input generate:images writes, so git ignores it; CI keys on the lock it is encoded from. */
+  /* The paper texture is the one input generate:images writes; CI keys on the lock it is encoded from. */
   test.each(MODEL_FILES)('%s is tracked, or written by the image generator', (input) => {
     const pattern = globToRegExp(input);
-    expect(tracked.some((file) => pattern.test(file)) || (input.startsWith('public/image/') && ignored(input))).toBe(
-      true
-    );
+    expect(tracked.some((file) => pattern.test(file)) || generated.has(input)).toBe(true);
   });
 });
