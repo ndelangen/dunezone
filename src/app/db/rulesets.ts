@@ -64,6 +64,8 @@ export type RulesetDetailPublicPage = {
   /** The slotted board with its publication, or null when the slot is empty. */
   board: { id: string; type: string; slug: string; name: string; previewHref: string | null } | null;
   rulebooks: NonNullable<FunctionReturnType<typeof api.rulesets.detailPage>>['rulebooks'];
+  /** The latest few videos that teach this ruleset. */
+  teachings: NonNullable<FunctionReturnType<typeof api.rulesets.detailPage>>['teachings'];
 };
 
 /**
@@ -99,6 +101,7 @@ function normalizeRulesetDetailPage(
     assetSlots: raw.assetSlots,
     board: raw.board,
     rulebooks: raw.rulebooks,
+    teachings: raw.teachings,
   };
 }
 
