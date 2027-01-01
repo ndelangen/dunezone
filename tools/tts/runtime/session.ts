@@ -29,6 +29,7 @@ export function createSession(options: Parameters<typeof createSessionModules>[0
   const events = createSessionEvents(modules, session, { ...requests, ...setup });
   const save = createSessionSave(modules, session, setup, deal);
   const { beginPlay: _begin, request: _request, ...handlers } = events;
-  Object.assign(globalThis, handlers, save);
-  return { session, modules, setup, events };
+  const callbacks = Object.assign(handlers, save);
+  Object.assign(globalThis, callbacks);
+  return { session, modules, setup, events, callbacks };
 }

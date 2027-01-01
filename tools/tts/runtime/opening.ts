@@ -1,5 +1,6 @@
 import type { createFlat } from './flat';
 import type { createLayout } from './layout';
+import { halt } from './motion';
 import type { createOpeningCards } from './openingCards';
 import type { createOpeningRail } from './openingRail';
 import type { Opening, Step } from './openingState';
@@ -140,8 +141,7 @@ export function createOpening(services: Services) {
     const { position, yaw } = pose(play);
     piece.setRotation(vector(0, yaw, 0));
     piece.setPosition(position);
-    piece.setVelocity(vector(0, 0, 0));
-    piece.setAngularVelocity(vector(0, 0, 0));
+    halt(piece);
   }
 
   function tooltip(play: Play, step: Step) {

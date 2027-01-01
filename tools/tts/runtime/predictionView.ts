@@ -46,14 +46,10 @@ function face(row: Draft, scale: number, printed = false) {
 function name(faction: Faction) {
   return faction.name
     .split(' / ')[0]
-    .split('&')
-    .join('&amp;')
-    .split('<')
-    .join('&lt;')
-    .split('>')
-    .join('&gt;')
-    .split('"')
-    .join('&quot;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 }
 
 export function panel(roster: Faction[], row: Draft, prefix: string) {

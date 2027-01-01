@@ -7,6 +7,13 @@ import * as motion from './motion';
 import type { Skin } from './terrain';
 import { vector } from './vector';
 
+function parkArrow(item: Item) {
+  if (!item.parked) {
+    motion.park(item.object);
+    item.parked = true;
+  }
+}
+
 const skinX = -10.8;
 const skinZ = 13.48;
 const arrowYaw: Partial<Record<keyof typeof controls, number>> = { prev: -90, next: 90 };
@@ -200,10 +207,7 @@ export function createDraftControls(
     for (const key of ['prev', 'next']) {
       const item = objects[key];
       if (arrowX === undefined || arrowZ === undefined) {
-        if (!item.parked) {
-          motion.park(item.object);
-        }
-        item.parked = true;
+        parkArrow(item);
       } else {
         placeArrow(item, key === 'prev' ? -arrowX : arrowX, arrowZ);
         item.object.setName((key === 'prev' ? 'Previous ' : 'Next ') + (single ? 'variant' : 'page'));

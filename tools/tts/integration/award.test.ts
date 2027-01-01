@@ -208,7 +208,7 @@ describe('award delivery', () => {
     expect(t.calls).toHaveLength(0);
   });
 
-  const refusals: [string, (table: AuctionTable, waiting: () => Record<string, never>) => void][] = [
+  const refusals: [string, (table: AuctionTable, waiting: ReturnType<AuctionTable['card']>) => void][] = [
     [
       'nobody won',
       (table) => {
@@ -263,7 +263,7 @@ describe('award delivery', () => {
       'the waiting card is a traitor',
       (table, waiting) => {
         table.win('White');
-        (waiting() as unknown as { data: { GMNotes: string } }).data.GMNotes = 'dz:traitor';
+        waiting.data.GMNotes = 'dz:traitor';
       },
     ],
     [
@@ -284,7 +284,7 @@ describe('award delivery', () => {
   ];
   test.each(refusals)('refuses the take when %s', (_name, setup) => {
     const waiting = t.card(-21.36);
-    setup(t, () => waiting as never);
+    setup(t, waiting);
     t.finishBid('White');
     expect(t.calls).toHaveLength(0);
     expect(waiting.getPosition().x).toBe(-21.36);

@@ -14,6 +14,66 @@
   },
   "overrides": [
     {
+      "files": ["tools/tts/integration/**/*.test.ts"],
+      "rules": {
+        "vitest/expect-expect": [
+          "error",
+          {
+            "assertFunctionNames": [
+              "expect",
+              "expectTypeOf",
+              "assert*",
+              "**.expect",
+              "**.expectCrest",
+              "**.expectDocked",
+              "**.expectHovering",
+              "**.expectIncomingStands",
+              "**.expectNoLamps",
+              "**.expectOffer",
+              "**.expectPacked",
+              "**.expectPages",
+              "**.expectPrivateCard",
+              "**.expectRetry",
+              "**.expectReturned",
+              "**.expectVisibleTo",
+              "expectAdvancedTo",
+              "expectArrival",
+              "expectBalances",
+              "expectBidTargets",
+              "expectCard",
+              "expectCase",
+              "expectCouncils",
+              "expectFaces",
+              "expectFinished",
+              "expectHand",
+              "expectHandOverlap",
+              "expectHighlights",
+              "expectHome",
+              "expectLanding",
+              "expectLayout",
+              "expectManualSettlement",
+              "expectMissing",
+              "expectOpener",
+              "expectPlan",
+              "expectRedDrawsUnseenTraitors",
+              "expectRestoredDeck",
+              "expectReturnDeck",
+              "expectRevoked",
+              "expectScreenWidth",
+              "expectSeparate",
+              "expectShape",
+              "expectSheet",
+              "expectSheets",
+              "expectSlot",
+              "expectSupported",
+              "expectSweep",
+              "expectTankLayout"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.generated.ts", "**/*.gen.ts", "**/worker-configuration.d.ts"],
       "rules": {
         "local/prefer-block-comments": "off",
@@ -728,7 +788,7 @@
       }
     ],
     "unicorn/numeric-separators-style": "error",
-    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "**.expect*", "assert*"] }],
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expectTypeOf", "assert*"] }],
     "vitest/no-conditional-expect": "off",
     "vitest/require-mock-type-parameters": "off",
     "vitest/require-to-throw-message": "off",

@@ -1,4 +1,6 @@
 /** Build the meshes and textures used by Tabletop Simulator under public/obj. */
+/* Install first: the model files a Mac builds must match the ones the Linux deploy publishes. */
+import './tts/installPortableMath';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -84,6 +86,49 @@ function decalFace(shapes: Shape[], segments = 2) {
   return lines.join('\n') + '\n';
 }
 
+function longestSide(obj: string) {
+  const vertices: number[][] = [];
+  let longest = 0;
+  for (const line of obj.split('\n')) {
+    const [kind, ...fields] = line.trim().split(/\s+/);
+    if (kind === 'v') {
+      vertices.push(fields.map(Number));
+    }
+    if (kind !== 'f') {
+      continue;
+    }
+    /* Pairs of corners cover the diagonals a viewer adds when it splits a larger polygon into triangles. */
+    const corners = fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!);
+    for (const [i, a] of corners.entries()) {
+      for (const b of corners.slice(i + 1)) {
+        longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+      }
+    }
+  }
+  return longest;
+}
+
+/**
+ * PhysX logs a warning whenever TTS loads a mesh with a triangle side over 500 model units.
+ * List each model that has one.
+ */
+function largeTriangles(root: string) {
+  const found: string[] = [];
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.obj')) {
+      continue;
+    }
+    const file = path.join(entry.parentPath, entry.name);
+    const longest = longestSide(readFileSync(file, 'utf8'));
+    if (longest > 500) {
+      found.push(
+        `${path.relative(root, file)}: a triangle side spans ${Math.round(longest)} units. TTS warns above 500.`
+      );
+    }
+  }
+  return found;
+}
+
 if (import.meta.main) {
   rmSync(objStamp, { force: true });
   rmSync(objRoot, { recursive: true, force: true });
@@ -158,6 +203,7 @@ if (import.meta.main) {
     }
   }
 
+  failures.push(...largeTriangles(objRoot));
   if (failures.length > 0) {
     console.error(failures.join('\n'));
     console.error(`\n${failures.length} obj generation failure(s)`);

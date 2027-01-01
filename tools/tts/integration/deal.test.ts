@@ -290,7 +290,7 @@ test('another player can accept the middle offer without disturbing other trades
 test('another player can complete a reciprocal crest drop', () => {
   deal();
   s.flush();
-  for (const color of ['Red', 'Orange']) {
+  for (const color of ['Red', 'Orange'] as const) {
     s.game.Player[color].seated = true;
     s.game.onPlayerChangeColor(color);
   }

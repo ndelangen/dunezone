@@ -41,8 +41,8 @@ test('one continuous fan spans exactly one sector and ends under the brass lip',
   expect(stormArt.radius).toBeLessThan(15.04);
   for (let i = 0; i < pos.count; i++) {
     expect(sector.geometry.getAttribute('normal').getY(i)).toBeCloseTo(1);
-    const x = -pos.getX(i) / 100;
-    const z = pos.getZ(i) / 100;
+    const x = -pos.getX(i) / 10;
+    const z = pos.getZ(i) / 10;
     if (i % 3 === 0) {
       expect(Math.hypot(x, z)).toBe(0);
     } else {
@@ -59,7 +59,7 @@ test('the original storm print stays flat and its wind symbol matches the movabl
   const pos = marker.geometry.getAttribute('position');
   const uv = marker.geometry.getAttribute('uv');
   expect(pos.count).toBe(6);
-  const corner = (i: number) => new Vector3(-pos.getX(i), pos.getY(i), pos.getZ(i)).multiplyScalar(0.01);
+  const corner = (i: number) => new Vector3(-pos.getX(i), pos.getY(i), pos.getZ(i)).multiplyScalar(0.1);
   const origin = corner(0);
   const across = corner(1).sub(origin);
   const up = corner(5).sub(origin);

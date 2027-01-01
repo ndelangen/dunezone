@@ -92,7 +92,9 @@ test('a reload waits for both piles, then for the merged draw', () => {
     const unsteady = r.at(slot)!;
     unsteady.spawning = true;
     unsteady.resting = true;
+    const previousHandler = t.g.onChat;
     t.reload(() => {
+      expect(t.g.onChat).toBe(previousHandler);
       const size = unsteady.getQuantity();
       t.s.wait(() => {
         expect(unsteady.isDestroyed()).toBe(false);

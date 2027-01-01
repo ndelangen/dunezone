@@ -85,7 +85,7 @@ function phaseTitle(phase: Phase) {
   if (phase.before !== undefined || !useId) {
     return title;
   }
-  const words = clean(phase.id).split('-').join(' ');
+  const words = clean(phase.id).replaceAll('-', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

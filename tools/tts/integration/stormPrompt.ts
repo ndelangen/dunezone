@@ -1,12 +1,13 @@
+import { DOMParser } from 'linkedom';
+import { expect } from 'vite-plus/test';
+
+import type { Data } from './fakeTable';
 /*
  * The opening storm's private number steppers on a four-seat table, ported from the FIXTURE in
  * test-first-storm.py. The storm marker and the medallion are stand-ins that record what the
  * prompt asks of them. With prompts, the UI also records its fades, as test-prompt.py did.
  */
-import { DOMParser } from 'linkedom';
-import { expect } from 'vite-plus/test';
-
-import type { Data } from './fakeTable';
+import { playState } from './fixtures';
 import { createTestSession } from './session';
 
 export const byText = (a: unknown, b: unknown) => String(a).localeCompare(String(b));
@@ -25,7 +26,7 @@ export function createStormTable({ prompts = false } = {}) {
     g,
     play: {} as Data,
     descriptions: [] as string[],
-    messages: [] as { message: string; color: string }[],
+    messages: [] as { message: string; color: PlayerColor | 'all' }[],
     holds: [] as boolean[],
     distances: [] as number[],
     finished: 0,
@@ -74,7 +75,7 @@ export function createStormTable({ prompts = false } = {}) {
           throw new Error('Expected a number stepper');
         };
       }
-      g.printToColor = (message: string, color: string) => t.messages.push({ message, color });
+      g.printToColor = (message: string, color: PlayerColor) => t.messages.push({ message, color });
       g.printToAll = (message: string) => t.messages.push({ message, color: 'all' });
       t.medal = {
         isDestroyed: () => false,
@@ -142,8 +143,8 @@ export function createStormTable({ prompts = false } = {}) {
       };
     },
     start() {
-      s.session().session.state.play = t.play as never;
-      m().FirstStorm.start(t.play, t.medal, () => {
+      s.session().session.state.play = playState(t.play);
+      m().FirstStorm.start(playState(t.play), t.medal as GObject, () => {
         t.finished += 1;
         t.play.opening.index += 1;
       });
@@ -153,11 +154,14 @@ export function createStormTable({ prompts = false } = {}) {
       Object.assign(t.play, { auction: { lotStep: 1 }, phaseStep: 1 });
       m().BidJournal.update(t.play, {});
     },
-    history: (color: string, action = 'bidHistoryOpen') => m().BidJournal.click(t.play, color, action),
-    openOptions: (color: string) => m().BidModerator.open(t.play, color),
-    closeOptions: (color: string, id: string) => m().BidJournal.takeOption(t.play, color, id),
+    history: (color: PlayerColor, action = 'bidHistoryOpen') => m().BidJournal.click(t.play, color, action),
+    openOptions: (color: PlayerColor) => m().BidModerator.open(playState(t.play), color),
+    closeOptions: (color: PlayerColor, id: string) => m().BidJournal.takeOption(t.play, color, id),
     pay(open: boolean) {
-      const picker = { xml: '<Panel id="bidPayment" visibility="Orange" />', assets: [{ name: 'crest' }] };
+      const picker = {
+        xml: '<Panel id="bidPayment" visibility="Orange" />',
+        assets: [{ name: 'crest', url: 'crest.png' }],
+      };
       m().BidJournal.update(t.play, {}, open ? picker : undefined);
     },
     predict() {
@@ -185,11 +189,11 @@ export function createStormTable({ prompts = false } = {}) {
           ],
         },
       };
-      session.state.play = play as never;
-      m().Prediction.start(play);
+      session.state.play = playState(play);
+      m().Prediction.start(playState(play));
     },
-    reopen: (color: string) => m().FirstStorm.again(t.play, color),
-    changed: () => m().FirstStorm.changed(t.play),
+    reopen: (color: PlayerColor) => m().FirstStorm.again(playState(t.play), color),
+    changed: () => m().FirstStorm.changed(playState(t.play)),
 
     /* The panels as a player sees them, with each value the prompt updated in place. */
     panels() {
@@ -234,7 +238,7 @@ export function createStormTable({ prompts = false } = {}) {
         expect(values).toEqual([`stormValue_${color}`]);
       }
     },
-    draft(color: string) {
+    draft(color: PlayerColor) {
       const value = [...t.pad(color).querySelectorAll('Text')].find(
         (node) => node.getAttribute('id') === `stormValue_${color}`
       )!;
@@ -243,7 +247,7 @@ export function createStormTable({ prompts = false } = {}) {
     click(color: string, id: string) {
       g.chooseStormNumber(g.Player[color], '', id);
     },
-    adjust(color: string, value: number) {
+    adjust(color: PlayerColor, value: number) {
       const difference = value - t.draft(color);
       const button = t.buttons(color)[difference > 0 ? 'plus' : 'minus']!;
       for (let i = 0; i < Math.abs(difference); i += 1) {
@@ -251,7 +255,7 @@ export function createStormTable({ prompts = false } = {}) {
       }
       expect(t.draft(color)).toBe(value);
     },
-    choose(color: string, value: number) {
+    choose(color: PlayerColor, value: number) {
       t.adjust(color, value);
       t.click(color, t.buttons(color).confirm!);
     },

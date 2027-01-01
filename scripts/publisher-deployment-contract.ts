@@ -141,6 +141,42 @@ const TTS_PUBLIC_ID = /^[a-z0-9]{32}$/;
 type TtsRequest = (path: string, method?: string, timeout?: AbortSignal) => Promise<Response>;
 type TtsJson = (path: string) => Promise<JsonObject>;
 
+function catalogueExpression(value: string, origins: Set<string>) {
+  if (value === `"${APPLICATION_ORIGIN}${TTS_API}"`) {
+    return true;
+  }
+  const [origin, path, extra] = value.split('..').map((part) => part.trim());
+  return extra === undefined && path === `"${TTS_API}"` && origins.has(origin);
+}
+
+/* Check the build's address constants without running code from a download.
+ * The compiled smoke test independently checks the first actual request.
+ */
+function hasCatalogueAddress(script: string) {
+  const origins = new Set<string>();
+  for (const raw of script.split('\n')) {
+    const line = raw.trim();
+    const equal = line.indexOf('=');
+    if (equal < 1 || line.startsWith('--')) {
+      continue;
+    }
+    const name = line
+      .slice(0, equal)
+      .trim()
+      .replace(/^local\s+/, '');
+    const value = line.slice(equal + 1).trim();
+    if (name === 'api' || name === '____exports.api') {
+      return catalogueExpression(value, origins);
+    }
+    if (value === `"${APPLICATION_ORIGIN}"`) {
+      origins.add(name);
+    } else {
+      origins.delete(name);
+    }
+  }
+  return false;
+}
+
 function verifyStarterSave(downloaded: Buffer, expectedStarter: Uint8Array) {
   invariant(downloaded.equals(expectedStarter), 'The TTS download differs from the assembled release');
   const starter = object(JSON.parse(downloaded.toString('utf8')), TTS_DOWNLOAD);
@@ -151,13 +187,7 @@ function verifyStarterSave(downloaded: Buffer, expectedStarter: Uint8Array) {
   invariant(Array.isArray(pieces) && pieces.length === 1, fresh);
   invariant(pieces[0]?.Name === 'HandTrigger', fresh);
   const remote = 'The TTS starter must use the public catalogue and contain no local paths';
-  /* The compiled runtime may join the site and the API path at run time, so accept both as whole strings too. */
-  const script = typeof starter.LuaScript === 'string' ? starter.LuaScript : '';
-  invariant(
-    script.includes(APPLICATION_ORIGIN + TTS_API) ||
-      (script.includes(`"${APPLICATION_ORIGIN}"`) && script.includes(`"${TTS_API}"`)),
-    remote
-  );
+  invariant(typeof starter.LuaScript === 'string' && hasCatalogueAddress(starter.LuaScript), remote);
   invariant(
     !/file:\/\/|\/(?:Users|home|tmp)\/|\b[a-z]:\\\\|localhost|127\.0\.0\.1/i.test(JSON.stringify(starter)),
     remote

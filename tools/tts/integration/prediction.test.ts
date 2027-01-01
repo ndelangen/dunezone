@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { parseXml } from './auction';
 import { finishSetup } from './battle';
 import type { Data, FakeObject } from './fakeTable';
+import { tableObject } from './fixtures';
 import { createTestSession, responses, staticUrl } from './session';
 import type { TestSession } from './session';
 
@@ -75,7 +76,7 @@ function deal(count: number, leaders: number, paired = false, factionName?: stri
 }
 
 function seatPredictor() {
-  const seats = s.state().seats as string[];
+  const seats = s.state().seats as PlayerSeatColor[];
   const owner = seats[seats.length - 1];
   const player = s.game.Player[owner];
   player.seated = true;
@@ -223,7 +224,7 @@ test('a replacement cannot inherit or confirm the previous draft', () => {
 
 test('a disconnect clears an anonymous draft before the roster changes', () => {
   deal(2, 5);
-  const seats = s.state().seats as string[];
+  const seats = s.state().seats as PlayerSeatColor[];
   const owner = seats[seats.length - 1];
   const player = s.game.Player[owner];
   player.seated = true;
@@ -358,8 +359,8 @@ test('a slow mesh cannot cover the next predictor', () => {
     data: { Name: 'backgammon_piece_white', Transform: { posX: 0, posY: 1, posZ: 1 } },
   }) as FakeObject;
   const { Phase } = s.modules();
-  Phase.style(coin, { symbol: '/obj/emblem/atreides.obj', before: 'traitors' });
-  Phase.style(coin, { symbol: '/obj/emblem/bene-gesserit.obj', before: 'traitors' });
+  Phase.style(tableObject(coin), { symbol: '/obj/emblem/atreides.obj', before: 'traitors' });
+  Phase.style(tableObject(coin), { symbol: '/obj/emblem/bene-gesserit.obj', before: 'traitors' });
   s.flush();
   const faces = Object.values(coin.getAttachments()) as Data[];
   expect(faces.map((f) => f.gm_notes)).toEqual(['/obj/emblem/bene-gesserit.obj']);

@@ -82,6 +82,7 @@ function flush(duration)
     if stop then now = stop end
 end
 WebRequest = {get = function(url, callback)
+    firstRequest = firstRequest or url
     if url:find("https://dune.zone/published/files/resolve?", 1, true) == 1 then
         return callback({response_code=404})
     end
@@ -524,6 +525,9 @@ def test_save():
         assert (root / "media/vector" / f"{symbol}.svg").is_file(), symbol
 
     load(save.get("LuaScriptState", ""))
+    assert game.firstRequest == "https://dune.zone/api/tts/v1/catalogue.json?files=1", game.firstRequest
+    assert game.onChat("ordinary chat", game.Player.White) is None
+    assert game.onChat("!whisper private message", game.Player.White) is False
     assert json.loads(game.onSave())["stage"] == "welcome"
     names = offer_trade(game, check_relief)
     check_seat_changes(game, load, pending)

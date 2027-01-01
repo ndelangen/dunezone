@@ -1,11 +1,12 @@
+import { expect } from 'vite-plus/test';
+
+import type { FakeObject } from './fakeTable';
 /*
  * The two battle wheels parked at their private stations for a battle, ported from WheelPairTest
  * in test-wheel-pair.py. Both plans are on their wheels, so each side can ready and the pair can
  * launch to the two reveal spots.
  */
-import { expect } from 'vite-plus/test';
-
-import type { FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { createWheelTable, editable, frozenPiece } from './wheels';
 
 type Spot = { x: number; y: number; z: number };
@@ -87,10 +88,10 @@ export function createWheelPair() {
       expect(play().plans.Red).toBeUndefined();
     },
     ready() {
-      expect(Wheel().ready(play(), 'White', true)).toBe(true);
-      expect(Wheel().ready(play(), 'Red', true)).toBe(true);
+      expect(Wheel().ready(playState(play()), 'White', true)).toBe(true);
+      expect(Wheel().ready(playState(play()), 'Red', true)).toBe(true);
     },
-    launch: () => Wheel().launch(play(), 'White', 'Red', left, right) as boolean,
+    launch: () => Wheel().launch(playState(play()), 'White', 'Red', left, right) as boolean,
     stations() {
       expect(w.getPosition().z).toBe(whiteHome.z);
       expect(r.getPosition().x).toBe(redHome.x);

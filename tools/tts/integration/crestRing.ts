@@ -1,13 +1,14 @@
-/*
- * Faction crests on the brass ring, ported from CrestRing in test-ring.py. A table seats the
- * players, spawns their crests and the map, then starts the ring and the storm directly. A dealt
- * table instead runs a real draft and trade.
- */
 import { expect } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
+/*
+ * Faction crests on the brass ring, ported from CrestRing in test-ring.py. A table seats the
+ * players, spawns their crests and the map, then starts the ring and the storm directly. A dealt
+ * table instead runs a real draft and trade.
+ */
+import { playState, tableObject } from './fixtures';
 import { createTestSession, responses, staticUrl } from './session';
 
 export const spot = (index: number, radius = 16.5) => {
@@ -102,25 +103,26 @@ function createRingSession(fixtures?: Data) {
       if (saved) {
         play = JSON.parse(saved) as Data;
       }
-      m().Ring.start(play);
-      m().Storm.start(map, play);
+      m().Ring.start(playState(play));
+      m().Storm.start(tableObject(map!), playState(play));
       s.flush();
     },
-    drop(token: FakeObject, color: string) {
-      const [moved] = m().Ring.drop(token, play, color) as [boolean?];
+    drop(token: FakeObject, color: PlayerColor) {
+      const [moved] = m().Ring.drop(tableObject(token), playState(play), color) as [boolean?];
       if (moved) {
-        m().Storm.refresh(play);
+        m().Storm.refresh(playState(play));
       }
       s.flush();
     },
-    canFlip: (token: FakeObject, color: string) => m().Payments.tryRotate(token, color, 180, 0) as boolean,
+    canFlip: (token: FakeObject, color: PlayerColor) =>
+      m().Payments.tryRotate(tableObject(token), color, 180, 0) as boolean,
     setPhases(count: number) {
       play.phases = Array.from({ length: count }, () => ({
         id: 'storm',
         label: 'Storm',
         symbol: '/vector/icon/storrm_standalone.svg',
       }));
-      m().Phase.start(play);
+      m().Phase.start(playState(play));
       s.flush();
     },
     block: (x: number, z: number) =>
@@ -139,7 +141,7 @@ function createRingSession(fixtures?: Data) {
       g.onLoad(saved);
       s.flush();
     },
-    move(sector: number, radius = 16.5, seat = 1, color = 'White') {
+    move(sector: number, radius = 16.5, seat = 1, color: PlayerColor = 'White') {
       const [x, z] = spot(sector, radius);
       const piece = crest(seat);
       piece.setPosition({ x, y: 1, z });

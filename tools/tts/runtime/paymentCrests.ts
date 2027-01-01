@@ -28,12 +28,9 @@ function updateLine(line: string) {
 
 export function updateCrestText(text: string) {
   return text
-    .split('Turn to receive bribes or payments.')
-    .join(dropHint)
-    .split('During movement, flip when done.')
-    .join('During movement or battle, flip when done.')
-    .split('Drop on another crest to offer an alliance.')
-    .join(offerHint)
+    .replaceAll('Turn to receive bribes or payments.', dropHint)
+    .replaceAll('During movement, flip when done.', 'During movement or battle, flip when done.')
+    .replaceAll('Drop on another crest to offer an alliance.', offerHint)
     .split('\n')
     .map((line) => updateLine(line))
     .join('\n');

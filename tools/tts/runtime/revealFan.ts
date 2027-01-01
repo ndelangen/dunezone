@@ -34,8 +34,7 @@ function trigger(piece: GObject, enabled: boolean) {
 /* A collision may have imparted momentum before a saved fan loads. */
 function suspend(piece: GObject) {
   trigger(piece, true);
-  piece.setVelocity?.(vector(0, 0, 0));
-  piece.setAngularVelocity?.(vector(0, 0, 0));
+  motion.halt(piece);
 }
 
 function solid(piece: GObject) {

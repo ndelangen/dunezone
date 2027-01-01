@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { createCrestRing, dist, spot } from './crestRing';
 import type { CrestRingTable } from './crestRing';
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 
 let t: CrestRingTable;
 let marker: FakeObject;
@@ -32,7 +33,7 @@ afterEach(() => {
 });
 
 const storm = () => t.modules().Storm;
-const sectorAt = (p: Data) => t.modules().Ring.sectorAt(p) as number;
+const sectorAt = (p: Data) => t.modules().Ring.sectorAt({ x: p.x, z: p.z });
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 function start() {
@@ -43,11 +44,11 @@ function start() {
 
 test('every total commits at once and finishes after the landing', () => {
   start();
-  const play = t.play();
+  const play = playState(t.play());
   storm().hold(play, true);
   for (let distance = 0; distance <= 40; distance += 1) {
     play.storm = (5 * distance + 1) % 18;
-    storm().start(t.map(), play);
+    storm().start(tableObject(t.map()), play);
     const expected = structuredClone(play);
     expected.storm = mod(play.storm - distance, 18);
     expect(storm().spin(play, distance, done), String(distance)).toBe(true);
@@ -76,7 +77,7 @@ test('the marker tracks the wedge across two extra laps and slows to rest', () =
     const begin = wedge.getRotation().y;
     let previous = begin;
     const origin = { ...marker.getPosition() };
-    expect(storm().spin(t.play(), distance, done)).toBe(true);
+    expect(storm().spin(playState(t.play()), distance, done)).toBe(true);
     expect(marker.getLock()).toBe(true);
     expect(marker.interactable).toBeFalsy();
     const travel = [0];
@@ -109,7 +110,7 @@ test('the marker tracks the wedge across two extra laps and slows to rest', () =
 
 test('manual actions cannot interrupt the choices or the spin', () => {
   start();
-  const play = t.play();
+  const play = playState(t.play());
   storm().hold(play, true);
   for (const choosing of [true, false]) {
     if (!choosing) {
@@ -122,12 +123,12 @@ test('manual actions cannot interrupt the choices or the spin', () => {
     expect(marker.interactable).toBeFalsy();
     expect(storm().advance(play, 1)).toBeFalsy();
     expect(storm().place(play, 9)).toBeFalsy();
-    expect(storm().number(marker, 'White', 3, play)).toBe(true);
-    storm().rotate(marker, 180, 0, play);
+    expect(storm().number(tableObject(marker), 'White', 3, play)).toBe(true);
+    storm().rotate(tableObject(marker), 180, 0, play);
     if (choosing) {
       marker.setPosition({ x: 2, y: 1, z: 0 });
     }
-    storm().drop(marker, play);
+    storm().drop(tableObject(marker), play);
     t.s.flush();
     expect(play.storm).toBe(target);
     expect(sectorAt(marker.getPosition())).toBe(target);
@@ -143,11 +144,11 @@ test('manual actions cannot interrupt the choices or the spin', () => {
 });
 
 test('a spin waits for the pieces and rejects bad totals', () => {
-  const play = t.play();
+  const play = playState(t.play());
   expect(storm().spin(play, 2, done)).toBeFalsy();
   start();
   for (const distance of [-1, 41, 1.5, '20', undefined]) {
-    expect(storm().spin(play, distance, done), String(distance)).toBeFalsy();
+    expect(storm().spin(play, distance as number, done), String(distance)).toBeFalsy();
   }
   marker.held_by_color = 'White';
   expect(storm().spin(play, 2, done)).toBeFalsy();
@@ -164,20 +165,20 @@ test('a spin waits for the pieces and rejects bad totals', () => {
 });
 
 test('a late spawn and a mid-spin reload restore the lock and the target', () => {
-  storm().start(t.map(), t.play());
+  storm().start(tableObject(t.map()), playState(t.play()));
   t.play().opening = { steps: [{ kind: 'storm' }], index: 1 };
   t.s.flush();
   const piece = t.s.find('Storm');
   expect(piece.getLock()).toBe(true);
   expect(piece.interactable).toBeFalsy();
-  expect(storm().spin(t.play(), 12, done)).toBe(true);
+  expect(storm().spin(playState(t.play()), 12, done)).toBe(true);
   t.play().opening.spinning = true;
   t.s.flush(90);
   const saved = JSON.stringify(t.play());
   t.s.discardCallbacks();
   t.s.start();
   t.begin(saved);
-  const play = t.play();
+  const play = playState(t.play());
   expect(play.storm).toBe(11);
   expect(t.s.find('dz:storm').getRotation().y).toBe(220);
   expect(storm().spin(play, 12, done)).toBeFalsy();
@@ -185,7 +186,7 @@ test('a late spawn and a mid-spin reload restore the lock and the target', () =>
   expect(piece.interactable).toBeFalsy();
   expect(calls).toBe(0);
   play.opening.index = 2;
-  storm().start(t.map(), play);
+  storm().start(tableObject(t.map()), play);
   storm().hold(play, false);
   expect(piece.getLock()).toBe(true);
   play.opening.spinning = undefined;

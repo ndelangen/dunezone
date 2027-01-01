@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl, expectControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createOpeningTable } from './openingCards';
 import type { OpeningTable } from './openingCards';
 
@@ -45,12 +46,14 @@ function medallion() {
     symbol: '/vector/icon/shipment_disc.svg',
     ready: true,
   };
-  t.s.modules().Opening.start(play);
+  t.s.modules().Opening.start(playState(play));
   t.s.flush();
 }
 
-function gesture(flip: boolean, color = 'White') {
-  t.s.modules().Opening.rotate(t.s.find('dz:setup:coin'), flip, false, t.play, color, flip ? 0 : 15, 0);
+function gesture(flip: boolean, color: PlayerColor = 'White') {
+  t.s
+    .modules()
+    .Opening.rotate(tableObject(t.s.find('dz:setup:coin')), flip, false, playState(t.play), color, flip ? 0 : 15, 0);
 }
 
 function startTable(treachery = 3, fate?: number) {
@@ -66,7 +69,7 @@ afterEach(() => {
   t.s.uninstall();
 });
 
-function press(key: string, color = 'White', alt = false) {
+function press(key: string, color: PlayerColor = 'White', alt = false) {
   const tag = 'dz:opening:' + key;
   const piece = t.s.find(tag);
   if (key.startsWith('seat')) {
@@ -105,7 +108,7 @@ function expectMissing(key: string) {
   expect(present().has('dz:opening:' + key), key).toBe(false);
 }
 
-function resetTraitors(color = 'White') {
+function resetTraitors(color: PlayerColor = 'White') {
   t.s.find('dz:setup:coin').menu['Reset traitor deck']!(color);
   t.s.flush();
 }
@@ -193,7 +196,7 @@ test('a redo clears traitor counts and leaves skills and treachery alone', () =>
   const skills = [...t.hands.White, ...t.hands.Red];
   expect(skills).toHaveLength(4);
   press('deal');
-  t.g.onObjectDrop('White', t.hands.White.pop());
+  t.g.onObjectDrop('White', t.hands.White.pop()!);
   t.s.flush();
   expect(label(1)).toBe('1 returned\n1 kept');
   expect(label(2)).toBe('0 returned\n2 kept');
@@ -265,7 +268,7 @@ test("another player's withdrawal does not block the count", () => {
   card.held_by_color = 'White';
   t.g.onObjectPickUp('White', card);
   t.hands.White.shift();
-  t.g.onObjectDrop('Red', t.hands.Red.pop());
+  t.g.onObjectDrop('Red', t.hands.Red.pop()!);
   t.s.flush();
   expect(label(1)).toBe('0 returned\n2 kept');
   expect(label(2)).toBe('1 returned\n1 kept');
@@ -286,7 +289,7 @@ test('a reload hides old public totals before restoring private reports', () => 
 
 test('a deferred hand event cannot restore counts during treachery', () => {
   press('deal');
-  t.g.onObjectLeaveZone(t.left.zones[0], t.hands.White.pop());
+  t.g.onObjectLeaveZone(t.left.zones[0], t.hands.White.pop()!);
   t.play.opening.index = 2;
   rail();
   t.s.flush();

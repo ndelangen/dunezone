@@ -19,7 +19,7 @@ import {
 } from '../../src/shared/play/drafting';
 import type { DraftFaction } from '../../src/shared/play/drafting';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
-import type { TtsDraftFaction } from '../../src/shared/play/ttsDraft';
+import type { TtsCatalogue, TtsDraftFaction, TtsRules } from '../../src/shared/play/ttsDraft';
 import { rulebookEditionArtifactPath } from '../../src/shared/rulebooks/editionArtifacts';
 import { rulebookNameSchema, rulebookRevisionSchema } from '../../src/shared/rulebooks/metadata';
 import { matchUserImagePath, USER_IMAGE_DELIVERY_ORIGIN } from '../../src/shared/user-images/contract';
@@ -61,7 +61,7 @@ export async function ttsCatalogue(query: TtsQuery) {
     }
   }
   const phases = TABLE_PHASES.map(({ id, label, symbol }) => ({ id, label, symbol: canonicalVectorArtwork(symbol) }));
-  return { rulesets: entries, phases };
+  return { rulesets: entries, phases } satisfies TtsCatalogue;
 }
 
 const readyBook = z.object({
@@ -247,7 +247,7 @@ export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.
   const date = new Date(now);
   const factions = rows.map((row) => draftVariant(row, date));
   const slots = result.slots.filter(({ asset }) => asset.type === 'deck' || asset.type === 'bundle');
-  return { ...result, slots, factions };
+  return { ...result, slots, factions } satisfies TtsRules;
 }
 
 const fields = factionDefinitionWireSchema.shape.data.unwrap().shape;

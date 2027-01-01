@@ -1,9 +1,10 @@
 /* Ported from test-alliance-returns.py: when a stand returns home, changes partners or snaps to a plate. */
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createAllianceTable } from './alliances';
 import type { AllianceTable } from './alliances';
 import type { Data } from './fakeTable';
+import { collision } from './fixtures';
 
 let t: AllianceTable | undefined;
 
@@ -122,7 +123,7 @@ test('only a fresh drop can turn a collision into an alliance', () => {
   const a = table();
   const { s, g } = a;
   const stand = s.find('dz:alliance:1');
-  const contact = { collision_object: s.find('dz:alliance:2') };
+  const contact = collision(s.find('dz:alliance:2'));
   stand.registerCollisions = () => {
     stand.registered = true;
   };
@@ -137,7 +138,7 @@ test('only a fresh drop can turn a collision into an alliance', () => {
   expect(stand.registered).toBe(true);
   g.onObjectCollisionEnter(stand, contact);
   expect(stand.registered).toBe(false);
-  g.onObjectCollisionEnter(stand, { collision_object: s.find('dz:alliance:3') });
+  g.onObjectCollisionEnter(stand, collision(s.find('dz:alliance:3')));
   s.flush(610);
   a.expect([], [[1, 2, 1]]);
   a.expectDocked(1, 2);
@@ -242,9 +243,10 @@ test('a reload restarts the return for a stand that was dropped', () => {
   const stand = s.find('dz:alliance:1');
   s.dropOn(stand, s.find('dz:map'), 'White', 300);
   const saved = s.save();
-  /* Cancel the old session's queued callback. */
-  g.onObjectPickUp('White', stand);
+  const stale = vi.fn();
+  g.Wait.frames(stale, 1);
   a.reload(saved);
+  expect(stale).not.toHaveBeenCalled();
   expect(stand.getPosition().x).toBeCloseTo(s.find('dz:alliancePlate:1').getPosition().x, 7);
   expect(Object.keys(a.state().returning ?? {})).toEqual([]);
 });

@@ -56,7 +56,7 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2027-01-01',
-    title: 'Players and channels for videos',
+    title: 'Video channels, players and new TTS colors',
     changes: [
       {
         kind: 'new',
@@ -72,6 +72,11 @@ export const RELEASES: Release[] = [
         kind: 'improved',
         area: 'Site',
         text: 'Tag a video with any faction or Ruleset on the site, several at once, and pick its language from a hundred.',
+      },
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'You can now choose Navy, Pine, Mint, Tan, Sky and Plum for your faction in Tabletop Simulator.',
       },
       {
         kind: 'fixed',

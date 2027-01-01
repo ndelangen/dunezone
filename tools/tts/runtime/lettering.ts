@@ -164,7 +164,7 @@ export function createLettering({ letters, unicode, model, url, tint, board, onl
 
   function native(label: Label, height: number, face?: Face, origin?: Point) {
     const { text, x, z, fontSize } = nativeLabel(label, face, origin, unicode);
-    const safe = text.split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;');
+    const safe = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     return {
       Name: '3DText',
       Locked: true,

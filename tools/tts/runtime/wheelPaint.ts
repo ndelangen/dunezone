@@ -58,6 +58,13 @@ function wheelLabel(name: string, dial: Dial) {
 
 type Detail = Parameters<WheelServices['readout']['print']>[4];
 
+function costLabel(dial: Extract<Dial, { counts: number[] }>, detail: Detail) {
+  const paid = dial.payment?.status === 'paid';
+  const cost = (paid ? 'Paid ' : '') + dial.spice + (dial.bonus > 0 ? '  +' + dial.bonus : '');
+  const wide = cost.length > 2;
+  return detail(wide ? 118 : 101, 69, cost, wide ? 43 : 83, paid ? '#08584F' : undefined);
+}
+
 function adjustments(object: GObject, dial: Dial, detail: Detail) {
   let ink = '';
   if (dial.strength !== undefined && dial.value !== dial.strength) {
@@ -66,12 +73,7 @@ function adjustments(object: GObject, dial: Dial, detail: Detail) {
     ink += detail(-82, 68, text, text.length > 4 ? 52 : 73);
   }
   if (dial.counts && !object.getGMNotes().endsWith(':basic')) {
-    const paid = dial.payment?.status === 'paid';
-    let cost = (paid ? 'Paid ' : '') + dial.spice;
-    if (dial.bonus > 0) {
-      cost += '  +' + dial.bonus;
-    }
-    ink += detail(cost.length > 2 ? 118 : 101, 69, cost, cost.length > 2 ? 43 : 83, paid ? '#08584F' : undefined);
+    ink += costLabel(dial, detail);
   }
   return ink;
 }

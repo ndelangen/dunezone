@@ -69,7 +69,7 @@ function reload() {
   t.load(saved);
 }
 
-function dial(index: number, count = 1, owner = 'White') {
+function dial(index: number, count = 1, owner: PlayerColor = 'White') {
   expect(t.g.onObjectNumberTyped(t.s.find(`dz:dial:${owner}:${index}`), owner, count)).toBe(true);
 }
 

@@ -19,7 +19,7 @@ let s: TestSession;
 let occupied: number;
 let positions: { x: number; z: number }[];
 /* Each color change TTS was asked for, and how the test answers them, counted from one. */
-let attempts: [string, string][];
+let attempts: [string, PlayerSeatColor][];
 let refuse: Record<number, Refusal>;
 let deferred: Record<number, () => void>;
 let rig: { delay: number; silent: boolean; saveDuringMove: boolean; inFlight?: string };
@@ -81,7 +81,7 @@ function table(preferences: (Data | string)[], seated?: number, delay = 0) {
         throw new Error(`The camera of ${color} moved.`);
       }
     };
-    p.changeColor = (destination: string) => {
+    p.changeColor = (destination: PlayerSeatColor) => {
       const target = game.Player[destination];
       attempts.push([color, destination]);
       if (!(p.seated && hand(color) && hand(destination) && !target.seated)) {
@@ -171,7 +171,7 @@ function state() {
   return JSON.parse(saved) as Data;
 }
 
-const seats = () => state().seats as string[];
+const seats = () => state().seats as PlayerSeatColor[];
 const readySeats = () => new Set((state().picks as Data[]).filter((p) => p.ready).map((p) => p.seat as number));
 const text = (key: string) => s.find(`dz:swap:${key}`).data.Text.Text as string;
 const privateColors = () =>
@@ -359,7 +359,7 @@ test('start names the last unready seat and keeps the count', () => {
 test('hotseat focus preserves the ready crests of anonymous occupants', () => {
   deal([{}, {}]);
   const game = g();
-  ['White', 'Red'].forEach((color, i) => {
+  (['White', 'Red'] as const).forEach((color, i) => {
     game.Player[color].steam_id = undefined;
     game.onPlayerChangeColor(color);
     s.rotate(s.find(`dz:swap:crest:${i + 1}`), 0, true, color, 24);

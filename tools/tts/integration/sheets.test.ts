@@ -179,10 +179,10 @@ test.each([
 });
 
 function privateReader(seat = 1) {
-  const pose = { at: [0, 1, 0], scale: 1, yaw: 0 };
+  const pose = { at: [0, 1, 0] as VectorTuple, scale: 1, yaw: 0 };
   table()
     .modules()
-    .Sheets.show(`shield:${seat}`, { ...variants[0] }, 'White', pose);
+    .Sheets.show(`shield:${seat}`, { ...variants[0], name: variants[0]!.name }, 'White', pose);
 }
 
 test.each([true, false])(
