@@ -123,6 +123,8 @@ export function createTestSession(
   const unicode = (unit: string) => unit.codePointAt(0) ?? 0;
 
   let current: ReturnType<typeof createSession> | undefined;
+  /* A test can replace Lua's math.random, as the Python probes did, for the sessions that follow. */
+  let random: (low?: number, high?: number) => number = table.random;
 
   /* Runs the script again, as a reload does. The caller then decides when onLoad runs. */
   function start() {
@@ -131,9 +133,11 @@ export function createTestSession(
     forgetFlights();
     forgetPanels();
     const before = new Set(Object.keys(g));
-    current = createSession({ ...sessionOptions(), unicode, math: { random: table.random } } as Parameters<
-      typeof createSession
-    >[0]);
+    current = createSession({
+      ...sessionOptions(),
+      unicode,
+      math: { random: (low?: number, high?: number) => random(low, high) },
+    } as Parameters<typeof createSession>[0]);
     table.rememberHandlers(Object.keys(g).filter((key) => !before.has(key)));
     return current;
   }
@@ -161,6 +165,10 @@ export function createTestSession(
     },
     /* The running session's modules by their probe names. */
     modules: () => bindings(current!),
+    /* Replaces math.random for the running session and any reload, until the table is uninstalled. */
+    useRandom(next: (low?: number, high?: number) => number) {
+      random = next;
+    },
     save: () => g.onSave() as string,
     state: () => JSON.parse(g.onSave() as string) as Data,
   };
