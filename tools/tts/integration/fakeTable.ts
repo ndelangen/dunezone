@@ -583,6 +583,10 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
     addHotkey: undefined,
     Global: undefined,
     Time: undefined,
+    /* The tts-types const enums the runtime reads, which TypeScriptToLua inlines when it compiles. */
+    Alignment: { Automatic: 1, Left: 2, Center: 3, Right: 4, Justified: 5 },
+    TabAction: { None: 1 },
+    Validation: { None: 1 },
     /* TypeScriptToLua's language extensions, as they behave once compiled. */
     $multi: (...values: unknown[]) => values,
     LuaMap: Map,
