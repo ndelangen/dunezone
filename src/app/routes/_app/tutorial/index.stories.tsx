@@ -12,7 +12,7 @@ const meta = preview.meta({
   args: { path: '/tutorial' },
 });
 
-/** Every chapter as a tile, in rows by part; a built chapter's tile opens it, and one not yet built shows as coming soon. */
+/** Every chapter as a tile, in rows by part; a built chapter's tile opens it, and one not yet built shows as coming soon. The guide to Tabletop Simulator follows them. */
 export const Landing = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
@@ -22,7 +22,11 @@ export const Landing = meta.story({
     for (const part of TUTORIAL_PARTS) {
       await expect(page.getByRole('list', { name: part })).toBeVisible();
     }
-    await expect(page.getAllByRole('listitem')).toHaveLength(TUTORIAL_CHAPTERS.length);
+    await expect(page.getAllByRole('listitem')).toHaveLength(TUTORIAL_CHAPTERS.length + 1);
+    await expect(page.getByRole('link', { name: 'Dune in Tabletop Simulator' })).toHaveAttribute(
+      'href',
+      '/tutorial/tabletop-simulator'
+    );
     const built = TUTORIAL_CHAPTERS.filter((chapter) => chapter.slug in CHAPTER_SCRIPTS).length;
     await expect(page.queryAllByText('Coming soon')).toHaveLength(TUTORIAL_CHAPTERS.length - built);
     await expect(page.getByRole('link', { name: 'Chapter 11: What goes where' })).toHaveAttribute(

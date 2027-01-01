@@ -30,7 +30,7 @@ export const Route = createFileRoute('/_app/tutorial/')({
   component: PlayTutorials,
 });
 
-const ROWS: readonly CatalogueRow[] = TUTORIAL_PARTS.map((part) => ({
+const CHAPTER_ROWS: readonly CatalogueRow[] = TUTORIAL_PARTS.map((part) => ({
   part,
   tiles: TUTORIAL_CHAPTERS.filter((chapter) => chapter.part === part).map((chapter) => ({
     ...chapter,
@@ -40,6 +40,23 @@ const ROWS: readonly CatalogueRow[] = TUTORIAL_PARTS.map((part) => ({
       : undefined,
   })),
 }));
+
+/* The chapters teach our own table; the guide to Tabletop Simulator follows them in a row of its own. */
+const ROWS: readonly CatalogueRow[] = [
+  ...CHAPTER_ROWS,
+  {
+    part: 'In Tabletop Simulator',
+    tiles: [
+      {
+        slug: 'tabletop-simulator',
+        title: 'Dune in Tabletop Simulator',
+        goal: 'Get it on Steam, join a table or host your own',
+        art: '/tutorial/tabletop-simulator/rulesets.webp',
+        link: { to: '/tutorial/tabletop-simulator' },
+      },
+    ],
+  },
+];
 
 function PlayTutorials() {
   return (
