@@ -205,16 +205,18 @@ function ChannelsPage() {
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
-        <PageTitle
-          title="Dune board game channels"
-          breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
-          lede="People to subscribe to on YouTube and Twitch."
-          action={
-            <CallToAction renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}>
-              Add a channel
-            </CallToAction>
-          }
-        />
+        <Stack gap="md" miw={0} align="center" ta="center">
+          <PageTitle
+            title="Dune board game channels"
+            breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
+            lede="People to subscribe to on YouTube and Twitch."
+            action={
+              <CallToAction renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}>
+                Add a channel
+              </CallToAction>
+            }
+          />
+        </Stack>
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">

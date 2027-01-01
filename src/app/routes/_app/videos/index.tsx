@@ -386,12 +386,14 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
-        <PageTitle
-          title={category.title}
-          breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
-          lede={category.about}
-          action={<HeaderActions />}
-        />
+        <Stack gap="md" miw={0} align="center" ta="center">
+          <PageTitle
+            title={category.title}
+            breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
+            lede={category.about}
+            action={<HeaderActions />}
+          />
+        </Stack>
       </PageLayout.Header>
       <PageLayout.Toolbar>
         <CategoryToolbar refine={refine} set={set} languages={languages} />
