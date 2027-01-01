@@ -149,7 +149,8 @@ behaviour on PRs. Install it only on `ndelangen/dunezone` and keep the free plan
 scan quota live in [Socket](https://socket.dev/dashboard).
 
 The Renovate GitHub app reads [`renovate.json`](../../renovate.json). Routine updates run on Monday
-before 07:00 in Amsterdam, after a three-day release delay that matches Bun's `minimumReleaseAge`.
+before 07:00 in Amsterdam, after a three-day release delay that matches Bun's `minimumReleaseAge`. Our own
+`storybook-addon-convex` is exempt from both delays, because Storybook's tests check each release.
 One routine update PR stays open, with at most one created per hour. Security fixes have a separate
 one-PR budget and form one group. Every other update, majors included, arrives in one weekly "All
 dependencies" PR, except for these approval groups, which wait on the Dependency Dashboard:
