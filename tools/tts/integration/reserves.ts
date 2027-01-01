@@ -9,6 +9,16 @@ import type { Data, FakeObject } from './fakeTable';
 import { playState, tableObject } from './fixtures';
 import { createTestSession } from './session';
 
+type ReserveSetup = {
+  count: number;
+  seat: number;
+  kinds: number;
+  amount: number;
+  star?: string;
+  hue?: string;
+  planet?: boolean;
+};
+
 export type ReserveTable = ReturnType<typeof createReserveTable>;
 
 export function createReserveTable() {
@@ -76,6 +86,16 @@ export function createReserveTable() {
   type Draw = { index: number; unit: FakeObject };
   let draws: Draw[] = [];
 
+  function checkReserveDraw(params: Data) {
+    if (params.smooth || !Number.isInteger(params.index) || params.guid) {
+      throw new Error('A reserve draw takes an index and no smooth move.');
+    }
+    const last = draws.at(-1);
+    if (last && last.index <= params.index) {
+      throw new Error('Draws must run from the last index down.');
+    }
+  }
+
   /*
    * Fresh entries have no usable GUID. Deliberately return the entries in reverse order, so only a
    * draw using their actual indices can pass.
@@ -92,13 +112,7 @@ export function createReserveTable() {
     bag.getObjects = () => entries.map((entry, i) => ({ guid: '', index: i, gm_notes: entry.GMNotes })).reverse();
     draws = [];
     bag.takeObject = (params: Data) => {
-      if (params.smooth || params.index === undefined || params.guid) {
-        throw new Error('A reserve draw takes an index and no smooth move.');
-      }
-      const last = draws.at(-1);
-      if (last && !(last.index > params.index)) {
-        throw new Error('Draws must run from the last index down.');
-      }
+      checkReserveDraw(params);
       const unit = spawn(entries.splice(params.index, 1)[0]!);
       unit.setPosition(params.position);
       unit.setRotation(params.rotation);
@@ -282,7 +296,7 @@ export function createReserveTable() {
       s.flush(duration);
     },
     color: undefined as PlayerColor | undefined,
-    plates(count: number, seat: number, kinds: number, amount: number, star?: string, hue?: string, planet?: boolean) {
+    plates({ count, seat, kinds, amount, star, hue, planet }: ReserveSetup) {
       for (const object of s.objects()) {
         object.destruct();
       }
