@@ -12,7 +12,7 @@
   min-width: 0;
 }
 
-/* The newest video: picture and words side by side, stacked where there is no room for both. */
+/* The most recently recorded video: picture and words side by side, stacked where there is no room for both. */
 .featured {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -56,13 +56,14 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2027-01-01',
-    title: 'Tidier video filters',
+    title: 'Tidier video lists',
     changes: [
       {
         kind: 'fixed',
         area: 'Site',
         text: 'The order and language menus on the video pages no longer have doubled borders.',
       },
+      { kind: 'improved', area: 'Site', text: 'Videos are listed by recording date, the most recent first.' },
     ],
   },
   {
