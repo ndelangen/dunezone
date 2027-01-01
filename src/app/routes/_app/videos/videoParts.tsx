@@ -12,7 +12,7 @@ import { Clock, Flag, GraduationCap, Hourglass, Languages, Megaphone, Microscope
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import type { Video } from '@db/videos';
+import type { Video, VideoFactionTag } from '@db/videos';
 import { Token } from '@game/assets/faction/token/Token';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
@@ -144,15 +144,15 @@ const smallTexture = (background: FactionTokenData['background']): FactionTokenD
 export function FactionTokens({
   factions,
   size = 'sm',
-}: Readonly<{ factions: readonly string[]; size?: 'sm' | 'md' }>) {
+}: Readonly<{ factions: readonly VideoFactionTag[]; size?: 'sm' | 'md' }>) {
   return (
     <span className={styles.tokens} data-size={size} role="list" aria-label="Factions at the table">
-      {factions.map((name) => {
-        const faction = BASE_FACTION_TOKENS.find((entry) => entry.name === name);
-        return faction ? (
-          <Tooltip key={name} label={name} withArrow>
+      {factions.map(({ id, name, token }) => {
+        const drawn = token ?? BASE_FACTION_TOKENS.find((entry) => entry.name === name)?.token;
+        return drawn ? (
+          <Tooltip key={id} label={name} withArrow>
             <span className={styles.token} role="listitem" aria-label={name}>
-              <Token {...faction.token} background={smallTexture(faction.token.background)} />
+              <Token {...drawn} background={smallTexture(drawn.background)} />
             </span>
           </Tooltip>
         ) : null;
@@ -195,7 +195,7 @@ export function VideoTile({
             </WatchLink>
           </Text>
           <VideoByline video={video} />
-          {tokens && video.factions.length > 0 ? <FactionTokens factions={video.factions} /> : null}
+          {tokens && video.factionTags.length > 0 ? <FactionTokens factions={video.factionTags} /> : null}
         </div>
       </div>
     </Surface>
@@ -217,31 +217,20 @@ function RowMarks({ video, category, review }: Readonly<{ video: Video; category
 }
 
 /**
- * A video as a row: a small picture beside its title, summary and byline, and the whole row opens it.
- * `plain` draws it without a pane of its own, for a row inside a pane.
+ * A video as a row of a list inside a pane: a small picture beside its title, summary and byline, and the whole row opens it.
+ * The row paints no pane or frame of its own, so its picture lines up with whatever stands above it.
  * `review` shows whether an admin has looked;
  * the admin's own queue turns it off because it says so itself.
  */
 export function VideoRow({
   video,
-  plain = false,
   summary = true,
   mark = true,
   review = true,
-  tokens = false,
-  current = false,
-}: Readonly<{
-  video: Video;
-  plain?: boolean;
-  summary?: boolean;
-  mark?: boolean;
-  review?: boolean;
-  tokens?: boolean;
-  current?: boolean;
-}>) {
+}: Readonly<{ video: Video; summary?: boolean; mark?: boolean; review?: boolean }>) {
   const titleId = useId();
-  const content = (
-    <>
+  return (
+    <article className={styles.row} aria-labelledby={titleId}>
       <div className={styles.rowFrame}>
         <VideoFrame video={video} />
       </div>
@@ -258,22 +247,8 @@ export function VideoRow({
           </Text>
         ) : null}
         <VideoByline video={video} />
-        {tokens && video.factions.length > 0 ? <FactionTokens factions={video.factions} /> : null}
       </div>
-    </>
-  );
-  return plain ? (
-    <article
-      className={clsx(styles.row, styles.plainRow)}
-      aria-labelledby={titleId}
-      data-current={current || undefined}
-    >
-      {content}
     </article>
-  ) : (
-    <Surface as="article" padding="sm" className={styles.row} aria-labelledby={titleId}>
-      {content}
-    </Surface>
   );
 }
 

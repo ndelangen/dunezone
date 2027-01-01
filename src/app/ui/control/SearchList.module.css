@@ -1,4 +1,4 @@
-/* The search for a faction to seat: a field, then a row per faction, a thumb's height each on a phone. */
+/* A search over things to pick: a field, then a row per thing, a thumb's height each on a phone. */
 
 .search {
   display: flex;
@@ -16,13 +16,18 @@
 
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-xs);
   align-items: center;
   width: 100%;
   min-height: 36px;
-  padding-inline: var(--space-xs);
+  /* The field's own inset, so a row's picture or name stands under what the field holds. */
+  padding-inline: var(--space-sm);
   border-radius: 6px;
+}
+
+.row[data-figure="true"] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .row[data-touch="true"] {
@@ -39,7 +44,7 @@
   cursor: default;
 }
 
-/* A sibling of a seated variant is out of the table's reach, as a drafted variant's sibling is in the drafting panel. */
+/* A row that cannot be picked now, and says why under its name. */
 .rowOut {
   opacity: 0.6;
 }
@@ -50,7 +55,7 @@
   white-space: nowrap;
 }
 
-/* A name with its variant wraps, so the variant that tells two rows apart is never cut. */
+/* A name that needs all its words to tell two rows apart wraps rather than being cut. */
 .nameWrapping {
   padding-block: var(--space-xs);
   overflow-wrap: anywhere;

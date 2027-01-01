@@ -9,6 +9,7 @@ import { api } from '../../../convex/_generated/api';
 /** A video as every page draws it: where it plays, what it is about, and whether an admin has looked. */
 export type Video = NonNullable<FunctionReturnType<typeof api.videos.watch>>['video'];
 export type VideoPage = NonNullable<FunctionReturnType<typeof api.videos.watch>>;
+export type VideoFactionTag = Video['factionTags'][number];
 export type VideoPoster = VideoPage['postedBy'];
 
 /** The videos page: the newest video and a shelf per category. */

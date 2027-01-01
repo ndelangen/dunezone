@@ -458,3 +458,8 @@ export function useRulesetsOwnedForGroupAssign() {
   const liveData = useQuery(api.rulesets.listOwnedForGroupAssign, {});
   return toLiveQueryResult(liveData);
 }
+
+/** Every live ruleset by name, for a picker that searches them as the reader types. */
+export function useRulesetChoices() {
+  return toLiveQueryResult(useLiveQuery(api.rulesets.choices, {}));
+}

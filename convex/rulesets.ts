@@ -222,6 +222,22 @@ export const catalogue = publicQuery({
   },
 });
 
+/* Far more rulesets than the catalogue holds, so the answer stays inside a query's reads. */
+const RULESET_CHOICES_LIMIT = 200;
+
+/** Every live ruleset by name, for a picker that searches them as the reader types. */
+export const choices = publicQuery({
+  args: {},
+  returns: v.array(v.object({ id: v.id('rulesets'), name: v.string() })),
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query('rulesets')
+      .withIndex('by_deleted_name', (q) => q.eq('is_deleted', false))
+      .take(RULESET_CHOICES_LIMIT);
+    return rows.map(({ _id, name }) => ({ id: _id, name }));
+  },
+});
+
 /* Three rulesets with two full decks each need at most 3,000 card lookups, leaving room for boards and skins. */
 const PLAY_CATALOGUE_PAGE_SIZE = 3;
 

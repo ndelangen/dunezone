@@ -138,8 +138,8 @@ test('a suggestion shows at once and lands on the video only when an admin accep
   await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'French' });
   const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
   expect(page?.suggested).toEqual([
-    { kind: 'faction', value: 'Emperor' },
-    { kind: 'language', value: 'French' },
+    { kind: 'faction', value: 'Emperor', id: 'Emperor' },
+    { kind: 'language', value: 'French', id: 'French' },
   ]);
   expect(page?.video.factions).toEqual(['Fremen']);
 
@@ -363,4 +363,58 @@ test('flags that arrive together share one later try of the email', async () => 
   const { t } = await posted();
   expect(await t.mutation(internal.videos.admitAlertRetry, {})).toBe(true);
   expect(await t.mutation(internal.videos.admitAlertRetry, {})).toBe(false);
+});
+
+test('several factions are suggested at once, all of them or none', async () => {
+  const { t, viewer, videoId } = await posted();
+  const suggest = (value: string[]) => viewer.mutation(api.videos.suggest, { videoId, kind: 'faction', value });
+  await suggest(['Emperor', 'Fremen', 'Harkonnen', 'Emperor']);
+  await suggest(['Harkonnen', 'Atreides']);
+  const suggested = async () =>
+    (await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.suggested.map(({ value }) => value);
+  expect(await suggested()).toEqual(['Emperor', 'Harkonnen', 'Atreides']);
+  await expect(suggest([])).rejects.toThrow('Pick');
+  await expect(suggest(['Not a faction'])).rejects.toThrow('list');
+  await t.run(async (ctx) => {
+    const { posted_by } = (await ctx.db.get('videos', videoId))!;
+    for (let nth = 0; nth < 16; nth += 1) {
+      const waiting = { video_id: videoId, suggested_by: posted_by, created_at: 1 };
+      await ctx.db.insert('video_suggestions', { ...waiting, kind: 'ruleset', value: `Gone ${nth}` });
+    }
+  });
+  await expect(suggest(['Bene Gesserit', 'Spacing Guild'])).rejects.toThrow(/enough suggestions/);
+  expect(await suggested()).toEqual(['Emperor', 'Harkonnen', 'Atreides']);
+});
+
+test('a Ruleset tag is a live Ruleset, one of the first names, or Other', async () => {
+  const { t, viewer, poster, videoId } = await posted();
+  const [gf9, retired] = await t.run(async (ctx) => {
+    const { posted_by } = (await ctx.db.get('videos', videoId))!;
+    const ruleset = (name: string, slug: string, is_deleted: boolean) =>
+      ctx.db.insert('rulesets', {
+        name,
+        slug,
+        about: '',
+        created_at: '',
+        updated_at: '',
+        owner_id: posted_by,
+        group_id: null,
+        is_deleted,
+      });
+    return [await ruleset('GF9 classic', 'gf9', false), await ruleset('Retired', 'retired', true)];
+  });
+  const tags = async () => (await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.rulesetTags;
+  /* The video was posted with the name alone, and follows the Ruleset now at that address. */
+  expect(await tags()).toEqual([{ id: gf9, name: 'GF9 classic' }]);
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'ruleset', value: [gf9, 'KISS', 'Other', retired] });
+  const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
+  expect(page?.suggested.map(({ value }) => value)).toEqual(['KISS', 'Other']);
+  expect((await t.query(api.rulesets.choices, {})).map(({ name }) => name)).toEqual(['GF9 classic']);
+  await poster.mutation(api.videos.post, {
+    ...details,
+    link: 'https://youtu.be/hiofWvad3vQ',
+    rulesets: [gf9, 'GF9', retired],
+  });
+  const second = await t.query(api.videos.watch, { sourceId: 'hiofWvad3vQ' });
+  expect(second?.video.rulesets).toEqual(['GF9 classic']);
 });
