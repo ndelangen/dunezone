@@ -23,7 +23,7 @@ const meta = preview.meta({
   },
 });
 
-/** A section per kind of video, each channel a tile with its own profile. */
+/** The channels devoted to the board game as profiles, the others as plain links by what they make. */
 export const ByWhatTheyMake = meta.story({ args: { path: '/videos/channels' } });
 
 export const ByWhatTheyMakePhone = meta.story({

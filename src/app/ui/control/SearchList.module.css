@@ -14,6 +14,11 @@
   margin-inline: calc(-1 * var(--list-inset));
 }
 
+/* The field brings its own air, so where it comes first it takes back the gap above it and stands midway between the edge and its line. */
+.search:first-child {
+  margin-top: calc(-1 * var(--space-sm));
+}
+
 /* The field is a line to type on rather than a box: one hairline, brighter while typed in. */
 .field {
   display: flex;

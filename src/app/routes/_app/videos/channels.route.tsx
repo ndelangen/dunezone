@@ -4,24 +4,26 @@ import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { ChannelLink } from '@ui/content/ChannelLink';
+import { Eyebrow } from '@ui/content/Eyebrow';
 import { NameDisc } from '@ui/content/NameDisc';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { PageLayout } from '@ui/layout/PageLayout';
+import { EntityLinkList } from '@ui/list/EntityLinkList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { ExternalLink, Languages } from 'lucide-react';
 import { useId } from 'react';
 
 import { pageHead } from '@app/routes/pageTitle';
-import { CategoryIcon } from '@app/widgets/video/videoParts';
 import { CATEGORIES } from '@app/widgets/video/videoWords';
 
 import styles from './channels.module.css';
 import sample from './channels.sample.json';
 
 /*
- * Design round, 2027-01-01: people to subscribe to, grouped by what they make most, which is the grouping Norbert picked.
+ * Design round, 2027-01-01: people to subscribe to, the ones devoted to the board game as profiles and the rest as plain links, grouped by what they make.
  * The channels come from the starter videos and show their own public profile; who they belong to on Dune Zone is made up.
  */
 
@@ -39,15 +41,19 @@ type Channel = Readonly<{
   avatar: string;
   banner: string | null;
   about: string | null;
+  /** Most of what it posts is about the board game, so the next video probably is too. */
+  dedicated: boolean;
   person: { name: string; slug: string } | null;
 }>;
 
 const CHANNELS = sample as readonly Channel[];
 
-/* What else a channel makes, since its section already says what it makes most. */
-function alsoMakes({ makes }: Channel): string | null {
-  const others = makes.slice(1).map((id) => CATEGORIES.find((category) => category.id === id)?.label.toLowerCase());
-  return others.length === 0 ? null : `Also ${others.join(' and ')}`;
+const wordsFor = (id: VideoCategory) => CATEGORIES.find((category) => category.id === id)?.label.toLowerCase();
+
+/* "Analysis, plays and teachings": what a channel makes, most of it first. */
+function making({ makes }: Channel): string {
+  const words = new Intl.ListFormat('en-GB').format(makes.flatMap((id) => wordsFor(id) ?? []));
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 const picture = (id: string, size: string) => `https://yt3.googleusercontent.com/${id}=${size}`;
@@ -76,7 +82,6 @@ function ChannelStrip({ channel }: Readonly<{ channel: Channel }>) {
 /* A channel as its own profile: its strip, its picture standing over the edge, its name and its own words. The whole tile leads to it. */
 function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
   const nameId = useId();
-  const also = alsoMakes(channel);
   const foreign = channel.languages.filter((language) => language !== 'English');
   return (
     <Surface as="article" padding="none" className={styles.tile} aria-labelledby={nameId}>
@@ -95,11 +100,9 @@ function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
             {channel.about}
           </Text>
         ) : null}
-        {also ? (
-          <Text size="sm" c="dimmed">
-            {also}
-          </Text>
-        ) : null}
+        <Text size="sm" c="dimmed">
+          {making(channel)}
+        </Text>
         {foreign.length > 0 ? (
           <Group gap="xs">
             {foreign.map((language) => (
@@ -119,6 +122,34 @@ function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
   );
 }
 
+/* The channels that cover Dune now and then, as plain links under what they made about it. */
+function OtherChannels({ channels }: Readonly<{ channels: readonly Channel[] }>) {
+  return (
+    <Surface padding="md">
+      <div className={styles.kinds}>
+        {CATEGORIES.map(({ id, label }) => {
+          const made = channels.filter((channel) => channel.makes[0] === id);
+          return made.length === 0 ? null : (
+            <Stack key={id} gap="sm">
+              <Eyebrow>{label}</Eyebrow>
+              <EntityLinkList>
+                {made.map((channel) => (
+                  <ChannelLink
+                    key={channel.name}
+                    name={channel.name}
+                    href={channel.url}
+                    picture={picture(channel.avatar, 's88-c-k-c0x00ffffff-no-rj')}
+                  />
+                ))}
+              </EntityLinkList>
+            </Stack>
+          );
+        })}
+      </div>
+    </Surface>
+  );
+}
+
 function ChannelsPage() {
   return (
     <PageLayout>
@@ -131,18 +162,19 @@ function ChannelsPage() {
       </PageLayout.Header>
       <PageLayout.Content>
         <Stack gap="xl">
-          {CATEGORIES.map(({ id, label, about }) => {
-            const channels = CHANNELS.filter((channel) => channel.makes[0] === id);
-            return channels.length === 0 ? null : (
-              <Section key={id} title={label} help={about} icon={<CategoryIcon category={id} size={20} />}>
-                <TileGrid size="wide" aria-label={label}>
-                  {channels.map((channel) => (
-                    <ChannelTile key={channel.name} channel={channel} />
-                  ))}
-                </TileGrid>
-              </Section>
-            );
-          })}
+          <Section title="Devoted to Dune" help="Most of what these channels post is about the Dune board game.">
+            <TileGrid size="wide" aria-label="Devoted to Dune">
+              {CHANNELS.filter((channel) => channel.dedicated).map((channel) => (
+                <ChannelTile key={channel.name} channel={channel} />
+              ))}
+            </TileGrid>
+          </Section>
+          <Section
+            title="Also covered Dune"
+            help="These channels are about many games. Each has made at least one video about the Dune board game."
+          >
+            <OtherChannels channels={CHANNELS.filter((channel) => !channel.dedicated)} />
+          </Section>
         </Stack>
       </PageLayout.Content>
     </PageLayout>
