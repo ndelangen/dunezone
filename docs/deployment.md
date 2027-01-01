@@ -333,7 +333,7 @@ dispatch through the same action, which skips them when `main`'s tree already ha
 from the last daily run that checked this commit or from the pull request that merged as it when
 that merge was up to date and its diff reached the closure. A red daily run opens or extends one
 issue labelled `hosted-play-daily`.
-Every other verify job but `lint` (`test`, `generate_and_build`, `browser_checks`, `game_release`,
+Every other verify job but `lint` and `model_parity_compare`, which only diffs two lists, (`test`, `generate_and_build`, `browser_checks`, `game_release`,
 `publisher_release`, each story shard, each e2e shard and each `model_parity` system) reuses an earlier pass instead of skipping on a diff. Each one hashes the git blobs of the files it
 reads, as
 [`scripts/lib/ci-job-inputs.ts`](../scripts/lib/ci-job-inputs.ts) lists them, and its last step
