@@ -36,16 +36,16 @@ const step = (snapshot: () => GameSnapshot, captured: string | undefined, id: st
 /* An owner, bundle or deck with HMS in its name lists in the same search, so only the token's own row is HMS. */
 test('finding HMS waits for the token-pointer row to be picked, not a row named for it', () => {
   document.body.innerHTML = `<div data-panel="shared">
-    <div role="option" data-spawn-asset="bundle/hms-pack" data-combobox-active>HMS pack</div>
-    <div role="option" data-spawn-asset="token-pointer/hms">HMS</div>
+    <div role="option" data-row="bundle/hms-pack" aria-selected="true">HMS pack</div>
+    <div role="option" data-row="token-pointer/hms">HMS</div>
     <button aria-label="Add to the game box"></button>
   </div>`;
   const find = step(() => ({}) as GameSnapshot, undefined, 'find');
   expect(find.done(undefined as never, undefined as never)).toBe(false);
   const anchor = find.anchor.kind === 'page' ? find.anchor.element() : null;
-  expect(anchor?.getAttribute('data-spawn-asset')).toBe('token-pointer/hms');
-  document.querySelector('[data-spawn-asset="bundle/hms-pack"]')!.removeAttribute('data-combobox-active');
-  document.querySelector('[data-spawn-asset="token-pointer/hms"]')!.setAttribute('data-combobox-active', '');
+  expect(anchor?.getAttribute('data-row')).toBe('token-pointer/hms');
+  document.querySelector('[data-row="bundle/hms-pack"]')!.removeAttribute('aria-selected');
+  document.querySelector('[data-row="token-pointer/hms"]')!.setAttribute('aria-selected', 'true');
   expect(find.done(undefined as never, undefined as never)).toBe(true);
   document.querySelector('button')!.setAttribute('aria-disabled', 'true');
   expect(find.done(undefined as never, undefined as never)).toBe(false);

@@ -131,7 +131,7 @@ const LOAD = { timeout: 30_000 };
 async function pickFaction(page: Page, side: 'keep' | 'merge into it', search: string, row: string) {
   await userEvent.click(await page.findByRole('button', { name: `Choose faction to ${side}` }, LOAD));
   await userEvent.type(await page.findByRole('searchbox', { name: 'Search factions' }), search);
-  await userEvent.click(await page.findByRole('button', { name: row }, LOAD));
+  await userEvent.click(await page.findByRole('option', { name: row }, LOAD));
 }
 
 /** The admin keeps House Atreides and chooses the duplicate named `search`; the page then previews the merge. */

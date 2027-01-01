@@ -1,9 +1,9 @@
 import { expect, test } from 'vite-plus/test';
 
 import {
+  NAMED_VIDEO_FACTIONS,
+  NAMED_VIDEO_RULESETS,
   VIDEO_CATEGORIES,
-  VIDEO_FACTIONS,
-  VIDEO_RULESETS,
   VIDEO_SOURCES,
   parseVideoLink,
   videoPostSchema,
@@ -26,8 +26,8 @@ function checks(video: (typeof STARTER_VIDEOS)[number]): boolean[] {
     parsed?.source === video.source,
     parsed?.sourceId === video.sourceId,
     videoPostSchema.safeParse({ ...video, summary: video.note }).success,
-    within(VIDEO_RULESETS, video.rulesets),
-    within(VIDEO_FACTIONS, video.factions),
+    within(Object.keys(NAMED_VIDEO_RULESETS), video.rulesets),
+    within(Object.keys(NAMED_VIDEO_FACTIONS), video.factions),
   ];
 }
 

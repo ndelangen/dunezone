@@ -24,12 +24,15 @@ export const AddAFaction = meta.story({
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(canvas.getByRole('button', { name: 'Remove Emperor' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Add a faction' }));
-    await expect(await body.findByRole('button', { name: 'House Atreides is at the table' })).toBeDisabled();
+    await expect(await body.findByRole('option', { name: 'House Atreides is at the table' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     /* The table seats one variant per Faction, so the other variant of House Atreides cannot be added and says which is seated. */
-    const sibling = body.getByRole('button', { name: 'House Atreides · Dreamrules: Seated as Original' });
-    await expect(sibling).toBeDisabled();
+    const sibling = body.getByRole('option', { name: 'House Atreides · Dreamrules: Seated as Original' });
+    await expect(sibling).toHaveAttribute('aria-disabled', 'true');
     await expect(sibling).toHaveTextContent('Seated as Original');
-    await userEvent.click(body.getByRole('button', { name: 'Add Ixians' }));
+    await userEvent.click(body.getByRole('option', { name: 'Add Ixians' }));
     await expect(canvas.getByText('Ixians')).toBeVisible();
     await expect(canvas.queryByText('Emperor')).toBeNull();
     await expect(canvas.getAllByRole('button', { name: /^Remove (?!Dreamrules)/ })).toHaveLength(6);

@@ -1,9 +1,9 @@
 import { Divider, Group, Popover, Radio, Stack, Text, Tooltip } from '@mantine/core';
 import {
-  VIDEO_FACTIONS,
+  PLAYERS_CATEGORY,
   VIDEO_FLAG_REASONS,
   VIDEO_LANGUAGES,
-  VIDEO_RULESETS,
+  VIDEO_TAGS_MAX,
   videoSourceUrl,
 } from '@shared/videos/videos';
 import type { VideoSuggestionKind } from '@shared/videos/videos';
@@ -18,9 +18,10 @@ import { formatStableDate } from '@ui/content/dates';
 import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
 import { Pending } from '@ui/content/Pending';
+import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
+import { AssignOptions, AssignPopover, AssignSeveral } from '@ui/control/AssignPopover';
 import { ControlBlock } from '@ui/control/ControlBlock';
-import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { ChipList } from '@ui/list/ChipList';
@@ -29,16 +30,20 @@ import { Surface } from '@ui/surface';
 import { Card } from '@ui/surface/Card';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { CalendarDays, Clock, ExternalLink, Flag, Hourglass, Pencil, Plus, Send } from 'lucide-react';
-import { useState } from 'react';
-import type { ReactNode } from 'react';
+import { Fragment, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import { useFlagVideo, useSuggestVideoDetail, useVideoPage, useViewerFlaggedVideo, videoRefusal } from '@db/videos';
-import type { Video, VideoPage, VideoPoster } from '@db/videos';
+import type { Video, VideoFactionTag, VideoPage, VideoPoster } from '@db/videos';
 import { useViewerUserId } from '@app/db/viewerAccess';
+import { FactionsPicker } from '@app/pickers/FactionsPicker';
+import { PlayersPicker } from '@app/pickers/PlayersPicker';
+import { RulesetsPicker } from '@app/pickers/RulesetsPicker';
+import type { PickedTag, TagPicks } from '@app/pickers/tagPicks';
 import { pageHead } from '@app/routes/pageTitle';
+import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from '@app/widgets/video/videoParts';
+import { categoryOf, lengthOf, sourceName } from '@app/widgets/video/videoWords';
 
-import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from './videoParts';
-import { categoryOf, lengthOf, sourceName } from './videos';
 import styles from './watch.module.css';
 
 /*
@@ -58,19 +63,21 @@ export const Route = createFileRoute('/_app/videos/watch')({
 const SIGN_IN = 'Sign in to help';
 const PENDING = 'Suggested by a viewer.\nAn admin will review this.';
 
-type Tag = Readonly<{ name: string; pending: boolean }>;
+type Tag = Readonly<{ id: string; name: string; pending: boolean; figure?: ReactNode; link?: ReactNode }>;
 
 /* Spelled out rather than read off the hook below: a type that names a local function keeps that function, and the data module it calls, in the route definition every page loads. */
 type Edits = Readonly<{
   language: Tag;
   rulesets: readonly Tag[];
   factions: readonly Tag[];
+  players: readonly Tag[];
   flagged: boolean;
   flaggedByViewer: boolean;
   refusal: string | null;
-  correctLanguage: (value: string) => void;
-  addRuleset: (value: string) => void;
-  addFaction: (value: string) => void;
+  correctLanguage: (value: string) => Promise<void>;
+  addRulesets: (ids: string[]) => Promise<void>;
+  addFactions: (ids: string[]) => Promise<void>;
+  addPlayers: (ids: string[]) => Promise<void>;
   flag: (reason: string) => void;
 }>;
 
@@ -78,31 +85,39 @@ type Edits = Readonly<{
  * What the page shows of a video's language, Rulesets and factions, and the ways to change them.
  * A suggestion is saved at once and comes back from the backend marked as waiting, so everyone sees it, not only who made it.
  */
-function useVideoEdits({ video, suggested }: VideoPage): Edits {
+function useVideoEdits({ video, players, suggested }: VideoPage): Edits {
   const suggest = useSuggestVideoDetail();
   const flag = useFlagVideo();
   const mine = useViewerFlaggedVideo(video.sourceId);
   const [refusal, setRefusal] = useState<string | null>(null);
   const waiting = (kind: VideoSuggestionKind) => suggested.filter((entry) => entry.kind === kind);
-  const tags = (settled: readonly string[], kind: VideoSuggestionKind): Tag[] => [
-    ...settled.map((name) => ({ name, pending: false })),
-    ...waiting(kind).map(({ value }) => ({ name: value, pending: true })),
+  const tags = (settled: readonly Omit<Tag, 'pending'>[], kind: VideoSuggestionKind): Tag[] => [
+    ...settled.map((tag) => ({ ...tag, pending: false })),
+    ...waiting(kind).map(({ id, value }) => ({ id, name: value, pending: true })),
   ];
-  const send = (kind: VideoSuggestionKind) => (value: string) => {
-    setRefusal(null);
-    suggest.mutate({ videoId: video.id, kind, value }, { onError: (error) => setRefusal(videoRefusal(error)) });
+  /* A refusal is thrown back in words, for the popover it was sent from to show beside the choice. */
+  const send = (kind: VideoSuggestionKind) => async (value: string | string[]) => {
+    try {
+      await suggest.mutateAsync({ videoId: video.id, kind, value });
+    } catch (error) {
+      throw new Error(videoRefusal(error), { cause: error });
+    }
   };
   const language = waiting('language').at(-1);
   return {
-    language: language ? { name: language.value, pending: true } : { name: video.language, pending: false },
-    rulesets: tags(video.rulesets, 'ruleset'),
-    factions: tags(video.factions, 'faction'),
+    language: language
+      ? { id: language.value, name: language.value, pending: true }
+      : { id: video.language, name: video.language, pending: false },
+    rulesets: tags(video.rulesetTags, 'ruleset'),
+    factions: tags(video.factionTags.map(pictured), 'faction'),
+    players: tags(players.map(linked), 'player'),
     flagged: video.review === 'flagged',
     flaggedByViewer: mine,
     refusal,
     correctLanguage: send('language'),
-    addRuleset: send('ruleset'),
-    addFaction: send('faction'),
+    addRulesets: send('ruleset'),
+    addFactions: send('faction'),
+    addPlayers: send('player'),
     flag: (reason: string) => {
       setRefusal(null);
       flag.mutate({ videoId: video.id, reason }, { onError: (error) => setRefusal(videoRefusal(error)) });
@@ -205,14 +220,19 @@ function ReviewNotice({ page: { video, postedBy } }: Readonly<{ page: VideoPage 
 const posterName = (poster: VideoPoster) => poster?.username ?? 'A member';
 const addedOn = (video: Video) => formatStableDate(new Date(video.addedAt).toISOString());
 
-const factionFigure = (name: string) => <FactionTokens factions={[name]} />;
+const linked = ({ id, name, slug, image }: VideoPage['players'][number]) => ({
+  id,
+  name,
+  link: <ProfileLink slug={slug} name={name} image={image} />,
+});
+const pictured = (tag: VideoFactionTag) => ({ id: tag.id, name: tag.name, figure: <FactionTokens factions={[tag]} /> });
 
 /**
  * One line of tags, all from the kit: the settled ones as a chip list, and each suggested one as a pending badge that says on hover that an admin will review it.
- * `figures` draws a settled faction's token beside its name.
+ * A settled faction has its token beside its name, and a settled player is a link to their profile.
  * A suggested one stays a plain pending badge until an admin accepts it.
  */
-function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[]; figures?: boolean; empty: string }>) {
+function Tags({ tags, empty }: Readonly<{ tags: readonly Tag[]; empty: string }>) {
   const settled = tags.filter((tag) => !tag.pending);
   const pending = tags.filter((tag) => tag.pending);
   if (tags.length === 0) {
@@ -220,15 +240,12 @@ function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[];
   }
   return (
     <Group gap="sm">
+      {settled.map((tag) => (tag.link ? <Fragment key={tag.id}>{tag.link}</Fragment> : null))}
       <ChipList
-        items={settled.map((tag) => ({
-          key: tag.name,
-          label: tag.name,
-          ...(figures ? { figure: factionFigure(tag.name) } : {}),
-        }))}
+        items={settled.filter((tag) => !tag.link).map(({ id, name, figure }) => ({ key: id, label: name, figure }))}
       />
       {pending.map((tag) => (
-        <Tooltip key={tag.name} label={PENDING} multiline withArrow>
+        <Tooltip key={tag.id} label={PENDING} multiline withArrow>
           <span>
             <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
               {`${tag.name}, suggested`}
@@ -240,83 +257,68 @@ function Tags({ tags, figures = false, empty }: Readonly<{ tags: readonly Tag[];
   );
 }
 
-/* The form behind every "suggest" button: one choice and a send. It closes itself once sent. */
-function SuggestPopover({
-  trigger,
+/* The plus beside a line of tags: picks several more and suggests them together. */
+function SuggestTags({
+  noun,
+  label,
   title,
-  options,
-  send = 'Suggest',
-  onSend,
+  signedIn,
+  picker: Picker,
+  tags,
+  onSuggest,
 }: Readonly<{
-  trigger: (toggle: () => void) => ReactNode;
+  noun: string;
+  label: string;
   title: string;
-  options: readonly string[];
-  send?: string;
-  onSend: (value: string) => void;
+  signedIn: boolean;
+  picker: ComponentType<TagPicks>;
+  tags: readonly Tag[];
+  onSuggest: (ids: string[]) => Promise<void>;
 }>) {
-  const [opened, setOpened] = useState(false);
-  const [value, setValue] = useState<string | null>(null);
   return (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" withArrow trapFocus>
-      <Popover.Target>{trigger(() => setOpened((open) => !open))}</Popover.Target>
-      <Popover.Dropdown>
-        <Stack gap="sm" className={styles.popover}>
-          <ControlBlock
-            title={title}
-            input={
-              <Radio.Group aria-label={title} value={value} onChange={setValue}>
-                <Stack gap="xs">
-                  {options.map((option) => (
-                    <Radio key={option} value={option} label={option} color="selected" />
-                  ))}
-                </Stack>
-              </Radio.Group>
-            }
-          />
-          <Group justify="flex-end">
-            <LabeledAction
-              emphasis="strong"
-              icon={<Send size={16} />}
-              disabledReason={value ? undefined : 'Pick one first'}
-              onClick={() => {
-                if (value) {
-                  onSend(value);
-                  setValue(null);
-                  setOpened(false);
-                }
-              }}
-            >
-              {send}
-            </LabeledAction>
-          </Group>
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <AssignPopover
+      noun={noun}
+      verb="suggest"
+      size="sm"
+      emphasis="quiet"
+      icon={<Plus size={14} />}
+      triggerLabel={label}
+      title={title}
+      disabledReason={signedIn ? undefined : SIGN_IN}
+    >
+      <AssignSeveral<PickedTag>
+        icon={<Send size={16} />}
+        limit={VIDEO_TAGS_MAX}
+        onAssign={(picked) => onSuggest(picked.map(({ id }) => id))}
+      >
+        {(picked, onChange) => <Picker picked={picked} settled={tags.map(({ id }) => id)} onChange={onChange} />}
+      </AssignSeveral>
+    </AssignPopover>
   );
 }
 
-/* A small plus or pencil beside a line of tags, which opens the form to suggest one. */
-function SuggestIcon({
-  label,
-  icon,
-  signedIn,
-  ...form
-}: Readonly<{
-  label: string;
-  icon: ReactNode;
-  signedIn: boolean;
-  title: string;
-  options: readonly string[];
-  send?: string;
-  onSend: (value: string) => void;
-}>) {
-  return signedIn ? (
-    <SuggestPopover
-      {...form}
-      trigger={(toggle) => <IconAction label={label} icon={icon} size="sm" emphasis="quiet" onClick={toggle} />}
-    />
-  ) : (
-    <IconAction label={label} icon={icon} size="sm" emphasis="quiet" disabledReason={SIGN_IN} />
+/* The pencil beside the language: one pick from the fixed list is the correction. */
+function CorrectLanguage({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
+  return (
+    <AssignPopover
+      noun="language"
+      verb="suggest"
+      size="sm"
+      emphasis="quiet"
+      icon={<Pencil size={14} />}
+      triggerLabel="Correct the language"
+      title="What language is spoken?"
+      disabledReason={signedIn ? undefined : SIGN_IN}
+    >
+      <AssignOptions
+        options={VIDEO_LANGUAGES.map((language) => ({
+          value: language,
+          label: language,
+          state: language === edits.language.name ? 'settled' : undefined,
+        }))}
+        onAssign={edits.correctLanguage}
+      />
+    </AssignPopover>
   );
 }
 
@@ -387,8 +389,8 @@ function SourceLink({ video }: Readonly<{ video: Video }>) {
   );
 }
 
-/* The three lines a viewer can add to: the language, the Rulesets and the factions, each a kit field block with its way to suggest beside its name. */
-function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
+/* The lines a viewer can add to: the language, the Rulesets, the factions and, for a game being played, its players, each a kit field block with its way to suggest beside its name. */
+function Related({ edits, signedIn, played }: Readonly<{ edits: Edits; signedIn: boolean; played: boolean }>) {
   return (
     <div className={styles.related}>
       <ControlBlock
@@ -397,15 +399,7 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
         input={
           <Group gap="sm">
             <Tags tags={[edits.language]} empty="Not known yet." />
-            <SuggestIcon
-              label="Correct the language"
-              icon={<Pencil size={14} />}
-              signedIn={signedIn}
-              title="What language is spoken?"
-              options={VIDEO_LANGUAGES}
-              send="Correct"
-              onSend={edits.correctLanguage}
-            />
+            <CorrectLanguage edits={edits} signedIn={signedIn} />
           </Group>
         }
       />
@@ -415,13 +409,14 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
         input={
           <Group gap="sm">
             <Tags tags={edits.rulesets} empty="No Ruleset tagged yet." />
-            <SuggestIcon
-              label="Suggest a related Ruleset"
-              icon={<Plus size={14} />}
+            <SuggestTags
+              noun="Ruleset"
+              label="Suggest related Rulesets"
+              title="Which Rulesets are related?"
               signedIn={signedIn}
-              title="Which Ruleset is related?"
-              options={VIDEO_RULESETS}
-              onSend={edits.addRuleset}
+              picker={RulesetsPicker}
+              tags={edits.rulesets}
+              onSuggest={edits.addRulesets}
             />
           </Group>
         }
@@ -431,25 +426,50 @@ function Related({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean
         description={'The factions the video is about,\nor the ones at its table.'}
         input={
           <Group gap="sm">
-            <Tags tags={edits.factions} figures empty="No faction tagged yet." />
-            <SuggestIcon
-              label="Suggest a related faction"
-              icon={<Plus size={14} />}
+            <Tags tags={edits.factions} empty="No faction tagged yet." />
+            <SuggestTags
+              noun="faction"
+              label="Suggest related factions"
+              title="Which factions are related?"
               signedIn={signedIn}
-              title="Which faction is related?"
-              options={VIDEO_FACTIONS}
-              onSend={edits.addFaction}
+              picker={FactionsPicker}
+              tags={edits.factions}
+              onSuggest={edits.addFactions}
             />
           </Group>
         }
       />
+      {played ? (
+        <div className={styles.players}>
+          <ControlBlock
+            title="Players"
+            description={
+              'The people at the table who have a Dune Zone profile.\nThe video shows on their profile once an admin has reviewed it.'
+            }
+            input={
+              <Group gap="sm">
+                <Tags tags={edits.players} empty="No players named yet." />
+                <SuggestTags
+                  noun="player"
+                  label="Suggest players"
+                  title="Who is playing?"
+                  signedIn={signedIn}
+                  picker={PlayersPicker}
+                  tags={edits.players}
+                  onSuggest={edits.addPlayers}
+                />
+              </Group>
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /**
  * Everything about the video on one pane under the screen, the layout Norbert picked (2026-12-30).
- * Left, what it is: its kind and the facts that tell videos apart (length, when it was recorded), the summary, who made and posted it, then the language, Rulesets and factions with the way to suggest one.
+ * Left, what it is: its kind and the facts that tell videos apart (length, when it was recorded), the summary, who made and posted it, then the language, Rulesets, factions and players with the way to suggest more.
  * Right, what to watch next: more of its kind.
  * The two actions, watching it at its source and flagging it, stand in the toolbar beside the way back.
  */
@@ -495,16 +515,16 @@ function About({ page, edits, signedIn }: Readonly<{ page: VideoPage; edits: Edi
             {`Added to Dune Zone on ${addedOn(video)} by ${posterName(postedBy)}.`}
           </Text>
           <Divider w="100%" />
-          <Related edits={edits} signedIn={signedIn} />
+          <Related edits={edits} signedIn={signedIn} played={video.category === PLAYERS_CATEGORY} />
         </Stack>
-        <Stack gap="xs">
+        <Stack gap="sm">
           <Eyebrow tone="accent">{`More ${categoryOf(video).label.toLowerCase()}`}</Eyebrow>
           {more.length === 0 ? (
             <EmptyNote>Nothing else here yet.</EmptyNote>
           ) : (
-            <Stack gap={0}>
+            <Stack gap="md">
               {more.map((other) => (
-                <VideoRow key={other.id} video={other} plain summary={false} mark={false} />
+                <VideoRow key={other.id} video={other} summary={false} mark={false} />
               ))}
             </Stack>
           )}

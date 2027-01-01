@@ -4,6 +4,7 @@ import type { ProfileFaqPages } from '@shared/profiles/faqActivity';
 import type { ProfileUserEditInput } from '@shared/profiles/validation';
 import { profileUserEditFormSchema } from '@shared/profiles/validation';
 import { useMutation } from 'convex/react';
+import { usePaginatedQuery } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import { useEffect, useRef } from 'react';
 
@@ -50,6 +51,7 @@ function normalizeProfilePage(result: ProfileDetailResult) {
     factions: factionCatalogueRowsToEntries(result.factionPreview),
     factionCount: result.factionCount,
     listedFactionCount: result.listedFactionCount,
+    playedVideos: result.playedVideos,
     acceptedAnswerCount: result.faqAnswers.filter((answer) => answer.faq_item.accepted_answer_id === answer._id).length,
   };
 }
@@ -235,3 +237,11 @@ export function useUpdateCurrentProfile() {
 }
 
 export type { ProfileUserEditInput };
+
+const PLAYER_CHOICES_PAGE = 12;
+
+/** The people a video of a game may name as its players, newest first or what a search finds, a page at a time. */
+export function usePlayerChoices(q: string) {
+  const query = usePaginatedQuery(api.profiles.playerChoices, { q }, { initialNumItems: PLAYER_CHOICES_PAGE });
+  return { ...query, loadMore: () => query.loadMore(PLAYER_CHOICES_PAGE) };
+}

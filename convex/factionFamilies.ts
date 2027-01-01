@@ -1,6 +1,8 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
+import type { PaginationOptions } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
+import { NAMED_VIDEO_FACTIONS } from '../src/shared/videos/videos';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, publicQuery, viewerQuery } from './functions';
 import { optionalActiveUserId } from './lib/accountLifecycle';
@@ -8,6 +10,7 @@ import { isActiveProfile } from './lib/accountLifecycle';
 import { ALL_PARTITION } from './lib/catalogueOrder';
 import { paginateCatalogueEntries } from './lib/cataloguePickerOptions';
 import { liveGroupOrNull, requireFactionFamily } from './lib/collaborativeAccess';
+import { familyAt } from './lib/factionAddresses';
 import { factionSharedValidator } from './lib/factionData';
 import { loadEmptyFactionsOf, makeDefaultVariant, VARIANT_LISTING_LIMIT, variantsOf } from './lib/factionFamilies';
 import { nexusLinkTarget } from './lib/nexusFaction';
@@ -165,6 +168,51 @@ async function nexusFactionChoice(ctx: QueryCtx, entry: Doc<'catalogue_entries'>
   };
 }
 
+/* The base game's six Factions that are live, as picker rows, in alphabetical order. */
+async function baseFactionChoices(ctx: QueryCtx) {
+  const choices = await Promise.all(
+    Object.values(NAMED_VIDEO_FACTIONS).map(async (slug) => {
+      const family = await familyAt(ctx, slug);
+      const entry = family && (await familyCatalogueEntry(ctx, family._id));
+      return entry ? await nexusFactionChoice(ctx, entry) : null;
+    })
+  );
+  return choices.filter((choice) => choice !== null);
+}
+
+/* A Faction's own catalogue entry, which holds its variant count (#2929). */
+const familyCatalogueEntry = (ctx: QueryCtx, id: Id<'faction_families'>) =>
+  ctx.db
+    .query('catalogue_entries')
+    .withIndex('by_kind_source', (q) =>
+      q.eq('kind', 'faction_family').eq('source_id', id).eq('partition', ALL_PARTITION)
+    )
+    .first();
+
+/**
+ * The Factions a video may be tagged with: the same rows a Nexus card may link, with the base game's six first while nothing is searched.
+ */
+export const videoChoices = publicQuery({
+  args: { q: v.string(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(nexusChoiceValidator),
+  handler: async (ctx, args) => {
+    const rows = await nexusChoicePage(ctx, args);
+    if (args.q.trim() !== '') {
+      return rows;
+    }
+    const base = await baseFactionChoices(ctx);
+    const others = rows.page.filter((choice) => !base.some(({ id }) => id === choice.id));
+    return { ...rows, page: args.paginationOpts.cursor === null ? [...base, ...others] : others };
+  },
+});
+
+/* One page of Factions as picker rows, newest first or the best matches. */
+async function nexusChoicePage(ctx: QueryCtx, args: { q: string; paginationOpts: PaginationOptions }) {
+  const entries = await paginateCatalogueEntries(ctx, { ...args, kind: 'faction_family', partition: ALL_PARTITION });
+  const page = await Promise.all(entries.page.map((entry) => nexusFactionChoice(ctx, entry)));
+  return { ...entries, page: page.filter((choice) => choice !== null) };
+}
+
 /**
  * The Factions a Nexus card may link, one per Faction and never one per variant (#2921), newest first.
  * A search finds a Faction by its own names and by any variant's, as the catalogue does, since its entry holds them all.
@@ -174,11 +222,7 @@ async function nexusFactionChoice(ctx: QueryCtx, entry: Doc<'catalogue_entries'>
 export const nexusChoices = publicQuery({
   args: { q: v.string(), paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(nexusChoiceValidator),
-  handler: async (ctx, args) => {
-    const entries = await paginateCatalogueEntries(ctx, { ...args, kind: 'faction_family', partition: ALL_PARTITION });
-    const page = await Promise.all(entries.page.map((entry) => nexusFactionChoice(ctx, entry)));
-    return { ...entries, page: page.filter((choice) => choice !== null) };
-  },
+  handler: async (ctx, args) => await nexusChoicePage(ctx, args),
 });
 
 /**
@@ -207,12 +251,7 @@ export const nexusLink = publicQuery({
       return null;
     }
     /* The count is read off the Faction's catalogue entry, which holds it without reading the variants (#2929). */
-    const entry = await ctx.db
-      .query('catalogue_entries')
-      .withIndex('by_kind_source', (q) =>
-        q.eq('kind', 'faction_family').eq('source_id', family._id).eq('partition', ALL_PARTITION)
-      )
-      .first();
+    const entry = await familyCatalogueEntry(ctx, family._id);
     return {
       id: family._id,
       slug: family.slug,

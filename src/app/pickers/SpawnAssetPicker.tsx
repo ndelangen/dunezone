@@ -1,16 +1,15 @@
-import { Combobox, Stack, TextInput, useCombobox } from '@mantine/core';
+import { Stack } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import type { SpawnType } from '@shared/play/captureTypes';
 import { SPAWN_PICKER_STEP, spawnableKey } from '@shared/play/inventory';
 import type { SpawnableAsset, SpawnableAssets, SpawnSelection } from '@shared/play/inventory';
-import { ControlBlock } from '@ui/control/ControlBlock';
-import { LoadMoreButton } from '@ui/control/LoadMoreButton';
-import { useEffect, useState } from 'react';
+import { SearchList } from '@ui/control/SearchList';
+import { useState } from 'react';
 
 import { useSpawnableAssets } from '@db/play';
 import { useGrowingLimit, useGrowingSearch } from '@app/routes/growingSearch';
 
-import { SpawnAssetCeiling, SpawnAssetOptions, spawnTypeWords } from './SpawnAssetPicker.parts';
+import { SpawnAssetCeiling, spawnAssetRow, spawnTypeWords } from './SpawnAssetPicker.parts';
 
 /** How long typing settles before the catalogue is asked, so a word costs one read rather than one per keystroke. */
 const SEARCH_SETTLE_MS = 250;
@@ -40,21 +39,6 @@ function useSpawnableRows(q: string, types: readonly SpawnType[], limit: number)
 }
 
 /**
- * Highlights the first row of each search as it lists, so Enter after typing picks the best match without an arrow key first;
- * Load more grows the same search and leaves the highlight where the reader moved it.
- * `listed` is the search whose first rows are on screen, or null while they are on their way.
- * The method is taken off the store because the store is a fresh object every render, and an effect keyed on it would re-highlight the first row on every render.
- */
-function useHighlightFirstRow(combobox: ReturnType<typeof useCombobox>, listed: string | null) {
-  const { selectFirstOption } = combobox;
-  useEffect(() => {
-    if (listed !== null) {
-      selectFirstOption();
-    }
-  }, [selectFirstOption, listed]);
-}
-
-/**
  * A Picker: the decks, bundles and tokens a seated player may ask the table to spawn, searched on the server and grown with Load more.
  * It is mounted only while the game box's catalogue is open, so it subscribes the moment it mounts, and the subscription ends with the pane (see the Pickers section in AGENTS.md).
  * With nothing typed it lists the newest assets, which is the order the asset catalogue opens in and the one most likely to hold what was just published for this game;
@@ -63,11 +47,6 @@ function useHighlightFirstRow(combobox: ReturnType<typeof useCombobox>, listed: 
  * checking the asset's definitions and requesting the spawn stay with the table.
  */
 export function SpawnAssetPicker({ value, types = [], disabled = false, onPick }: SpawnAssetPickerProps) {
-  /*
-   * Held open: the rows are inline, so there is no dropdown for Escape to close, and Mantine submits Enter only while the store is open.
-   * A store that merely started open would close on Escape and leave the listed rows unpickable until an arrow key reopened it.
-   */
-  const combobox = useCombobox({ opened: true });
   const [search, setSearch] = useState('');
   const [settled] = useDebouncedValue(search.trim(), SEARCH_SETTLE_MS);
   /* Until the typed word settles the rows on screen answer the search before it, so a pick among them would take an asset the reader did not ask for. */
@@ -82,51 +61,33 @@ export function SpawnAssetPicker({ value, types = [], disabled = false, onPick }
     rows: (page) => page.entries.length,
   });
   const pending = live === undefined && growing.limit === growing.step;
-  useHighlightFirstRow(combobox, pending ? null : growing.key);
+  const searched = settled !== '';
+  const words = spawnTypeWords(types);
+  const more = loading ? 'loading-more' : 'more';
+  const grown = data.hasMore ? more : 'done';
   return (
     <Stack gap="sm">
-      <Combobox
-        store={combobox}
-        onOptionSubmit={(key) => {
+      <SearchList
+        searchLabel="Search the catalogue"
+        placeholder={`${withArticle(words.one)}, or who made it`}
+        listLabel="Catalogue assets"
+        query={search}
+        onQuery={setSearch}
+        disabled={disabled}
+        rows={pending ? [] : data.entries.map((entry) => spawnAssetRow(entry, value))}
+        onToggle={(key) => {
           const entry = pickable ? data.entries.find((candidate) => spawnableKey(candidate) === key) : undefined;
           if (entry) {
             onPick(entry);
           }
         }}
-      >
-        <ControlBlock
-          title="Search the catalogue"
-          input={(fieldProps) => (
-            <Combobox.EventsTarget>
-              <TextInput
-                {...fieldProps}
-                placeholder={`${withArticle(spawnTypeWords(types).one)}, or who made it`}
-                value={search}
-                disabled={disabled}
-                type="search"
-                name="catalogue-search"
-                autoComplete="off"
-                data-1p-ignore
-                data-lpignore="true"
-                data-bwignore
-                data-form-type="other"
-                onChange={(event) => setSearch(event.currentTarget.value)}
-              />
-            </Combobox.EventsTarget>
-          )}
-        />
-        <SpawnAssetOptions
-          entries={data.entries}
-          types={types}
-          value={value}
-          searched={settled !== ''}
-          pending={pending}
-          loading={loading || unsettled}
-          disabled={disabled}
-        />
-      </Combobox>
-      {data.hasMore ? <LoadMoreButton loading={loading} onLoadMore={loadMore} /> : null}
-      {data.capped ? <SpawnAssetCeiling searched={settled !== ''} /> : null}
+        status={pending ? 'loading' : grown}
+        stale={unsettled}
+        onMore={loadMore}
+        loading="Loading the catalogue…"
+        empty={searched ? `No ${words.one} matches.` : `The catalogue has no ${words.many} yet.`}
+      />
+      {data.capped ? <SpawnAssetCeiling searched={searched} /> : null}
     </Stack>
   );
 }
