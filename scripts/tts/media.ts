@@ -6,6 +6,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 import { generatedImagesCurrent, imageInputsDigest } from '../lib/media-store';
+import { MODEL_INPUTS } from './modelInputs';
 import { tableRasterFiles } from './table-file-manifest';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
@@ -13,55 +14,8 @@ const repoRoot = path.resolve(import.meta.dirname, '../..');
 /* bun.lock pins svgo, svgpath, linkedom and three, so an upgrade of any of them redraws the art too. */
 export const VECTOR_INPUTS = ['media/vector', 'src/shared/vectorRules.ts', 'src/shared/vectorNormalize.ts', 'bun.lock'];
 
-const OBJ_INPUTS = [
-  ...VECTOR_INPUTS,
-  'scripts/generate-vectors.ts',
-  'scripts/generate-objs.ts',
-  'scripts/tts/obj.ts',
-  'scripts/tts/portableMath.ts',
-  'scripts/tts/installPortableMath.ts',
-  'src/shared/svgToObj.ts',
-  'scripts/tts/bidDial.ts',
-  'scripts/tts/bidType.ts',
-  'scripts/tts/letters.ts',
-  'scripts/tts/prediction.ts',
-  'public/font/advokat-modern.woff',
-  'src/shared/play/assetColors.ts',
-  'scripts/tts/outlines.ts',
-  'scripts/tts/planets.ts',
-  'scripts/tts/cases.ts',
-  'scripts/tts/tech.ts',
-  'src/shared/assets/tokenOutline.ts',
-  'scripts/tts/deckCase.ts',
-  'scripts/tts/vats.ts',
-  'src/shared/play/tanksShelf.ts',
-  'src/shared/play/tableFurnitureLayout.ts',
-  'src/app/widgets/tabletop/assets/desdemona-black-regular.woff',
-  'scripts/tts/medals.ts',
-  'scripts/tts/rulesetTokens.ts',
-  'scripts/tts/battleCallout.ts',
-  'scripts/tts/table.ts',
-  'scripts/tts/rim.ts',
-  'scripts/tts/storm.ts',
-  'src/app/widgets/tabletop/assets/storm-marker.webp',
-  'src/shared/play/stormSector.ts',
-  'src/shared/play/tableGeometry.ts',
-  'src/shared/uiPalette.ts',
-  'scripts/tts/dreamrules-compass.obj',
-  'src/shared/play/tableSettings.ts',
-  'scripts/tts/wells.ts',
-  'scripts/tts/wheel.ts',
-  'scripts/tts/dialMount.ts',
-  'scripts/tts/emptyLeader.ts',
-  'src/game/assets/generic/BattleWheelFace.svg',
-  'public/image/texture/004.jpg',
-  'scripts/tts/books.ts',
-  'scripts/tts/guide.ts',
-  'scripts/tts/guide-pages.ts',
-  'public/web/logo.svg',
-  'public/font/trebuchet.woff',
-  'public/font/copperplategothic-bold.woff',
-];
+/* A directory input reads every file under it. */
+const OBJ_INPUTS = MODEL_INPUTS.map((input) => input.replace(/\/\*\*$/u, ''));
 
 function isDirectory(input: string): boolean {
   return existsSync(path.join(repoRoot, input)) && statSync(path.join(repoRoot, input)).isDirectory();
