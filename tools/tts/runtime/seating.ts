@@ -136,24 +136,22 @@ export function createSeating({ seats, table, tint }: Services) {
     }
   }
 
+  function vacantSeat(live: PlayerSeatColor[]) {
+    return live.findIndex((color) => !occupant(color) && !table.handHasItems(color));
+  }
+
   /* A player in a color the table doesn't use takes a vacant seat, so the deal gives them a faction. */
   function seatOffTable() {
     const live = seats();
+    const outside = seatColors.filter((color) => !live.includes(color) && occupant(color));
     let moved = false;
-    for (const color of seatColors) {
-      if (!live.includes(color) && occupant(color)) {
-        let vacant: number | undefined;
-        for (let i = 0; i < live.length && vacant === undefined; i++) {
-          if (!occupant(live[i]) && !table.handHasItems(live[i])) {
-            vacant = i;
-          }
-        }
-        if (vacant === undefined) {
-          break;
-        }
-        live[vacant] = color;
-        moved = true;
+    for (const color of outside) {
+      const vacant = vacantSeat(live);
+      if (vacant < 0) {
+        break;
       }
+      live[vacant] = color;
+      moved = true;
     }
     if (moved) {
       table.assignHands(live);
