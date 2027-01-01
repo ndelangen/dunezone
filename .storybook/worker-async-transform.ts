@@ -66,6 +66,7 @@ export const convexWorkerOptimizeDeps = {
     '@convex-dev/batch-worker',
     '@convex-dev/migrations',
     '@convex-dev/rate-limiter',
+    'convex/react',
     'convex/server',
     'convex/values',
     'convex-helpers',

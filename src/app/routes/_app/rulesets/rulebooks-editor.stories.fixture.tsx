@@ -78,10 +78,6 @@ export type EditorArrival = {
   canvasElement: HTMLElement;
   pathname: string | null;
   waitingFor: string | null;
-  oldQueryHeld: boolean;
-  earlyRename: boolean;
-  oldWorkspaceRetired: boolean;
-  releaseOldQuery: () => void;
   observe: (pathname: string) => void;
 };
 
@@ -92,10 +88,6 @@ export function loadEditorArrival({ canvasElement }: { canvasElement: HTMLElemen
     canvasElement,
     pathname: null,
     waitingFor: null,
-    oldQueryHeld: false,
-    earlyRename: false,
-    oldWorkspaceRetired: false,
-    releaseOldQuery: () => {},
     observe: (pathname) => {
       arrival.pathname = pathname;
     },

@@ -115,6 +115,23 @@ export type WorkerRequest =
   | { id: number; operation: 'resolve'; reference: SeedReference };
 
 /**
+ * How a story's Convex client hears its queries.
+ * `live` answers every query.
+ * `neverAnswers` leaves every page query unanswered once the viewer's session is known (paginated lists still answer).
+ * `seatFactionsResolve` answers a Play seat's faction page address from the catalogue, since Play's fixtures seat factions by slug.
+ */
+export type StoryQueryMode = 'live' | 'neverAnswers' | 'seatFactionsResolve';
+
+/** A story's real ConvexReactClient talks to the worker over a stand-in WebSocket: these carry its frames, without a reply. */
+export type WorkerSocketMessage =
+  | { operation: 'socketOpen'; connection: number; mode: StoryQueryMode }
+  | { operation: 'socketSend'; connection: number; data: string }
+  | { operation: 'socketClose'; connection: number };
+
+/** A frame from the worker to one of the page's stand-in WebSockets. */
+export type WorkerSocketDelivery = { socket: number; data: string };
+
+/**
  * A refusal carries `convexErrorData`, the ConvexError's data in Convex's JSON form, so the client can rebuild the same ConvexError the production client throws, and code that reads `.data` sees it (#1892).
  */
 export type WorkerResponse =

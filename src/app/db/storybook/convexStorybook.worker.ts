@@ -5,8 +5,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { convexTest } from 'convex-test';
 import { createFunctionHandle, makeFunctionReference } from 'convex/server';
 import type { WithoutSystemFields } from 'convex/server';
-import { convexToJson } from 'convex/values';
-import type { Value } from 'convex/values';
+import { Base64, convexToJson, jsonToConvex } from 'convex/values';
+import type { JSONValue, Value } from 'convex/values';
 
 import type { Doc, Id, TableNames } from '../../../../convex/_generated/dataModel';
 import type { DatabaseWriter, MutationCtx } from '../../../../convex/_generated/server';
@@ -26,9 +26,12 @@ import type {
   SeedPatchFor,
   RollbackProbeResult,
   SchedulerProbeResult,
+  StoryQueryMode,
   WorkerIdentity,
   WorkerRequest,
   WorkerResponse,
+  WorkerSocketDelivery,
+  WorkerSocketMessage,
 } from './protocol';
 
 /*
@@ -445,6 +448,15 @@ async function handleLifecycleRequest(request: WorkerRequest): Promise<unknown> 
     world = createWorld(request.seed);
     await world;
     storyNow = STORYBOOK_NOW + (request.elapsedMs ?? 0);
+    /* A story that reseeds its own database keeps its page open: every subscription answers afresh from the new rows. */
+    for (const connection of connections.values()) {
+      for (const subscription of connection.queries.values()) {
+        subscription.lastAnswer = undefined;
+        subscription.endCursor = undefined;
+      }
+    }
+    ts += 1;
+    await refreshAll();
     return null;
   }
   if (request.operation === 'networkProbe') {
@@ -487,7 +499,16 @@ async function handleRequest(request: WorkerRequest): Promise<unknown> {
   if (lifecycleResult !== unhandledRequest) {
     return lifecycleResult;
   }
-  return await handleWorldRequest(request as WorldRequest, await world);
+  if (request.operation !== 'mutation' && request.operation !== 'action') {
+    return await handleWorldRequest(request as WorldRequest, await world);
+  }
+  /* A write from a loader or a story's own call reaches every open client too, as a deployment pushes it. */
+  try {
+    return await handleWorldRequest(request, await world);
+  } finally {
+    ts += 1;
+    await refreshAll();
+  }
 }
 
 /* By name, not instanceof: the function code and this module may hold different copies of convex/values. */
@@ -495,14 +516,353 @@ function isConvexError(error: unknown): error is Error & { data: Value } {
   return error instanceof Error && error.name === 'ConvexError' && 'data' in error;
 }
 
+/*
+ * The sync protocol, as a deployment speaks it over its WebSocket, so a story's real ConvexReactClient and Convex's own hooks run unchanged:
+ * subscriptions, their updates after every write, mutations that resolve once their results are in, auth, and paginated queries.
+ */
+
+/** The commit timestamp. Every write moves it on, and every Transition ends at it. */
+let ts = 1;
+
+type Subscription = {
+  udfPath: string;
+  args: JSONValue;
+  /** Pins a page's end once it is first read, so pages stay gapless as rows come and go, as the deployment's journal keeps them. */
+  endCursor?: string;
+  lastAnswer?: string;
+};
+
+type Connection = {
+  id: number;
+  mode: StoryQueryMode;
+  version: { querySet: number; identity: number; ts: number };
+  queries: Map<number, Subscription>;
+  identity: WorkerIdentity | undefined;
+};
+
+const connections = new Map<number, Connection>();
+
+function encodeTs(value: number): string {
+  const bytes = new Uint8Array(8);
+  let rest = BigInt(value);
+  for (let index = 0; index < 8; index += 1) {
+    bytes[index] = Number(rest & 0xffn);
+    rest >>= 8n;
+  }
+  return Base64.fromByteArray(bytes);
+}
+
+function sendFrame(connection: Connection, message: Record<string, unknown>) {
+  self.postMessage({ socket: connection.id, data: JSON.stringify(message) } satisfies WorkerSocketDelivery);
+}
+
+/** The story client's token is an unsigned JWT whose payload is the story's identity. */
+function identityFromToken(token: string): WorkerIdentity {
+  const payload = token.split('.')[1];
+  if (!payload) {
+    throw new Error('The story token is not a JWT.');
+  }
+  const bytes = Uint8Array.from(atob(payload.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+  const identity = JSON.parse(new TextDecoder().decode(bytes)) as WorkerIdentity;
+  if (typeof identity.subjectKey !== 'string') {
+    throw new Error('The story token names no identity.');
+  }
+  return identity;
+}
+
+/** A client reaches public functions only, as on a deployment. */
+async function assertPublic(udfPath: string) {
+  const [modulePath, exportName = 'default'] = udfPath.split(':');
+  const loader = modules[`../../../../convex/${modulePath}.ts`] ?? modules[`../../../../convex/${modulePath}.js`];
+  const module = loader ? ((await loader()) as Record<string, { isPublic?: boolean } | undefined>) : undefined;
+  if (!module?.[exportName]?.isPublic) {
+    throw new Error(`Could not find public function for '${udfPath}'.`);
+  }
+}
+
+async function runFromClient(
+  kind: 'query' | 'mutation' | 'action',
+  udfPath: string,
+  args: Record<string, unknown>,
+  identity: WorkerIdentity | undefined
+) {
+  await assertPublic(udfPath);
+  const client = clientFor(await world, identity);
+  if (kind === 'query') {
+    return await client.query(makeFunctionReference<'query', Record<string, unknown>, unknown>(udfPath), args);
+  }
+  if (kind === 'mutation') {
+    return await client.mutation(makeFunctionReference<'mutation', Record<string, unknown>, unknown>(udfPath), args);
+  }
+  return await client.action(makeFunctionReference<'action', Record<string, unknown>, unknown>(udfPath), args);
+}
+
+function describeError(error: unknown): { message: string; data?: JSONValue } {
+  if (isConvexError(error)) {
+    return { message: `ConvexError: ${error.message}`, data: convexToJson(error.data) };
+  }
+  return { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
+}
+
+const NEVER_ANSWERED = Symbol('neverAnswered');
+
+/** The query as the story's mode answers it: most run as they are, and a story may hold or stand in for a few. */
+async function answer(connection: Connection, subscription: Subscription, args: Record<string, unknown>) {
+  if (
+    connection.mode === 'neverAnswers' &&
+    subscription.udfPath !== 'profiles:session' &&
+    !('paginationOpts' in args)
+  ) {
+    return NEVER_ANSWERED;
+  }
+  if (connection.mode === 'seatFactionsResolve' && subscription.udfPath === 'factions:pageSlug') {
+    const { id } = args as { id: string };
+    const holder = await runFromClient('query', 'factions:slugTaken', { slug: id }, connection.identity);
+    return holder === 'live' ? id : null;
+  }
+  return await runFromClient('query', subscription.udfPath, args, connection.identity);
+}
+
+function argsWithPinnedEnd(subscription: Subscription) {
+  const args = jsonToConvex(subscription.args) as Record<string, unknown>;
+  const paginationOpts = args.paginationOpts as Record<string, unknown> | undefined;
+  if (subscription.endCursor && paginationOpts && paginationOpts.endCursor === undefined) {
+    return { ...args, paginationOpts: { ...paginationOpts, endCursor: subscription.endCursor } };
+  }
+  return args;
+}
+
+/** Runs one subscribed query and returns its modification, or null when its answer has not changed. */
+async function evaluate(connection: Connection, queryId: number, subscription: Subscription) {
+  let modification: Record<string, unknown>;
+  let fingerprint: string;
+  try {
+    const value = await answer(connection, subscription, argsWithPinnedEnd(subscription));
+    if (value === NEVER_ANSWERED) {
+      return null;
+    }
+    const json = convexToJson(value as Value);
+    const page = value as { continueCursor?: unknown; isDone?: unknown; page?: unknown } | null;
+    if (
+      !subscription.endCursor &&
+      page &&
+      Array.isArray(page.page) &&
+      typeof page.continueCursor === 'string' &&
+      !page.isDone
+    ) {
+      subscription.endCursor = page.continueCursor;
+    }
+    fingerprint = JSON.stringify(json);
+    modification = { type: 'QueryUpdated', queryId, value: json, logLines: [], journal: null };
+  } catch (error) {
+    const { message, data } = describeError(error);
+    fingerprint = `error:${message}:${JSON.stringify(data ?? null)}`;
+    modification = {
+      type: 'QueryFailed',
+      queryId,
+      errorMessage: message,
+      logLines: [],
+      journal: null,
+      ...(data === undefined ? {} : { errorData: data }),
+    };
+  }
+  if (fingerprint === subscription.lastAnswer) {
+    return null;
+  }
+  subscription.lastAnswer = fingerprint;
+  return modification;
+}
+
+function transition(
+  connection: Connection,
+  modifications: Array<Record<string, unknown> | null>,
+  next: Partial<Connection['version']> = {},
+  always = false
+) {
+  const changed = modifications.filter((modification) => modification !== null);
+  const endVersion = { ...connection.version, ts, ...next };
+  if (!always && changed.length === 0 && endVersion.ts === connection.version.ts) {
+    return;
+  }
+  const encode = (version: Connection['version']) => ({ ...version, ts: encodeTs(version.ts) });
+  sendFrame(connection, {
+    type: 'Transition',
+    startVersion: encode(connection.version),
+    endVersion: encode(endVersion),
+    modifications: changed,
+  });
+  connection.version = endVersion;
+}
+
+async function evaluateAll(connection: Connection) {
+  const modifications = [];
+  for (const [queryId, subscription] of connection.queries) {
+    modifications.push(await evaluate(connection, queryId, subscription));
+  }
+  return modifications;
+}
+
+/** After a write, every open client hears the new answers in one Transition. */
+async function refreshAll() {
+  for (const connection of connections.values()) {
+    transition(connection, await evaluateAll(connection));
+  }
+}
+
+type ClientMessage =
+  | { type: 'Connect' }
+  | {
+      type: 'ModifyQuerySet';
+      baseVersion: number;
+      newVersion: number;
+      modifications: Array<
+        { type: 'Add'; queryId: number; udfPath: string; args: JSONValue[] } | { type: 'Remove'; queryId: number }
+      >;
+    }
+  | { type: 'Authenticate'; tokenType: 'User' | 'None' | 'Admin'; value?: string; baseVersion: number }
+  | { type: 'Mutation' | 'Action'; requestId: number; udfPath: string; args: JSONValue[] }
+  | { type: 'Event' };
+
+async function respond(connection: Connection, message: Extract<ClientMessage, { type: 'Mutation' | 'Action' }>) {
+  const kind = message.type === 'Mutation' ? 'mutation' : 'action';
+  const responseType = message.type === 'Mutation' ? 'MutationResponse' : 'ActionResponse';
+  try {
+    const args = jsonToConvex(message.args[0] ?? {}) as Record<string, unknown>;
+    const result = await runFromClient(kind, message.udfPath, args, connection.identity);
+    ts += 1;
+    sendFrame(connection, {
+      type: responseType,
+      requestId: message.requestId,
+      success: true,
+      result: convexToJson(result as Value),
+      logLines: [],
+      ...(kind === 'mutation' ? { ts: encodeTs(ts) } : {}),
+    });
+  } catch (error) {
+    ts += 1;
+    const { message: text, data } = describeError(error);
+    sendFrame(connection, {
+      type: responseType,
+      requestId: message.requestId,
+      success: false,
+      result: text,
+      logLines: [],
+      ...(data === undefined ? {} : { errorData: data }),
+    });
+  }
+  await refreshAll();
+}
+
+async function handleClientMessage(connection: Connection, message: ClientMessage) {
+  if (message.type === 'ModifyQuerySet') {
+    if (message.baseVersion !== connection.version.querySet) {
+      sendFrame(connection, { type: 'FatalError', error: `Query set version ${message.baseVersion} is out of step.` });
+      return;
+    }
+    const modifications = [];
+    for (const change of message.modifications) {
+      if (change.type === 'Add') {
+        const subscription: Subscription = { udfPath: change.udfPath, args: change.args[0] ?? {} };
+        connection.queries.set(change.queryId, subscription);
+        modifications.push(await evaluate(connection, change.queryId, subscription));
+      } else {
+        connection.queries.delete(change.queryId);
+        modifications.push({ type: 'QueryRemoved', queryId: change.queryId });
+      }
+    }
+    transition(connection, modifications, { querySet: message.newVersion }, true);
+    return;
+  }
+  if (message.type === 'Authenticate') {
+    try {
+      const identity = message.tokenType === 'User' && message.value ? identityFromToken(message.value) : undefined;
+      clientFor(await world, identity);
+      connection.identity = identity;
+    } catch (error) {
+      sendFrame(connection, {
+        type: 'AuthError',
+        error: describeError(error).message,
+        baseVersion: message.baseVersion,
+        authUpdateAttempted: true,
+      });
+      return;
+    }
+    for (const subscription of connection.queries.values()) {
+      subscription.lastAnswer = undefined;
+    }
+    transition(connection, await evaluateAll(connection), { identity: message.baseVersion + 1 }, true);
+    return;
+  }
+  if (message.type === 'Mutation' || message.type === 'Action') {
+    await respond(connection, message);
+  }
+}
+
+function handleSocketMessage(message: WorkerSocketMessage): Promise<void> | void {
+  if (message.operation === 'socketOpen') {
+    connections.set(message.connection, {
+      id: message.connection,
+      mode: message.mode,
+      version: { querySet: 0, identity: 0, ts: 0 },
+      queries: new Map(),
+      identity: undefined,
+    });
+    return;
+  }
+  if (message.operation === 'socketClose') {
+    connections.delete(message.connection);
+    return;
+  }
+  const connection = connections.get(message.connection);
+  if (connection) {
+    return handleClientMessage(connection, JSON.parse(message.data) as ClientMessage);
+  }
+}
+
 let lane = Promise.resolve();
 
-self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
+/* One message at a time: a write and the answers it changes never interleave with another client's. */
+function enqueue(task: () => Promise<void> | void) {
+  lane = lane.then(task).catch((error: unknown) => console.error('[convex storybook worker]', error));
+}
+
+/*
+ * convex-test runs scheduled functions on timers. Once one has fired, wait for the functions it started and push their results,
+ * as a deployment would once a scheduled mutation commits.
+ */
+const nativeSetTimeout = globalThis.setTimeout;
+let refreshQueued = false;
+globalThis.setTimeout = ((callback: (...args: unknown[]) => void, milliseconds?: number, ...args: unknown[]) =>
+  nativeSetTimeout(() => {
+    callback(...args);
+    if (connections.size > 0 && !refreshQueued) {
+      refreshQueued = true;
+      enqueue(async () => {
+        refreshQueued = false;
+        await (await world).test.finishInProgressScheduledFunctions();
+        ts += 1;
+        await refreshAll();
+      });
+    }
+  }, milliseconds)) as typeof setTimeout;
+
+/* The client reconnects after a minute without a word from its server. */
+setInterval(() => {
+  for (const connection of connections.values()) {
+    sendFrame(connection, { type: 'Ping' });
+  }
+}, 20_000);
+
+self.addEventListener('message', (event: MessageEvent<WorkerRequest | WorkerSocketMessage>) => {
   if (event.origin && event.origin !== self.location.origin) {
     return;
   }
   const request = event.data;
-  lane = lane.then(async () => {
+  if (!('id' in request)) {
+    enqueue(() => handleSocketMessage(request));
+    return;
+  }
+  enqueue(async () => {
     let response: WorkerResponse;
     try {
       response = { id: request.id, ok: true, result: await handleRequest(request) };

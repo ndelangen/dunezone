@@ -3,8 +3,13 @@ import addonDocs from '@storybook/addon-docs';
 import { definePreview } from '@storybook/tanstack-react';
 import { sb } from 'storybook/test';
 
-import { loadStorybookDatabase, StorybookDatabaseProvider, storybookViewer } from '../src/app/db/storybook';
-import type { DatabaseDefinition, WorkerIdentity } from '../src/app/db/storybook';
+import {
+  InertConvexProvider,
+  loadStorybookDatabase,
+  StorybookDatabaseProvider,
+  storybookViewer,
+} from '../src/app/db/storybook';
+import type { DatabaseDefinition, StoryQueryMode, WorkerIdentity } from '../src/app/db/storybook';
 import { TutorialPlayersContext } from '../src/app/routes/_app/tutorial/players';
 import '../src/app/styles/mantine.generated.css';
 import '../src/app/styles/fonts.css';
@@ -272,7 +277,11 @@ const preview = definePreview({
     (Story, { parameters, loaded }) => {
       const database = parameters.database as DatabaseDefinition | undefined;
       if (!database) {
-        return <Story />;
+        return (
+          <InertConvexProvider>
+            <Story />
+          </InertConvexProvider>
+        );
       }
       const identity =
         parameters.identity === undefined ? storybookViewer : (parameters.identity as WorkerIdentity | null);
@@ -283,7 +292,12 @@ const preview = definePreview({
         throw new Error('Storybook database setup did not finish before rendering.');
       }
       return (
-        <StorybookDatabaseProvider key={prepared.key} identity={identity ?? undefined} prepared={prepared}>
+        <StorybookDatabaseProvider
+          key={prepared.key}
+          identity={identity ?? undefined}
+          queries={parameters.convexQueries as StoryQueryMode | undefined}
+          prepared={prepared}
+        >
           <Story />
         </StorybookDatabaseProvider>
       );

@@ -1,8 +1,6 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent, within } from 'storybook/test';
 
-import { convexNeverAnswers } from '@db/storybook';
-
 import { pageStoryMeta } from '../../storybookConfig';
 import { signedIn, withQuietGames } from './index.stories.fixture';
 import { factions } from './product.stories.fixture';
@@ -78,7 +76,7 @@ export const QuietGameUnderYours = meta.story({
 
 /** A lobby whose server never answers says so after ten seconds and offers the way home. */
 export const ServerUnreachable = meta.story({
-  decorators: [convexNeverAnswers],
+  parameters: { convexQueries: 'neverAnswers' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(
