@@ -19,22 +19,23 @@ let departing: object | undefined;
 /** Only send the publisher paths it serves. A stored game may use the site's absolute address. */
 function publication(src: string): PublicationPath | undefined {
   if (!src.includes('/published/')) {
-    return;
+    return undefined;
   }
   const origin = globalThis.location?.origin ?? 'https://dune.zone';
   let url: URL;
   try {
     url = new URL(src, origin);
   } catch {
-    return;
+    return undefined;
   }
   if (![origin, 'https://dune.zone'].includes(url.origin)) {
-    return;
+    return undefined;
   }
   if (url.pathname.startsWith('/published/') && !url.pathname.startsWith(TABLE_FILE_PREFIX)) {
     const path = url.pathname + url.search;
     return path.length <= 512 ? (path as PublicationPath) : undefined;
   }
+  return undefined;
 }
 
 /* A missing file, or an older server without the resolver, leaves the logical URL usable on this attempt. */
@@ -54,6 +55,7 @@ async function resolveBatch(paths: PublicationPath[]) {
   } catch {
     /* The next load can ask again. */
   }
+  return undefined;
 }
 
 function remember(entries: FileCache, download: { path: PublicationPath; file: string }) {
@@ -68,7 +70,7 @@ function acceptFile(path: PublicationPath, file: unknown) {
   const previousFailure = failedFiles.get(path);
   failedFiles.delete(path);
   if (typeof file !== 'string' || !isTableFilePath(file)) {
-    return;
+    return undefined;
   }
   const href = file === previousFailure ? path : file;
   remember(files, { path, file: href });

@@ -157,12 +157,14 @@ function validateCardSlots(pieces: StoredPiece[], plan: BattlePlanInput, before:
   if (pieces.some((piece) => added(piece) && !isBattleCard(piece))) {
     return refuse('Only Treachery cards go into a battle plan.');
   }
+  return undefined;
 }
 function validateLeaderSlot(pieces: StoredPiece[], plan: BattlePlanInput) {
   const leaders = pieces.filter((piece) => plan.leaderIds.includes(piece.id));
   if (leaders.some((leader) => !isBattleLeader(leader))) {
     return refuse('Choose a leader token for the leader slot.');
   }
+  return undefined;
 }
 function reservedBalance({ snapshot, factionId }: BattleActor, before: StoredBattlePlan, plan: BattlePlanInput) {
   const balance = sum(snapshot.spiceReserves[factionId] ?? 0, before.spice) - plan.spice;
@@ -186,6 +188,7 @@ function keepDisclosed(before: StoredBattlePlan, plan: BattlePlanInput) {
   if (disclosed.dial && dialOf(plan) !== dialOf(before)) {
     return refuse('Your dial is revealed. Hide it before changing it.');
   }
+  return undefined;
 }
 
 function editPlan({ snapshot, battle, side, factionId }: BattleSide, input: BattlePlanInput) {
@@ -567,6 +570,7 @@ function sideCommand(
     case 'battle-disclose':
       return disclose(battlingFaction, action);
   }
+  throw new Error('Unreachable');
 }
 
 /** What the room knows of the table beyond the snapshot: the game's board, and the pieces players are carrying right now. */
@@ -610,10 +614,10 @@ export function expireBattle(snapshot: StoredSnapshot, now: number): StoredSnaps
   const battle = snapshot.battleState;
   /* A finished game holds its countdown; continuing resumes it with the time it had left. */
   if (!battle || battle.stage !== 'countdown' || snapshot.stage === 'finished') {
-    return;
+    return undefined;
   }
   if (battle.deadline === null || now < battle.deadline) {
-    return;
+    return undefined;
   }
   const revealed = { ...battle, stage: 'revealed' as const, deadline: null };
   const pieces = battle.plans.flatMap((plan, side) =>

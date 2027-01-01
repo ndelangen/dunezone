@@ -418,7 +418,7 @@ function Playing({
   /* A new step that flies waits for its card's pictures; they are usually in already, fetched when the deck was picked. */
   const awaitCard = useEffectEvent(() => {
     if (!step || !motion) {
-      return;
+      return undefined;
     }
     let live = true;
     const pictures = [cardOf(game, step.reveal.card).face, game.deck.back].filter(
@@ -445,7 +445,7 @@ function Playing({
    */
   const landStep = useEffectEvent(() => {
     if (!step || lastId === landedId || (motion && readyId !== lastId)) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(
       () => {
@@ -625,7 +625,7 @@ function Table({
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) {
-      return;
+      return undefined;
     }
     const measure = () => {
       /* The content box: the stage's padding is room for outlines, not for cards. */
@@ -657,11 +657,11 @@ function Table({
   useLayoutEffect(() => {
     const card = flyer.current;
     if (!flight?.ready || !card || !table.current) {
-      return;
+      return undefined;
     }
     const to = boxIn(table.current, piles.current[flight.pile]?.querySelector('[data-card]'));
     if (!to) {
-      return;
+      return undefined;
     }
     /* The draw pile is above the screen, the set-aside spot beyond its right edge. */
     const outer = table.current.getBoundingClientRect();

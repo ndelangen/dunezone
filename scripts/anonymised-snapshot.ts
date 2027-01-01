@@ -138,6 +138,7 @@ export function summaryMarkdown(outcome: Outcome, upload: boolean): string {
           'The error message stays out of this public summary, because it could quote what it failed on.',
         ];
     }
+    throw new Error('Unreachable');
   })();
   return `${[heading, '', ...body].join('\n')}\n`;
 }

@@ -25,12 +25,14 @@ function decode(text: string) {
   } catch {
     /* A cached first page can still open the table if a later page failed. */
   }
+  return undefined;
 }
 
 function nextPage(page?: number, more?: number) {
   if (page && typeof more === 'number' && more > page && more <= 32 && more % 1 === 0) {
     return more;
   }
+  return undefined;
 }
 
 export function createPageReader(
@@ -63,16 +65,18 @@ export function createPageReader(
     }
     function failedPage(page: number | undefined, code: number): void {
       if (first) {
-        return finish(200);
+        finish(200);
+        return;
       }
       /*
        * A cold publisher can exceed the TTS timeout.
        * Retry the plain URL once.
        */
       if (page && (code < 400 || code === 408 || code >= 500)) {
-        return fetch();
+        fetch();
+        return;
       }
-      return finish(code);
+      finish(code);
     }
 
     function receive(request: WebRequest, page?: number, snapshot?: string): void {
@@ -82,14 +86,17 @@ export function createPageReader(
       const code = request.response_code ?? 0;
       observe?.(undefined, code);
       if (request.is_error || code !== 200) {
-        return failedPage(page, code);
+        failedPage(page, code);
+        return;
       }
       const value = decode(request.text ?? '');
       if (!value || !validArtwork(value) || (snapshot && value.fileSnapshot !== snapshot)) {
-        return finish(first ? 200 : 502);
+        finish(first ? 200 : 502);
+        return;
       }
       if (!first && !validSetupResponse(path, value, mode === 'supplement')) {
-        return finish(502);
+        finish(502);
+        return;
       }
       first ??= value as Page & T;
       files.include(value.files);
@@ -99,9 +106,11 @@ export function createPageReader(
           owner.fetchingCrests = true;
           finish(200);
         }
-        return fetch(more);
+        fetch(more);
+        return;
       }
       finish(200);
+      return undefined;
     }
 
     function fetch(page?: number) {
@@ -132,11 +141,14 @@ export function createSessionRequests(
   function message(text: string) {
     switch (session.state.stage) {
       case 'welcome':
-        return welcome.message(text);
+        welcome.message(text);
+        return;
       case 'draft':
-        return draft.message(text);
+        draft.message(text);
+        return;
       case 'swap':
-        return swapping.message(text);
+        swapping.message(text);
+        return;
       default:
         printToAll(text);
     }
@@ -197,11 +209,13 @@ export function createSessionRequests(
         }
         if (!value && !item.fallback && !(item.allowMissing && code === 404)) {
           stopped = true;
-          return fail('Could not load ' + item.name + '. Try setting up again.');
+          fail('Could not load ' + item.name + '. Try setting up again.');
+          return;
         }
         values[item.path] = value;
         if (--remaining === 0) {
-          return done(values);
+          done(values);
+          return;
         }
         setupProgress.stage(label, requests.length - remaining, requests.length);
         step();

@@ -1077,27 +1077,27 @@ export class TableSession {
   /** Sends a table command, and returns its id when it went out. */
   command = (action: PieceAction): string | undefined => {
     if (!this.subscription.supportsCommand(action.kind)) {
-      return;
+      return undefined;
     }
     const seatCommand = isSeatAction(action) || isSwapAction(action);
     if (seatCommand && this.seatCommandInFlight) {
-      return;
+      return undefined;
     }
     if (this.battle.queueBehindPlan(action)) {
       this.emit();
-      return;
+      return undefined;
     }
     if (!this.mayCommand(action)) {
-      return;
+      return undefined;
     }
     if (action.kind === 'flip' && this.requireTable().flippingPieceIds.has(action.pieceId)) {
-      return;
+      return undefined;
     }
     if (action.kind === 'spawn-request' && this.catalogues.busy) {
       /* The Worker would refuse it and the refusal would free the slot the earlier capture still holds. */
       this.error = 'A catalogue request is already in flight.';
       this.emit();
-      return;
+      return undefined;
     }
     this.error = null;
     const commandId = crypto.randomUUID();

@@ -157,7 +157,8 @@ export function createSetupProgress(prompt: Prompt = tablePrompt) {
     if (job.finished) {
       const [finished, ready, total] = job.finished();
       if (finished) {
-        return clear();
+        clear();
+        return;
       }
       job.completed = ready;
       job.total = total;

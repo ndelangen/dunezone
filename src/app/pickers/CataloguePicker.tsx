@@ -32,6 +32,7 @@ function pickerReducer(state: PickerState, event: PickerEvent): PickerState {
     case 'changeSearch':
       return { ...state, search: event.search };
   }
+  throw new Error('Unreachable');
 }
 
 /** Only the selected type loads read-only options; the caller owns saving. */

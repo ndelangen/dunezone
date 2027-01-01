@@ -66,6 +66,7 @@ export function reveal(
       const y = level + (0.73 - level) * t + arc * 1.42;
       seal.setPosition(position(seat, ring * t, y, -arc * 1.57));
       seal.setRotation(vector(0, 270 + (wrap(yaw(seat) + 90) - 180) * t, 7 * arc));
+      return undefined;
     });
   }
 
@@ -102,6 +103,7 @@ export function reveal(
       const piece = showing ? face : seal;
       piece.setPosition(gatherPosition(p, level, t, linear));
       piece.setRotation(vector(0, 180 + 90 * t, 180 * (showing ? flip : flip - 1)));
+      return undefined;
     });
     moveToRing(seat, seal, level, lag);
   }
@@ -120,6 +122,7 @@ export function reveal(
       const r = ring + (radius - ring) * t;
       crest.object.setPosition(position(seat, r, 0.73 + 0.02 * t + 3.1 * arc, 1.2 * arc));
       crest.object.setRotation(vector(0, crest.yaw + 14 * arc, -9 * arc));
+      return undefined;
     }
 
     function turn(t: number, linear: number) {
@@ -138,6 +141,7 @@ export function reveal(
       }
       face.object.setPosition(position(seat, ring, 0.73 + 2.1 * Math.sin(Math.PI * linear)));
       face.object.setRotation(vector(0, face.yaw, roll));
+      return undefined;
     }
     motion.run(1.38 + (seat - 1) * interval, 0.6, turn, () => motion.run(0, 0.66, travel, landed));
   }

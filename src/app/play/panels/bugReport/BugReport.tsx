@@ -48,6 +48,7 @@ function reduce(draft: Draft, event: Event): Draft {
     case 'reset':
       return initial;
   }
+  throw new Error('Unreachable');
 }
 type Submission = Omit<Extract<BugReportRequest, { operation: 'send' }>, 'pass'>;
 
@@ -140,7 +141,7 @@ export function useBugReport(
   const polling = shouldPoll(draft);
   useEffect(() => {
     if (!polling) {
-      return;
+      return undefined;
     }
     const timer = window.setInterval(() => {
       void check();

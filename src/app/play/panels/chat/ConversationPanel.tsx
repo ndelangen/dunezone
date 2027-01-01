@@ -196,7 +196,7 @@ function useConversationScroll(entries: ConversationMessage[], pendingCount: num
   useLayoutEffect(() => {
     const element = viewport.current;
     if (!element) {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(() => {
       if (scroll.current.bottom) {
@@ -221,7 +221,7 @@ function useVisibleRead(through: number | null, onRead: (through: number) => voi
   useEffect(() => {
     const target = newest.current;
     if (!target || through === null) {
-      return;
+      return undefined;
     }
     return observeVisible(target, () => read(through));
   }, [through]);

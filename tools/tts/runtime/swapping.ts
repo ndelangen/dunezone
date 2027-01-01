@@ -34,7 +34,8 @@ export function createSwapping(kit: Services, progress: Progress) {
     }
     // A replacement crest can arrive while setup is still fetching the board.
     if (state.busy) {
-      return view.pause();
+      view.pause();
+      return;
     }
     redraft = false;
     warning = undefined;
@@ -86,7 +87,8 @@ export function createSwapping(kit: Services, progress: Progress) {
         return;
       }
       if (stage.repair) {
-        return create(state, true);
+        create(state, true);
+        return;
       }
       check(state);
       if (stage.dealing) {
@@ -182,7 +184,8 @@ export function createSwapping(kit: Services, progress: Progress) {
     const first = stage.objects['crest:' + a].object;
     const second = stage.objects['crest:' + b].object;
     if (held(first) || held(second) || first.getLock() || second.getLock()) {
-      return message('Set both crests down first.');
+      message('Set both crests down first.');
+      return;
     }
     lines.cancel(a, b);
     expire(state, ({ origin, target }) => origin === a || origin === b || target === a || target === b);
@@ -199,10 +202,12 @@ export function createSwapping(kit: Services, progress: Progress) {
 
   function propose(state: SwapState, origin: number, target: number) {
     if (state.picks[origin - 1].ready) {
-      return message('Flip your crest to reopen trading.');
+      message('Flip your crest to reopen trading.');
+      return;
     }
     if (state.picks[target - 1].ready) {
-      return message(seats()[target - 1] + ' is ready.');
+      message(seats()[target - 1] + ' is ready.');
+      return;
     }
     const existing = state.offers.find((offer) => offer.origin === origin && offer.target === target);
     if (existing) {
@@ -235,7 +240,7 @@ export function createSwapping(kit: Services, progress: Progress) {
     for (const offer of state.offers) {
       if (offer.target === seat && hitsOffer(offer, p)) {
         if (match) {
-          return;
+          return undefined;
         }
         match = offer;
       }
@@ -270,7 +275,8 @@ export function createSwapping(kit: Services, progress: Progress) {
       return;
     }
     if (seating.busy()) {
-      return home(item);
+      home(item);
+      return;
     }
     check(state);
     if (stage.objects[item.key] !== item) {
@@ -291,16 +297,16 @@ export function createSwapping(kit: Services, progress: Progress) {
 
   function press(state: SwapState, object?: GObject) {
     if (stage.active !== state || stage.dealing || state.busy || seating.busy() || !object || object.isDestroyed()) {
-      return;
+      return undefined;
     }
     const key = locate(object)?.key;
     if (!isDealControl(key)) {
-      return;
+      return undefined;
     }
     check(state);
     if (board.held()) {
       message('Set all crests down first.');
-      return;
+      return undefined;
     }
     advance = undefined;
     if (key === 'redraft') {
@@ -312,7 +318,7 @@ export function createSwapping(kit: Services, progress: Progress) {
       }
       redraft = true;
       message('Click Redraft again to undo the deal.');
-      return;
+      return undefined;
     }
     redraft = false;
     const missing = waiting(state);
@@ -321,6 +327,7 @@ export function createSwapping(kit: Services, progress: Progress) {
     } else if (confirmColors()) {
       return 'start';
     }
+    return undefined;
   }
 
   function settleAfterRotation(item: SwapItem) {
@@ -341,6 +348,7 @@ export function createSwapping(kit: Services, progress: Progress) {
     if (pick.ready && waiting(state).length === 0) {
       return 'ready' as const;
     }
+    return undefined;
   }
 
   function rotateTrade(
@@ -357,10 +365,10 @@ export function createSwapping(kit: Services, progress: Progress) {
         expire(state, (other) => other === offer);
         refresh(state);
       }
-      return;
+      return undefined;
     }
     if (seat === undefined) {
-      return;
+      return undefined;
     }
     if (flipped) {
       return toggleReady(state, seat);
@@ -368,6 +376,7 @@ export function createSwapping(kit: Services, progress: Progress) {
     if (spun) {
       view.read(state, seat, color);
     }
+    return undefined;
   }
 
   function rotate(
@@ -380,22 +389,22 @@ export function createSwapping(kit: Services, progress: Progress) {
     oldFlip: number
   ) {
     if (stage.dealing) {
-      return;
+      return undefined;
     }
     const item = locate(object);
     if (isDealControl(item?.key) && flip !== oldFlip) {
       return press(state, object);
     }
     if (!item || object.getLock()) {
-      return;
+      return undefined;
     }
     check(state);
     if (stage.objects[item.key] !== item) {
-      return;
+      return undefined;
     }
     settleAfterRotation(item);
     if (state.busy || seating.busy()) {
-      return;
+      return undefined;
     }
     return rotateTrade(state, item, color, flip !== oldFlip, spin !== oldSpin);
   }

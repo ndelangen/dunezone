@@ -203,7 +203,7 @@ function useWarmHold<Query extends FunctionReference<'query'>>(query: Query, arg
   /* Take the hold before the subscription lets go, so the query never drops between pages. */
   useEffect(() => {
     if (!hold) {
-      return;
+      return undefined;
     }
     keepWarm(client, subscription.query, subscription.args, PAGE_HOLD_MS);
     return () => keepWarm(client, subscription.query, subscription.args, PAGE_HOLD_MS);

@@ -41,6 +41,7 @@ export function createWheelDrop(
     if (object.type === 'Card' && tag !== 'dz:traitors') {
       return 'card';
     }
+    return undefined;
   }
 
   function outsideWheel(object: GObject, wheel: GObject, piece: Piece['kind']) {
@@ -55,7 +56,7 @@ export function createWheelDrop(
 
   function receiveRevealed(object: GObject, wheel: GObject, piece: Piece['kind'], play: WheelPlay, owner: string) {
     if (piece === 'card') {
-      return;
+      return undefined;
     }
     if (piece === 'spice') {
       payment.manual(play, owner);
@@ -92,16 +93,16 @@ export function createWheelDrop(
   function dropTarget(object: GObject, wheel: GObject, play: WheelPlay, color: PlayerColor) {
     const tag = identify(wheel) ?? display(wheel);
     if (!tag) {
-      return;
+      return undefined;
     }
     const { owner, mode } = tag;
     const dial = play.wheels?.[owner];
     if (!canHandle(wheel, owner, dial, color) || (dial?.station && wheel.getGUID() !== dial.floating)) {
-      return;
+      return undefined;
     }
     const piece = dropKind(object, owner, mode, dial);
     if (!piece || outsideWheel(object, wheel, piece)) {
-      return;
+      return undefined;
     }
     return { owner, dial, piece };
   }
@@ -109,20 +110,20 @@ export function createWheelDrop(
   function receive(object: GObject, wheel: GObject, play: WheelPlay, color: PlayerColor) {
     const target = dropTarget(object, wheel, play, color);
     if (!target) {
-      return;
+      return undefined;
     }
     const { owner, dial, piece } = target;
     if (dial?.opening) {
       if (piece === 'spice' && !dial.opening.home) {
         payment.manual(play, owner);
       }
-      return;
+      return undefined;
     }
     if (dial?.revealed) {
       return receiveRevealed(object, wheel, piece, play, owner);
     }
     if (privateOwner(wheel) !== owner || frozen(dial) || !planPieces.add(play, owner, wheel, object, piece)) {
-      return;
+      return undefined;
     }
     if (piece === 'spice') {
       fundDrop(play, owner, wheel, dial);
@@ -144,6 +145,7 @@ export function createWheelDrop(
         return increment(object, owner, play);
       }
     }
+    return undefined;
   }
 
   function drop(object: GObject, play: WheelPlay, color: PlayerColor) {
@@ -182,6 +184,7 @@ export function createWheelDrop(
         return true;
       }
     }
+    return undefined;
   }
 
   return { accept, drop };

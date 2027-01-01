@@ -41,6 +41,7 @@ export function rendererReport(observation: TableRendererObservation) {
         ...observation,
       };
   }
+  throw new Error('Unreachable');
 }
 
 /**
@@ -57,6 +58,7 @@ function recordedRenderer(renderer: ReturnType<typeof rendererReport>): string {
     case 'webgl2-other':
       return `the Play table rendered with ${renderer.kind} (${renderer.glRenderer})`;
   }
+  throw new Error('Unreachable');
 }
 
 /** Why the recorded renderer fails `--expect-renderer`, naming both; undefined when it matches or no renderer is expected. */

@@ -119,7 +119,7 @@ function destination(piece: GObject, prev?: Flight, position?: Point, rotation?:
 
 function begin(piece: GObject, position?: Point, rotation?: Point) {
   if (piece.isDestroyed() || hasHolder(piece.held_by_color)) {
-    return;
+    return undefined;
   }
   const id = key(piece);
   const prev = moves.get(id) ?? moves.get(piece);
@@ -207,6 +207,7 @@ export function arc(piece: GObject, position: Point, delay: number, duration: nu
         return false;
       }
       piece.setPosition(vector(x + (tx - x) * t, y + (ty - y) * t + lift * Math.sin(Math.PI * t), z + (tz - z) * t));
+      return undefined;
     },
     () => {
       moves.delete(id);

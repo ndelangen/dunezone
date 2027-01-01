@@ -38,6 +38,7 @@ function fixedPageLayoutsError(
       return 'The band position is fixed when the Page is created.';
     }
   }
+  return undefined;
 }
 
 function pageBlockIdentities(contents: RulebookContentsDraftV1) {
@@ -68,6 +69,7 @@ function fixedBlockOwnershipError(previous: RulebookContentsDraftV1, next: Ruleb
   if (moved) {
     return 'A Block moved to another Page needs a new ID.';
   }
+  return undefined;
 }
 
 export function rulebookDraftCompatibilityError(
@@ -94,4 +96,5 @@ export function rulebookCoverImagesError(contents: RulebookContentsDraftV1, deli
       return 'Store the cover image before saving the Rulebook.';
     }
   }
+  return undefined;
 }

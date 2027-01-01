@@ -106,6 +106,7 @@ function takePile(row: Spot[], gap: Spot) {
       return pile;
     }
   }
+  return undefined;
 }
 
 type Present = Partial<Record<number, boolean>>;
@@ -157,14 +158,14 @@ export function createSpiceSpot({ table, medal, matches }: Services) {
   function position(play: SpiceTable, seat: number, index: number) {
     const column = columns[index - 1];
     if (column === undefined) {
-      return;
+      return undefined;
     }
     /* Legacy mats fit just six plates beside the flat alliance card. */
     if (legacyMat(play, seat)) {
       if (index <= 6) {
         return table.station(play.count, seat, 2.28 + ((index - 1) % 3) * pitch, 7.6 + (index > 3 ? pitch : 0));
       }
-      return;
+      return undefined;
     }
     const depth = index > 3 ? table.shipmentDepth : table.reserveDepth;
     return table.station(play.count, seat, across + column * pitch, depth);

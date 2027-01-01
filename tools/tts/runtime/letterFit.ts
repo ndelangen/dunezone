@@ -106,7 +106,7 @@ function measure(text: string, letters: Widths) {
   for (let i = 0; i < text.length; i++) {
     const width = letters[text[i]];
     if (width === undefined) {
-      return;
+      return undefined;
     }
     if (text[i] === ' ') {
       spaces.push(i);
@@ -123,7 +123,7 @@ function measure(text: string, letters: Widths) {
 function wrap(text: string, letters: Widths, limit: number) {
   const measured = measure(text, letters);
   if (!measured) {
-    return;
+    return undefined;
   }
   const { spaces, row } = measured;
   let rows = [row(0, text.length)];
@@ -172,6 +172,7 @@ function clipSegment(a: Path[number], b: Path[number], low: number, high: number
     }
     return { u, v };
   }
+  return undefined;
 }
 
 /* Clip each inset segment to the height of the lettering. Dashed strokes count as continuous. */
@@ -231,6 +232,7 @@ function fit(
         return { x: Math.max(center - slack, Math.min(x, center + slack)), z: z + shift };
       }
     }
+    return undefined;
   }
 
   /* Some openings are narrower than a single 2% step. Drop the padding before giving up. */
@@ -258,16 +260,16 @@ export function glyphLayout(letters: Widths, label: Label, em?: number, face?: F
   if (em !== undefined && layout && layout.rows.length > 2) {
     layout = wrap(text, letters, limit / 0.0044);
     if (layout && layout.rows.length > 2) {
-      return;
+      return undefined;
     }
   }
   if (!layout) {
-    return;
+    return undefined;
   }
   const { rows, width } = layout;
   const scale = Math.min(target, limit / Math.max(width, 1));
   if (em !== undefined && scale < 0.004) {
-    return;
+    return undefined;
   }
   const { x, z, size, tight } = fit(label, face, origin, width, rows.length, scale);
   /* Park a blocked label at its original scale to keep later batches intact on reload. */

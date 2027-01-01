@@ -848,6 +848,7 @@ function logContent(key: LogKey, { client, table }: Pick<ConnectionControlsProps
         </OnDemandPanel>
       );
   }
+  throw new Error('Unreachable');
 }
 
 /* A table with no pieces yet (trading, drafting) has fought no battle and moved no spice, so it keeps the two written logs alone. */
@@ -1521,7 +1522,7 @@ function usePlanetRisen() {
   const [risen, setRisen] = useState(() => riseRemaining() === 0);
   useEffect(() => {
     if (risen) {
-      return;
+      return undefined;
     }
     const timer = window.setTimeout(() => setRisen(true), riseRemaining());
     return () => window.clearTimeout(timer);

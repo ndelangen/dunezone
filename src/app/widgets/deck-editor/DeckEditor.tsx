@@ -143,6 +143,7 @@ function cardbackForTile(
         ? null
         : { mode: 'custom', ...(remembered ?? preset?.cardback ?? INITIAL_CARDBACK_PRESETS[0]!.cardback) };
   }
+  throw new Error('Unreachable');
 }
 
 /* No padding here: ConnectedTabs' panel shell owns the panel inset. */

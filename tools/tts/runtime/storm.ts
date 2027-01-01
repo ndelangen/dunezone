@@ -304,12 +304,13 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
 
   function restingMarker(play: StormMotion, spin = false) {
     if (moving || !play || (!spin && reserved(play))) {
-      return;
+      return undefined;
     }
     const marker = findMarker(play);
     if (marker && !hasHolder(marker.held_by_color)) {
       return marker;
     }
+    return undefined;
   }
 
   function wedgeReady(play: StormMotion) {
@@ -342,7 +343,7 @@ export function createStorm({ top, frame, version, art, ring, distance, url, let
 
   function number(object: GObject, color: PlayerColor, sectors: number, play: Play) {
     if (!play || object.getGUID() !== play.stormGuid) {
-      return;
+      return undefined;
     }
     if (!moving && !reserved(play)) {
       if (participating(color) && !advance(play, sectors)) {

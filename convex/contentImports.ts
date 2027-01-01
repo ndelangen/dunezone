@@ -419,7 +419,7 @@ async function authorizeSubject(
     if (itemName(data) !== itemName(subject.data)) {
       throw new ConvexError('Rename an existing Rulebook in its editor before importing it.');
     }
-    return;
+    return undefined;
   }
   if (linksVariant(item)) {
     const check = await factionSaveCheck(ctx, subject.id as Id<'factions'>, data);
@@ -437,6 +437,7 @@ async function authorizeSubject(
       await requireGroupReassignment(ctx, { kind: 'asset', id: subject.id as Id<'assets'> }, target.group._id);
     }
   }
+  return undefined;
 }
 
 export const preview = mutation({

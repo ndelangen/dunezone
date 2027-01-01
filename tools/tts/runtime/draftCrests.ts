@@ -54,6 +54,7 @@ export function createDraftCrests(
           vector(x * Math.cos(a) + z * Math.sin(a), p[1] + (1 - t) * height, z * Math.cos(a) - x * Math.sin(a))
         );
         o.setRotation(vector(0, yaw + spin * 54 * (1 - t), (1 - t) * 76));
+        return undefined;
       },
       () => {
         Wait.frames(() => {
@@ -81,6 +82,7 @@ export function createDraftCrests(
       }
       const r = radius * (0.55 + 0.45 * t);
       o.setScale(vector(r, 1, r));
+      return undefined;
     });
   }
 
@@ -158,7 +160,7 @@ export function createDraftCrests(
       item.family?.page === page ||
       !layout.clearOfResults(o, plan)
     ) {
-      return;
+      return undefined;
     }
     const index = taggedSeat(item.key, 'crest:') ?? 1;
     return (direction === -1 ? layout.pageSize - index : index - 1) * 0.004;

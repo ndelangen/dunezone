@@ -69,7 +69,7 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
 
   function locate(object?: GObject) {
     if (!object || object.isDestroyed()) {
-      return;
+      return undefined;
     }
     const notes = object.getGMNotes();
     if (notes.startsWith(prefix)) {
@@ -78,6 +78,7 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
         return item;
       }
     }
+    return undefined;
   }
 
   function home(item: Item) {
@@ -103,7 +104,7 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
   function claim(id: string, data: CrestData) {
     const family = active?.families.find((entry) => variant(entry).id === id);
     if (!family || family.rows.length > 1) {
-      return;
+      return undefined;
     }
     const item = Object.values(objects).find((entry) => entry.family === family);
     if (item) {
@@ -191,7 +192,8 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
 
   function deal(s: Draft) {
     if (s.fetchingCrests && s.families.some((family) => family.enabled && !family.linked)) {
-      return message('Loading selected factions');
+      message('Loading selected factions');
+      return undefined;
     }
     const pool = s.families.filter((family) => family.enabled).map((family) => variant(family));
     const count = seats().length;
@@ -235,6 +237,7 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
             const k = 1 - 0.92 * t;
             o.setScale(vector(k * radius, k, k * radius));
             o.setPosition(vector(p[0], p[1] - 0.24 * t, p[2]));
+            return undefined;
           },
           () => o.destruct()
         );

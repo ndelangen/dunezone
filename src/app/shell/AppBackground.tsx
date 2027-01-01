@@ -54,7 +54,7 @@ export function AppBackground({ motion }: { motion: boolean }) {
   useEffect(() => {
     const element = background.current;
     if (!element) {
-      return;
+      return undefined;
     }
     let timer: number | undefined;
     let suspended: boolean | undefined;
@@ -127,7 +127,7 @@ export function AppBackground({ motion }: { motion: boolean }) {
     };
     synchronize(true);
     if (!motion) {
-      return;
+      return undefined;
     }
     const refresh = () => {
       const next = document.visibilityState === 'hidden' || getComputedStyle(element).visibility === 'hidden';

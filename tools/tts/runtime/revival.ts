@@ -96,12 +96,12 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
       hasHolder(piece.held_by_color) ||
       table.privateZone(piece)
     ) {
-      return;
+      return undefined;
     }
     let seat = targetSeat ?? order.seat(piece);
     if (tile.isTile(piece)) {
       if (tile.displaced(piece)) {
-        return;
+        return undefined;
       }
       seat ??= seatOf(seats(), color);
     }
@@ -112,6 +112,7 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     } else {
       table.notify('Only the Fremen can revive in Sudden Death.', color);
     }
+    return undefined;
   }
 
   function bindCrest(play: Play, crest: GObject) {
@@ -172,16 +173,18 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     const key = String(row.seat);
     const previous = claims[key];
     if (previous) {
-      return table.notify(
+      table.notify(
         'pending' in previous
           ? 'Check the revival crest above the phases.'
           : 'This faction has already taken or passed its revival.',
         color
       );
+      return;
     }
     const amount = requestedAmount(play, row, number);
     if (typeof amount === 'string') {
-      return table.notify(amount, color);
+      table.notify(amount, color);
+      return;
     }
     /* Reserve the claim before a stack splits. A save can lose the native
        callback, so never repeat a pending withdrawal on load. */
@@ -238,14 +241,14 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
 
   function number(piece: GObject, color: PlayerColor, count: number, play: Play) {
     if (!active(play)) {
-      return;
+      return undefined;
     }
     if (order.seat(piece) !== undefined) {
       return true;
     }
     const seat = tanks.troopSeat(piece);
     if (seat === undefined && !tile.isTile(piece)) {
-      return;
+      return undefined;
     }
     const row = targetRow(play, piece, color, seat);
     if (row) {
@@ -265,7 +268,8 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
     }
     const claim = play.revival?.claims[String(row.seat)];
     if (claim && 'pending' in claim) {
-      return table.notify('Check your pending revival first.', color);
+      table.notify('Check your pending revival first.', color);
+      return;
     }
     const [ok, reason] = tanks.free(
       play,
@@ -329,7 +333,7 @@ export function createRevival(kit: Services, order: Order, tanks: Tanks, phases:
       if (play.turns?.revival && order.seat(piece) !== undefined) {
         return true;
       }
-      return;
+      return undefined;
     }
     if (!active(play)) {
       return true;

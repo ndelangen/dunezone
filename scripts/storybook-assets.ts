@@ -39,6 +39,7 @@ function run(args: readonly string[], outputs: readonly string[]): boolean {
     `Storybook assets: bun run ${args.join(' ')} failed and ${missing.join(', ')} is missing, so Storybook would show blank art.`
   );
   process.exit(result.status ?? 1);
+  throw new Error('Unreachable');
 }
 
 run(['generate:images', '--if-stale'], ['public/m', 'public/image']);

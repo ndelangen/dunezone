@@ -31,6 +31,7 @@ function colorFor(play: Play, seats: readonly PlayerSeatColor[], owner: PlayerSe
       return row.color;
     }
   }
+  return undefined;
 }
 
 /* The outline survives pickup. Keep its timer separate from the memo that pickup restores. */

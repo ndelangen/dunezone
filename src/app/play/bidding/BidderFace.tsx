@@ -134,7 +134,7 @@ function ClockRing({ deadline, table, now }: { deadline: number | null; table: T
   const playback = Boolean(table.playback);
   useEffect(() => {
     if (deadline === null || !arc.current || !warning.current) {
-      return;
+      return undefined;
     }
     const countdown = arc.current.animate([{ strokeDashoffset: '0' }, { strokeDashoffset: '100' }], {
       duration: BID_COUNTDOWN_MS,

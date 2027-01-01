@@ -67,7 +67,7 @@ export function createBidCounts({ api, pieces, type, inOrder }: Services) {
   function front(seat: string, token?: Token) {
     if (!token) {
       delete crests[seat];
-      return;
+      return undefined;
     }
     let entry = crests[seat];
     if (entry?.token !== token) {

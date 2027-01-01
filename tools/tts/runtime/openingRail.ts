@@ -31,6 +31,7 @@ function keyOf(piece: GObject) {
   if (tag?.startsWith(prefix) && tag.length > prefix.length) {
     return tag.slice(prefix.length);
   }
+  return undefined;
 }
 
 function report(key: string) {
@@ -262,6 +263,7 @@ export function createOpeningRail({ seats, letters, table, tint, crest, cards, f
       home(piece, spot, [0, 0, 0]);
       return true;
     }
+    return undefined;
   }
 
   function guide(play: OpeningPlay, step?: Step) {

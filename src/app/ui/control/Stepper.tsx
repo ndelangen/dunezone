@@ -98,7 +98,7 @@ export function Stepper({
   const [group, setGroup] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!group) {
-      return;
+      return undefined;
     }
     const wheel = (event: WheelEvent) => {
       if (disabled || !event.deltaY || (wheelSteps === 'focus' && !group.contains(document.activeElement))) {

@@ -35,6 +35,7 @@ function pileProblem(piece: GObject, action: Action, quantity: number) {
   if (action !== 'reset' && action !== 'pack' && !piece.is_face_down) {
     return 'Turn the draw pile face down first.';
   }
+  return undefined;
 }
 
 export function shuffle(pile: GObject) {
@@ -120,14 +121,14 @@ export function createPiles({ seats, station, returns, extras }: PileServices) {
 
   function stack({ piles }: Cards, role: string) {
     if (piles.length === 0) {
-      return;
+      return undefined;
     }
     for (const piece of piles) {
       piece.setRotation(vector(0, 180, 180));
     }
     const grouped = piles.length === 1 ? piles : group(piles);
     if (grouped?.length !== 1) {
-      return;
+      return undefined;
     }
     const deck = grouped[0];
     const title = extras.titles[role];

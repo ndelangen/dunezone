@@ -114,7 +114,7 @@ export function ChapterConfetti({
   useEffect(() => {
     const context = canvas.current?.getContext('2d');
     if (!context) {
-      return;
+      return undefined;
     }
     const scale = window.devicePixelRatio || 1;
     const width = window.innerWidth;
@@ -125,7 +125,7 @@ export function ChapterConfetti({
     /* Anyone who asked for less motion gets the foil lying still across the page instead of a burst, unless they asked for the burst itself. */
     if (!flies) {
       scatter(context, width, height);
-      return;
+      return undefined;
     }
     return play(context, width, height);
   }, [flies]);

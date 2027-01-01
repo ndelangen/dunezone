@@ -146,7 +146,7 @@ function dashedTracks(tracks: Point[][], inset: Partial<AppearanceContour>) {
 
 function insetDetail(p: Properties, inset: Partial<AppearanceContour>, tracks: Point[][], local: ProjectPoint) {
   if (p.insetLine === 'none' || inset.stroke === 'none') {
-    return;
+    return undefined;
   }
   const strokes = p.insetLine === 'dashed' ? dashedTracks(tracks, inset) : tracks;
   return {
@@ -158,7 +158,7 @@ function insetDetail(p: Properties, inset: Partial<AppearanceContour>, tracks: P
 
 function strongholdBand(p: Properties, tracks: Point[][], local: ProjectPoint) {
   if (p.type !== 'stronghold') {
-    return;
+    return undefined;
   }
   const band = p.appearance?.find((contour) => contour.role === 'band');
   return { tracks: localTracks(tracks, local), color: band?.fill || '#67371C' };

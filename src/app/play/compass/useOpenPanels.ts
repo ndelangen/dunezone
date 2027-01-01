@@ -66,7 +66,7 @@ function useTablePress(onPress: () => void, enabled: boolean) {
   const press = useEffectEvent(onPress);
   useEffect(() => {
     if (!enabled) {
-      return;
+      return undefined;
     }
     const listener = (event: PointerEvent) => {
       if (closesPanel(event)) {
@@ -90,7 +90,7 @@ function usePinKeys(onPin: (side: Side) => void, enabled: boolean) {
   const pinTo = useEffectEvent(onPin);
   useEffect(() => {
     if (!enabled) {
-      return;
+      return undefined;
     }
     const listener = (event: KeyboardEvent) => {
       const side = SIDES.find((entry) => PIN_KEYS[entry] === event.key);
@@ -199,7 +199,7 @@ export function useOpenPanels(panels: readonly CompassPanel[], compassOpen: bool
   /* Escape closes the centre panel once the compass is not there to take it, and no menu, list, popover or dialog is open to take it first. */
   useEffect(() => {
     if (!active || compassOpen || centre === null) {
-      return;
+      return undefined;
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !escapeTaken(event)) {

@@ -98,6 +98,7 @@ function browseReducer(state: BrowseState, event: BrowseEvent): BrowseState {
     case 'close':
       return { ...state, mode: 'artwork', search: '', hovered: null };
   }
+  throw new Error('Unreachable');
 }
 
 /** Callers own the selected artwork; this field owns searching and browsing its supplied collections. */

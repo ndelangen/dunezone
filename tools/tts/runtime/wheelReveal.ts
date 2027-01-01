@@ -75,7 +75,7 @@ export function createWheelReveal(
         if (backs) {
           backs(Math.min(1, elapsed / close));
           if (elapsed < close) {
-            return;
+            return undefined;
           }
           backs = undefined;
         }
@@ -86,6 +86,7 @@ export function createWheelReveal(
             pose(wheel, spot, angle);
           }
         }
+        return undefined;
       },
       () => {
         for (const { dial, spot, wheel } of plans) {

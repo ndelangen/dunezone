@@ -116,6 +116,7 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
         return row[url];
       }
     }
+    return undefined;
   }
 
   function atHome(piece: GObject) {
@@ -162,11 +163,11 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
 
   function drop(piece: GObject, play: Play, restoring?: boolean) {
     if (piece.isDestroyed() || play.queue) {
-      return;
+      return undefined;
     }
     const target = slotFor(piece);
     if (!target || !canReturn(piece, target, restoring)) {
-      return;
+      return undefined;
     }
     const scale = piece.getScale();
     if (Math.abs(scale.x - target.radius) > 0.001) {

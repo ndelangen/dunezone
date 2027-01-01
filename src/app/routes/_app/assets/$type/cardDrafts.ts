@@ -34,6 +34,7 @@ function reduceDraft<Draft, State extends DraftState<Draft>>(state: State, event
     case 'saved':
       return { ...state, baseline: event.data };
   }
+  throw new Error('Unreachable');
 }
 
 /** Dirty reads the draft alone and never any memory beside it, and the stored schema's own keys decide what is posted. */

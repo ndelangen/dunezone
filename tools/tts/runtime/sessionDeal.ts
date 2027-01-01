@@ -234,7 +234,8 @@ export function createSessionDeal(
         if (nextStep) {
           play.queue = undefined;
           play.assembling = undefined;
-          return nextStep();
+          nextStep();
+          return;
         }
         finishDeal(play, resuming);
       }, settleFrames);
@@ -242,7 +243,7 @@ export function createSessionDeal(
 
     function step() {
       if (session.state.play !== play) {
-        return;
+        return undefined;
       }
       const [loading, waiting] = countLoading();
       if (queue.length === 0 && loading === 0) {
@@ -262,9 +263,10 @@ export function createSessionDeal(
       if (!dealFrame(queue, loading, place)) {
         setupProgress.clear();
         printToAll('Setup paused. Reload this save to continue dealing.');
-        return;
+        return undefined;
       }
       Wait.frames(step, 1);
+      return undefined;
     }
     step();
   }
@@ -272,11 +274,13 @@ export function createSessionDeal(
   /* Opening transitions share the loader but keep existing menus and player state. */
   function loadStep(play: DealPlay, done: Callback) {
     if (!play.later) {
-      return done();
+      done();
+      return;
     }
     const [batch, placing] = layout.batch(play, play.later);
     if (batch.length === 0) {
-      return done();
+      done();
+      return;
     }
     play.queue = batch;
     play.assembling = placing || undefined;

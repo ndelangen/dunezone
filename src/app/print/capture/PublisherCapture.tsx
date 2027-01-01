@@ -279,6 +279,7 @@ function captureSubject(snapshot: PublisherCaptureSnapshot): CaptureSubject {
         ),
       };
   }
+  throw new Error('Unreachable');
 }
 
 /**
@@ -333,7 +334,7 @@ export function PublisherCapture() {
 
   useEffect(() => {
     if (!documentFlag) {
-      return;
+      return undefined;
     }
     document.documentElement.dataset[documentFlag] = '';
     return () => {
@@ -343,7 +344,7 @@ export function PublisherCapture() {
 
   useEffect(() => {
     if (!title) {
-      return;
+      return undefined;
     }
     const previous = document.title;
     document.title = title;
@@ -354,7 +355,7 @@ export function PublisherCapture() {
 
   useEffect(() => {
     if (!snapshot) {
-      return;
+      return undefined;
     }
     let disposed = false;
     const controller = new AbortController();

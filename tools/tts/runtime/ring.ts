@@ -32,6 +32,7 @@ export function taggedSeat(tag: string | undefined, prefix = 'dz:faction:') {
   if (tag?.startsWith(prefix)) {
     return digits(tag.slice(prefix.length));
   }
+  return undefined;
 }
 
 /* TTS reports single precision coordinates. Keep points on dividers in the sector starting there. */
@@ -82,6 +83,7 @@ function occupant(ring: number[], sector: number, count: number) {
       return i + 1;
     }
   }
+  return undefined;
 }
 
 function distance({ x, z }: Point) {
@@ -142,16 +144,17 @@ function clearance(
   for (const piece of getObjects()) {
     if (other !== undefined && taggedSeat(piece.getGMNotes()) === other) {
       if (swap || !canSwap(piece)) {
-        return;
+        return undefined;
       }
       swap = { seat: other, token: piece };
     } else if (piece !== token && piece.getGUID() !== storm && blocksLanding(piece, target, origin)) {
-      return;
+      return undefined;
     }
   }
   if (other === undefined || swap) {
     return { swap };
   }
+  return undefined;
 }
 
 export function createRing(services: Services) {
@@ -176,7 +179,7 @@ export function createRing(services: Services) {
   function stage(data: GObjectData, count: number) {
     const seat = taggedSeat(data.GMNotes);
     if (seat === undefined) {
-      return;
+      return undefined;
     }
     const [p, angle] = snap(initial(seat, count));
     const t = data.Transform;
@@ -204,7 +207,8 @@ export function createRing(services: Services) {
       if (down !== undefined) {
         turn = vector(0, token.getRotation().y, down ? 180 : 0);
       }
-      return motion.home(token, vector(p.x, 0.74, p.z), turn, undefined, canRelease);
+      motion.home(token, vector(p.x, 0.74, p.z), turn, undefined, canRelease);
+      return;
     }
     down ??= faceDown(play, seat, token.is_face_down);
     motion.home(token, spot(sector, down), vector(0, yaw(sector), down ? 180 : 0), undefined, canRelease);

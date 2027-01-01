@@ -67,7 +67,7 @@ function useSourceOverflow(sourceRef: RefObject<HTMLElement | null>, codeRef: Re
     const source = sourceRef.current;
     const contents = codeRef.current;
     if (!source || !contents) {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(() => setScrollable(source.scrollWidth > source.clientWidth + 1));
     observer.observe(source);

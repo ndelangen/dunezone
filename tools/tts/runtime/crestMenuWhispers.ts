@@ -39,6 +39,7 @@ export function privateCommand(text: string) {
     const body = skipSpaces(text, end);
     return { cancel: false, text: body > end && body < text.length ? text.slice(body) : undefined };
   }
+  return undefined;
 }
 
 /* Preserve the player's punctuation without letting the chat renderer interpret markup. */
@@ -78,7 +79,8 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     requests.delete(color);
     const unoccupied = typeof sender === 'boolean' || typeof recipient === 'boolean';
     if (unoccupied || from === to) {
-      return table.notify("Whisper unavailable. Choose another seated player's crest. Ordinary chat is public.", color);
+      table.notify("Whisper unavailable. Choose another seated player's crest. Ordinary chat is public.", color);
+      return;
     }
     requests.set(color, { from: color, sender, to: target, recipient, started: Time?.time });
     table.notify(
@@ -101,14 +103,14 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
   function destination(color: PlayerColor, sender: Sender, request?: Request) {
     const from = seatOf(seats(), color);
     if (!request) {
-      return;
+      return undefined;
     }
     const to = seatOf(seats(), request.to);
     if (from === undefined || to === undefined) {
-      return;
+      return undefined;
     }
     if (staleRequest(request, sender)) {
-      return;
+      return undefined;
     }
     return { from, to, recipient: request.to };
   }
@@ -118,15 +120,18 @@ export function createWhispers({ seats, table, seating }: Services, title: (seat
     const request = requests.get(color);
     if (cancel) {
       requests.delete(color);
-      return table.notify('Whisper cancelled.', color);
+      table.notify('Whisper cancelled.', color);
+      return;
     }
     const target = destination(color, sender, request);
     if (!target) {
       requests.delete(color);
-      return table.notify("Whisper not sent. Right-click a player's crest and choose Whisper again.", color);
+      table.notify("Whisper not sent. Right-click a player's crest and choose Whisper again.", color);
+      return;
     }
     if (text === undefined) {
-      return table.notify('Type !whisper followed by your message, or !cancel.', color);
+      table.notify('Type !whisper followed by your message, or !cancel.', color);
+      return;
     }
     requests.delete(color);
     const message = chatText(text);

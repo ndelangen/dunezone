@@ -19,7 +19,7 @@ function measure(set: Marks, value: string, kind: BidKind) {
     } else {
       const mark = set[label];
       if (!mark) {
-        return;
+        return undefined;
       }
       run.push({ mark, centre: advance + mark.ratio / 2 });
       advance = advance + mark.ratio + 0.08;
@@ -28,6 +28,7 @@ function measure(set: Marks, value: string, kind: BidKind) {
   if (run.length > 0) {
     return { run, advance: advance - 0.08 };
   }
+  return undefined;
 }
 
 export function createBidType({ letters, url }: Services) {

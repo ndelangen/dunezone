@@ -38,6 +38,7 @@ export function phaseAt(phases: Phase[] | undefined, index: number) {
   if (phases && phases.length > 0) {
     return phases[((index % phases.length) + phases.length) % phases.length];
   }
+  return undefined;
 }
 
 function needsTurns(play: OrderPlay, entry?: Phase) {
@@ -66,7 +67,7 @@ function turnMode(phase?: string) {
 
 function begin(play: OrderPlay, step?: string | number, phase?: string): Turns | undefined {
   if (play.result || !play.order || play.order.length === 0 || step === undefined) {
-    return;
+    return undefined;
   }
   const { movement, battle, revival } = turnMode(phase);
   const previous = play.turns;
@@ -105,7 +106,7 @@ function settled(rows: Row[]) {
   const tokens = ringTokens();
   for (const row of rows) {
     if (!atRest(tokens[row.seat])) {
-      return;
+      return undefined;
     }
   }
   return tokens;
@@ -163,19 +164,19 @@ export function createOrder(services: Services) {
   function finishTurns(play: OrderPlay, delta: number) {
     const { turns, order } = play;
     if (!turns || turns.done.length !== order.length || order.length === 0) {
-      return;
+      return undefined;
     }
     if (closing?.turns !== turns) {
       closing = { turns, wait: 0.32 };
     }
     closing.wait -= delta;
     if (closing.wait > 0) {
-      return;
+      return undefined;
     }
     closing.wait = 0.1;
     const tokens = settled(order);
     if (!tokens) {
-      return;
+      return undefined;
     }
     closing.resetting = true;
     let ready = true;
@@ -196,6 +197,7 @@ export function createOrder(services: Services) {
       }
       return true;
     }
+    return undefined;
   }
 
   /* Swapping crests changes the remaining order. Finished turns stay on the record. */
@@ -290,12 +292,14 @@ export function createOrder(services: Services) {
       }
       return true;
     }
+    return undefined;
   }
 
   function sharedFlip(play: OrderPlay, piece: GObject, color: PlayerColor, flip: number, oldFlip: number) {
     if (ring.tracking(play.turns) && flip !== oldFlip && table.participating(color)) {
       return taggedSeat(piece.getGMNotes());
     }
+    return undefined;
   }
 
   function rotate(
@@ -309,11 +313,11 @@ export function createOrder(services: Services) {
   ) {
     const { turns } = play;
     if (!turns || turns.revival) {
-      return;
+      return undefined;
     }
     const seat = crests.seat(piece) ?? sharedFlip(play, piece, color, flip, oldFlip);
     if (seat === undefined) {
-      return;
+      return undefined;
     }
     const index = table.participating(color) ? play.order.findIndex((row) => row.seat === seat) : -1;
     if (index >= 0) {

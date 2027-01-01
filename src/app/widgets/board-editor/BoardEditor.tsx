@@ -244,7 +244,7 @@ export function BoardEditor({
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) {
-      return;
+      return undefined;
     }
     let pending = { zoom: state.zoom, pan: state.pan };
     let frame = 0;

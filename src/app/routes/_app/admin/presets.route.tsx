@@ -102,6 +102,7 @@ function reduce(state: State, event: Event): State {
       return { ...state, drafts, backgrounds, active: null, memory: emptyBackgroundModeMemory() };
     }
   }
+  throw new Error('Unreachable');
 }
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 function regions(preset: Preset): Record<string, BackgroundData | null> {

@@ -252,14 +252,16 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
       return;
     }
     if (scene.disc.isDestroyed()) {
-      return hide();
+      hide();
+      return;
     }
     const time = (Time?.time ?? 0) - scene.start;
     const { drag } = scene;
     const carrier = drag?.carrier;
     const visible = drag ? animateTarget(scene, drag, time) : animateScan(scene, time);
     if (!visible) {
-      return hide();
+      hide();
+      return;
     }
     if (Time?.time !== undefined) {
       Wait.frames(
@@ -291,6 +293,7 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
         }
         scene.disc.setPosition(vector(home.x, home.y + 0.15 + 1.37 * t, home.z));
         scene.disc.setRotation(vector(0, 135 * (t - 1), 0));
+        return undefined;
       },
       () => {
         scene.start = Time?.time ?? 0;
@@ -307,18 +310,21 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
     if (active && 'disc' in active && !active.disc.isDestroyed() && active.disc.getGUID() === object.getGUID()) {
       return active;
     }
+    return undefined;
   }
 
   function lost(object: GObject) {
     if (active && 'disc' in active) {
       return active.disc.getGUID() === object.getGUID();
     }
+    return undefined;
   }
 
   function held() {
     if (active && 'disc' in active && active.drag) {
       return !active.disc.isDestroyed();
     }
+    return undefined;
   }
 
   /* A hovering disc can cover the coin. Route turn keys to the current coin until pickup. */
@@ -345,7 +351,7 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
   function pick(object: GObject, color: PlayerColor) {
     const scene = handle(object);
     if (!scene || scene.start === undefined) {
-      return;
+      return undefined;
     }
     if (scene.drag?.carrier === color) {
       return true;
@@ -372,6 +378,7 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
     if (scene) {
       return aim(scene, color);
     }
+    return undefined;
   }
 
   function fade(scene: Landing, target: Stroke[]) {
@@ -385,7 +392,7 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
         }
         const next = Math.ceil((1 - t) * 8) / 8;
         if (next === 0 || next === opacity) {
-          return;
+          return undefined;
         }
         for (const line of target) {
           const { r, g, b } = line.color;
@@ -394,6 +401,7 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
         }
         opacity = next;
         scene.target.setVectorLines(target);
+        return undefined;
       },
       () => {
         scene.target.destruct();
@@ -422,6 +430,7 @@ export function createBeacon({ pieces, onlyFor, phase }: Services) {
         const s = 1 - 0.95 * t;
         iris.setScale(vector(s, 1, s));
         iris.setRotation(vector(0, 180 * t, 0));
+        return undefined;
       },
       () => {
         iris.destruct();

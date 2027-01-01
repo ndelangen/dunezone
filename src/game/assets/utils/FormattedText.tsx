@@ -27,6 +27,7 @@ function renderInline(
       case 'underline':
         return <u key={key}>{children}</u>;
     }
+    throw new Error('Unreachable');
   });
 }
 

@@ -39,7 +39,7 @@ export function findCase(seat?: number, unique = false) {
         return piece;
       }
       if (match) {
-        return;
+        return undefined;
       }
       match = piece;
     }
@@ -146,6 +146,7 @@ export function bankDrawSpot(p: Point, outer: number) {
     const step = 1.74 / radius;
     return { x: p.x - step * p.z, z: p.z + step * p.x };
   }
+  return undefined;
 }
 
 export function createPaymentCases({ pieces, table, seats, delivery }: Services, settings: BankSettings) {
@@ -212,6 +213,7 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
       return selected;
     }
     table.notify("There isn't enough loose spice in that case.", color);
+    return undefined;
   }
 
   function depositCoin(source: GObject, destination: GObject, coin: GObject) {
@@ -280,7 +282,8 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     const bank = findCase();
     const purse = findCase(seat, true);
     if (!bank || !purse) {
-      return table.notify("Check the spice bank and the faction's spice case.", color);
+      table.notify("Check the spice bank and the faction's spice case.", color);
+      return;
     }
     withdraw(bank, amount, color, purse);
   }
@@ -301,7 +304,7 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
       const spot = bankDrawSpot(source.getPosition(), table.ring.outer);
       if (!spot || table.privateZone(source)) {
         table.notify('Put the bank outside the board in the public area.', color);
-        return;
+        return undefined;
       }
       return { spot, yaw: 180 };
     }
@@ -309,14 +312,15 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     const yaw = wrap(180 - ((seat - 1) * 360) / count);
     if (!covered(table.privateZone(source), color, spot, top)) {
       table.notify('Check that your hidden zone covers the case and the space beside it.', color);
-      return;
+      return undefined;
     }
     return { spot, yaw };
   }
 
   function drawStack(source: GObject, color: PlayerColor, amount: number, spot: Point, yaw: number, spacing: number) {
     if (getObjects().some((piece) => nearPlate(piece.getPosition(), spot, 0.95))) {
-      return table.notify('Clear the space beside the spice case first.', color);
+      table.notify('Clear the space beside the spice case first.', color);
+      return;
     }
     const indices = selectSpice(source, amount, color);
     if (!indices) {
@@ -330,7 +334,8 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
         position: vector(spot.x, 0.65 + spacing * i, spot.z),
       });
       if (!tile) {
-        return table.notify('Check the stack. The case changed during the draw.', color);
+        table.notify('Check the stack. The case changed during the draw.', color);
+        return;
       }
       /* Older saves shrank the personal supply on crowded tables. */
       if (Math.abs(tile.getScale().x - 0.4) > 0.001) {
@@ -349,12 +354,14 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
       return;
     }
     if (hasHolder(source.held_by_color)) {
-      return table.notify('Put the spice case down first.', color);
+      table.notify('Put the spice case down first.', color);
+      return;
     }
     const amount = requested === 0 ? 10 : requested;
     const limit = seat === 0 ? spiceSpawnMax : 99;
     if (amount < 1 || amount > limit || amount % 1 !== 0) {
-      return table.notify(`Type an amount from 1 to ${limit}.`, color);
+      table.notify(`Type an amount from 1 to ${limit}.`, color);
+      return;
     }
     const spacing = Math.min(0.13, 10 / amount);
     const target = drawSpot(source, seat, color, play.count, 0.7 + amount * spacing);

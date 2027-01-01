@@ -194,6 +194,7 @@ export const getCanonicalReconciliationPage = internalQuery({
         };
       }
     }
+    throw new Error('Unreachable');
   },
 });
 

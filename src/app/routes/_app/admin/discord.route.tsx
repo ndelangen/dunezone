@@ -152,6 +152,7 @@ function cleanupLabel(channel: DashboardResult['channels']['page'][number], avai
     case 'deleting':
       return 'Removal requested';
   }
+  throw new Error('Unreachable');
 }
 
 type TrackedChannelsProps = {

@@ -115,7 +115,8 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     }
     const purse = recipientCase(seat);
     if (typeof purse === 'string') {
-      return table.notify(purse, color);
+      table.notify(purse, color);
+      return;
     }
     clear(coins);
     deposit(coins, purse, clear);
@@ -128,7 +129,8 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     const seat = recipient(piece);
     piece.use_snap_points = true;
     if (seat === undefined || piece.memo === undefined) {
-      return ensureTag(piece, spots.loose);
+      ensureTag(piece, spots.loose);
+      return;
     }
     /* Older saves have a receipt but no native stacking tag. */
     ensureTag(piece, piece.memo);
@@ -178,7 +180,7 @@ export function createSpiceDelivery({ spots, label, table, deposit }: Services) 
     const spot = destination(spots.row(play, to, getObjects(), moving), group);
     if (!spot) {
       table.notify(`Clear a space in front of ${label.faction(play, to)}'s shield first.`, color);
-      return;
+      return undefined;
     }
     let memo = spot.pile?.memo;
     if (memo === undefined) {

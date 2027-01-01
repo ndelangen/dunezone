@@ -244,7 +244,7 @@ export function journeyBeforeEach({ args, id }: { args: JourneyArgs; id: string 
   if (journey.transport?.connected()) {
     showJourney(step, seat);
     debuggingChanged();
-    return;
+    return undefined;
   }
   return install(() => {
     const transport = journeyTransport(step, seat);

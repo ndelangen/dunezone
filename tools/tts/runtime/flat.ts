@@ -10,7 +10,7 @@ const y = 0.53;
 
 function enable(piece: GObject): number | undefined {
   if (piece.isDestroyed()) {
-    return;
+    return undefined;
   }
   piece.use_gravity = false;
   if (piece.loading_custom || piece.spawning) {
@@ -21,6 +21,7 @@ function enable(piece: GObject): number | undefined {
   }
   piece.setLock(false);
   piece.interactable = true;
+  return undefined;
 }
 
 export function createFlat({ model, tint, action }: Services) {

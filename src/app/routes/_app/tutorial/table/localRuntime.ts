@@ -140,6 +140,7 @@ export function localRuntime(
         default:
           table().receive(message as TableMessage);
       }
+      return undefined;
     }
 
     /* Whether a read is still waited on; one a Reset already answered is not answered twice. */

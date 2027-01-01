@@ -105,7 +105,7 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
             data.FogReverseHiding ||
             !data.FogColor
           ) {
-            return;
+            return undefined;
           }
           owner = data.FogColor;
         }
@@ -136,7 +136,7 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
     }
     if (!piece) {
       finish();
-      return;
+      return undefined;
     }
     table.shieldPiece(piece, handTransit, owner);
     const check = (frames: number) => {
@@ -144,12 +144,14 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
         return;
       }
       if (piece.isDestroyed()) {
-        return finish();
+        finish();
+        return;
       }
       for (const zone of piece.getZones()) {
         if (isHand(zone) && zone.getData().FogColor === owner) {
           table.handPrivacy(zone, piece, true);
-          return finish();
+          finish();
+          return;
         }
       }
       if (hasHolder(piece.held_by_color) || (frames >= 120 && !piece.isSmoothMoving?.())) {
@@ -157,7 +159,8 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
         if (!piece.is_face_down && handDropOwner(piece) !== owner) {
           piece.setRotation(vector(0, piece.getRotation().y, 180));
         }
-        return finish();
+        finish();
+        return;
       }
       Wait.frames(() => check(frames + 4), 4);
     };
@@ -208,7 +211,7 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
   function dropRecipient(piece: GObject, guid: string) {
     const owner = handDropOwner(piece);
     if (!owner) {
-      return;
+      return undefined;
     }
     let recipient: PlayerSeatColor | undefined;
     for (const seat of seats()) {
@@ -216,11 +219,11 @@ export function createHandDrop<Play extends HandDropPlay = HandDropPlay>({
         recipient = seat;
       }
       if (nativeHand(seat, guid).found) {
-        return;
+        return undefined;
       }
     }
     if (!recipient || zoneCount(recipient) === 0 || piece.getZones().some((zone) => isHand(zone))) {
-      return;
+      return undefined;
     }
     return recipient;
   }

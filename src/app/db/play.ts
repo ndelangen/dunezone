@@ -108,7 +108,7 @@ export function usePlayReadiness(
   const [answered, setAnswered] = useState<{ request: string; check: PlayReadinessCheck } | null>(null);
   useEffect(() => {
     if (request === null) {
-      return;
+      return undefined;
     }
     let current = true;
     const asked: {

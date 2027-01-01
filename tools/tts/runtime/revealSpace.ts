@@ -55,7 +55,7 @@ function sceneryTag(tag: string) {
 
 function bounds(piece: GObject) {
   if (piece.type === '3DText' || sceneryTag(piece.getGMNotes() ?? '')) {
-    return;
+    return undefined;
   }
   return piece.getBounds?.() ?? (piece.type !== undefined ? piece.getBoundsNormalized() : undefined);
 }
@@ -283,7 +283,7 @@ function reserve(plans: Plan[], boxes: Box[], center?: Point): Shape[] | undefin
   for (const { spot } of plans) {
     const wheel = { x: spot.x, z: spot.z, radius: 2.25 * Math.max(spot.sx, spot.sz) };
     if (spot.home && !landingClear(wheel, boxes)) {
-      return;
+      return undefined;
     }
     wheels.push(wheel);
   }

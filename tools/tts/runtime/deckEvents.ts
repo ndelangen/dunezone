@@ -86,14 +86,14 @@ export function createCardEvents(
 
   function number(object: GObject, color: PlayerColor, key: number, play: DeckPlay) {
     if (object.type !== 'Card') {
-      return;
+      return undefined;
     }
     if (play.handDrops?.[object.getGUID()]) {
       return true;
     }
     const owner = plan.owner(play, object);
     if (!owner) {
-      return;
+      return undefined;
     }
     if (key === 1 && plan.canPick(play, owner, color) && !object.getLock() && object.interactable !== false) {
       const target = object.use_hands !== false && firstHand(owner);
