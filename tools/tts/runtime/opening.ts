@@ -1,3 +1,4 @@
+import { stormRandomHint } from './firstStorm';
 import type { createFlat } from './flat';
 import type { createLayout } from './layout';
 import { halt } from './motion';
@@ -54,6 +55,7 @@ type Services = Preparation & {
   extras: { reveal: (this: void, play: DuringSetup, fate?: boolean) => void };
   firstStorm: {
     again: (this: void, play: DuringSetup, color: PlayerColor) => void;
+    place: (this: void, play: DuringSetup) => number;
     start: (this: void, play: DuringSetup, piece: GObject, done: Task) => void;
   };
   storm: { advance: AdvanceStorm };
@@ -180,11 +182,17 @@ export function createOpening(services: Services) {
     }
   }
 
+  /* Real TTS sends no Q, E or F for a locked object, so the medallion stays unlocked and goes home after each gesture. */
   function stormMenu(play: DuringSetup, piece: GObject, step: Step) {
-    piece.setLock(true);
+    piece.setLock(false);
     piece.addContextMenuItem('Show storm prompts', (color) => {
       if (medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step) {
         firstStorm.again(play, color);
+      }
+    });
+    piece.addContextMenuItem('Place storm at random', (color) => {
+      if (medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step) {
+        placeStorm(play, color);
       }
     });
     firstStorm.start(play, piece, () => {
@@ -196,6 +204,13 @@ export function createOpening(services: Services) {
       }
       finish(play);
     });
+  }
+
+  function placeStorm(play: DuringSetup, color: PlayerColor) {
+    const drawn = table.participating(color) ? firstStorm.place(play) : 0;
+    if (drawn > 0) {
+      printToAll(drawn === 1 ? `${color} drew the missing storm number.` : `${color} placed the storm at random.`);
+    }
   }
 
   /* A context menu can outlive its step. Check each gesture again when the player clicks. */
@@ -556,7 +571,10 @@ export function createOpening(services: Services) {
     }
     if (color) {
       if (step.kind === 'storm') {
-        printToColor('Wait for both storm choices. Right-click the medallion to show the prompts again.', color);
+        printToColor(
+          'Wait for both storm choices. Right-click the medallion to show the prompts again. ' + stormRandomHint,
+          color
+        );
       } else {
         printToColor(isDeal(step) ? continueHint : 'Finish setup first. ' + skipHint, color);
       }
@@ -643,8 +661,11 @@ export function createOpening(services: Services) {
       Wait.frames(() => home(play, piece), 16);
       return printToColor('Wait for the map to settle.', color);
     }
+    /* Turning skips the choices as on other steps. Flipping shows the prompts again. */
     if (step?.kind === 'storm' && hasOpening(play)) {
-      firstStorm.again(play, color);
+      const act = flip === oldFlip ? placeStorm : firstStorm.again;
+      act(play, color);
+      Wait.frames(() => home(play, piece), 18);
       return undefined;
     }
     if (!step) {

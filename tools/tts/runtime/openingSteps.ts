@@ -1,5 +1,6 @@
 import { startingTreacheryCards } from '../../../src/shared/factions/treacheryCards';
 import type { StarterSettings } from '../starterSettings';
+import { stormRandomHint } from './firstStorm';
 import { stripMarkup } from './label';
 import type { createOpeningCards } from './openingCards';
 import type { Sources } from './openingSources';
@@ -38,7 +39,8 @@ const traitorHelp =
 const treacheryHelp = 'Click Deal starting hands for everyone or a crest for one faction.';
 const stormLabel = 'Place the storm';
 export const stormHelp =
-  'The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total.';
+  'The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total.\n' +
+  stormRandomHint;
 
 export function stepOf(opening?: Opening): Step | undefined {
   return opening?.steps?.[opening.index - 1];

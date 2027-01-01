@@ -211,7 +211,7 @@ test('the opening storm still works on tables with no phase track', () => {
   t.guide();
   t.expectPages({ white: 2 });
   expect(instructions()).toContain('0 to 20');
-  expect(instructions().toLowerCase()).not.toContain('random');
+  expect(instructions().toLowerCase()).not.toContain('random starting sector');
   t.guide();
   answerStorm(t.s);
   t.s.flush();

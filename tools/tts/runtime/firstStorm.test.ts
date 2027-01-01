@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fixture() {
+function fixture(vacant = new Set<PlayerSeatColor>(), draws = [0]) {
   let xml = '';
   let land: (() => void) | undefined;
   const setValue = vi.fn<typeof UI.setValue>();
@@ -28,8 +28,8 @@ function fixture() {
   const control = createFirstStorm({
     seats: () => seats,
     initial,
-    occupant: (color) => color,
-    random: () => 0,
+    occupant: (color) => !vacant.has(color) && color,
+    random: () => draws.shift() ?? 0,
     table: { participating: () => true, notify: vi.fn() },
     storm: { hold, spin },
   });
@@ -223,4 +223,83 @@ test('a replaced setup medallion keeps the outstanding choice and completes once
   land();
   expect(done).toHaveBeenCalledTimes(1);
   expect(old).not.toHaveBeenCalled();
+});
+
+test('placing at random keeps a confirmed number and draws the missing one', () => {
+  const table = fixture(new Set(), [6]);
+  const { control, medal, play, spin, land, xml } = table;
+  const done = vi.fn();
+  control.start(play, medal, done);
+  control.choose({ color: 'Blue' }, 'storm_1_Blue_plus');
+  control.choose({ color: 'Blue' }, 'storm_1_Blue_confirm');
+  expect(control.place(play)).toBe(1);
+  expect(xml()).toBe('');
+  expect(spin).toHaveBeenCalledWith(play, 17, expect.any(Function));
+  expect(play.opening).toEqual({ index: 2, spinning: true });
+  expect(control.place(play)).toBe(0);
+  control.choose({ color: 'Orange' }, 'storm_1_Orange_confirm');
+  expect(spin).toHaveBeenCalledTimes(1);
+  land();
+  expect(done).toHaveBeenCalledTimes(1);
+});
+
+test('placing at random draws both numbers before anyone chooses', () => {
+  const { control, medal, play, spin } = fixture(new Set(), [4, 9]);
+  control.start(play, medal, vi.fn());
+  expect(control.place(play)).toBe(2);
+  expect(spin).toHaveBeenCalledWith(play, 13, expect.any(Function));
+});
+
+test('placing at random works with fewer than two seated players', () => {
+  const { control, medal, play, spin, land, xml } = fixture(new Set(['Red', 'Blue', 'Orange']), [20, 3]);
+  const done = vi.fn();
+  control.start(play, medal, done);
+  expect(xml()).toBe('');
+  expect(control.place(play)).toBe(2);
+  expect(spin).toHaveBeenCalledWith(play, 23, expect.any(Function));
+  expect(medal.setDescription).toHaveBeenLastCalledWith('The storm moves a random distance. Watch the storm.');
+  land();
+  expect(done).toHaveBeenCalledTimes(1);
+});
+
+test('a late joiner closer to the storm replaces a chooser and both choose again', () => {
+  vi.stubGlobal('Wait', { frames: (task: () => void) => task() });
+  const vacant = new Set<PlayerSeatColor>(['Orange']);
+  const { control, medal, play, xml } = fixture(vacant);
+  control.start(play, medal, vi.fn());
+  expect(xml()).toContain('stormPad_Red');
+  expect(xml()).toContain('stormPad_Blue');
+  vacant.delete('Orange');
+  control.changed(play);
+  expect(xml()).toContain('stormPad_Orange');
+  expect(xml()).toContain('stormPad_Blue');
+  expect(xml()).not.toContain('stormPad_Red');
+});
+
+test('a random placement waiting for the marker keeps its total through roster changes', () => {
+  let wait: (() => void) | undefined;
+  vi.stubGlobal('Wait', {
+    frames: (task: () => void, frames: number) => {
+      if (frames === 15) {
+        wait = task;
+      } else {
+        task();
+      }
+    },
+  });
+  const vacant = new Set<PlayerSeatColor>(['Red', 'Blue', 'Orange']);
+  const { control, medal, play, spin, xml } = fixture(vacant, [8, 5]);
+  let held = true;
+  spin.mockImplementation(() => !held);
+  control.start(play, medal, vi.fn());
+  expect(control.place(play)).toBe(2);
+  expect(control.place(play)).toBe(0);
+  vacant.delete('Orange');
+  vacant.delete('Blue');
+  control.changed(play);
+  expect(xml()).toBe('');
+  held = false;
+  wait?.();
+  expect(spin).toHaveBeenLastCalledWith(play, 13, expect.any(Function));
+  expect(play.opening).toEqual({ index: 2, spinning: true });
 });

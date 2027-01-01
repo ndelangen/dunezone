@@ -2,6 +2,9 @@ import { stormDistance, TABLE_SECTOR_COUNT } from '../../../src/shared/play/turn
 import * as prompt from './prompt';
 import { digits } from './spiceTags';
 
+export const stormRandomHint =
+  'To skip the choices, rotate the gold phase icon (E) or right-click it and choose Place storm at random.';
+
 type Play = { count: number; storm: number; ring?: number[]; opening: { index: number; spinning?: boolean } };
 type Done = (this: void) => void;
 type Services = {
@@ -27,6 +30,8 @@ type Round = {
   done: Done;
   description?: string;
   choices?: [Choice, Choice];
+  /* A random placement commits its total. Roster changes while the marker is held must not redraw it. */
+  total?: number;
 };
 
 function same(entry: Choice, candidate: Candidate) {
@@ -132,7 +137,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
   }
 
   function refresh(round: Round, requester?: PlayerColor, redraw?: boolean) {
-    if (!current(round) || round.play.opening.spinning) {
+    if (!current(round) || round.play.opening.spinning || round.total !== undefined) {
       return;
     }
     const candidates = nearest(round.play);
@@ -145,7 +150,11 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       const [first, second] = candidates;
       if (!second) {
         prompt.clear();
-        describe(next, 'Two players need to take faction seats before the storm can move.');
+        describe(
+          next,
+          'Two seated players choose the storm in private. With fewer seats taken, place it at random. ' +
+            stormRandomHint
+        );
         return;
       }
       next.choices = [
@@ -154,7 +163,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       ];
       describe(
         next,
-        `${first.color} and ${second.color} each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt.`
+        `${first.color} and ${second.color} each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt. ${stormRandomHint}`
       );
       show(next);
     } else if (redraw || table.participating(requester)) {
@@ -171,19 +180,49 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     if (first.value === undefined || second.value === undefined) {
       return;
     }
-    if (!storm.spin(round.play, first.value + second.value, () => complete(round))) {
+    move(round, first.value + second.value, 'Both choices are in. Watch the storm.', () => spin(round));
+  }
+
+  function move(round: Round, total: number, text: string, retry: Done) {
+    if (!storm.spin(round.play, total, () => complete(round))) {
       describe(round, 'Waiting for the storm marker. Release it to start the spin.');
       Wait.frames(() => {
-        if (current(round)) {
-          spin(round);
+        if (current(round) && !round.play.opening.spinning) {
+          retry();
         }
       }, 15);
       return;
     }
     /* Storm commits the destination before animating. Only that destination belongs in a save. */
     round.play.opening.spinning = true;
-    describe(round, 'Both choices are in. Watch the storm.');
+    describe(round, text);
     round.choices = undefined;
+  }
+
+  /* Skipping the dials draws every missing number. A confirmed number stays, and two draws keep the odds of two dials.
+   * Returns how many numbers were drawn. */
+  function place(play: Play) {
+    let round = active;
+    if (round?.play !== play || !current(round) || play.opening.spinning || round.total !== undefined) {
+      return 0;
+    }
+    if (round.choices && !samePair(round, nearest(play))) {
+      refresh(round);
+      round = active ?? round;
+    }
+    let drawn = 0;
+    let total = 0;
+    for (const entry of round.choices ?? [{ value: undefined }, { value: undefined }]) {
+      drawn += entry.value === undefined ? 1 : 0;
+      total += entry.value ?? random(0, 20);
+    }
+    const committed = round;
+    committed.total = total;
+    committed.choices = undefined;
+    prompt.clear();
+    const retry = () => move(committed, total, 'The storm moves a random distance. Watch the storm.', retry);
+    retry();
+    return drawn;
   }
 
   function pendingChoice(choices: Choice[], player: Pick<Player, 'color'>, id: string) {
@@ -267,7 +306,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       return;
     }
     /* Cancel both answers before a queued confirmation can use the old roster. */
-    if (departing && active.choices?.some((entry) => entry.color === departing)) {
+    if (departing && active.total === undefined && active.choices?.some((entry) => entry.color === departing)) {
       active.choices = undefined;
       prompt.clear();
     }
@@ -279,5 +318,5 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     }, 2);
   }
 
-  return { start, choose, again, changed };
+  return { start, choose, again, changed, place };
 }
