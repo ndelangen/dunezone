@@ -231,6 +231,39 @@ function RulesetRulebooks({
   );
 }
 
+/** The first factions made for this ruleset, with a way to the rest. */
+function RulesetFactions({
+  rulesetSlug,
+  factions,
+  count,
+}: {
+  rulesetSlug: string;
+  factions: RulesetDetailPublicPage['factionPreview'];
+  count: number;
+}) {
+  return (
+    <Section id="factions" icon={<Layers3 size={20} aria-hidden />} title="Factions">
+      {count > 0 ? (
+        <Stack gap="md">
+          {factions.map((faction) => (
+            <FactionCard key={faction._id} faction={faction} />
+          ))}
+          {count > factions.length ? (
+            <LabeledAction
+              icon={<TopicIcon topic="factions" size={16} />}
+              renderRoot={(props) => <Link {...props} to="/factions" search={{ ruleset: rulesetSlug }} />}
+            >
+              {`All ${count} factions`}
+            </LabeledAction>
+          ) : null}
+        </Stack>
+      ) : (
+        <EmptyNote>No factions have been added to this ruleset yet.</EmptyNote>
+      )}
+    </Section>
+  );
+}
+
 /** The videos that teach this ruleset, latest recording first; a ruleset nobody has taught on video has no such section. */
 function RulesetTeachings({ videos }: { videos: RulesetDetailPublicPage['teachings'] }) {
   return videos.length === 0 ? null : (
@@ -689,25 +722,7 @@ function RulesetDetailPage() {
             </ColumnsWithRailLayout.Secondary>
 
             <ColumnsWithRailLayout.Rail>
-              <Section id="factions" icon={<Layers3 size={20} aria-hidden />} title="Factions">
-                {factionCount > 0 ? (
-                  <Stack gap="md">
-                    {page.factionPreview.map((faction) => (
-                      <FactionCard key={faction._id} faction={faction} />
-                    ))}
-                    {factionCount > page.factionPreview.length ? (
-                      <LabeledAction
-                        icon={<TopicIcon topic="factions" size={16} />}
-                        renderRoot={(props) => <Link {...props} to="/factions" search={{ ruleset: r.slug }} />}
-                      >
-                        {`All ${factionCount} factions`}
-                      </LabeledAction>
-                    ) : null}
-                  </Stack>
-                ) : (
-                  <EmptyNote>No factions have been added to this ruleset yet.</EmptyNote>
-                )}
-              </Section>
+              <RulesetFactions rulesetSlug={r.slug} factions={page.factionPreview} count={factionCount} />
             </ColumnsWithRailLayout.Rail>
           </ColumnsWithRailLayout>
           <RulesetTeachings videos={page.teachings} />
