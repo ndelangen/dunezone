@@ -1,14 +1,21 @@
 /*
  * Every file the model build reads, as repository paths; a trailing `/**` names a whole directory.
  * `scripts/tts/media.ts` stamps a local build with their digest, and the `model_parity` job in `scripts/lib/ci-job-inputs.ts` keys on them.
- * `scripts/tts/modelInputs.test.ts` holds the list to the build: every module `scripts/generate-objs.ts` imports and every repository file its code names must be here, and nothing else.
+ * `scripts/tts/modelInputs.test.ts` holds the list to the build: every module `scripts/generate-objs.ts` and `scripts/generate-images.ts` import and every repository file its code names must be here, and nothing else.
  */
 
-/** The modules `scripts/generate-objs.ts` imports, in code-unit order. */
+/** The modules the model build and the texture encoder import, in code-unit order. */
 export const MODEL_CODE: readonly string[] = [
+  'scripts/generate-images.ts',
   'scripts/generate-objs.ts',
   'scripts/generate-vectors.ts',
+  'scripts/lib/media-fetch.ts',
+  'scripts/lib/media-originals.ts',
+  'scripts/lib/media-packs.ts',
   'scripts/lib/media-store.ts',
+  'scripts/lib/raster-lock.ts',
+  'scripts/media-variants.ts',
+  'scripts/retry-transient.ts',
   'scripts/tts/battleCallout.ts',
   'scripts/tts/bidDial.ts',
   'scripts/tts/bidType.ts',
@@ -62,6 +69,7 @@ export const MODEL_CODE: readonly string[] = [
   'src/shared/factions/troopIdentity.ts',
   'src/shared/formattedText.ts',
   'src/shared/media/map.generated.ts',
+  'src/shared/media/rasterLock.ts',
   'src/shared/media/resolveAsset.ts',
   'src/shared/play/actionKinds.ts',
   'src/shared/play/assetColors.ts',
@@ -106,11 +114,11 @@ export const MODEL_FILES: readonly string[] = [
   'src/app/widgets/tabletop/assets/desdemona-black-regular.woff',
   'src/app/widgets/tabletop/assets/storm-marker.webp',
   'src/game/assets/generic/BattleWheelFace.svg',
-  /* The battle wheel's paper texture: generate:images encodes it from the raster lock, so the local stamp reads the encoded file and CI keys on what encodes it. */
+  /* The battle wheel's paper texture: generate:images encodes it from the raster lock, so the local stamp reads the encoded file and CI keys on the lock and the encoder's modules. */
   'public/image/texture/004.jpg',
   'media/raster.lock.json',
-  'scripts/generate-images.ts',
-  'scripts/media-variants.ts',
+  /* raster-lock.ts formats the lock with it when it writes one; the build never writes the lock, but the scan cannot tell. */
+  '.oxfmtrc.json',
   /* The versions of three, linkedom, svgo, sharp and the other packages the build runs. */
   'bun.lock',
 ];

@@ -1092,7 +1092,7 @@ const velocityThroughHaltRule: Rule = {
     },
   },
   create(context) {
-    /* Only the one `halt` in motion.ts checks for a kinematic body; a local function of that name elsewhere does not. */
+    /* Only motion.ts's own top-level `halt` checks for a kinematic body; a local or nested function of that name does not. */
     const motion = context.filename.replaceAll('\\', '/').endsWith('tools/tts/runtime/motion.ts');
     const insideHalt = (node: LintNode) => {
       if (!motion) {
@@ -1100,23 +1100,33 @@ const velocityThroughHaltRule: Rule = {
       }
       for (let scope: LintNode | null = node.parent; scope; scope = scope.parent) {
         if (scope.type === 'FunctionDeclaration' && scope.id?.name === 'halt') {
-          return true;
+          const holder = scope.parent?.type === 'ExportNamedDeclaration' ? scope.parent.parent : scope.parent;
+          return holder?.type === 'Program';
         }
       }
       return false;
     };
+    /* A setter named as a property, in a member access or a destructuring pattern. */
+    const setterName = (key: LintNode, computed: boolean) =>
+      !computed && key.type === 'Identifier'
+        ? key.name
+        : key.type === 'Literal'
+          ? String(key.value)
+          : key.type === 'TemplateLiteral' && key.expressions.length === 0
+            ? (key.quasis[0]?.value.cooked ?? undefined)
+            : undefined;
+    const check = (node: LintNode, name: string | undefined) => {
+      if (name !== undefined && VELOCITY_SETTERS.has(name) && !insideHalt(node)) {
+        context.report({ node, messageId: 'velocityThroughHalt' });
+      }
+    };
     return {
       MemberExpression(node) {
-        const name =
-          !node.computed && node.property.type === 'Identifier'
-            ? node.property.name
-            : node.property.type === 'Literal'
-              ? String(node.property.value)
-              : node.property.type === 'TemplateLiteral' && node.property.expressions.length === 0
-                ? (node.property.quasis[0]?.value.cooked ?? undefined)
-                : undefined;
-        if (name !== undefined && VELOCITY_SETTERS.has(name) && !insideHalt(node)) {
-          context.report({ node, messageId: 'velocityThroughHalt' });
+        check(node, setterName(node.property, node.computed));
+      },
+      Property(node) {
+        if (node.parent?.type === 'ObjectPattern') {
+          check(node, setterName(node.key, node.computed));
         }
       },
     };

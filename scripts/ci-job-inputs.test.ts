@@ -56,7 +56,7 @@ const ENTRY_POINTS: Record<ReusableJob, () => string[]> = {
     'scripts/verify-vectors.ts',
     'scripts/test-local-convex-isolation.ts',
   ],
-  model_parity: () => ['scripts/generate-objs.ts'],
+  model_parity: () => ['scripts/generate-objs.ts', 'scripts/generate-images.ts'],
   /* It excludes nothing but what no job reads, so the script tests stand in for the suite. */
   test: () => [...tracked(/^scripts\/.*\.test\.ts$/u), ...ROOT_CONFIGURATION],
   browser_checks: () => [

@@ -45,8 +45,8 @@ function ignored(path: string): boolean {
 }
 
 describe('the model build inputs', () => {
-  test('name every module scripts/generate-objs.ts imports, and no other', async () => {
-    const graph = await importedFiles(root, ['scripts/generate-objs.ts'], /^\//, 'test-results/model-inputs');
+  test('name every module the model build and the texture encoder import, and no other', async () => {
+    const graph = await importedFiles(root, ['scripts/generate-objs.ts', 'scripts/generate-images.ts'], /^\//, 'test-results/model-inputs');
     expect(MODEL_CODE).toEqual(graph);
   }, 60_000);
 
