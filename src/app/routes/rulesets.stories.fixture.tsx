@@ -41,11 +41,13 @@ export function readyForPlay(baseline: StorybookDatabase) {
   return baseline;
 }
 
+/* Two sample videos teach another game of the same name, which the site leaves out. */
+const OTHER_GAME = ['Uz_MM1rlVf4', 'Oax_XvRa908'];
+
 /** The sample teaching videos, tagged with ClassicRules. */
 export function seedTeachings(baseline: StorybookDatabase) {
-  /* The sample list still holds a video about another game of the same name. */
   const teachings = baseline.videos.filter(
-    ({ category, title }) => category === 'teaching' && !title.includes('Conquest and Diplomacy')
+    ({ category, source_id }) => category === 'teaching' && !OTHER_GAME.includes(source_id)
   );
   for (const video of teachings) {
     video.rulesets = [refText('ruleset:classicrules', SEED_REF_TOKEN)];
