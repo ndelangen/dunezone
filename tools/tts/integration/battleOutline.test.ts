@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { createBattleStage } from './battleStage';
 import type { BattleStage } from './battleStage';
 import type { FakeObject } from './fakeTable';
+import { collision } from './fixtures';
 
 let b: BattleStage;
 let card: FakeObject;
@@ -53,7 +54,7 @@ function reload() {
 test('hover and pickup keep the color until four seconds after the first contact', () => {
   expectColor();
   expect(card.registered).toBeFalsy();
-  b.g.onObjectCollisionEnter(card);
+  b.g.onObjectCollisionEnter(card, collision(b.card));
   b.s.flush(300);
   reload();
   expectColor();
@@ -61,10 +62,10 @@ test('hover and pickup keep the color until four seconds after the first contact
   expect(card.registered).toBe(true);
   b.s.flush(300);
   expectColor();
-  b.g.onObjectCollisionEnter(card);
+  b.g.onObjectCollisionEnter(card, collision(b.card));
   expect(card.registered).toBe(false);
   b.s.flush(120);
-  b.g.onObjectCollisionEnter(card);
+  b.g.onObjectCollisionEnter(card, collision(b.card));
   b.s.flush(119);
   expectColor();
   b.s.flush(1);
@@ -77,7 +78,7 @@ test('a resolved card keeps its color until it lands, even after a reload', () =
   reload();
   expectColor();
   expect(card.registered).toBe(true);
-  b.g.onObjectCollisionEnter(card);
+  b.g.onObjectCollisionEnter(card, collision(b.card));
   b.s.flush(120);
   expect(b.state().cardOutlines[card.getGUID()].left).toBe(2);
   reload();
@@ -88,7 +89,7 @@ test('a hand entry clears it immediately', () => {
   b.g.onObjectPickUp('White', card);
   expectColor();
   const hand = b.s.objects().find((o) => o.type === 'Hand' || o.type === 'HandTrigger');
-  b.g.onObjectEnterZone(hand, card);
+  b.g.onObjectEnterZone(hand!, card);
   expect(card.highlighted).toBeFalsy();
   expect(card.registered).toBe(false);
   reload();
@@ -108,7 +109,7 @@ test('a fog zone clears the public highlight even without a seat', () => {
 
 test('a deck entry during the countdown forgets the card', () => {
   b.flip('control');
-  b.g.onObjectCollisionEnter(card);
+  b.g.onObjectCollisionEnter(card, collision(b.card));
   const deck = b.s.spawnObjectData({ data: { Name: 'Deck', Transform: {} } });
   b.g.onObjectEnterContainer(deck, card);
   expect(card.highlighted).toBeFalsy();

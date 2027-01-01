@@ -13,6 +13,10 @@ export function tableObject(value: FakeObject): GObject {
   return value as GObject;
 }
 
+export function collision(other: FakeObject): TTSCollisionInfo {
+  return { collision_object: tableObject(other), contact_points: [], relative_velocity: [0, 0, 0] };
+}
+
 export function duringSetup(value: Data) {
   if (!value.opening) {
     throw new Error('Expected setup to be in progress.');

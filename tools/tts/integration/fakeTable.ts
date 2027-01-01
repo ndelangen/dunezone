@@ -11,6 +11,18 @@ import { addCards, containerActions, newDeck } from './fakeContainers';
 // oxlint-disable-next-line typescript/no-explicit-any
 export type Data = Record<string, any>;
 type Vec = number[] | { x?: number; y?: number; z?: number };
+/* Each group implements a subset. Its inputs follow TTS even when the result is a partial fixture. */
+type ObjectMethods = {
+  [K in keyof GObject]?: GObject[K] extends (...args: infer A) => unknown
+    ? (...args: A) => unknown
+    : Partial<GObject[K]>;
+};
+type Coordinates = Pick<ReturnType<GObject['getPosition']>, 'x' | 'y' | 'z'>;
+type Transforms = {
+  [K in 'getPosition' | 'getRotation' | 'getScale']: () => Coordinates;
+} & {
+  [K in 'setPosition' | 'setRotation' | 'setScale']: (...args: Parameters<GObject[K]>) => void;
+};
 type Callback = ObjectContextMenuCallback<GObject>;
 
 export const COLORS = 'White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum'.split(
@@ -94,14 +106,17 @@ function objectControls(o: FakeObject) {
     TextTool: {
       setValue: (value: string) => {
         d.Text.Text = value;
+        return true;
       },
       setFontSize: (size: number) => {
         d.Text.fontSize = size;
+        return true;
       },
     },
     UI: {
       setXml: (xml: string) => {
         o.xml = xml;
+        return true;
       },
     },
     highlightOn: () => {
@@ -117,7 +132,7 @@ function objectControls(o: FakeObject) {
       o.menu[name] = callback;
       return true;
     },
-  } satisfies Partial<Record<keyof GObject, unknown>>;
+  } satisfies ObjectMethods;
 }
 
 function objectPosition(o: FakeObject) {
@@ -125,7 +140,7 @@ function objectPosition(o: FakeObject) {
   const t: Data = d.Transform;
   return {
     getPosition: () => ({ x: t.posX, y: t.posY, z: t.posZ }),
-    getRotation: () => ({ y: t.rotY ?? 0, z: t.rotZ ?? 0 }),
+    getRotation: () => ({ x: t.rotX ?? 0, y: t.rotY ?? 0, z: t.rotZ ?? 0 }),
     positionToWorld: (v: Vec) => {
       const [vx, vy, vz] = axes(v);
       const a = ((t.rotY ?? 0) * Math.PI) / 180;
@@ -142,7 +157,8 @@ function objectPosition(o: FakeObject) {
       [t.posX, t.posY, t.posZ] = axes(v);
     },
     setRotation: (v: Vec) => {
-      const [, y, z] = axes(v);
+      const [x, y, z] = axes(v);
+      t.rotX = x;
       t.rotY = y;
       t.rotZ = z;
       o.is_face_down = z === 180;
@@ -164,7 +180,7 @@ function objectPosition(o: FakeObject) {
     setScale: (v: Vec) => {
       [t.scaleX, t.scaleY, t.scaleZ] = axes(v);
     },
-  } satisfies Partial<Record<keyof GObject, unknown>>;
+  } satisfies Transforms & ObjectMethods;
 }
 
 function objectTags(o: FakeObject) {
@@ -219,7 +235,7 @@ function objectTags(o: FakeObject) {
       d.ColorDiffuse = color;
     },
     getColorTint: () => d.ColorDiffuse,
-  } satisfies Partial<Record<keyof GObject, unknown>>;
+  } satisfies ObjectMethods;
 }
 
 export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
@@ -276,7 +292,10 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         const tile = d.CustomImage?.CustomTile;
         return tile ? { thickness: tile.Thickness } : undefined;
       },
-      setCustomObject: (tile: { thickness: number }) => {
+      setCustomObject: (tile: CustomObject) => {
+        if (!('thickness' in tile)) {
+          throw new Error('Only tile thickness changes are supported on the test table.');
+        }
         d.CustomImage.CustomTile.Thickness = tile.thickness;
       },
       reload: () => {
@@ -327,7 +346,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         g.onObjectStateChange?.(replacement, o.getGUID());
         return replacement;
       },
-    } satisfies Partial<Record<keyof GObject, unknown>>;
+    } satisfies ObjectMethods;
   }
 
   function spawnObjectData(p: { data: Data; callback_function?: (o: FakeObject) => void }): FakeObject {

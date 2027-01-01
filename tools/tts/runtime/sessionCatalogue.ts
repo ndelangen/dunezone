@@ -31,7 +31,7 @@ export type SavedSetup = NonNullable<Parameters<SessionModules['draft']['prepare
 type Board = NonNullable<TtsRules['board']>['asset'];
 type Finish = TtsBoardSkin;
 type Fingerprint = { skinFingerprint?: string };
-type Source = Omit<TtsRules, 'factions' | 'board' | 'defaultStorm' | 'battleDialing'> & {
+export type Source = Omit<TtsRules, 'factions' | 'board' | 'defaultStorm' | 'battleDialing'> & {
   battleDialing?: NonNullable<TtsRules['battleDialing']>;
   board?: NonNullable<TtsRules['board']>;
   defaultStorm?: NonNullable<TtsRules['defaultStorm']>;

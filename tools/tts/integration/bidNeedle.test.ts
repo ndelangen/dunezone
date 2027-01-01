@@ -5,6 +5,7 @@ import { createAuctionTable, parseXml } from './auction';
 import type { AuctionTable } from './auction';
 import type { Data, FakeObject } from './fakeTable';
 import { staticUrl } from './session';
+import { turnDelta } from './turnDelta';
 
 const TIMER_LAYERS = [...Array.from({ length: 8 }, (_, i) => `timer${i + 1}`), 'tip'];
 
@@ -32,8 +33,6 @@ afterEach(() => {
 const layer = (key: string) => t.s.find('dz:auction:' + key);
 const degrees = (radians: number) => (radians * 180) / Math.PI;
 const radians = (angle: number) => (angle * Math.PI) / 180;
-/* Python's math.remainder: the difference to the nearest multiple, ties to even. */
-const remainder = (x: number, y: number) => x - y * Math.round(x / y);
 const mod = (x: number, y: number) => ((x % y) + y) % y;
 
 function button(text: string) {
@@ -219,7 +218,7 @@ test('the ring stays at the next crest while the hand travels', () => {
   }
   /* A guest sampling a half turn at 100 ms intervals used to see more than 60 degrees of travel in one update. */
   expect(new Set(angles).size).toBeGreaterThan(10);
-  const steps = angles.slice(6).map((b, i) => Math.abs(remainder(b - angles[i]!, 360)));
+  const steps = angles.slice(6).map((b, i) => Math.abs(turnDelta(b - angles[i]!)));
   expect(Math.max(...steps)).toBeLessThan(30);
   expect(layer('hand').getRotation().y).toBeCloseTo(260, 7);
   t.reload();

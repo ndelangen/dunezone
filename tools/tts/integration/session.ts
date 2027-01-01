@@ -12,7 +12,15 @@ import { forget as forgetPanels } from '../runtime/prompt';
 import { createSession } from '../runtime/session';
 import { smokeCatalogue } from '../scenarios/catalogue';
 import { createFakeTable } from './fakeTable';
-import type { Data, FakeTableOptions } from './fakeTable';
+import type { Data, FakeObject, FakeTableOptions } from './fakeTable';
+
+/* Event calls accept table doubles wherever TTS supplies a game object. */
+type Callbacks = ReturnType<typeof createSession>['callbacks'];
+type FixtureArgument<T> = T extends GObject ? T | FakeObject : T extends GObject[] ? (GObject | FakeObject)[] : T;
+type FixtureArgs<T extends unknown[]> = { [K in keyof T]: FixtureArgument<T[K]> };
+type TableHandlers = {
+  [K in keyof Callbacks]: (...args: FixtureArgs<Parameters<Callbacks[K]>>) => ReturnType<Callbacks[K]>;
+};
 
 let options: ReturnType<typeof starterOptions> | undefined;
 
@@ -119,7 +127,7 @@ export function createTestSession(
   if (withHost) {
     table.spawnObjectData({ data: JSON.parse(JSON.stringify(host)) as Data });
   }
-  const g = globalThis as unknown as Data;
+  const g = globalThis as unknown as Data & TableHandlers;
   const unicode = (unit: string) => unit.codePointAt(0) ?? 0;
 
   let current: ReturnType<typeof createSession> | undefined;
@@ -135,14 +143,13 @@ export function createTestSession(
     /* The modules stay loaded between sessions, so drop what a fresh script would not know. */
     forgetFlights();
     forgetPanels();
-    const before = new Set(Object.keys(g));
     current = createSession({
       /* The mod decodes fresh options on every load, so a session cannot change the next one's. */
       ...(JSON.parse(JSON.stringify(sessionOptions())) as ReturnType<typeof sessionOptions>),
       unicode,
       math: { random: (low?: number, high?: number) => random(low, high) },
     } as Parameters<typeof createSession>[0]);
-    table.rememberHandlers(Object.keys(g).filter((key) => !before.has(key)));
+    table.rememberHandlers(Object.keys(current.callbacks));
     return current;
   }
 

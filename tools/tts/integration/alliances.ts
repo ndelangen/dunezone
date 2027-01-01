@@ -16,7 +16,7 @@ export function createAllianceTable(count = 6, troopCount?: number, planets?: Da
   const s = createTestSession(undefined, { host: false });
   const g = s.game;
   const m = () => s.modules();
-  const seats = () => s.session().session.seats as string[];
+  const seats = () => s.session().session.seats;
 
   function station(seat: number, total: number, kinds: number, worlds?: Data[]) {
     const { Kit, Tabletop } = m();

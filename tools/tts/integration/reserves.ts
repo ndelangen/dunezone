@@ -161,7 +161,7 @@ export function createReserveTable() {
     /* One station's reserve bag of a table of count, with its troop home spot. */
     station(count: number, seat: number, amount: number, sample: boolean) {
       play().count = count;
-      (running().seats as string[])[seat - 1] = available[seat - 1]!;
+      (running().seats as PlayerSeatColor[])[seat - 1] = available[seat - 1]!;
       const a = ((seat - 1) * Math.PI * 2) / count;
       const scale = m().Tabletop.scale(count) as number;
       const z = 7.6 * scale - (m().Tabletop.radius(count) as number);
@@ -281,13 +281,13 @@ export function createReserveTable() {
       s.find('dz:revival:coin').menu['Revive one troop']!('White');
       s.flush(duration);
     },
-    color: undefined as string | undefined,
+    color: undefined as PlayerColor | undefined,
     plates(count: number, seat: number, kinds: number, amount: number, star?: string, hue?: string, planet?: boolean) {
       for (const object of s.objects()) {
         object.destruct();
       }
       running().seats = m().Seating.resize(count);
-      table.color = (running().seats as string[])[seat - 1]!;
+      table.color = (running().seats as PlayerSeatColor[])[seat - 1]!;
       g.Player[table.color].seated = true;
       const token = '/published/faction-tokens/t/token.jpg';
       const troops = [];

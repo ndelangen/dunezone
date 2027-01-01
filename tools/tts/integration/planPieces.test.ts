@@ -40,8 +40,8 @@ function stage(fixture = false) {
 
 const byText = (a: string, b: string) => a.localeCompare(b);
 const vector = (v: Scale) => ({ x: v.x, y: v.y, z: v.z });
-const entries = (color = 'White') => ((t.state().plans ?? {})[color] ?? []) as Data[];
-const ids = (color = 'White') => entries(color).map((entry) => entry.guid as string);
+const entries = (color: PlayerColor = 'White') => ((t.state().plans ?? {})[color] ?? []) as Data[];
+const ids = (color: PlayerColor = 'White') => entries(color).map((entry) => entry.guid as string);
 const hidersOf = (piece: FakeObject, key: string) =>
   Object.values((piece.hiders?.[key] ?? {}) as Record<string, string>);
 
@@ -54,7 +54,7 @@ function place(
   t.s.dropOn(piece, target, color, duration);
 }
 
-function pick(piece: FakeObject, color = 'White') {
+function pick(piece: FakeObject, color: PlayerColor = 'White') {
   piece.held_by_color = color;
   t.g.onObjectPickUp(color, piece);
   t.s.flush();
@@ -169,7 +169,7 @@ test('drawing any card straight to a hand recentres the fan', () => {
     const hand = moveToHand(card);
     hand.type = 'Hand';
     /* A native Draw can skip both the pickup and the drop. */
-    t.g.onObjectEnterZone(hand, card);
+    t.g.onObjectEnterZone(hand!, card);
     t.s.flush();
     expect(ids(), `slot ${slot}`).toEqual(cards.map((o) => o.getGUID()));
     expect(fan(cards)).toEqual(three);
@@ -186,7 +186,7 @@ test('a reload recentres the fan when a card is missing or already in a hand', (
     if (inHand) {
       hand = moveToHand(card);
     } else {
-      t.g.onObjectDestroy = undefined;
+      Reflect.deleteProperty(t.g, 'onObjectDestroy');
       card.destruct();
     }
     t.s.discardCallbacks();
@@ -215,7 +215,7 @@ test('a hand event cannot release a pledged card', () => {
   const card = b.addCard();
   b.flip('left');
   const hand = (Object.values(b.g.Hands.getHands()) as FakeObject[]).find((o) => o.data.FogColor === 'White');
-  b.g.onObjectEnterZone(hand, card);
+  b.g.onObjectEnterZone(hand!, card);
   b.s.flush();
   expect(b.sides().left.ready).toBeTruthy();
   expect(card.getLock()).toBe(true);
@@ -494,7 +494,7 @@ test('a card returns to the hand and a leader to its own slot', () => {
   const hand = handOf('White');
   card.zones = [hand, t.private];
   t.s.dropOn(card, hand);
-  t.g.onObjectEnterZone(hand, card);
+  t.g.onObjectEnterZone(hand!, card);
   leader.setPosition([-3.2, 1, t.wheel.getPosition().z]);
   t.g.onObjectDrop('White', leader);
   t.s.flush();

@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { createAllianceTable } from './alliances';
 import type { AllianceTable } from './alliances';
 import type { Data } from './fakeTable';
+import { collision } from './fixtures';
 
 let t: AllianceTable | undefined;
 
@@ -122,7 +123,7 @@ test('only a fresh drop can turn a collision into an alliance', () => {
   const a = table();
   const { s, g } = a;
   const stand = s.find('dz:alliance:1');
-  const contact = { collision_object: s.find('dz:alliance:2') };
+  const contact = collision(s.find('dz:alliance:2'));
   stand.registerCollisions = () => {
     stand.registered = true;
   };
@@ -137,7 +138,7 @@ test('only a fresh drop can turn a collision into an alliance', () => {
   expect(stand.registered).toBe(true);
   g.onObjectCollisionEnter(stand, contact);
   expect(stand.registered).toBe(false);
-  g.onObjectCollisionEnter(stand, { collision_object: s.find('dz:alliance:3') });
+  g.onObjectCollisionEnter(stand, collision(s.find('dz:alliance:3')));
   s.flush(610);
   a.expect([], [[1, 2, 1]]);
   a.expectDocked(1, 2);

@@ -76,7 +76,7 @@ function deal(count: number, leaders: number, paired = false, factionName?: stri
 }
 
 function seatPredictor() {
-  const seats = s.state().seats as string[];
+  const seats = s.state().seats as PlayerSeatColor[];
   const owner = seats[seats.length - 1];
   const player = s.game.Player[owner];
   player.seated = true;
@@ -224,7 +224,7 @@ test('a replacement cannot inherit or confirm the previous draft', () => {
 
 test('a disconnect clears an anonymous draft before the roster changes', () => {
   deal(2, 5);
-  const seats = s.state().seats as string[];
+  const seats = s.state().seats as PlayerSeatColor[];
   const owner = seats[seats.length - 1];
   const player = s.game.Player[owner];
   player.seated = true;

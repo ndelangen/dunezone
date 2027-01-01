@@ -69,6 +69,14 @@ function board(value: unknown) {
   );
 }
 
+export function validArtwork(value: Row) {
+  const files = value.files;
+  return (
+    optionalFlag(value.draftReady) &&
+    (files === undefined || (row(files) && Object.values(files).every((file) => text(file))))
+  );
+}
+
 function validRules(value: Row, supplement: boolean) {
   const modes: readonly unknown[] = BATTLE_DIALING;
   return (

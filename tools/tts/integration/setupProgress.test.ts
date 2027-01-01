@@ -354,6 +354,9 @@ describe('setup progress', () => {
     ['invalid slot asset', 200, { slots: [{ slot: 'traitors', asset: false }] }],
     ['invalid linked flag', 200, { factions: [{ id: 'a', slug: 'a', name: 'Amber', linked: 'no' }] }],
     ['missing primary factions', 200, { factions: undefined }],
+    ['invalid artwork map', 200, { files: 42, draftReady: true, fileSnapshot: 'b'.repeat(64), nextFilePage: 2 }],
+    ['invalid artwork URL', 200, { files: { '/back.jpg': true } }],
+    ['invalid readiness flag', 200, { draftReady: 'yes' }],
     ['missing slots', 200, { slots: undefined }],
     ['missing board asset', 200, { board: {} }],
   ] as const)('a guest can retry after %s', (_reason, code, changes) => {

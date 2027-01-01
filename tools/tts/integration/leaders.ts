@@ -71,7 +71,7 @@ export function createLeaderTable(
   }
   const play = s.state();
   expect(play).not.toHaveProperty('queue');
-  const colors = play.seats as string[];
+  const colors = play.seats as PlayerSeatColor[];
   const zones: Record<string, FakeObject> = Object.fromEntries(
     objects()
       .filter((p) => p.getGMNotes() === 'dz:private')

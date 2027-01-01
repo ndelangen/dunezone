@@ -20,7 +20,7 @@ const find = (tag: string) => t.s.find(tag);
 const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 const others = (pile: FakeObject) =>
   t.s.objects().filter((o) => o.getGMNotes() === pile.getGMNotes() && o.getGUID() !== pile.getGUID());
-const typed = (piece: FakeObject, color: string, n: number) => t.g.onObjectNumberTyped(piece, color, n);
+const typed = (piece: FakeObject, color: PlayerColor, n: number) => t.g.onObjectNumberTyped(piece, color, n);
 
 test('a native stack sits on a matching relief, with a plain fallback', () => {
   t.plates(6, 1, 2, 17);
@@ -174,7 +174,7 @@ test.each([false, true])('only the home stack faces the seat (planet %s)', (plan
   ] as const) {
     loose[0]!.setPosition([x, 1, z]);
     loose[0]!.setRotation([0, 37, 180]);
-    t.g.onObjectDrop(t.color, loose[0]);
+    t.g.onObjectDrop(t.color!, loose[0]!);
     t.s.flush();
     expect(loose[0]!.getRotation().y).toBe(expected);
     expect(loose[0]!.is_face_down).toBe(true);

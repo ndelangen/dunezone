@@ -9,7 +9,7 @@ import type { TestSession } from './session';
 const spice = { front: '/published/token-discs/s/spice.jpg' };
 
 let s: TestSession;
-let color: string;
+let color: PlayerColor;
 let purse: FakeObject;
 let bank: FakeObject;
 let zone: FakeObject;
@@ -205,7 +205,7 @@ function charity(n: number) {
   s.flush();
 }
 
-const typed = (o: FakeObject, who: string, n: number) => s.game.onObjectNumberTyped(o, who, n) as boolean;
+const typed = (o: FakeObject, who: PlayerColor, n: number) => s.game.onObjectNumberTyped(o, who, n) as boolean;
 const take = (o: FakeObject, n: number, who: string) => o.menu[`Take ${n} spice`](who);
 const copy = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
 const flat = (o: FakeObject) => [o.getPosition().x, o.getPosition().z];

@@ -4,7 +4,7 @@ import { api } from './files';
 import type { Get, Rules, SetupSession } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
 import type { BuildRequest } from './sessionSupplies';
-import { validSetupResponse } from './setupResponse';
+import { validArtwork, validSetupResponse } from './setupResponse';
 import type { SwapState } from './swappingOffers';
 
 type Page = {
@@ -86,7 +86,7 @@ export function createPageReader(
         return failedPage(page, code);
       }
       const value = decode(request.text ?? '');
-      if (!value || (snapshot && value.fileSnapshot !== snapshot)) {
+      if (!value || !validArtwork(value) || (snapshot && value.fileSnapshot !== snapshot)) {
         return finish(first ? 200 : 502);
       }
       if (!first && !validSetupResponse(path, value, mode === 'supplement')) {

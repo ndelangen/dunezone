@@ -155,11 +155,16 @@ function verifyStarterSave(downloaded: Buffer, expectedStarter: Uint8Array) {
    * contain the public origin. The compiled smoke test checks the first actual request.
    */
   const script = typeof starter.LuaScript === 'string' ? starter.LuaScript : '';
+  const assignments = script.split('\n').map((line) => line.trim());
   const publicApi = ['local ', '____exports.'].some((prefix) => {
     const site = prefix === 'local ' ? 'site' : '____exports.site';
     return (
-      script.includes(`${prefix}api = "${APPLICATION_ORIGIN}${TTS_API}"`) ||
-      script.includes(`${prefix}site = "${APPLICATION_ORIGIN}"\n${prefix}api = ${site} .. "${TTS_API}"`)
+      assignments.includes(`${prefix}api = "${APPLICATION_ORIGIN}${TTS_API}"`) ||
+      assignments.some(
+        (line, i) =>
+          line === `${prefix}site = "${APPLICATION_ORIGIN}"` &&
+          assignments[i + 1] === `${prefix}api = ${site} .. "${TTS_API}"`
+      )
     );
   });
   invariant(publicApi, remote);

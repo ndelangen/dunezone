@@ -1,7 +1,16 @@
 import { seatColors } from '../seatColors';
 import { boardChoice, checkSkins, createBoardPreview } from './sessionBoard';
 import { indexFor, restorePicks } from './sessionCatalogue';
-import type { ActiveDraft, Catalogue, Get, Rules, SavedSetup, SetupSession, SetupState } from './sessionCatalogue';
+import type {
+  ActiveDraft,
+  Catalogue,
+  Get,
+  Rules,
+  SavedSetup,
+  SetupSession,
+  SetupState,
+  Source,
+} from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
 import type { Draw } from './swappingBoard';
 import type { SwapState } from './swappingOffers';
@@ -219,7 +228,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       welcome.loading('Preparing the draft');
     }
     message('Loading ' + rule.name);
-    get<Rules>(
+    get<Rules | Source>(
       'rulesets/' + rule.id,
       (data) => {
         const state = session.state;
@@ -240,6 +249,8 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
           state.supplement = data;
           state.extraIndex = index;
           state.failedExtra = undefined;
+        } else if (!('factions' in data)) {
+          return saved ? retrySave() : fail('Ruleset unavailable. Flip to retry.');
         } else if (prepareRules(state, rule, index, data, saved)) {
           return;
         }

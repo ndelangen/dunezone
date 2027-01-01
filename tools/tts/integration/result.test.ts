@@ -130,7 +130,7 @@ test('only the standard pause', () => {
   const coin = s.find('dz:result:coin');
   const [relief] = Object.values(coin.getAttachments()) as Data[];
   expect(relief.url).toBe(staticUrl('/obj/icon/wreath.obj'));
-  expect(s.game.tryObjectEnterContainer(undefined, coin)).toBe(false);
+  expect(s.game.tryObjectEnterContainer(s.spawnObjectData({ data: { Name: 'Bag', Transform: {} } }), coin)).toBe(false);
   s.flip(coin);
   expect(play.result.kind).toBe('none');
   s.flip(coin);
@@ -246,7 +246,9 @@ test('an alliance and manual corrections', () => {
   }
   expect(nominees()).toEqual([1, 2, 3]);
   const miniature = s.find('dz:result:1');
-  expect(s.game.tryObjectEnterContainer(undefined, miniature)).toBe(false);
+  expect(s.game.tryObjectEnterContainer(s.spawnObjectData({ data: { Name: 'Bag', Transform: {} } }), miniature)).toBe(
+    false
+  );
   s.dropOn(miniature, wreath);
   expect(miniature.isDestroyed()).toBe(true);
   s.flip(wreath);

@@ -44,7 +44,7 @@ function deal({ changeColors = false, count = 2, wait = true } = {}) {
     const p = g.Player[color];
     p.getPointerPosition = () => p.pointer;
     p.lookAt = () => undefined;
-    p.changeColor = (destination: string) => {
+    p.changeColor = (destination: PlayerColor) => {
       const to = g.Player[destination];
       if (!p.seated || to.seated) {
         throw new Error(`${color} cannot change to ${destination}.`);
@@ -100,7 +100,7 @@ function release(...colors: string[]) {
 }
 
 function pair(prefix = 'target', seats = [1, 2]) {
-  const names = state().seats as string[];
+  const names = state().seats as PlayerSeatColor[];
   for (const i of seats) {
     press(names[i - 1], `${prefix}:${i}`);
   }
@@ -111,7 +111,7 @@ function pair(prefix = 'target', seats = [1, 2]) {
 
 test('two visible lines trade once, even across a color change', () => {
   const g = deal({ changeColors: true });
-  const colors = state().seats as string[];
+  const colors = state().seats as PlayerSeatColor[];
   const first = piece('crest:1');
   pair();
   s.flush(26);
@@ -205,7 +205,7 @@ test('replacing a player or changing color cancels both lines', () => {
 
 test('independent pairs can trade on the same table', () => {
   const g = deal({ count: 4 });
-  for (const color of (state().seats as string[]).slice(2)) {
+  for (const color of (state().seats as PlayerSeatColor[]).slice(2)) {
     g.Player[color].seated = true;
     g.onPlayerChangeColor(color);
   }

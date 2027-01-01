@@ -54,7 +54,7 @@ function dealTraitors() {
   }
 }
 
-function dragTraitor(color: string) {
+function dragTraitor(color: PlayerColor) {
   const card = t.hands[color]![0]!;
   card.held_by_color = color;
   t.g.onObjectPickUp(color, card);
