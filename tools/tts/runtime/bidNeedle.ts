@@ -1,6 +1,7 @@
 import type { StarterSettings } from '../starterSettings';
 import { run, shortestTurn, sweep, wrap } from './animation';
 import type { Bid } from './bidHistory';
+import { collectSaved, discard, hidden, prefix, reuseTimer } from './bidTimer';
 import { hasHolder } from './hands';
 import type { DialServices } from './moveDial';
 import { dialData, spawnDialPiece } from './moveDial';
@@ -22,8 +23,6 @@ type Heading = { yaw: number; reset: boolean; uncover?: number };
 type Layer = { piece: GObject; parked: boolean; heading?: Heading };
 type Arc = { layer: Layer; start: number; width: number; angle?: number };
 
-const prefix = 'dz:auction:';
-const hidden = -15;
 const settle = 0.125;
 /* The mesh and XML both pivot ten inches below the dial. */
 const y = 10;
@@ -52,10 +51,10 @@ function stackHeight(piece: GObject, pointer: Pointer) {
   return top + 0.18 + Math.max(0.32, pointer.depth + drop);
 }
 
-function clearance(pointer: Pointer) {
+function clearance(pointer: Pointer, objects = getObjects()) {
   let height = 3.18;
   let settling = false;
-  for (const piece of getObjects()) {
+  for (const piece of objects) {
     const required = stackHeight(piece, pointer);
     if (required !== undefined) {
       height = Math.max(height, required);
@@ -150,19 +149,10 @@ export function createBidNeedle(services: Services) {
   let revision = 0;
   let won: Bid | undefined;
 
-  function removeSavedDial() {
-    /* Saved XML still points at the old click targets. */
-    for (const piece of getObjects()) {
-      if ((piece.getGMNotes() ?? '').startsWith(prefix)) {
-        piece.destruct();
-      }
-    }
-  }
-
   function clear() {
     if (!restored) {
-      removeSavedDial();
       restored = true;
+      discard(collectSaved(getObjects()));
     }
     for (const key in layers) {
       const layer = layers[key];
@@ -207,12 +197,12 @@ export function createBidNeedle(services: Services) {
     Wait.frames(measure, 12);
   }
 
-  function layer(tag: string, mesh?: string, yaw = 0, parked = false, inset = 0): Layer {
+  function layer(tag: string, mesh?: string, yaw = 0, parked = false, inset = 0, saved?: GObject): Layer {
     const children = mesh ? [model(services, mesh, inset)] : undefined;
     if (tag === 'reset' && children && mesh) {
       children.push(model(services, mesh, inset, 180));
     }
-    const piece = spawnDialPiece({
+    const data: GObjectData = {
       Name: 'BlockSquare',
       GMNotes: prefix + tag,
       ChildObjects: children,
@@ -227,11 +217,12 @@ export function createBidNeedle(services: Services) {
         scaleY: 1,
         scaleZ: 1,
       },
-    });
-    piece.use_gravity = false;
-    layers[tag] = { piece, parked };
-    disableColliders(piece, children);
-    return layers[tag];
+    };
+    const part = reuseTimer(saved, data, pivot) ?? { piece: spawnDialPiece(data), parked };
+    part.piece.use_gravity = false;
+    layers[tag] = part;
+    disableColliders(part.piece, children);
+    return part;
   }
 
   function display(layer: Layer, visible: boolean) {
@@ -242,8 +233,15 @@ export function createBidNeedle(services: Services) {
   }
 
   function dial(yaw: number) {
-    clear();
-    pivot = clearance(pointer).pivot;
+    const objects = getObjects();
+    pivot = clearance(pointer, objects).pivot;
+    const saved = restored ? {} : collectSaved(objects);
+    restored = true;
+    function timer(tag: string, mesh: string, inset = 0) {
+      const part = layer(tag, mesh, 0, true, inset, saved[tag]);
+      delete saved[tag];
+      return part;
+    }
     layer('face', undefined, yaw).piece.setVectorLines(
       [1.56, -1.47].map((z) => ({
         points: [vector(-2.57, y + 0.12, z), vector(2.57, y + 0.12, z)],
@@ -252,15 +250,16 @@ export function createBidNeedle(services: Services) {
       }))
     );
     layer('clock', 'case');
-    layer('warning', 'warning', 0, true);
+    timer('warning', 'warning');
     layer('reset', 'timer1', 0, true, 0.012);
     for (let i = 0; i <= sizes.length; i++) {
       const mesh = 'timer' + Math.min(i + 1, sizes.length);
       const key = i === sizes.length ? 'tip' : mesh;
       /* Stagger the brass faces by a thousandth of an inch to prevent flicker. */
       const inset = (sizes.length - i) * 0.001;
-      arcs.push({ layer: layer(key, mesh, 0, true, inset), start: sizes[i] ?? 0, width: smallest });
+      arcs.push({ layer: timer(key, mesh, inset), start: sizes[i] ?? 0, width: smallest });
     }
+    discard(saved);
   }
 
   /* Slide each arc under the smaller pieces before hiding it, so a late update leaves no gap. */

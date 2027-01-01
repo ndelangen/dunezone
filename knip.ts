@@ -42,6 +42,8 @@ const config: KnipConfig = {
         'tools/tts/scenarios/run.ts',
         'tools/tts/scenarios/upgrade.ts',
         'tools/tts/scenarios/*.scenario.ts',
+        /* test-parity.py runs the TypeScript cases with Bun before comparing the compiled Lua. */
+        'tools/tts/integration/parity.ts',
         /* A service worker, registered by its URL from .storybook/storyImages.ts. */
         'workers/storybook/story-images.sw.ts',
         /* The speech worker imports these pinned adapters by their content-addressed runtime URLs. */

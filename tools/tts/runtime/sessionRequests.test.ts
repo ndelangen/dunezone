@@ -73,6 +73,23 @@ test.each([2, 33, 2.5, undefined])('keep the first publication and stop after pa
   }
 });
 
+test('empty setup tables become usable arrays after decoding', () => {
+  const { replies, done } = reader('rulesets/test');
+  const entry = { id: 'a', name: 'Amber', slug: 'amber' };
+  const page = { ruleset: entry, factions: [entry], slots: {}, board: { asset: entry, skins: {} } };
+  replies[0](page);
+  expect(done).toHaveBeenCalledExactlyOnceWith({ ...page, slots: [], board: { asset: entry, skins: [] } }, 200);
+});
+
+test('a null artwork manifest leaves the next page unpinned', () => {
+  const { requests, replies, done } = reader();
+  const first = { files: null, fileSnapshot: null, draftReady: null, nextFilePage: 2 };
+  replies[0](first);
+  replies[1]({});
+  expect(requests).toEqual([base + 1, base + 2]);
+  expect(done).toHaveBeenCalledExactlyOnceWith(first, 200);
+});
+
 test.each(['same', 'changed', 'expired'])(
   'only accept artwork from the first snapshot when the second is %s',
   (scenario) => {

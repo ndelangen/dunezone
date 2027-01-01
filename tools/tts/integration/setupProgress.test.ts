@@ -236,6 +236,23 @@ describe('catalogue startup', () => {
     expect(mounts).toBe(2);
   });
 
+  test('an empty catalogue offers a retry instead of an empty table', () => {
+    s.game.onLoad('');
+    s.flush(2);
+    const rulesets = data.catalogue.rulesets;
+    data.catalogue.rulesets = [];
+    complete();
+    tick(45);
+    const retry = s.find(RETRY);
+    expect(retry.interactable).toBe(true);
+    s.flip(retry);
+    data.catalogue.rulesets = rulesets;
+    complete();
+    s.flush();
+    tick(60);
+    expectBook(1);
+  });
+
   test('a failed connection offers one retry and preserves the saved page', () => {
     const g = s.game;
     const saved = { stage: 'welcome', count: 2, page: 2 };
@@ -345,6 +362,8 @@ describe('setup progress', () => {
   test.each([
     ['missing publication', 404, {}],
     ['missing ruleset', 200, { ruleset: undefined }],
+    ['empty faction list', 200, { factions: [] }],
+    ['empty faction object', 200, { factions: {} }],
     ['invalid faction list', 200, { factions: 42 }],
     [
       'invalid early faction',
