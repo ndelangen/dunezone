@@ -404,6 +404,7 @@ function filesBadge({ status, captureStatus }: PublicAssetPublishingStatusProjec
     case null:
       return status === 'current' ? { tone: 'positive', label: 'Current' } : { tone: 'neutral', label: 'Unavailable' };
   }
+  throw new Error('Unreachable');
 }
 
 function FactionTroops({
@@ -483,6 +484,7 @@ function variantDraftReducer(draft: VariantDraft, event: VariantDraftEvent): Var
     case 'parentChosen':
       return { ...draft, parent: event.parent };
   }
+  throw new Error('Unreachable');
 }
 
 /**

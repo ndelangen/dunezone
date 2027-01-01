@@ -25,7 +25,7 @@ export function useScrollDriven(element: RefObject<HTMLElement | null>, onPlayed
   useEffect(() => {
     if (!motionAllowed) {
       report(1);
-      return;
+      return undefined;
     }
     const scrolled = () => {
       const { top, height } = element.current!.getBoundingClientRect();

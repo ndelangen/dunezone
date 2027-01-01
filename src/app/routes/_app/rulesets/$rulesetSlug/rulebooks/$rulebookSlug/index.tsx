@@ -200,6 +200,7 @@ function readerViewReducer(state: ReaderViewState, event: ReaderViewEvent): Read
     case 'clear-message':
       return clearReaderMessage(state);
   }
+  throw new Error('Unreachable');
 }
 
 function editionLabel(edition: ReaderData['editions'][number]) {
@@ -313,7 +314,7 @@ function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeo
       delivery.published?.href === htmlHref ||
       (forceRender && delivery.failure?.href === htmlHref)
     ) {
-      return;
+      return undefined;
     }
     const controller = new AbortController();
     let active = true;
@@ -589,7 +590,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   useEffect(() => {
     const root = readerRef.current;
     if (!root) {
-      return;
+      return undefined;
     }
     const pages = [...root.querySelectorAll<HTMLElement>('[data-rulebook-page-id]')];
     let frame = 0;

@@ -27,7 +27,7 @@ function outline(d: string) {
     .unshort()
     .iterate((s, _, x, y) => {
       if (s[0] !== 'Q') {
-        return;
+        return undefined;
       }
       const [, a, b, u, v] = s;
       return [['C', (x + 2 * a) / 3, (y + 2 * b) / 3, (u + 2 * a) / 3, (v + 2 * b) / 3, u, v]];

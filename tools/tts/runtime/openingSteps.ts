@@ -70,6 +70,7 @@ function openingRole(piece: GObjectData) {
   if ((role === traitors || role === treachery) && (piece.Name === 'Deck' || piece.Name === 'CardCustom')) {
     return role;
   }
+  return undefined;
 }
 
 /* Only the hidden tag follows a card when TTS merges piles or replaces the last card's GUID. */

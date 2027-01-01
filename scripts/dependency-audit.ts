@@ -118,6 +118,7 @@ export function verdictLine(verdict: AuditVerdict): string {
     case 'unexplained':
       return `dependency audit: bun audit exited ${String(verdict.exitCode)} without a verdict`;
   }
+  throw new Error('Unreachable');
 }
 
 if (import.meta.main) {

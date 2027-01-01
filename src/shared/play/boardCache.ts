@@ -32,6 +32,7 @@ export class BoardCache {
     if (this.cached?.hash === boardHash) {
       return { ...message, snapshot: { ...snapshot, board: this.cached.board } };
     }
+    return undefined;
   }
 
   /** A checkpoint can start the cache, and only a live view can replace it. */

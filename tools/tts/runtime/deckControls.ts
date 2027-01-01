@@ -42,12 +42,13 @@ export function createDeckControls(
     auction.count = count;
     auction.fewer = fewer;
     update(play);
+    return undefined;
   }
 
   function option(play: DeckPlay, color: PlayerColor, id: string) {
     const command = journal.takeOption(play, color, id);
     if (!command || command === 'dismiss') {
-      return;
+      return undefined;
     }
     const { auction } = play;
     if (command === 'manual') {
@@ -65,11 +66,11 @@ export function createDeckControls(
         }
         update(play);
       }
-      return;
+      return undefined;
     }
     if (play.bidder?.manualStep === undefined) {
       if (!automated(play) || auction.prepared !== undefined) {
-        return;
+        return undefined;
       }
       const card = auction.current && getObjectFromGUID(auction.current);
       if (!card || inspected(card)) {
@@ -77,12 +78,13 @@ export function createDeckControls(
       }
     }
     update(play, 'moderate', color, command);
+    return undefined;
   }
 
   function start(play: DeckPlay, color: PlayerColor) {
     const { auction, bidder: bid } = play;
     if (auction.prepared !== play.phaseStep || !bid?.turn) {
-      return;
+      return undefined;
     }
     const { current, conflicts } = piles();
     if (
@@ -97,18 +99,19 @@ export function createDeckControls(
     const opener = bid.turn;
     update(play);
     if (bid !== play.bidder || bid.turn !== opener) {
-      return;
+      return undefined;
     }
     auction.prepared = undefined;
     auction.preparedLot = undefined;
     update(play, 'start', color);
+    return undefined;
   }
 
   function amountDialog(play: DeckPlay, color: PlayerColor, id: string) {
     const bid = play.bidder;
     const actor = journal.viewer(color);
     if (color === 'Grey' || !actor || !bid?.turn || bid.amount === undefined) {
-      return;
+      return undefined;
     }
     const minimum = (bid.start?.amount ?? bid.amount) + 1;
     const { maximum } = bidder;
@@ -127,15 +130,17 @@ export function createDeckControls(
           !dialOpen(play) ||
           board.action(id, play.bidder) !== 'amount'
         ) {
-          return;
+          return undefined;
         }
         const amount = Number(value);
         if (amount < minimum || amount % 1 !== 0 || amount > maximum) {
           return printToColor(`Choose a whole number from ${minimum} to ${maximum}.`, color);
         }
         update(play, 'type', color, amount);
+        return undefined;
       }
     );
+    return undefined;
   }
 
   function dismiss(play: DeckPlay, color: PlayerColor, extra: NonNullable<DeckPlay['auction']['standalone']>) {
@@ -149,12 +154,13 @@ export function createDeckControls(
     if (extra.turn && Turns?.enable) {
       setTurn(extra.turn);
     }
+    return undefined;
   }
 
   type BidAction = Exclude<ReturnType<typeof board.action>, number | { count: number } | undefined>;
   function chooseBid(play: DeckPlay, color: PlayerColor, id: string, action: BidAction) {
     if (play.auction.prepared !== undefined) {
-      return;
+      return undefined;
     }
     if (action === 'amount') {
       return amountDialog(play, color, id);
@@ -171,25 +177,28 @@ export function createDeckControls(
         awardCard(play, winner, color, action === 'bonus');
       }
     }
+    return undefined;
   }
 
   function choose(play: DeckPlay, color: PlayerColor, id: string) {
     const { auction } = play;
     if (transfer.busy() || play.queue || !auction || !dialOpen(play) || !participating(color)) {
-      return;
+      return undefined;
     }
     if (id?.startsWith('bidOption')) {
       return option(play, color, id);
     }
     const action = board.action(id, play.bidder);
     if (action === undefined) {
-      return;
+      return undefined;
     }
     switch (action) {
       case 'options':
-        return moderator.open(play, color);
+        moderator.open(play, color);
+        return undefined;
       case 'history':
-        return journal.click(play, color, 'bidHistoryOpen');
+        journal.click(play, color, 'bidHistoryOpen');
+        return undefined;
       case 'dismiss':
         if (auction.standalone) {
           return dismiss(play, color, auction.standalone);
@@ -198,7 +207,8 @@ export function createDeckControls(
       case 'auto':
         return setCount(play, color);
       case 'layout':
-        return deal(play);
+        deal(play);
+        return undefined;
       case 'start':
         return start(play, color);
     }
@@ -207,7 +217,7 @@ export function createDeckControls(
     }
     if (typeof action === 'number') {
       update(play, 'opener', color, action);
-      return;
+      return undefined;
     }
     return chooseBid(play, color, id, action);
   }

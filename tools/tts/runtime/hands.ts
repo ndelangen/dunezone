@@ -14,15 +14,15 @@ function asciiLetter(code: number) {
 /* Mounts, wheels and dials store an alphabetic owner between colons. */
 export function tagOwner(tag: string, prefix: string) {
   if (!tag.startsWith(prefix)) {
-    return;
+    return undefined;
   }
   const end = tag.indexOf(':', prefix.length);
   if (end <= prefix.length) {
-    return;
+    return undefined;
   }
   for (let i = prefix.length; i < end; i++) {
     if (!asciiLetter(tag.charCodeAt(i))) {
-      return;
+      return undefined;
     }
   }
   return tag.slice(prefix.length, end);
@@ -31,7 +31,7 @@ export function tagOwner(tag: string, prefix: string) {
 /* Saved tables number seats from one. Stop at the first gap, as ipairs does. */
 export function seatOf(seats: readonly PlayerSeatColor[], color: string | undefined) {
   if (!isSeatColor(color)) {
-    return;
+    return undefined;
   }
   let seat = 0;
   for (const owner of seats) {
@@ -40,6 +40,7 @@ export function seatOf(seats: readonly PlayerSeatColor[], color: string | undefi
       return seat;
     }
   }
+  return undefined;
 }
 
 /* The simulator can report an empty string while a player releases a piece. */
@@ -72,6 +73,7 @@ export function zoneSeat(zone: GObject) {
   if (!FogReverseHiding && isSeatColor(FogColor)) {
     return FogColor;
   }
+  return undefined;
 }
 
 /* A hidden zone without a seat still protects the card. Another zone may identify its owner. */
@@ -106,6 +108,7 @@ export function firstHand(color: PlayerSeatColor) {
   if (zoneCount(color) > 0) {
     return Player[color].getHandTransform(1);
   }
+  return undefined;
 }
 
 /* TTS numbers zones starting at one. Empty seats can still own private cards. */

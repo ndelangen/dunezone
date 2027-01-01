@@ -86,6 +86,7 @@ function reduce(state: SkinState, event: SkinEvent): SkinState {
     case 'saved':
       return { ...state, baseline: event.draft };
   }
+  throw new Error('Unreachable');
 }
 
 /** What a draft would save, which is also what makes two drafts the same skin: the name and each slot's address and stored copy. */

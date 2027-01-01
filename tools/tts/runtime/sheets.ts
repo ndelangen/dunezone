@@ -119,14 +119,16 @@ export function createSheets({ seats, table, resolve }: Services) {
     }
     const draft = key === 'draft' ? draftUrl(row) : undefined;
     if (key === 'draft' && !draft) {
-      return display();
+      display();
+      return;
     }
     urls.lookup(row.id, key, display, draft);
   }
 
   function inspect(row: Variant, color: PlayerColor, pose: Pose, changed: Changed) {
     if (open.draft && open.draft.id === row.id && close('draft')) {
-      return changed(false);
+      changed(false);
+      return;
     }
     show('draft', row, color, pose, changed);
   }

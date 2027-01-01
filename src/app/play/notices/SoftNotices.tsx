@@ -242,7 +242,7 @@ function useChatMessageNotices(
   });
   useEffect(() => {
     if (!subscribeMessages) {
-      return;
+      return undefined;
     }
     return subscribeMessages(hear);
   }, [subscribeMessages]);
@@ -306,7 +306,7 @@ function usePingNotices(
   });
   useEffect(() => {
     if (!own || !subscribePings) {
-      return;
+      return undefined;
     }
     return subscribePings(hear);
   }, [subscribePings, own]);

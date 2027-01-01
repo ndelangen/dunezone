@@ -80,7 +80,7 @@ function useStepTimer({
 }) {
   useEffect(() => {
     if (!ticking) {
-      return;
+      return undefined;
     }
     return runSteps({
       from: position.current,

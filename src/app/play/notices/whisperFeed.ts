@@ -19,7 +19,7 @@ export function useWhisperFeed(client: TableSession, table: TableProjection): Co
   const [source] = useState(() => bufferedSource<[Whisper]>());
   useEffect(() => {
     if (!announced) {
-      return;
+      return undefined;
     }
     const stop = client.conversations.subscribeMessages((peerId, message) => {
       if (peerId !== TABLE_CONVERSATION || !message.whisperTo) {

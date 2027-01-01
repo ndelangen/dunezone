@@ -88,7 +88,7 @@ export function createWheelControls(
     }
     const tag = identify(object);
     if (!tag) {
-      return;
+      return undefined;
     }
     if (color === tag.owner && !frozen(play.wheels?.[tag.owner])) {
       set(object, play, tag.owner, tag.mode, value);

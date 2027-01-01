@@ -22,7 +22,7 @@ export function useFactionSheetPostMessage(enabled: boolean) {
 
   useLayoutEffect(() => {
     if (!enabled) {
-      return;
+      return undefined;
     }
 
     const onMessage = (event: MessageEvent) => {

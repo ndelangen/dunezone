@@ -164,7 +164,7 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
 
   function locate(object: GObject) {
     if (stage.repair) {
-      return;
+      return undefined;
     }
     const tag = object.getGMNotes();
     if (tag?.startsWith(prefix)) {
@@ -173,6 +173,7 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
         return item;
       }
     }
+    return undefined;
   }
 
   function droppedOn(p: Vector, exact = false) {
@@ -185,6 +186,7 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
         }
       }
     }
+    return undefined;
   }
 
   // Keep the seat locations fixed while the original pieces fly to their new homes.

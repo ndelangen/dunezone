@@ -498,21 +498,21 @@ export class GameSession {
   private closeDueTrading() {
     const room = this.room;
     if (!room || room.snapshot.stage !== 'swapping') {
-      return;
+      return undefined;
     }
     const swapping = room.snapshot.swapping;
     if (!swapping) {
-      return;
+      return undefined;
     }
     if (swapping.closed) {
       /* A table that waits at the table stays closed and swapping once trading ends; there is no setup table left to build. */
       const filled = room.snapshot.roster?.seats.every((seat) => this.actors.holderOf(seat.id));
       if (!filled || this.options.waitsAtTable) {
-        return;
+        return undefined;
       }
     }
     if (this.tradingDeadline > hostNow()) {
-      return;
+      return undefined;
     }
     const next = this.storage.transactionSync(() => {
       const prior = room.snapshot;
@@ -571,11 +571,11 @@ export class GameSession {
    */
   private applyDue(expire: (snapshot: StoredSnapshot, now: number) => StoredSnapshot | undefined) {
     if (!this.room) {
-      return;
+      return undefined;
     }
     const next = expire(this.room.snapshot, hostNow());
     if (!next) {
-      return;
+      return undefined;
     }
     const history = this.history.patch(next);
     this.storage.transactionSync(() => {
@@ -614,7 +614,7 @@ export class GameSession {
         this.actors.delete(userId, eventId, vacatedEventId);
         this.spiceLedger.deleteActor(userId);
         if (!stored) {
-          return;
+          return undefined;
         }
         const scrubbed = this.storedSnapshot();
         const departed = this.participation.afterDeletion(userId, oldSeat, {
@@ -1219,7 +1219,7 @@ export class GameSession {
     });
     this.reloadMetadata();
     if (!committed) {
-      return;
+      return undefined;
     }
     this.history.accept(committed.history.step, committed.next);
     room.accept(committed.next);
@@ -1601,7 +1601,7 @@ export class GameSession {
   conversationSummaries(viewer: Viewer): Extract<ServerMessage, { type: 'conversations' }> | undefined {
     const factionId = this.conversationReader(viewer);
     if (!factionId) {
-      return;
+      return undefined;
     }
     if (factionId === SPECTATOR_READER) {
       return {
@@ -1622,7 +1622,7 @@ export class GameSession {
   draftWork() {
     const draft = this.room?.snapshot.draft;
     if (!this.metadata?.game || this.room?.snapshot.stage !== 'drafting' || !draft) {
-      return;
+      return undefined;
     }
     return { refresh: hostNow() - draft.catalogueAt >= PLAY_DRAFT_CATALOGUE_TTL_MS };
   }
@@ -1653,19 +1653,19 @@ export class GameSession {
     const room = this.room;
     const game = this.metadata?.game;
     if (!room || !game) {
-      return;
+      return undefined;
     }
     const draft = room.snapshot.draft;
     if (room.snapshot.stage !== 'drafting' || !draft) {
-      return;
+      return undefined;
     }
     const seated = this.actors.seats();
     if (!this.assignmentEligible(draft, seated, game.minimumPlayers)) {
-      return;
+      return undefined;
     }
     const factions = resolveFactionPool(draft, seated.length, unbiased);
     if (!factions) {
-      return;
+      return undefined;
     }
     return { seated, factions, stamp: draftStamp(seated, draft) };
   }

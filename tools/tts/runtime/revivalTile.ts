@@ -72,11 +72,11 @@ export function createRevivalTile({ files, vats, medal }: Services) {
   function place(covered: boolean, enabled: boolean, stage?: Stage) {
     prepare(covered);
     if (!tile) {
-      return;
+      return undefined;
     }
     vats.place(tile, position, covered ? { covered: true } : stage, 0.42);
     if (covered) {
-      return;
+      return undefined;
     }
     tile.setLock(!enabled);
     tile.interactable = enabled;
@@ -88,6 +88,7 @@ export function createRevivalTile({ files, vats, medal }: Services) {
       return tile;
     }
     tile.setDescription('');
+    return undefined;
   }
 
   function current() {
@@ -112,6 +113,7 @@ export function createRevivalTile({ files, vats, medal }: Services) {
       motion.home(piece, position, rotation);
       return true;
     }
+    return undefined;
   }
 
   function progress(coin: GObject, done: number, count: number) {

@@ -908,4 +908,5 @@ export function reduceTableView(state: TableViewState, event: TableViewEvent): T
     case 'scene.ready':
       return state.sceneReady ? state : { ...state, sceneReady: true };
   }
+  throw new Error('Unreachable');
 }

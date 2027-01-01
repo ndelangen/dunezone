@@ -45,6 +45,7 @@ function listMessage(seat: string, kind: ListChange, faction: string): string {
     case 'draft-unban':
       return `${subject} lifted the ban on ${faction}.`;
   }
+  throw new Error('Unreachable');
 }
 
 function factionNamed(draft: DraftState, factionId: string): DraftFaction {
@@ -163,6 +164,7 @@ function listsAfter(draft: DraftState, seat: string, kind: ListChange, faction: 
       return { ...draft, bans: { ...draft.bans, [seat]: lifted } };
     }
   }
+  throw new Error('Unreachable');
 }
 
 /** A roster change while drafting clears everyone's readiness; a departing player's lists go with them. */

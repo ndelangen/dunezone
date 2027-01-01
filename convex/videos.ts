@@ -697,6 +697,7 @@ async function applySuggestion(ctx: MutationCtx, video: Doc<'videos'>, { kind, v
     case 'player':
       return await addVideoPlayers(ctx, video._id, [value]);
   }
+  throw new Error('Unreachable');
 }
 
 /** An admin answers a suggested detail: accepting writes it onto the video, declining only drops it. */

@@ -34,10 +34,12 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
     const color = seats()[from - 1];
     const target = seats()[to - 1];
     if (from === to) {
-      return table.notify("Choose another player's crest to ping them.", color);
+      table.notify("Choose another player's crest to ping them.", color);
+      return;
     }
     if (!Player[target]?.seated) {
-      return table.notify('Nobody is sitting at ' + title(to) + '.', color);
+      table.notify('Nobody is sitting at ' + title(to) + '.', color);
+      return;
     }
     const message = title(from) + ' pinged your crest.';
     if (typeof broadcastToColor === 'function') {
@@ -51,7 +53,8 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
   function stormOrder(play: Play, color: PlayerColor) {
     const { storm, count } = play;
     if (storm === undefined) {
-      return table.notify('The storm has no starting sector yet.', color);
+      table.notify('The storm has no starting sector yet.', color);
+      return;
     }
     const names = order.seats({ count, storm }).map((seat, i) => i + 1 + '. ' + title(seat));
     table.notify('Storm order from sector ' + (storm + 1) + '\n' + names.join('   '), color);
@@ -61,7 +64,8 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
     const row = rows[to];
     const color = seats()[from - 1];
     if (row?.id === undefined) {
-      return table.notify('This save has no faction sheet for ' + title(to) + '.', color);
+      table.notify('This save has no faction sheet for ' + title(to) + '.', color);
+      return;
     }
     sheets.show('shield:' + from, row, color, shield.sheetPose(play, from));
   }
@@ -87,6 +91,7 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
     if (from !== undefined && Player[colors[from - 1]]?.seated) {
       return from;
     }
+    return undefined;
   }
 
   function bind(play: Play, token: GObject, to: number) {

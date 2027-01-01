@@ -41,6 +41,7 @@ export function applyResult(
     case 'result-confetti-clear':
       return clearConfetti(snapshot, action.declaredAt, now);
   }
+  throw new Error('Unreachable');
 }
 
 type Actor = NonNullable<StoredSnapshot['ending']>['by'];

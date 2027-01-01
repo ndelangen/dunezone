@@ -72,6 +72,7 @@ function resultWords(result: LobbyEntry['result']): string | null {
     case 'alliance':
       return `${result.factions.join(' and ')} won together`;
   }
+  throw new Error('Unreachable');
 }
 
 /** Where a game stands, in words: the phase in play, the result once finished, the stage and its free seats before. */

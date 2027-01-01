@@ -139,7 +139,7 @@ export class PieceTurns {
   private send({ pieceId, turns: held }: Turn) {
     const turns = foldedTurns(held);
     if (!turns || !this.turnablePiece(pieceId)) {
-      return;
+      return undefined;
     }
     const steps = Math.abs(turns);
     return this.host.command({

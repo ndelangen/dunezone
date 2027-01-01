@@ -38,7 +38,7 @@ export function useHandOrder(client: TableSession, table: TableProjection, piece
   const [moving, setMoving] = useState<Move & { commandId: string }>();
   useEffect(() => {
     if (!moving) {
-      return;
+      return undefined;
     }
     const stop = client.subscribe(() =>
       setMoving((current) => (current && client.awaiting(current.commandId) ? current : undefined))

@@ -35,6 +35,7 @@ export function slotOf(tag?: string) {
     const end = tag.indexOf('|', supply.length);
     return tag.slice(supply.length, end < 0 ? tag.length : end);
   }
+  return undefined;
 }
 
 export function isWell(slot?: string): slot is WellKey {
@@ -86,7 +87,7 @@ export function createPlan(services: PlanServices) {
 
 function stageForStep(step: Step, past: boolean): SupplyStage | undefined {
   if (step.before) {
-    return;
+    return undefined;
   }
   if (step.kind === 'forces' || step.kind === 'storm') {
     return 'all';
@@ -94,6 +95,7 @@ function stageForStep(step: Step, past: boolean): SupplyStage | undefined {
   if (step.kind === 'treachery') {
     return past ? 'all' : 'treachery';
   }
+  return undefined;
 }
 
 /* Some saves place troops before the deal. A faction may also insert a prediction after it. */

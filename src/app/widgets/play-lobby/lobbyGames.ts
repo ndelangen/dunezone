@@ -50,6 +50,7 @@ export function gamesFor(view: LobbyView, { ongoing, quiet, past }: LobbyGames):
     case 'finished':
       return past;
   }
+  throw new Error('Unreachable');
 }
 
 function matches(entry: LobbyEntry, needle: string): boolean {

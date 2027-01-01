@@ -80,6 +80,7 @@ function reduce(state: DeckState, event: DeckEvent): DeckState {
     case 'saved':
       return { ...state, baseline: event.data };
   }
+  throw new Error('Unreachable');
 }
 
 /**

@@ -18,15 +18,15 @@ export function isBugReportRequest(request: Request, applicationOrigin: string) 
 
 export async function bugReportDownload(request: Request, env: GameEnv): Promise<Response | undefined> {
   if (request.method !== 'GET') {
-    return;
+    return undefined;
   }
   const route = /^\/__play\/reports\/([a-f0-9-]{36})\/state\.json$/u.exec(new URL(request.url).pathname);
   if (!route) {
-    return;
+    return undefined;
   }
   const parsed = bugReportIdSchema.safeParse(route[1]);
   if (!parsed.success) {
-    return;
+    return undefined;
   }
   const object = await env.BUG_REPORT_STATES.get(`reports/${parsed.data}.json`);
   if (!object) {

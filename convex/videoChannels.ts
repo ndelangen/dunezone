@@ -6,6 +6,7 @@ import { components, internal } from './_generated/api';
 import { internalQuery } from './_generated/server';
 import { adminQuery, mutation, publicQuery } from './functions';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
+import { loadPublicProfileBySlug } from './lib/profileAddress';
 import { videoCategoryCardValidator } from './lib/videoCards';
 import {
   channelByKey,
@@ -163,7 +164,7 @@ export const addStarterChannels = mutation({
     const now = Date.now();
     const missing = await missingStarterChannels(ctx);
     for (const [nth, channel] of missing.entries()) {
-      const { key, source, path, name, about, makes, languages, dedicated, avatar, banner } = channel;
+      const { key, source, path, name, about, makes, languages, dedicated, avatar, banner, profile } = channel;
       const channelId = await ctx.db.insert('video_channels', {
         key,
         source,
@@ -175,6 +176,7 @@ export const addStarterChannels = mutation({
         dedicated,
         avatar_source: avatar,
         banner_source: banner ?? undefined,
+        user_id: profile === undefined ? undefined : (await loadPublicProfileBySlug(ctx, profile))?.user_id,
         added_by: userId,
         /* A millisecond apart, so the page keeps the list's order. */
         created_at: now + nth,

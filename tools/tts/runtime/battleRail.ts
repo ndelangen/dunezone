@@ -73,7 +73,8 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     const side = battle.sides[key];
     const row = faction(play, side);
     if (!row || !side) {
-      return openClaim(battle, key);
+      openClaim(battle, key);
+      return;
     }
     const data = crest(row, 3.92, false);
     data.CustomImage.CustomTile.Thickness = 0.1;
@@ -97,7 +98,8 @@ export function createBattleRail({ pieces, table, seats, crest }: Services) {
     }
     const center = choose(play, battle.point, above);
     if (!center) {
-      return table.notify("There isn't enough room on that side.", color);
+      table.notify("There isn't enough room on that side.", color);
+      return;
     }
     battle.center = center;
     battle.above = above;

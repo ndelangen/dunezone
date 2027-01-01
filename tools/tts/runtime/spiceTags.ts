@@ -6,11 +6,11 @@ export const oldLabel = 'dz:receive:';
 /* Tags store decimal digits only. A pasted sign, space or decimal point changes the tag. */
 export function digits(value: string) {
   if (value === '') {
-    return;
+    return undefined;
   }
   for (let i = 0; i < value.length; i++) {
     if (!'0123456789'.includes(value[i])) {
-      return;
+      return undefined;
     }
   }
   return Number(value);
@@ -18,12 +18,13 @@ export function digits(value: string) {
 
 export function seatField(text: string, prefix: string) {
   if (!text.startsWith(prefix)) {
-    return;
+    return undefined;
   }
   const end = text.indexOf(':', prefix.length);
   if (end >= 0) {
     return digits(text.slice(prefix.length, end));
   }
+  return undefined;
 }
 
 /* Older receipts still identify the recipient even without a current payment group. */
@@ -39,6 +40,7 @@ export function plateIndex(tag: string, seat: number) {
   if (plateSeat(tag) === seat) {
     return digits(tag.slice(tag.indexOf(':', extraPlate.length) + 1));
   }
+  return undefined;
 }
 
 type PaymentTag = { seat: number; index: number; serial: number; group: string };

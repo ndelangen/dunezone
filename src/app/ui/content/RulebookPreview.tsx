@@ -16,6 +16,7 @@ function captureLabel(name: string, status: NonNullable<RulebookPreviewStatus>) 
     case 'in_progress':
       return `First-page preview preparing for ${name}`;
   }
+  throw new Error('Unreachable');
 }
 
 /**

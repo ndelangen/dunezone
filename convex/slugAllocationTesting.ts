@@ -65,5 +65,6 @@ export const createWithPolicy = internalMutation({
       case 'reject':
         return await createAuthorizedGame(ctx, args, 'Policy rejected', () => false);
     }
+    throw new Error('Unreachable');
   },
 });

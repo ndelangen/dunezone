@@ -26,6 +26,7 @@ export function withdraw(state: Alliances, seat: number) {
   if (index >= 0) {
     return state.offers.splice(index, 1)[0];
   }
+  return undefined;
 }
 
 export function leave(state: Alliances, seat: number) {
@@ -33,6 +34,7 @@ export function leave(state: Alliances, seat: number) {
   if (index >= 0) {
     return state.pairs.splice(index, 1)[0];
   }
+  return undefined;
 }
 
 export function unite(state: Alliances, pair: Pair) {

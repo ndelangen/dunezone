@@ -97,6 +97,7 @@ function reduce(state: PageState, event: PageEvent): PageState {
     case 'saved':
       return { ...state, baseline: event.data };
   }
+  throw new Error('Unreachable');
 }
 
 function TokenEditSession({

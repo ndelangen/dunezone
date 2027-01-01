@@ -111,7 +111,7 @@ function useSpring(target: number, motion: boolean) {
   useEffect(() => {
     if (!motion) {
       state.current = { at: target, speed: 0 };
-      return;
+      return undefined;
     }
     let frame = 0;
     let last = performance.now();
@@ -361,7 +361,7 @@ export function DialRow({
   useEffect(() => {
     const element = row.current;
     if (!element) {
-      return;
+      return undefined;
     }
     /* On the window, so it hears a key before React's own listener hands it to the slider. */
     const press = (event: KeyboardEvent) => {

@@ -174,7 +174,8 @@ export function createSwapView(
     const prefix = 'swap:' + seat;
     const hint = () => readingHint(state, seat);
     if (!offer && closeSheets(seat)) {
-      return hint();
+      hint();
+      return;
     }
     const scale = table.scale(seats().length);
     function page(side: string, pick: Faction, x: number) {

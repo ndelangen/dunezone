@@ -169,6 +169,7 @@ function guideReducer(state: GuideState, event: GuideEvent): GuideState {
     case 'read':
       return { ...state, expanded: state.expanded === event.id ? null : event.id };
   }
+  throw new Error('Unreachable');
 }
 
 /**

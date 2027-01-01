@@ -42,13 +42,14 @@ function deckIds(piece: GObject) {
   const ids: string[] = [];
   for (const card of deckMembers(piece)) {
     if (card.gm_notes !== traitors) {
-      return;
+      return undefined;
     }
     ids.push(card.guid);
   }
   if (ids.length > 0) {
     return ids;
   }
+  return undefined;
 }
 
 function traitorCard(piece: GObject) {
@@ -62,6 +63,7 @@ function cards(piece: GObject) {
   if (piece.type === 'Deck') {
     return deckIds(piece);
   }
+  return undefined;
 }
 
 function owner(piece: GObject) {
@@ -136,6 +138,7 @@ export function createReturns(services: Services) {
     if (isCardOrDeck(piece) && services.isSkill(piece.getData())) {
       return [];
     }
+    return undefined;
   }
 
   function ringSeat(play: Play, color: string | undefined) {
@@ -143,6 +146,7 @@ export function createReturns(services: Services) {
     if (seat && play.ring?.[seat - 1] !== undefined) {
       return seat;
     }
+    return undefined;
   }
 
   function remember(play: Play, piece: GObject, color: string) {
@@ -189,6 +193,7 @@ export function createReturns(services: Services) {
     if (seat) {
       return services.seats()[seat - 1];
     }
+    return undefined;
   }
 
   function count(piece: GObject, returned?: ByGuid<number>) {
@@ -295,15 +300,15 @@ export function createReturns(services: Services) {
   /* Only a flip in a native hand takes the shortcut. Hidden zones still use drag and drop. */
   function flip(play: Play | undefined, piece: GObject) {
     if (!active(play) || !traitorCard(piece)) {
-      return;
+      return undefined;
     }
     const id = piece.getGUID();
     if (pending[id] || heldOrLocked(piece)) {
-      return;
+      return undefined;
     }
     const seat = ringSeat(play, handOwner(piece));
     if (!seat) {
-      return;
+      return undefined;
     }
     released[id] = undefined;
     record(play.opening, [id], seat);
@@ -356,7 +361,7 @@ export function createReturns(services: Services) {
     const seat = pending[id];
     pending[id] = undefined;
     if (!seat) {
-      return;
+      return undefined;
     }
     const visible = owner(piece) === undefined;
     if (visible) {
@@ -364,11 +369,11 @@ export function createReturns(services: Services) {
     }
     piece.attachHider?.(screen, false);
     if (!active(play)) {
-      return;
+      return undefined;
     }
     const ids = cards(piece);
     if (!ids) {
-      return;
+      return undefined;
     }
     /* Record public returns before a save or a pickup can cancel the delayed move. */
     if (visible) {

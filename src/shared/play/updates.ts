@@ -75,7 +75,7 @@ function stateChanges(base: GameSnapshot, next: GameSnapshot) {
 
 function snapshotChange(base: GameSnapshot, next: GameSnapshot): SnapshotChange | undefined {
   if (same(base, next)) {
-    return;
+    return undefined;
   }
   const order = next.table.pieces.map((piece) => piece.id);
   const ids = new Set(order);

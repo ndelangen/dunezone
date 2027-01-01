@@ -143,6 +143,7 @@ function reducePageDetailsDragState(state: PageDetailsDragState, event: PageDeta
     case 'finish':
       return idlePageDetailsDragState;
   }
+  throw new Error('Unreachable');
 }
 
 function openingPageDetailsDragMemory(placement: BlockPlacement | null = null): PageDetailsDragMemory {

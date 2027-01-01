@@ -145,12 +145,12 @@ async function bitmap(stream: PDFRawStream, gray = false): Promise<ImageBitmap |
     return await createImageBitmap(new Blob([Uint8Array.from(stream.contents)], { type: 'image/jpeg' }));
   }
   if (filter !== name('FlateDecode')) {
-    return;
+    return undefined;
   }
   const pixels = decodePDFRawStream(stream).decode();
   const channels = gray ? 1 : 3;
   if (pixels.length !== width * height * channels) {
-    return;
+    return undefined;
   }
   const rgba = new Uint8ClampedArray(width * height * 4);
   for (let index = 0; index < width * height; index += 1) {

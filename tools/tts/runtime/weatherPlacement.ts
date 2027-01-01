@@ -202,19 +202,19 @@ export function createPlacement({ pieces, discoveries, terrain, isSpice }: Place
     const plan = placement(play, blow, drop);
     if (typeof plan === 'string') {
       printToAll(plan + ' Try again or skip and place by hand.');
-      return;
+      return undefined;
     }
     let bank: GObject | undefined;
     if (plan.spice) {
       bank = getObjects().find((object) => object.getGMNotes() === 'dz:bank');
       if (!bank || (bank.type !== 'Infinite' && bank.getQuantity() < blow.amount)) {
         printToAll(`The bank needs ${blow.amount} spice for this card.`);
-        return;
+        return undefined;
       }
       for (const item of (bank.getObjects() ?? []) as ObjectData[]) {
         if (item.gm_notes !== 'dz:spice') {
           printToAll('Remove the other pieces from the spice bank first.');
-          return;
+          return undefined;
         }
       }
     }

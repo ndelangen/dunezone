@@ -46,6 +46,8 @@ const config: KnipConfig = {
         'tools/tts/integration/parity.ts',
         /* storybook-addon-convex loads this module by the path named in .storybook/main.ts. */
         '.storybook/convex.backend.ts',
+        /* test-lua-semantics.py compiles this fixture by path and runs the Lua. */
+        'scripts/tts/fixtures/voidReturns.ts',
         /* A service worker, registered by its URL from .storybook/storyImages.ts. */
         'workers/storybook/story-images.sw.ts',
         /* The speech worker imports these pinned adapters by their content-addressed runtime URLs. */

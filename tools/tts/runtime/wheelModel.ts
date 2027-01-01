@@ -86,6 +86,7 @@ export function createWheelModel({ seats, table, pieces, files }: WheelServices)
           return 'crest';
         }
     }
+    return undefined;
   }
 
   /* Copy only fixed artwork, never private UI or attachments. */
@@ -115,7 +116,7 @@ export function createWheelModel({ seats, table, pieces, files }: WheelServices)
     const wheel = getObjectFromGUID(spot.wheel);
     const tag = wheel && identify(wheel);
     if (!wheel || tag?.owner !== owner) {
-      return;
+      return undefined;
     }
     const face = copyArtwork(wheel);
     face.GMNotes = 'dz:reveal:' + owner + ':' + tag.mode;

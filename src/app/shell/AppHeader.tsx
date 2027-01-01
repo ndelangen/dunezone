@@ -67,7 +67,7 @@ export function AppHeader({ children }: AppHeaderProps) {
     const video = videoRef.current;
     const band = bandRef.current;
     if (!mountVideo || !video || !band) {
-      return;
+      return undefined;
     }
     const bounds = band.getBoundingClientRect();
     let intersects = bounds.width > 0 && bounds.height > 0 && bounds.bottom > 0 && bounds.top < window.innerHeight;
@@ -138,10 +138,10 @@ function useVideoRequested(ref: RefObject<HTMLElement | null>, motionOk: boolean
   useEffect(() => {
     const element = ref.current;
     if (!motionOk || !shown || requested || !element) {
-      return;
+      return undefined;
     }
     if (typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -162,7 +162,7 @@ function useFrameLeft(frameRef: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame || typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     let published = '';
     const measure = () => {
@@ -195,10 +195,10 @@ function useShown(ref: RefObject<HTMLElement | null>): boolean {
   useEffect(() => {
     const element = ref.current;
     if (!element) {
-      return;
+      return undefined;
     }
     if (typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(([entry]) => {
       setShown(entry.contentRect.width > 0 && entry.contentRect.height > 0);

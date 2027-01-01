@@ -977,6 +977,7 @@ function rulebookItemCollectionPaths(collection: RulebookItemCollection): Readon
       return { order: [...group, 'contributorOrder'], byId: [...group, 'contributorsById'] };
     }
   }
+  throw new Error('Unreachable');
 }
 
 const draftBlockSchemas = rulebookBlockSchemas(z.string(), z.string(), z.string());

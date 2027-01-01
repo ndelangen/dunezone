@@ -260,6 +260,7 @@ function catalogueOrderOf(sort: FactionCatalogueSort | undefined): {
     case undefined:
       return { sort: 'name', direction: 'asc' };
   }
+  throw new Error('Unreachable');
 }
 
 /** The newest dated entry, and the most recently edited one that is not that arrival. */

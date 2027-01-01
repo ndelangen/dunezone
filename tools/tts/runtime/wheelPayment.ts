@@ -30,10 +30,10 @@ export function createWheelPayment({ seats, table, spice, payments }: WheelServi
       table.inHandOrHidden(wheel) ||
       !room(wheel)
     ) {
-      return;
+      return undefined;
     }
     if (distanceSquared(token.getPosition(), wheel.getPosition()) > (1.72 * wheel.getScale().x) ** 2) {
-      return;
+      return undefined;
     }
     return wheel;
   }
@@ -41,17 +41,17 @@ export function createWheelPayment({ seats, table, spice, payments }: WheelServi
   function battlePayment(token: GObject, play: WheelPlay, actor: PlayerColor) {
     const seat = payments.battleSeat(token, actor);
     if (seat === undefined) {
-      return;
+      return undefined;
     }
     const color = seats()[seat - 1];
     const dial = play.wheels?.[color];
     const payment = dial?.payment;
     if (!dial?.revealed || !payment || payment.step !== play.phaseStep || !payments.inBattle(play)) {
-      return;
+      return undefined;
     }
     const wheel = paymentWheel(token, color, payment);
     if (!wheel) {
-      return;
+      return undefined;
     }
     return { seat, color, dial, payment, wheel };
   }
@@ -59,7 +59,7 @@ export function createWheelPayment({ seats, table, spice, payments }: WheelServi
   function settle(token: GObject, play: WheelPlay, actor: PlayerColor) {
     const target = battlePayment(token, play, actor);
     if (!target) {
-      return;
+      return undefined;
     }
     const { seat, color, dial, payment, wheel } = target;
     payments.home(token, play, seat);

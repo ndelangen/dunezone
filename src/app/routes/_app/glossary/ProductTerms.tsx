@@ -71,6 +71,7 @@ function tintReducer(state: TintDraft, event: TintEvent): TintDraft {
     case 'stickers':
       return { ...state, stickers: event.value };
   }
+  throw new Error('Unreachable');
 }
 
 function TintDemo() {

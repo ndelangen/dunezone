@@ -132,6 +132,7 @@ function suddenPhases(play: PhasePlay): PhaseEntry[] | undefined {
     const symbol = play.order?.find((row) => row.fremenTroop !== undefined)?.fremenTroop ?? '/vector/troop/fremen.svg';
     return [{ id: 'revival', label: 'Fremen revival', symbol }, movement, standard.battle];
   }
+  return undefined;
 }
 
 function resume(play: PhasePlay) {

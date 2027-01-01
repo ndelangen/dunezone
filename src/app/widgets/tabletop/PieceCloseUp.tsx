@@ -117,7 +117,7 @@ function useFollowPointer(
   const zoom = useRef(1);
   useLayoutEffect(() => {
     if (width == null || height == null) {
-      return;
+      return undefined;
     }
     const place = (requested?: number) => {
       const element = box.current;
