@@ -15,7 +15,7 @@ export const TTS_COLOR_SWATCHES = {
   Blue: 'rgb(11.8% 53% 100%)',
   Purple: 'rgb(62.7% 12.5% 94.1%)',
   Pink: 'rgb(96% 43.9% 80.7%)',
-  // Approximate TTS 2.0 swatches until the API lists their RGB values.
+  /* TTS 2.0 swatches are approximate until the API lists their RGB values. */
   Navy: '#203887',
   Pine: '#125838',
   Mint: '#77efb8',
