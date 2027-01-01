@@ -7,6 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 
+import { MODEL_INPUTS } from '../tts/modelInputs';
 import { globToRegExp } from './hosted-play-closure';
 import { byCodeUnit } from './storybook-shards';
 
@@ -42,6 +43,7 @@ export const EVERY_JOB: readonly string[] = [
   'scripts/ci-job-key.ts',
   'scripts/lib/ci-job-inputs.ts',
   'scripts/lib/hosted-play-closure.ts',
+  'scripts/tts/modelInputs.ts',
 ];
 
 /*
@@ -117,6 +119,11 @@ export const JOB_INPUTS = {
   generate_and_build: {
     include: ['**'],
     exclude: [...NOT_THE_BUILD, 'tools/**', 'workers/**/*.test.*'],
+  },
+  /* Builds every Tabletop Simulator model on macOS and Linux to compare their bytes, so it reads what the model build reads. */
+  model_parity: {
+    include: MODEL_INPUTS,
+    exclude: [],
   },
   /* Every unit test and the authoring tool's tests; many read files by path, so the job counts every file but what no job reads. */
   test: {

@@ -86,6 +86,17 @@ function decalFace(shapes: Shape[], segments = 2) {
   return lines.join('\n') + '\n';
 }
 
+/* Pairs of corners cover the diagonals a viewer adds when it splits a larger polygon into triangles. */
+function widestPair(corners: number[][]) {
+  let widest = 0;
+  for (const [i, a] of corners.entries()) {
+    for (const b of corners.slice(i + 1)) {
+      widest = Math.max(widest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+    }
+  }
+  return widest;
+}
+
 function longestSide(obj: string) {
   const vertices: number[][] = [];
   let longest = 0;
@@ -93,16 +104,8 @@ function longestSide(obj: string) {
     const [kind, ...fields] = line.trim().split(/\s+/);
     if (kind === 'v') {
       vertices.push(fields.map(Number));
-    }
-    if (kind !== 'f') {
-      continue;
-    }
-    /* Pairs of corners cover the diagonals a viewer adds when it splits a larger polygon into triangles. */
-    const corners = fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!);
-    for (const [i, a] of corners.entries()) {
-      for (const b of corners.slice(i + 1)) {
-        longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
-      }
+    } else if (kind === 'f') {
+      longest = Math.max(longest, widestPair(fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!)));
     }
   }
   return longest;
