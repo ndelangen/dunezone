@@ -113,9 +113,9 @@ export class StorybookDatabaseClient {
     })) as FunctionReturnType<Action>;
 
   /** Seeds the database afresh with `seed`; the page stays open and its queries answer from the new rows. */
-  reset = async (seed: SeedDocument[]) => {
+  reset = async (seed?: SeedDocument[]) => {
     this.resolved.clear();
-    await this.backend.reset(addonDatabase(seed));
+    await this.backend.reset(seed ? addonDatabase(seed) : undefined);
   };
 
   /** A seed reference resolved to its id or text. The promise is kept per reference so `use()` reads one thenable. */
@@ -166,7 +166,8 @@ export function useStorybookConvexClient() {
 export function useStorybookDatabaseReset() {
   const backend = useStoryConvex();
   return async () => {
-    await backend.reset();
-    return storybookDatabaseClient(backend);
+    const client = storybookDatabaseClient(backend);
+    await client.reset();
+    return client;
   };
 }
