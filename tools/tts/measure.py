@@ -49,8 +49,7 @@ local function turn()
     end
     return points
 end
-turn()
-return function()
+local function sample()
     collectgarbage("collect")
     collectgarbage("stop")
     local initial = collectgarbage("count")
@@ -61,17 +60,26 @@ return function()
     collectgarbage("restart")
     return points, ms, kb
 end
+local expected = turn()
+local times, allocations = {}, {}
+for i=1,7 do
+    local points, ms, kb = sample()
+    assert(points == expected, "Countdown point count changed between samples")
+    times[i], allocations[i] = ms, kb
+end
+return expected, times, allocations
 """
 
 
 def countdown(table):
     lua = LuaRuntime()
     require = compiled_modules(lua, table)
-    draw = lua.execute(DRAW, require("tools.tts.runtime.moveDial"))
-    if not callable(draw):
-        raise TypeError("Expected the Lua countdown probe to return a function")
-    points, ms, kb = zip(*(draw() for _ in range(7)))
-    return {"points": median(points), "median_ms": round(median(ms), 2), "median_KiB": round(median(kb), 1)}
+    points, times, allocations = lua.execute(DRAW, require("tools.tts.runtime.moveDial"))
+    return {
+        "points": points,
+        "median_ms": round(median(times.values()), 2),
+        "median_KiB": round(median(allocations.values()), 1),
+    }
 
 
 if __name__ == "__main__":
