@@ -27,8 +27,8 @@ export async function generateBooks(objRoot: string) {
   const logo = readFileSync(new URL('../../public/web/logo.svg', import.meta.url), 'utf8')
     .replace('viewBox="0 0 3084 679">', 'viewBox="0 0 308.4 67.9"><g transform="scale(0.1)">')
     .replace('</svg>', '</g></svg>');
-  if (!logo.includes('<g transform="scale(0.1)">')) {
-    throw new Error('The TTS logo expects public/web/logo.svg to keep its 3084 × 679 viewBox.');
+  if (!logo.includes('<g transform="scale(0.1)">') || !logo.trimEnd().endsWith('</g></svg>')) {
+    throw new Error('The TTS logo expects public/web/logo.svg to keep its 3084 × 679 viewBox and end with </svg>.');
   }
   writeFileSync(join(root, 'logo.obj'), svgToObj(logo, { curveSegments: 6, includeNormals: false }));
   writeFileSync(join(root, 'table-guide.pdf'), await tableGuide());
