@@ -45,7 +45,7 @@ test('the bid panels fade once and close independently', () => {
   t.s.flush(1);
   expect(t.shown).toEqual(['bidJournal_White', 'bidOptions_Red', 'bidPayment']);
   expect(t.mounts).toBe(3);
-  expect(t.uiAssets).toEqual([{ name: 'crest' }]);
+  expect(t.uiAssets).toEqual([{ name: 'crest', url: 'crest.png' }]);
   t.closeOptions('Red', closeButton(opened.bidOptions_Red!).getAttribute('id')!);
   t.history('White', 'journal_White_close');
   t.pay(false);

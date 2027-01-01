@@ -2,13 +2,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createTestSession } from './session';
 import type { TestSession } from './session';
 
 const spice = { front: '/published/token-discs/s/spice.jpg' };
 
 let s: TestSession;
-let color: string;
+let color: PlayerColor;
 let purse: FakeObject;
 let bank: FakeObject;
 let zone: FakeObject;
@@ -52,7 +53,7 @@ function bag(data: Data, p: { x: number; z: number }) {
     }
     o.menu[name] = callback;
   };
-  m().Payments.bind(o, play());
+  m().Payments.bind(tableObject(o), playState(play()));
   return o;
 }
 
@@ -61,9 +62,9 @@ function initSpice(count: number, seat: number, balance: number, old = false) {
   session().seats = Seating.resize(count);
   color = session().seats[seat - 1];
   s.game.Player[color].seated = true;
-  session().state.play = { count } as never;
+  session().state.play = playState({ count });
   Tabletop.privacy(session().seats);
-  const definition = { data: { rules: { spiceCount: balance } } };
+  const definition = { cardbacks: {}, data: { troops: [], leaders: [], rules: { spiceCount: balance } } };
   Payments.place(
     (data: Data, x: number, z: number) => {
       purse = bag(data, Tabletop.station(count, seat, x, z));
@@ -94,7 +95,7 @@ function initSpice(count: number, seat: number, balance: number, old = false) {
   });
 }
 
-const reload = () => m().Payments.start(play());
+const reload = () => m().Payments.start(playState(play()));
 
 function tracks(count: number) {
   const { Seating, Phase, Opening, Order } = m();
@@ -119,12 +120,12 @@ function tracks(count: number) {
   p.phases[1].id = 'storm';
   p.phaseStep = 1;
   p.opening = { index: 1, ordered: true, steps: [] };
-  Phase.start(p);
-  Opening.start(p);
+  Phase.start(playState(p));
+  Opening.start(playState(p));
   s.flush();
   p.phaseStep = 0;
-  Phase.refresh(p);
-  Order.phase(p);
+  Phase.refresh(playState(p));
+  Order.phase(playState(p));
   s.flush();
 }
 
@@ -150,8 +151,8 @@ function page(kind: 'setup' | 'play' | 'sudden', length: number, index: number) 
       p.phaseStep = 30;
     }
   }
-  m().Phase.start(p);
-  m().Payments.start(p);
+  m().Phase.start(playState(p));
+  m().Payments.start(playState(p));
   s.flush();
 }
 
@@ -167,14 +168,14 @@ function queueBank() {
 function completeTurns() {
   const p = play();
   p.turns.done = p.turns.sequence;
-  m().Order.phase(p);
+  m().Order.phase(playState(p));
   s.flush();
 }
 
 function closeTurns() {
   const p = play();
   p.phases[0].id = 'battle';
-  m().Order.phase(p);
+  m().Order.phase(playState(p));
   s.flush();
 }
 
@@ -204,7 +205,7 @@ function charity(n: number) {
   s.flush();
 }
 
-const typed = (o: FakeObject, who: string, n: number) => s.game.onObjectNumberTyped(o, who, n) as boolean;
+const typed = (o: FakeObject, who: PlayerColor, n: number) => s.game.onObjectNumberTyped(o, who, n) as boolean;
 const take = (o: FakeObject, n: number, who: string) => o.menu[`Take ${n} spice`](who);
 const copy = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
 const flat = (o: FakeObject) => [o.getPosition().x, o.getPosition().z];

@@ -12,7 +12,15 @@ import { forget as forgetPanels } from '../runtime/prompt';
 import { createSession } from '../runtime/session';
 import { smokeCatalogue } from '../scenarios/catalogue';
 import { createFakeTable } from './fakeTable';
-import type { Data, FakeTableOptions } from './fakeTable';
+import type { Data, FakeObject, FakeTableOptions } from './fakeTable';
+
+/* Event calls accept table doubles wherever TTS supplies a game object. */
+type Callbacks = ReturnType<typeof createSession>['callbacks'];
+type FixtureArgument<T> = T extends GObject ? T | FakeObject : T extends GObject[] ? (GObject | FakeObject)[] : T;
+type FixtureArgs<T extends unknown[]> = { [K in keyof T]: FixtureArgument<T[K]> };
+type TableHandlers = {
+  [K in keyof Callbacks]: (...args: FixtureArgs<Parameters<Callbacks[K]>>) => ReturnType<Callbacks[K]>;
+};
 
 let options: ReturnType<typeof starterOptions> | undefined;
 
@@ -48,7 +56,7 @@ export type TestSession = ReturnType<typeof createTestSession>;
  * them again after a reload: each session builds its own.
  */
 function bindings(running: ReturnType<typeof createSession>) {
-  const modules = running.modules as unknown as Data;
+  const modules = running.modules;
   const { kit, stations, bids } = modules;
   return {
     Tabletop: kit.table,
@@ -94,7 +102,7 @@ function bindings(running: ReturnType<typeof createSession>) {
     Opening: modules.opening,
     OpeningCards: modules.openingCards,
     OpeningRail: modules.openingRail,
-  } as Record<string, Data>;
+  };
 }
 
 export type TestSessionOptions = Partial<FakeTableOptions> & {
@@ -119,35 +127,35 @@ export function createTestSession(
   if (withHost) {
     table.spawnObjectData({ data: JSON.parse(JSON.stringify(host)) as Data });
   }
-  const g = globalThis as unknown as Data;
+  const g = globalThis as unknown as Data & TableHandlers;
   const unicode = (unit: string) => unit.codePointAt(0) ?? 0;
 
   let current: ReturnType<typeof createSession> | undefined;
   /* A test can replace Lua's math.random, as the Python probes did, for the sessions that follow. */
   let random: (low?: number, high?: number) => number = table.random;
 
-  /* Runs the script again, as a reload does. The caller then decides when onLoad runs. */
-  function start() {
+  /* Let a reload schedule fresh waits before the new handlers replace the old ones. */
+  function start(between?: () => void) {
+    if (current) {
+      table.discardCallbacks();
+      between?.();
+    }
     table.globals.clearContextMenu();
     /* The modules stay loaded between sessions, so drop what a fresh script would not know. */
     forgetFlights();
     forgetPanels();
-    const before = new Set(Object.keys(g));
     current = createSession({
       /* The mod decodes fresh options on every load, so a session cannot change the next one's. */
       ...(JSON.parse(JSON.stringify(sessionOptions())) as ReturnType<typeof sessionOptions>),
       unicode,
       math: { random: (low?: number, high?: number) => random(low, high) },
     } as Parameters<typeof createSession>[0]);
-    table.rememberHandlers(Object.keys(g).filter((key) => !before.has(key)));
+    table.rememberHandlers(Object.keys(current.callbacks));
     return current;
   }
 
   /* Loads a save. On a reload the old script's pending waits and requests never come back, as in TTS. */
   function load(saved = '') {
-    if (current) {
-      table.discardCallbacks();
-    }
     start();
     g.onLoad(saved);
     table.flush();

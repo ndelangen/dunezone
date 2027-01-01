@@ -13,7 +13,7 @@ let renders: number;
 let reads: number;
 let catalogue: Data[];
 let markup: string;
-let play: Data;
+let play: { count: number; storm: number; tanks: { seat: number; name: string }[] };
 let stations: Record<string, Data>;
 
 const anchor = {
@@ -26,6 +26,7 @@ const anchor = {
       }
       renders += 1;
       markup = xml;
+      return true;
     },
   },
 };

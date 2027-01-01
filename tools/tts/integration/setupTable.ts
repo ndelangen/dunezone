@@ -99,6 +99,17 @@ export function createSetupTable(fixtures: Data = setupData()) {
     return object;
   };
 
+  function allowDeals(piece: FakeObject) {
+    piece.deal = (count: number, color: string) => {
+      expect(piece.is_face_down && !piece.isDestroyed()).toBe(true);
+      state.calls += 1;
+      for (let i = 0; i < count; i += 1) {
+        const card = piece.type === 'Card' ? piece : (piece.takeObject() as FakeObject);
+        card.setPosition({ x: 0, y: 1, z: color === 'White' ? -28 : 28 });
+        state.hands[color]!.push(card);
+      }
+    };
+  }
   const table = {
     s,
     g,
@@ -132,15 +143,7 @@ export function createSetupTable(fixtures: Data = setupData()) {
       }
       for (const piece of s.objects()) {
         if (piece.type === 'Deck' || piece.type === 'Card') {
-          piece.deal = (count: number, color: string) => {
-            expect(piece.is_face_down && !piece.isDestroyed()).toBe(true);
-            state.calls += 1;
-            for (let i = 0; i < count; i += 1) {
-              const card = piece.type === 'Card' ? piece : (piece.takeObject() as FakeObject);
-              card.setPosition({ x: 0, y: 1, z: color === 'White' ? -28 : 28 });
-              state.hands[color]!.push(card);
-            }
-          };
+          allowDeals(piece);
         }
       }
     },

@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';
 import { staticUrl } from './session';
@@ -52,9 +53,9 @@ test('the tanks wait for slow art, then finish after the revival tile', () => {
     inlays: [{ seat: 1, color: '#AA1200', emblemObj: '/obj/emblem/atreides.obj' }],
   };
   let completed = 0;
-  const raiseTanks = () => r!.modules().Tanks.reveal(r!.play, () => (completed += 1));
-  r.modules().Tanks.start(r.play, true);
-  r.modules().Revival.phase(r.play);
+  const raiseTanks = () => r!.modules().Tanks.reveal(playState(r!.play), () => (completed += 1));
+  r.modules().Tanks.start(playState(r.play), true);
+  r.modules().Revival.phase(playState(r.play));
   const tags = ['dz:tanks:rim', 'dz:tanks:1', 'dz:tanks:2', 'dz:revival:coin'];
   const ids = Object.fromEntries(tags.map((tag) => [tag, s.find(tag).getGUID()]));
   const plate = s.find('dz:revival:coin');

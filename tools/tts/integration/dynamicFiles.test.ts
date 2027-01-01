@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { finishSetup } from './battle';
 import type { Data } from './fakeTable';
+import { tableObject } from './fixtures';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
 
@@ -47,7 +48,7 @@ function recorder() {
           seen.assets = assets;
         },
       },
-    },
+    } as unknown as GObject,
     seen,
   ] as const;
 }
@@ -104,7 +105,11 @@ test('a preview uses the rounded version even when the flat file is cached', () 
   s.load();
   expect(modules().Pieces.skin({ shading })).toBe(SITE + file('c', 'png'));
   const [card, seen] = recorder();
-  modules().PredictionView.peek(card, [{ token }], { owner: 'White', front: prediction });
+  modules().PredictionView.peek(card, [{ token, name: 'Amber', owner: 'White' }], {
+    owner: 'White',
+    turn: 1,
+    front: prediction,
+  });
   const urls = Object.fromEntries(seen.assets.map((entry) => [entry.name, entry.url]));
   expect(urls.predictionBase).toBe(SITE + file('d', 'png'));
   expect(urls.token1).toBe(SITE + file('e', 'png'));
@@ -165,11 +170,11 @@ test('dials, leader slots and redeals survive a reload without catalogue access'
   ['A', 'B'].forEach((name, i) => {
     const leader = s.find(name);
     expect(leader.data.CustomImage.ImageURL).toBe(SITE + file('a'));
-    expect(modules().Leaders.slotFor(leader).index).toBe(i + 1);
+    expect(modules().Leaders.slotFor(tableObject(leader))?.index).toBe(i + 1);
   });
   const crest = s.find('dz:faction:1');
   expect(crest.data.CustomImage.ImageURL).toBe(SITE + file('b'));
-  const [assets] = modules().BidCounts.assets([{ faction: crest }]) as [Data[]];
+  const [assets] = modules().BidCounts.assets({ 1: { faction: tableObject(crest) } });
   expect(assets[0].url).toBe(SITE + file('d', 'png'));
   const [wheel, dial] = recorder();
   const ink = modules().Plan.troop('White', 1, 0, 0);
@@ -177,16 +182,16 @@ test('dials, leader slots and redeals survive a reload without catalogue access'
   expect(dial.assets[0].url).toBe(SITE + file('e', 'png'));
 
   /* A redeal from the saved source rebuilds the same cards. */
-  const source = JSON.parse(saved).opening.treacherySource as Data[];
+  const source = JSON.parse(saved).opening.treacherySource as { front: string; back: string }[];
   expect(source.map((card) => card.front)).toEqual(faces);
   const fresh = modules().Pieces.deck('Treachery', source);
-  expect(fresh.DeckIDs[0]).not.toBe(fresh.DeckIDs[1]);
-  for (const card of fresh.ContainedObjects as Data[]) {
-    expect(Object.keys(card.CustomDeck)).toEqual([String(Math.floor(card.CardID / 100))]);
-    const [sheet] = Object.values(card.CustomDeck) as Data[];
+  expect(fresh.DeckIDs![0]).not.toBe(fresh.DeckIDs![1]);
+  for (const card of fresh.ContainedObjects!) {
+    expect(Object.keys(card.CustomDeck!)).toEqual([String(Math.floor(card.CardID! / 100))]);
+    const [sheet] = Object.values(card.CustomDeck!);
     expect(sheet.FaceURL).toBe(SITE + file('1'));
     expect(sheet.BackURL).toBe(SITE + file('2'));
-    const [front] = modules().Pieces.cardFaces(card, sheet) as [string];
+    const [front] = modules().Pieces.cardFaces(card, sheet);
     const rank = modules().Pieces.battlePriority({ memo: card.Memo });
     expect(front).toContain(`/${rank}/card.jpg?v=two`);
   }

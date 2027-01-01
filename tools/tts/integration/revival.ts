@@ -1,11 +1,12 @@
+import { expect } from 'vite-plus/test';
+
+import type { Data, FakeObject } from './fakeTable';
 /*
  * The revival checklist with real tank splits, ported from RevivalTable in test-revival.py. The
  * session runs without onLoad: each test builds the play state it needs and starts the tanks,
  * the order and the revival phase directly, as the Python probes did.
  */
-import { expect } from 'vite-plus/test';
-
-import type { Data, FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { createTestSession } from './session';
 import type { TestSession } from './session';
 
@@ -62,10 +63,10 @@ export function createRevivalTable(before?: (s: TestSession) => void, after?: (s
   function step(index: number) {
     const { Phase, Tanks, Order, Revival } = m();
     play.phaseStep = index;
-    Phase.start(play);
-    Tanks.phase(play);
-    Order.phase(play);
-    Revival.phase(play);
+    Phase.start(playState(play));
+    Tanks.phase(playState(play));
+    Order.phase(playState(play));
+    Revival.phase(playState(play));
     s.flush();
   }
 
@@ -86,7 +87,7 @@ export function createRevivalTable(before?: (s: TestSession) => void, after?: (s
           phaseStep: 1,
           storm: 0,
         };
-    running.state.play = play as never;
+    running.state.play = playState(play);
     if (!saved) {
       play.map = tile('dz:map', 1, 0, 0).getGUID();
       running.seats.forEach((color: string, index: number) => {
@@ -104,7 +105,7 @@ export function createRevivalTable(before?: (s: TestSession) => void, after?: (s
         }
       });
     }
-    m().Tanks.start(play);
+    m().Tanks.start(playState(play));
     step(play.phaseStep);
   }
 
@@ -128,7 +129,7 @@ export function createRevivalTable(before?: (s: TestSession) => void, after?: (s
     },
     set play(value: Data) {
       play = value;
-      s.session().session.state.play = value as never;
+      s.session().session.state.play = playState(value);
     },
     get notice() {
       return notice;
@@ -160,7 +161,7 @@ export function createRevivalTable(before?: (s: TestSession) => void, after?: (s
       return piece;
     },
     pendingSeats() {
-      return (m().Order.revivalPending(play) as Data[]).map((row) => row.seat).join(',');
+      return (m().Order.revivalPending(playState(play)) as Data[]).map((row) => row.seat).join(',');
     },
     legacyBag() {
       stock(1, 1)!.destruct();

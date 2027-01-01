@@ -6,7 +6,18 @@ import * as Motion from '../runtime/motion';
  */
 import { seatColors as available } from '../seatColors';
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createTestSession } from './session';
+
+type ReserveSetup = {
+  count: number;
+  seat: number;
+  kinds: number;
+  amount: number;
+  star?: string;
+  hue?: string;
+  planet?: boolean;
+};
 
 export type ReserveTable = ReturnType<typeof createReserveTable>;
 
@@ -75,6 +86,16 @@ export function createReserveTable() {
   type Draw = { index: number; unit: FakeObject };
   let draws: Draw[] = [];
 
+  function checkReserveDraw(params: Data) {
+    if (params.smooth || !Number.isInteger(params.index) || params.guid) {
+      throw new Error('A reserve draw takes an index and no smooth move.');
+    }
+    const last = draws.at(-1);
+    if (last && last.index <= params.index) {
+      throw new Error('Draws must run from the last index down.');
+    }
+  }
+
   /*
    * Fresh entries have no usable GUID. Deliberately return the entries in reverse order, so only a
    * draw using their actual indices can pass.
@@ -91,13 +112,7 @@ export function createReserveTable() {
     bag.getObjects = () => entries.map((entry, i) => ({ guid: '', index: i, gm_notes: entry.GMNotes })).reverse();
     draws = [];
     bag.takeObject = (params: Data) => {
-      if (params.smooth || params.index === undefined || params.guid) {
-        throw new Error('A reserve draw takes an index and no smooth move.');
-      }
-      const last = draws.at(-1);
-      if (last && !(last.index > params.index)) {
-        throw new Error('Draws must run from the last index down.');
-      }
+      checkReserveDraw(params);
       const unit = spawn(entries.splice(params.index, 1)[0]!);
       unit.setPosition(params.position);
       unit.setRotation(params.rotation);
@@ -111,11 +126,11 @@ export function createReserveTable() {
   const m = () => s.modules();
   const play = () => running().state.play as unknown as Data;
   const setPlay = (value: Data) => {
-    running().state.play = value as never;
+    running().state.play = playState(value);
   };
   /* The TANKS prelude that ran with the script: two seats and a small roster. */
   function prelude() {
-    running().seats = ['White', 'Red'] as never;
+    running().seats = ['White', 'Red'];
     setPlay({
       count: 2,
       tanks: [
@@ -127,7 +142,7 @@ export function createReserveTable() {
   prelude();
 
   function reloadTanks(covered?: boolean) {
-    m().Tanks.start(play(), covered);
+    m().Tanks.start(playState(play()), covered);
     s.flush();
   }
 
@@ -160,7 +175,7 @@ export function createReserveTable() {
     /* One station's reserve bag of a table of count, with its troop home spot. */
     station(count: number, seat: number, amount: number, sample: boolean) {
       play().count = count;
-      (running().seats as string[])[seat - 1] = available[seat - 1]!;
+      (running().seats as PlayerSeatColor[])[seat - 1] = available[seat - 1]!;
       const a = ((seat - 1) * Math.PI * 2) / count;
       const scale = m().Tabletop.scale(count) as number;
       const z = 7.6 * scale - (m().Tabletop.radius(count) as number);
@@ -196,13 +211,13 @@ export function createReserveTable() {
           spawn(data);
         }
       }
-      m().Tanks.start(value);
+      m().Tanks.start(playState(value));
       s.flush();
       return (m().Tabletop.radius(count) as number) - 9.27 * (m().Tabletop.scale(count) as number);
     },
     reloadTanks,
     revealTanks() {
-      m().Tanks.reveal(play());
+      m().Tanks.reveal(playState(play()));
       s.flush();
     },
     tankBounds: () => [m().Vats.inner, m().Vats.outer, m().Vats.halfAngle] as number[],
@@ -227,7 +242,7 @@ export function createReserveTable() {
     /* Returns [true], or [undefined, reason] when the revival cannot start. */
     freeRevival(amount: number) {
       return m().Tanks.free(
-        play(),
+        playState(play()),
         1,
         amount,
         (n: number) => {
@@ -239,7 +254,7 @@ export function createReserveTable() {
     },
     nextPhase() {
       play().phases = [{ id: 'battle' }];
-      m().Tanks.phase(play());
+      m().Tanks.phase(playState(play()));
     },
     /* Records manual exits by seat and the number of change notices. */
     watchTanks() {
@@ -250,12 +265,12 @@ export function createReserveTable() {
       };
       return watched;
     },
-    occupied: () => m().Tanks.casualties(play()) as Record<number, unknown>,
+    occupied: () => m().Tanks.casualties(playState(play())) as Record<number, unknown>,
     resumeTanks() {
       const pending = Motion.save();
       s.discardCallbacks();
       for (const object of s.objects()) {
-        Motion.cancel(object as never);
+        Motion.cancel(tableObject(object));
       }
       Motion.restore(pending);
       reloadTanks();
@@ -271,8 +286,8 @@ export function createReserveTable() {
       value.phaseStep = 0;
       value.order ??= value.tanks;
       reloadTanks();
-      m().Order.phase(value);
-      m().Revival.phase(value);
+      m().Order.phase(playState(value));
+      m().Revival.phase(playState(value));
       s.flush();
       return s.find('dz:tanks:1');
     },
@@ -280,25 +295,17 @@ export function createReserveTable() {
       s.find('dz:revival:coin').menu['Revive one troop']!('White');
       s.flush(duration);
     },
-    color: undefined as string | undefined,
-    plates(
-      count: number,
-      seat: number,
-      kinds: number,
-      amount: number,
-      star?: unknown,
-      hue?: unknown,
-      planet?: boolean
-    ) {
+    color: undefined as PlayerColor | undefined,
+    plates({ count, seat, kinds, amount, star, hue, planet }: ReserveSetup) {
       for (const object of s.objects()) {
         object.destruct();
       }
       running().seats = m().Seating.resize(count);
-      table.color = (running().seats as string[])[seat - 1]!;
+      table.color = (running().seats as PlayerSeatColor[])[seat - 1]!;
       g.Player[table.color].seated = true;
       const token = '/published/faction-tokens/t/token.jpg';
-      const troops: Data[] = [];
-      const art: Data[] = [];
+      const troops = [];
+      const art = [];
       for (let i = 1; i <= kinds; i += 1) {
         troops.push({
           name: 'Troops',
@@ -312,23 +319,32 @@ export function createReserveTable() {
         });
         art.push({ troopId: i, front: token, back: '/published/faction-troops/t/back.jpg' });
       }
-      const kits: Data[] = [
+      const kits = [
         {
           seat,
           variant: { id: 'test', name: 'Test', variantName: 'Test' },
           extras: [],
           definition: {
+            cardbacks: {},
             token,
             tokenBack: token,
             troops: art,
-            data: { rules: { spiceCount: 1 }, name: 'Test', themeColor: '#FF6633', troops, leaders: [] },
+            data: {
+              rules: { spiceCount: 1, startText: '', revivalText: '' },
+              name: 'Test',
+              themeColor: '#FF6633',
+              troops,
+              leaders: [],
+            },
           },
         },
       ];
       if (planet) {
-        kits[0]!.definition.data.planets = [{ name: 'Caladan', image: '/image/planet/08.png', description: 'Home' }];
+        Object.assign(kits[0]!.definition.data, {
+          planets: [{ name: 'Caladan', image: '/image/planet/08.png', description: 'Home' }],
+        });
       }
-      const [plan] = m().Layout.plan({ territories: [] }, kits, [], { front: token }) as [Data[]];
+      const [plan] = m().Layout.plan({ name: 'Test', sectors: [], territories: [] }, kits, [], { front: token });
       setPlay({ count, tanks: m().Tanks.roster(kits, plan), order: m().Order.prepare(kits) });
       for (const data of plan) {
         const tag = (data.GMNotes ?? '') as string;
@@ -341,12 +357,13 @@ export function createReserveTable() {
     point(x: number, depth = 6.74) {
       return m().Tabletop.station(play().count, play().tanks[0].seat, x, depth) as Data;
     },
-    spiceSpot: (index: number) => m().SpiceSpot.position(play(), play().tanks[0].seat, index) as Data | undefined,
-    atHome: (piece: FakeObject) => m().Tanks.atHome(play(), piece, play().tanks[0].seat),
+    spiceSpot: (index: number) =>
+      m().SpiceSpot.position(playState(play()), play().tanks[0].seat, index) as Data | undefined,
+    atHome: (piece: FakeObject) => m().Tanks.atHome(playState(play()), tableObject(piece), play().tanks[0].seat),
     placementGuide() {
       const value = play();
       value.opening = { steps: [{ kind: 'forces', ready: true }], index: 1, ordered: true };
-      m().Order.phase(value);
+      m().Order.phase(playState(value));
       s.turn(s.find('dz:order:' + value.tanks[0].seat), 15, table.color);
     },
     oldPlates() {
@@ -362,7 +379,7 @@ export function createReserveTable() {
         s.find('dz:reserve:' + key).setPosition([p.x, 0.51, p.z]);
         s.find('dz:troop:' + key).setPosition(troop.home);
       });
-      m().SpiceSpot.restore(play());
+      m().SpiceSpot.restore(playState(play()));
     },
   };
   return table;

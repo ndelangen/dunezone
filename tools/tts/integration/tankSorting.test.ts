@@ -267,7 +267,7 @@ test('a blocked position does not repeat the sort forever', () => {
 });
 
 test('the Tanks ignore held, locked, private, unknown and mixed pieces', () => {
-  t.plates(6, 1, 1, 17);
+  t.plates({ count: 6, seat: 1, kinds: 1, amount: 17 });
   const marker = t.revival();
   const [held, locked, hidden, card, mixed] = [0, 1, 2, 3, 4].map(() => t.casualty('dz:troop:1:1', 2)) as FakeObject[];
   held!.held_by_color = 'White';

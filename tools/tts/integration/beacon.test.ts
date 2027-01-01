@@ -1,8 +1,9 @@
-/* Ported from test-beacon.py: the moving battle marker and reloads. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { axes } from './fakeTable';
 import type { Data, FakeObject } from './fakeTable';
+/* Ported from test-beacon.py: the moving battle marker and reloads. */
+import { playState } from './fixtures';
 import { createTestSession, responses, staticUrl } from './session';
 import type { TestSession } from './session';
 
@@ -256,10 +257,11 @@ test('the beacon tracks the visible battle coin across pages and turns', () => {
 
 test('the turn keys reach the battle coin only while the beacon is idle', () => {
   const disc = show();
-  session().session.state.play = play as never;
+  session().session.state.play = playState(play);
   const requests: [string, string, number][] = [];
-  session().events.request = ((_play: Data, target: FakeObject, color: string, delta: number) =>
-    requests.push([target.getGUID(), color, delta])) as never;
+  session().events.request = (_play, target, color, delta) => {
+    requests.push([target.getGUID(), color, delta]);
+  };
   for (const spin of [-15, 15]) {
     expect(s.game.tryObjectRotate(disc, spin, 0, 'White', 0, 0)).toBe(false);
   }
@@ -272,7 +274,7 @@ test('the turn keys reach the battle coin only while the beacon is idle', () => 
 });
 
 test('the beacon turns the replacement coin', () => {
-  session().session.state.play = play as never;
+  session().session.state.play = playState(play);
   const disc = show();
   const tag = coin.getGMNotes();
   coin.destruct();
@@ -280,7 +282,9 @@ test('the beacon turns the replacement coin', () => {
   coin = s.find(tag);
   expect(expectOverCoin().getGUID()).toBe(disc.getGUID());
   const requests: string[] = [];
-  session().events.request = ((_play: Data, target: FakeObject) => requests.push(target.getGUID())) as never;
+  session().events.request = (_play, target) => {
+    requests.push(target.getGUID());
+  };
   expect(s.game.tryObjectRotate(disc, 15, 0, 'White', 0, 0)).toBe(false);
   expect(requests).toEqual([coin.getGUID()]);
 });

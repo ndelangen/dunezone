@@ -5,6 +5,7 @@
  */
 import { expect } from 'vite-plus/test';
 
+import { parseXml } from './auction';
 import { finishSetup } from './battle';
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses, staticUrl } from './session';
@@ -119,9 +120,9 @@ export function dealCommitments(mode: string, { freeStrength, twoSided = false, 
 
 /* The top-level elements of a flat panel, with their attributes and text. */
 export function elements(xml: string) {
-  return Array.from(xml.matchAll(/<(\w+)([^>]*?)(?:\/>|>([^<]*)<\/\1>)/g), ([, tag, attributes, text]) => ({
-    tag: tag!,
-    text: text ?? '',
-    attributes: Object.fromEntries(Array.from(attributes!.matchAll(/(\w+)="([^"]*)"/g), ([, k, v]) => [k!, v!])),
+  return [...parseXml(xml).querySelector('root')!.children].map((node) => ({
+    tag: node.tagName,
+    text: node.textContent,
+    attributes: Object.fromEntries([...node.attributes].map((attribute) => [attribute.name, attribute.value])),
   }));
 }

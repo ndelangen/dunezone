@@ -188,7 +188,6 @@ test('many books with repeated titles do not collapse or require paging', () => 
   expect(t.count(INDEX)).toBe(1);
 });
 
-/* The fake table makes a shift on an empty array throw, as table.remove does in TTS. */
 test('one book stops the batch before a second remove', () => {
   t.fixtures[INDEX] = { books: [GUIDE] };
   t.draft();

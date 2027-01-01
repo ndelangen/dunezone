@@ -37,7 +37,7 @@ test('a trade with a missing seat or a repeated family must return to the draft'
   }
 });
 
-const ruleset = { slug: 'classic', name: 'Classic' };
+const ruleset = { id: 'r', slug: 'classic', name: 'Classic' };
 const asset = { id: 'plain', slug: 'plain', name: 'Plain' };
 const skin = { id: 'sand', front: '/sand.jpg' };
 const board = { asset, skins: [skin] };

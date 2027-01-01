@@ -104,7 +104,7 @@ test('other prompts survive late history events', () => {
   t.play.phases[0].id = 'prediction';
   t.g.UI.setXml('<Panel id="other"/>');
   t.decks.phase(t.play);
-  t.g.onPlayerTurn();
+  t.g.onPlayerTurn(t.g.Player.White);
   click('White');
   expect(t.s.ui.xml).toBe('<Panel id="other"/>');
 });

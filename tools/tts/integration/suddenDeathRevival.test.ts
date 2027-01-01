@@ -60,7 +60,7 @@ test('only the Fremen family can take or mark a revival', () => {
   tile.click('White');
   tile.menu['Revive one troop']('White');
   const pile = s.objects().find((o) => o.getGMNotes() === 'dz:troop:1:1' && o.getQuantity() === 6);
-  g.onObjectNumberTyped(pile, 'White', 2);
+  g.onObjectNumberTyped(pile!, 'White', 2);
   const leader = t.casualty(1, 'leader');
   g.onObjectPickUp('White', leader);
   leader.setPosition([5, 1, -7]);

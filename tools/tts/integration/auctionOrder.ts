@@ -23,6 +23,47 @@ export function createOrderTable(t: AuctionTable = createAuctionTable()) {
   t.enableClock();
   let cards: string[] = [];
 
+  function installDraw(pile: FakeObject, members: Data[]) {
+    /* New TTS cards can have no GUID until someone draws them. */
+    pile.getObjects = () => members.map((card, index) => ({ guid: card.GUID ?? '', index, gm_notes: card.GMNotes }));
+    const take = pile.takeObject;
+    pile.takeObject = (opts: Data) => {
+      if (flags.deferSplit && opts.index === members.length - 1) {
+        return undefined;
+      }
+      if (opts.top === false && opts.guid === undefined && opts.index === undefined) {
+        opts.index = members.length - 1;
+      }
+      /* In TTS the rotation lands before is_face_down catches up. */
+      const callback = opts.callback_function;
+      if (opts.index === 0 && callback) {
+        opts.callback_function = (piece: FakeObject) => {
+          piece.is_face_down = false;
+          callback(piece);
+        };
+      }
+      return take(opts);
+    };
+  }
+  function cut(pile: FakeObject, members: Data[], slot: string, count: number): FakeObject[] | undefined {
+    if (count < 2 || count > members.length - 2) {
+      throw new Error(`Cannot cut ${count} from ${members.length} cards.`);
+    }
+    if (flags.deferSplit) {
+      return undefined;
+    }
+    const top = members.splice(0, members.length - count);
+    pile.destruct();
+    const lower = stack(members, slot);
+    const upper = stack(top, slot, 1.5);
+    lower.spawning = true;
+    upper.spawning = true;
+    t.s.wait(() => {
+      lower.spawning = false;
+      upper.spawning = false;
+    }, 1);
+    return flags.reverseCut ? [upper, lower] : [lower, upper];
+  }
   function stack(members: Data[], slot: string, height = 1): FakeObject {
     const point = t.s.find('dz:bay:tray:' + slot).getPosition();
     const data: Data = members.length === 1 ? members[0]! : { Name: 'Deck', GMNotes: TAG, ContainedObjects: members };
@@ -32,45 +73,8 @@ export function createOrderTable(t: AuctionTable = createAuctionTable()) {
     data.Transform = { posX: point.x, posY: height, posZ: point.z, rotY: 180, rotZ: 180 };
     const pile = t.s.spawnObjectData({ data });
     if (pile.type === 'Deck') {
-      /* New TTS cards can have no GUID until someone draws them. */
-      pile.getObjects = () => members.map((card, index) => ({ guid: card.GUID ?? '', index, gm_notes: card.GMNotes }));
-      const take = pile.takeObject;
-      pile.takeObject = (opts: Data) => {
-        if (flags.deferSplit && opts.index === members.length - 1) {
-          return undefined;
-        }
-        if (opts.top === false && opts.guid === undefined && opts.index === undefined) {
-          opts.index = members.length - 1;
-        }
-        /* In TTS the rotation lands before is_face_down catches up. */
-        const callback = opts.callback_function;
-        if (opts.index === 0 && callback) {
-          opts.callback_function = (piece: FakeObject) => {
-            piece.is_face_down = false;
-            callback(piece);
-          };
-        }
-        return take(opts);
-      };
-      pile.cut = (count: number) => {
-        if (count < 2 || count > members.length - 2) {
-          throw new Error(`Cannot cut ${count} from ${members.length} cards.`);
-        }
-        if (flags.deferSplit) {
-          return undefined;
-        }
-        const top = members.splice(0, members.length - count);
-        pile.destruct();
-        const lower = stack(members, slot);
-        const upper = stack(top, slot, 1.5);
-        lower.spawning = true;
-        upper.spawning = true;
-        t.s.wait(() => {
-          lower.spawning = false;
-          upper.spawning = false;
-        }, 1);
-        return flags.reverseCut ? [upper, lower] : [lower, upper];
-      };
+      installDraw(pile, members);
+      pile.cut = (count: number) => cut(pile, members, slot, count);
     }
     return pile;
   }
@@ -92,19 +96,17 @@ export function createOrderTable(t: AuctionTable = createAuctionTable()) {
 
   function at(slot: string): FakeObject | undefined {
     const point = t.s.find('dz:bay:tray:' + slot).getPosition();
-    let found: FakeObject | undefined;
-    for (const piece of t.s.objects()) {
-      if (piece.type === 'Deck' || piece.type === 'Card') {
-        const p = piece.getPosition();
-        if (Math.abs(p.x - point.x) < 0.1 && Math.abs(p.z - point.z) < 0.1) {
-          if (found) {
-            throw new Error(`Overlapping piles at ${slot}`);
-          }
-          found = piece;
-        }
+    const piles = t.s.objects().filter((piece) => {
+      if (piece.type !== 'Deck' && piece.type !== 'Card') {
+        return false;
       }
+      const p = piece.getPosition();
+      return Math.abs(p.x - point.x) < 0.1 && Math.abs(p.z - point.z) < 0.1;
+    });
+    if (piles.length > 1) {
+      throw new Error(`Overlapping piles at ${slot}`);
     }
-    return found;
+    return piles[0];
   }
 
   function takeLot() {

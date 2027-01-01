@@ -5,11 +5,25 @@
  * meaning. Behaviour that only the compiled Lua shows belongs in the simulator's e2e scenarios.
  */
 
+import { addCards, containerActions, newDeck } from './fakeContainers';
+
 /* Saved TTS object data is untyped JSON; tests read and edit it freely. */
 // oxlint-disable-next-line typescript/no-explicit-any
 export type Data = Record<string, any>;
 type Vec = number[] | { x?: number; y?: number; z?: number };
-type Callback = (...args: never[]) => unknown;
+/* Inputs follow TTS even when the result is a partial fixture. */
+type ObjectMethods = {
+  [K in keyof GObject]?: GObject[K] extends (...args: infer A) => unknown
+    ? (...args: A) => unknown
+    : Partial<GObject[K]>;
+};
+type Coordinates = Pick<ReturnType<GObject['getPosition']>, 'x' | 'y' | 'z'>;
+type Transforms = {
+  [K in 'getPosition' | 'getRotation' | 'getScale']: () => Coordinates;
+} & {
+  [K in 'setPosition' | 'setRotation' | 'setScale']: (...args: Parameters<GObject[K]>) => void;
+};
+type Callback = ObjectContextMenuCallback<GObject>;
 
 export const COLORS = 'White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum'.split(
   ' '
@@ -20,10 +34,6 @@ export function axes(v: Vec): [number, number, number] {
     return [v[0]!, v[1]!, v[2]!];
   }
   return [v.x!, v.y!, v.z!];
-}
-
-function copy<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 /* Lua's math.random on a fixed seed, so a run always deals the same cards. */
@@ -46,13 +56,187 @@ function seeded(seed: number) {
 }
 
 /* Objects stay as loose as the saved data they wrap, so a test can inspect any field. */
-export type FakeObject = Data;
+export type FakeObject = Data & { memo?: string } & Pick<GObject, 'getGUID' | 'getGMNotes' | 'isDestroyed' | 'getLock'>;
 
 export type FakeTableOptions = {
   /* Answers /api/tts/v1/<key>.json requests with the response body. */
   fetch: (key: string) => unknown;
   fetchBooks?: (key: string) => unknown;
 };
+
+function objectType(name: string) {
+  switch (name) {
+    case 'Custom_Model_Infinite_Bag':
+      return 'Infinite';
+    case 'CardCustom':
+      return 'Card';
+    case 'Custom_Tile_Stack':
+      return 'Tile';
+    default:
+      return name;
+  }
+}
+function objectControls(o: FakeObject) {
+  const d: Data = o.data;
+  let buttons: Data[] = [];
+  return {
+    createInput: (input: Data) => {
+      o.input = input;
+    },
+    editInput: (input: Data) => {
+      o.input!.value = input.value;
+    },
+    createButton: (button: Data) => {
+      button.index = buttons.length;
+      buttons.push(button);
+      o.button = buttons[0];
+    },
+    editButton: (changes: Data) => {
+      const button = buttons[changes.index];
+      if (!button) {
+        throw new Error(`Missing button ${changes.index}`);
+      }
+      Object.assign(button, changes);
+    },
+    getButtons: () => buttons,
+    clearButtons: () => {
+      buttons = [];
+      o.button = undefined;
+    },
+    TextTool: {
+      setValue: (value: string) => {
+        d.Text.Text = value;
+        return true;
+      },
+      setFontSize: (size: number) => {
+        d.Text.fontSize = size;
+        return true;
+      },
+    },
+    UI: {
+      setXml: (xml: string) => {
+        o.xml = xml;
+        return true;
+      },
+    },
+    highlightOn: () => {
+      o.highlighted = true;
+    },
+    highlightOff: () => {
+      o.highlighted = false;
+    },
+    clearContextMenu: () => {
+      o.menu = {};
+    },
+    addContextMenuItem: (name: string, callback: Callback) => {
+      o.menu[name] = callback;
+      return true;
+    },
+  } satisfies ObjectMethods;
+}
+
+function objectPosition(o: FakeObject) {
+  const d: Data = o.data;
+  const t: Data = d.Transform;
+  return {
+    getPosition: () => ({ x: t.posX, y: t.posY, z: t.posZ }),
+    getRotation: () => ({ x: t.rotX ?? 0, y: t.rotY ?? 0, z: t.rotZ ?? 0 }),
+    positionToWorld: (v: Vec) => {
+      const [vx, vy, vz] = axes(v);
+      const a = ((t.rotY ?? 0) * Math.PI) / 180;
+      const side = t.rotZ === 180 ? -1 : 1;
+      const x = side * vx * (t.scaleX ?? 1);
+      const z = vz * (t.scaleZ ?? 1);
+      return [
+        t.posX + x * Math.cos(a) + z * Math.sin(a),
+        t.posY + side * vy * (t.scaleY ?? 1),
+        t.posZ - x * Math.sin(a) + z * Math.cos(a),
+      ];
+    },
+    setPosition: (v: Vec) => {
+      [t.posX, t.posY, t.posZ] = axes(v);
+    },
+    setRotation: (v: Vec) => {
+      const [x, y, z] = axes(v);
+      t.rotX = x;
+      t.rotY = y;
+      t.rotZ = z;
+      o.is_face_down = z === 180;
+    },
+    getScale: () => ({ x: t.scaleX ?? 1, y: t.scaleY ?? 1, z: t.scaleZ ?? 1 }),
+    getBoundsNormalized: () => {
+      if (d.GMNotes === 'dz:inlay:rim') {
+        return { center: { y: 0 }, size: { y: 1.34 } };
+      }
+      if (o.type === 'Custom_PDF') {
+        return { size: { x: 4 * t.scaleX, y: 0.2, z: 4 * t.scaleZ } };
+      }
+      if (o.type === 'backgammon_piece_white') {
+        const scale = o.getScale();
+        return { size: { x: 0.915 * scale.x, y: 0.2305 * scale.y, z: 0.919 * scale.z } };
+      }
+      return { size: { x: 2, y: 0.25, z: 2 } };
+    },
+    setScale: (v: Vec) => {
+      [t.scaleX, t.scaleY, t.scaleZ] = axes(v);
+    },
+  } satisfies Transforms & ObjectMethods;
+}
+
+function objectTags(o: FakeObject) {
+  const d: Data = o.data;
+  return {
+    setGMNotes: (value: string) => {
+      d.GMNotes = value;
+    },
+    getTags: () => [...((d.Tags ?? []) as string[])],
+    getSnapPoints: () => o.snapPoints ?? [],
+    setSnapPoints: (points: unknown[]) => {
+      o.snapPoints = points;
+    },
+    hasTag: (tag: string) => o.getTags().includes(tag),
+    addTag: (tag: string) => {
+      d.Tags ??= [];
+      if (!o.hasTag(tag)) {
+        d.Tags.push(tag);
+      }
+    },
+    removeTag: (tag: string) => {
+      const i = o.getTags().indexOf(tag);
+      if (i >= 0) {
+        d.Tags.splice(i, 1);
+      }
+    },
+    getName: () => (d.Nickname ?? '') as string,
+    setName: (name: string) => {
+      d.Nickname = name;
+    },
+    setDescription: (text: string) => {
+      d.Description = text;
+    },
+    setVectorLines: (lines: unknown[]) => {
+      o.lines = lines;
+    },
+    getVectorLines: () => o.lines,
+    getAttachments: () => o.attachments,
+    getZones: () => o.zones,
+    setInvisibleTo: (colors: unknown) => {
+      o.hidden = colors;
+    },
+    attachInvisibleHider: (key: string, enabled: boolean, colors: unknown) => {
+      o.hiders ??= {};
+      if (enabled) {
+        o.hiders[key] = colors;
+      } else {
+        delete o.hiders[key];
+      }
+    },
+    setColorTint: (color: unknown) => {
+      d.ColorDiffuse = color;
+    },
+    getColorTint: () => d.ColorDiffuse,
+  } satisfies ObjectMethods;
+}
 
 export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
   const world = new Map<string, FakeObject>();
@@ -62,7 +246,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
   let retried = false;
   const views: number[] = [];
   const ui = { xml: undefined as string | undefined, assets: undefined as unknown };
-  const globalMenu: Record<string, Callback> = {};
+  const globalMenu: Record<string, GlobalContextMenuCallback> = {};
   const messages = { public: [] as string[], private: [] as { message: string; color: string }[] };
 
   const g = globalThis as unknown as Data;
@@ -72,33 +256,6 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
       serial += 1;
     } while (world.has(String(serial)));
     return String(serial);
-  }
-
-  function pose(piece: FakeObject) {
-    return { ...piece.data.Transform };
-  }
-
-  function addCards(deck: Data, piece: FakeObject, first?: boolean) {
-    if (!(piece.type === 'Card' || piece.type === 'Deck') || piece.isDestroyed()) {
-      throw new Error('Only a live card or deck can join a deck.');
-    }
-    const data = piece.data;
-    deck.CustomDeck ??= {};
-    if (!deck.DeckIDs) {
-      deck.DeckIDs = deck.ContainedObjects.map((card: Data) => card.CardID ?? 0);
-    }
-    Object.assign(deck.CustomDeck, data.CustomDeck ?? {});
-    const cards: Data[] = data.ContainedObjects ?? [data];
-    cards.forEach((card, i) => {
-      const at = first ? i : deck.ContainedObjects.length;
-      deck.ContainedObjects.splice(at, 0, card);
-      deck.DeckIDs.splice(at, 0, card.CardID ?? 0);
-    });
-    piece.destruct();
-  }
-
-  function newDeck(base: FakeObject): Data {
-    return { Name: 'Deck', Transform: pose(base), ContainedObjects: [], DeckIDs: [], CustomDeck: {} };
   }
 
   function wait(run: () => void, delay = 1) {
@@ -127,47 +284,18 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
   const respawn = (p: { data: Data; callback_function?: (o: FakeObject) => void }): FakeObject =>
     (g.spawnObjectData as typeof spawnObjectData)(p);
 
-  function spawnObjectData(p: { data: Data; callback_function?: (o: FakeObject) => void }): FakeObject {
-    const d = p.data;
-    const id: string = d.States && d.GUID ? d.GUID : nextGUID();
-    d.Transform ??= {};
+  function objectStates(o: FakeObject) {
+    const d: Data = o.data;
     const t: Data = d.Transform;
-    const infinite = d.Name === 'Custom_Model_Infinite_Bag';
-    let buttons: Data[] = [];
-    const o = {
-      data: d,
-      attachments: [] as Data[],
-      lines: (d.AttachedVectorLines ?? []) as unknown[],
-      zones: [] as unknown[],
-      is_face_down: t.rotZ === 180,
-      type: (infinite
-        ? 'Infinite'
-        : d.Name === 'CardCustom'
-          ? 'Card'
-          : d.Name === 'Custom_Tile_Stack'
-            ? 'Tile'
-            : d.Name) as string,
-      deposits: infinite ? 0 : undefined,
-      interactable: true,
-      reloads: 0,
-      shuffles: 0,
-      snapPoints: undefined as unknown[] | undefined,
-      hidden: undefined as unknown,
-      hiders: undefined as Record<string, unknown> | undefined,
-      input: undefined as Data | undefined,
-      button: undefined as Data | undefined,
-      xml: undefined as string | undefined,
-      highlighted: false,
-      remainder: undefined as FakeObject | undefined,
-      cards: undefined as FakeObject[] | undefined,
-      menu: {} as Record<string, Callback>,
-      getGUID: () => id,
-      getData: () => d,
+    return {
       getCustomObject: () => {
         const tile = d.CustomImage?.CustomTile;
         return tile ? { thickness: tile.Thickness } : undefined;
       },
-      setCustomObject: (tile: { thickness: number }) => {
+      setCustomObject: (tile: CustomObject) => {
+        if (!('thickness' in tile)) {
+          throw new Error('Only tile thickness changes are supported on the test table.');
+        }
         d.CustomImage.CustomTile.Thickness = tile.thickness;
       },
       reload: () => {
@@ -215,142 +343,46 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         target.Transform ??= {};
         Object.assign(target.Transform, { posX: t.posX, posY: t.posY, posZ: t.posZ });
         const replacement = respawn({ data: target });
-        g.onObjectStateChange?.(replacement, id);
+        g.onObjectStateChange?.(replacement, o.getGUID());
         return replacement;
       },
+    } satisfies ObjectMethods;
+  }
+
+  function spawnObjectData(p: { data: Data; callback_function?: (o: FakeObject) => void }): FakeObject {
+    const d = p.data;
+    const id: string = d.States && d.GUID ? d.GUID : nextGUID();
+    d.Transform ??= {};
+    const t: Data = d.Transform;
+    const type = objectType(d.Name);
+
+    const o: FakeObject = {
+      data: d,
+      attachments: [] as Data[],
+      lines: (d.AttachedVectorLines ?? []) as unknown[],
+      zones: [] as unknown[],
+      is_face_down: t.rotZ === 180,
+      type,
+      deposits: type === 'Infinite' ? 0 : undefined,
+      interactable: true,
+      reloads: 0,
+      shuffles: 0,
+      snapPoints: undefined as unknown[] | undefined,
+      hidden: undefined as unknown,
+      hiders: undefined as Record<string, unknown> | undefined,
+      input: undefined as Data | undefined,
+      button: undefined as Data | undefined,
+      xml: undefined as string | undefined,
+      highlighted: false,
+      remainder: undefined as FakeObject | undefined,
+      cards: undefined as FakeObject[] | undefined,
+      menu: {} as Record<string, Callback>,
+      getGUID: () => id,
+      getData: () => d,
       getGMNotes: () => (d.GMNotes ?? '') as string,
-      setGMNotes: (value: string) => {
-        d.GMNotes = value;
-      },
-      getTags: () => [...((d.Tags ?? []) as string[])],
-      getSnapPoints: () => o.snapPoints ?? [],
-      setSnapPoints: (points: unknown[]) => {
-        o.snapPoints = points;
-      },
-      hasTag: (tag: string) => o.getTags().includes(tag),
-      addTag: (tag: string) => {
-        d.Tags ??= [];
-        if (!o.hasTag(tag)) {
-          d.Tags.push(tag);
-        }
-      },
-      removeTag: (tag: string) => {
-        const i = o.getTags().indexOf(tag);
-        if (i >= 0) {
-          d.Tags.splice(i, 1);
-        }
-      },
-      getPosition: () => ({ x: t.posX, y: t.posY, z: t.posZ }),
-      getRotation: () => ({ y: t.rotY ?? 0, z: t.rotZ ?? 0 }),
-      positionToWorld: (v: Vec) => {
-        const [vx, vy, vz] = axes(v);
-        const a = ((t.rotY ?? 0) * Math.PI) / 180;
-        const side = t.rotZ === 180 ? -1 : 1;
-        const x = side * vx * (t.scaleX ?? 1);
-        const z = vz * (t.scaleZ ?? 1);
-        return [
-          t.posX + x * Math.cos(a) + z * Math.sin(a),
-          t.posY + side * vy * (t.scaleY ?? 1),
-          t.posZ - x * Math.sin(a) + z * Math.cos(a),
-        ];
-      },
-      setPosition: (v: Vec) => {
-        [t.posX, t.posY, t.posZ] = axes(v);
-      },
-      setRotation: (v: Vec) => {
-        const [, y, z] = axes(v);
-        t.rotY = y;
-        t.rotZ = z;
-        o.is_face_down = z === 180;
-      },
-      /* Bound at spawn, as the Lua fake did: replacing setPosition later leaves these alone. */
-      setPositionSmooth: undefined as unknown as (v: Vec) => void,
-      setRotationSmooth: undefined as unknown as (v: Vec) => void,
-      setInvisibleTo: (colors: unknown) => {
-        o.hidden = colors;
-      },
-      attachInvisibleHider: (key: string, enabled: boolean, colors: unknown) => {
-        o.hiders ??= {};
-        if (enabled) {
-          o.hiders[key] = colors;
-        } else {
-          delete o.hiders[key];
-        }
-      },
       getLock: () => d.Locked === true,
       setLock: (value: boolean) => {
         d.Locked = value;
-      },
-      createInput: (input: Data) => {
-        o.input = input;
-      },
-      editInput: (input: Data) => {
-        o.input!.value = input.value;
-      },
-      createButton: (button: Data) => {
-        button.index = buttons.length;
-        buttons.push(button);
-        o.button = buttons[0];
-      },
-      editButton: (changes: Data) => {
-        const button = buttons[changes.index];
-        if (!button) {
-          throw new Error(`Missing button ${changes.index}`);
-        }
-        Object.assign(button, changes);
-      },
-      getButtons: () => buttons,
-      clearButtons: () => {
-        buttons = [];
-        o.button = undefined;
-      },
-      getName: () => (d.Nickname ?? '') as string,
-      setName: (name: string) => {
-        d.Nickname = name;
-      },
-      setDescription: (text: string) => {
-        d.Description = text;
-      },
-      getScale: () => ({ x: t.scaleX ?? 1, y: t.scaleY ?? 1, z: t.scaleZ ?? 1 }),
-      getBoundsNormalized: () => {
-        if (d.GMNotes === 'dz:inlay:rim') {
-          return { center: { y: 0 }, size: { y: 1.34 } };
-        }
-        if (o.type === 'Custom_PDF') {
-          return { size: { x: 4 * t.scaleX, y: 0.2, z: 4 * t.scaleZ } };
-        }
-        if (o.type === 'backgammon_piece_white') {
-          const scale = o.getScale();
-          return { size: { x: 0.915 * scale.x, y: 0.2305 * scale.y, z: 0.919 * scale.z } };
-        }
-        return { size: { x: 2, y: 0.25, z: 2 } };
-      },
-      setVectorLines: (lines: unknown[]) => {
-        o.lines = lines;
-      },
-      getVectorLines: () => o.lines,
-      getAttachments: () => o.attachments,
-      getZones: () => o.zones,
-      getQuantity: () => {
-        if (infinite) {
-          return 99;
-        }
-        if (d.Name === 'Custom_Tile_Stack') {
-          return d.Number as number;
-        }
-        return d.ContainedObjects ? (d.ContainedObjects.length as number) : -1;
-      },
-      getObjects: () => {
-        if (o.type === 'Hand' || o.type === 'HandTrigger') {
-          return o.cards ?? [];
-        }
-        if (infinite) {
-          return undefined;
-        }
-        return (d.ContainedObjects as Data[]).map((member, index) => {
-          member.GUID ??= nextGUID();
-          return { guid: member.GUID, index, gm_notes: member.GMNotes };
-        });
       },
       addAttachment: (part: FakeObject) => {
         const url = part.data.CustomMesh?.MeshURL ?? part.data.CustomImage.ImageURL;
@@ -361,116 +393,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         o.attachments.splice(index, 1);
         return { destruct: () => undefined };
       },
-      TextTool: {
-        setValue: (value: string) => {
-          d.Text.Text = value;
-        },
-        setFontSize: (size: number) => {
-          d.Text.fontSize = size;
-        },
-      },
-      UI: {
-        setXml: (xml: string) => {
-          o.xml = xml;
-        },
-      },
-      highlightOn: () => {
-        o.highlighted = true;
-      },
-      highlightOff: () => {
-        o.highlighted = false;
-      },
       shuffle: undefined as (() => void) | undefined,
-      takeObject: (params: Data = {}): FakeObject => {
-        const place = (piece: FakeObject) => {
-          if (params.position) {
-            piece.setPosition(params.position);
-          }
-          if (params.rotation) {
-            piece.setRotation(params.rotation);
-          }
-          return piece;
-        };
-        if (d.Name === 'Custom_Tile_Stack') {
-          if (!(d.Number > 1)) {
-            throw new Error('A tile stack holds at least two tiles.');
-          }
-          const data: Data = { ...d, Tags: d.Tags ? [...d.Tags] : undefined };
-          data.Name = 'Custom_Tile';
-          data.Number = undefined;
-          data.Transform = { ...t };
-          d.Number -= 1;
-          if (d.Number === 1) {
-            d.Name = 'Custom_Tile';
-            d.Number = undefined;
-          }
-          return place(respawn({ data, callback_function: params.callback_function }));
-        }
-        if (infinite && (params.index !== undefined || params.guid !== undefined)) {
-          throw new Error('An infinite bag only hands out its template.');
-        }
-        const members = d.ContainedObjects as Data[];
-        const i = members.findIndex(
-          (member, index) =>
-            (params.guid === undefined || member.GUID === params.guid) &&
-            (params.index === undefined || params.index === index)
-        );
-        if (i < 0) {
-          throw new Error(`Missing piece in ${d.Nickname}`);
-        }
-        const data = infinite ? copy(members[i]!) : members.splice(i, 1)[0]!;
-        if (o.type === 'Deck') {
-          d.DeckIDs?.splice(i, 1);
-          if (members.length === 1) {
-            const last = members.pop()!;
-            last.Transform = pose(o);
-            o.remainder = respawn({ data: last });
-            o.destruct();
-          }
-        }
-        return place(respawn({ data, callback_function: params.callback_function }));
-      },
-      putObject: (piece: FakeObject): FakeObject | undefined => {
-        if (o.type === 'Card' || o.type === 'Deck') {
-          /* In a face-down deck the card slipped underneath has the last index. */
-          const above = (piece.getPosition().y ?? 0) > (o.getPosition().y ?? 0);
-          const first = above === o.is_face_down;
-          if (o.type === 'Card') {
-            const data = newDeck(o);
-            addCards(data, o);
-            addCards(data, piece, first);
-            return respawn({ data });
-          }
-          addCards(d, piece, first);
-          return o;
-        }
-        if (d.Name === 'Custom_Tile' || d.Name === 'Custom_Tile_Stack') {
-          if (d.GMNotes !== piece.getGMNotes() || piece.isDestroyed()) {
-            throw new Error('Only a matching live tile can join a stack.');
-          }
-          const tags = o.getTags();
-          if (tags.length !== piece.getTags().length || !tags.every((tag) => piece.hasTag(tag))) {
-            return undefined;
-          }
-          d.Number = Math.max(1, o.getQuantity()) + Math.max(1, piece.getQuantity());
-          o.type = 'Tile';
-          d.Name = 'Custom_Tile_Stack';
-          world.delete(piece.getGUID());
-          return o;
-        }
-        if (infinite) {
-          if (piece.isDestroyed()) {
-            throw new Error('A destroyed piece cannot enter a bag.');
-          }
-          o.deposits! += 1;
-          piece.destruct();
-          return o;
-        }
-        piece.data.GUID = piece.getGUID();
-        d.ContainedObjects.push(piece.data);
-        world.delete(piece.getGUID());
-        return o;
-      },
       isDestroyed: () => world.get(id) !== o,
       destruct: () => {
         if (o.isDestroyed()) {
@@ -479,22 +402,18 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         g.onObjectDestroy?.(o);
         world.delete(id);
       },
-      setScale: (v: Vec) => {
-        [t.scaleX, t.scaleY, t.scaleZ] = axes(v);
-      },
-      setColorTint: (color: unknown) => {
-        d.ColorDiffuse = color;
-      },
-      getColorTint: () => d.ColorDiffuse,
-      clearContextMenu: () => {
-        o.menu = {};
-      },
-      addContextMenuItem: (name: string, callback: Callback) => {
-        o.menu[name] = callback;
-      },
       setAngularVelocity: () => undefined,
       setVelocity: () => undefined,
     };
+    Object.assign(
+      o,
+      objectStates(o),
+      objectControls(o),
+      objectPosition(o),
+      objectTags(o),
+      containerActions(o, nextGUID, respawn, (key) => world.delete(key))
+    );
+    /* The smooth operations keep their original binding when a test replaces setPosition. */
     o.setPositionSmooth = o.setPosition;
     o.setRotationSmooth = o.setRotation;
     if (o.type === 'Deck') {
@@ -606,10 +525,16 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
       messages.private.push({ message, color });
     },
     Turns: { enable: false, type: 1, order: [] },
-    addContextMenuItem: (label: string, callback: Callback, _keepOpen?: boolean, requireTable?: boolean) => {
+    addContextMenuItem: (
+      label: string,
+      callback: GlobalContextMenuCallback,
+      _keepOpen?: boolean,
+      requireTable?: boolean
+    ) => {
       if (!requireTable) {
         globalMenu[label] = callback;
       }
+      return true;
     },
     clearContextMenu: () => {
       for (const key of Object.keys(globalMenu)) {
@@ -658,24 +583,21 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
 
   /* The mod reads TTS's JSON.encode and JSON.decode; the JavaScript JSON object has neither. */
   const json = JSON as unknown as Data;
-  const previous = new Map<string, unknown>(Object.keys(globals).map((key) => [key, g[key]]));
-  const handlers = new Set<string>();
-  const shift = Array.prototype.shift;
-  /*
-   * The mod's shift compiles to table.remove(items, 1), which MoonSharp rejects on an empty table.
-   * Mirror that for runtime code only, so the tests' own arrays behave as usual.
-   */
-  function strictShift(this: unknown[]) {
-    if (this.length === 0 && /[\\/]tools[\\/]tts[\\/]runtime[\\/]/.test(new Error().stack ?? '')) {
-      throw new Error('table.remove past the end of an empty table, which TTS rejects');
+  const previous = Object.getOwnPropertyDescriptors(g);
+  const originalJSON = Object.getOwnPropertyDescriptors(json);
+  function restore(target: Data, properties: PropertyDescriptorMap, key: string) {
+    const original = properties[key];
+    if (original) {
+      Object.defineProperty(target, key, original);
+    } else {
+      delete target[key];
     }
-    return shift.call(this);
   }
+  const handlers = new Set<string>();
   const install = () => {
     json.encode = (value: unknown) => JSON.stringify(value);
     json.decode = (text: string) => JSON.parse(text);
     Object.assign(g, globals);
-    Array.prototype.shift = strictShift;
   };
 
   return {
@@ -689,15 +611,12 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
     install,
     /* Restores the globals the table replaced and forgets the handlers a session installed. */
     uninstall: () => {
-      for (const [key, value] of previous) {
-        g[key] = value;
+      frames = [];
+      for (const key of [...Object.keys(globals), ...handlers]) {
+        restore(g, previous, key);
       }
-      for (const key of handlers) {
-        delete g[key];
-      }
-      delete json.encode;
-      delete json.decode;
-      Array.prototype.shift = shift;
+      restore(json, originalJSON, 'encode');
+      restore(json, originalJSON, 'decode');
     },
     rememberHandlers: (names: string[]) => names.forEach((name) => handlers.add(name)),
     now: () => now,

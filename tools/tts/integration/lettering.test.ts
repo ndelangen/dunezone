@@ -50,7 +50,7 @@ function board(names: string[]): Data {
 const blocks = () => s.objects().filter((p) => (p.getGMNotes() as string).startsWith('dz:letters:'));
 const names = (piece: FakeObject) => Object.values(piece.hiders?.['dz:names'] ?? {}) as string[];
 const hidden = (piece: FakeObject) => Object.values(piece.hidden ?? {}) as string[];
-const roundTrip = (play: Data) => JSON.parse(JSON.stringify(play)) as Data;
+const roundTrip = (play: Data) => JSON.parse(JSON.stringify(play)) as Parameters<ReturnType<typeof fresh>['start']>[0];
 const narrow = (play: Data, factor: number) => {
   for (const face of play.details as Data[]) {
     for (const point of face.band?.tracks[0] ?? []) {
@@ -249,6 +249,6 @@ test('a cached native label respects the authored width after one upgrade', () =
   const text = fitted.data.ChildObjects[0].Text;
   expect(text.Text).toBe('Cárthag');
   expect(text.fontSize).toBe(6);
-  fresh().start(play);
+  fresh().start(roundTrip(play));
   expect(fitted.isDestroyed()).toBe(false);
 });

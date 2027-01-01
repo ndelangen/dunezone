@@ -627,6 +627,10 @@ describe('production TTS starter check', () => {
     { LuaScript: `local api = "https://example.test${api}"` },
     { LuaScript: `local site = "${APPLICATION_ORIGIN}"` },
     { LuaScript: `local site = "${APPLICATION_ORIGIN}.example.test"\nlocal api = site .. "${api}"` },
+    {
+      LuaScript: `local help = "${APPLICATION_ORIGIN}"\nlocal site = "https://example.test"\nlocal api = site .. "${api}"`,
+    },
+    { LuaScript: `local help = "${APPLICATION_ORIGIN}${api}"\nlocal api = "https://example.test${api}"` },
     { LuaScript: `local home = "${APPLICATION_ORIGIN}"\nlocal api = "https://example.test${api}"` },
   ])('refuses a saved game or local preview', async (fields) => {
     const { fetcher, starter, verify } = responses();
@@ -635,9 +639,12 @@ describe('production TTS starter check', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  test('accepts a starter that joins the site and the API path at run time', async () => {
+  test.each([
+    `local site = "${APPLICATION_ORIGIN}"\nlocal api = site .. "${api}"`,
+    `local site="${APPLICATION_ORIGIN}"\n\n-- Catalogue\nlocal api=site.."${api}"`,
+  ])('accepts a starter that joins the site and API path at run time (%#)', async (assignment) => {
     const { fetcher, starter, verify } = responses();
-    starter.LuaScript = `local site = "${APPLICATION_ORIGIN}"\nlocal api = site .. "${api}"\nlocal label = "Seats:\\n"`;
+    starter.LuaScript = `${assignment}\nlocal label = "Seats:\\n"`;
     const bytes = await jpeg();
     fetcher
       .mockResolvedValueOnce(pngResponse())
