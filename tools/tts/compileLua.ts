@@ -84,3 +84,7 @@ export function compileLua(source: URL, mode: 'bundle' | 'single') {
   }
   return lua;
 }
+
+if (import.meta.main) {
+  process.stdout.write(runtimeLua());
+}
