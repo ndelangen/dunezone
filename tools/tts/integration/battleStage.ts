@@ -15,7 +15,7 @@ export function createBattleStage(table: BattleTable = createBattleTable()) {
   g.Player.White.steam_id = 'private-white-identity';
   const step = state().phaseStep as number;
   const white = table.wheel;
-  const red = s.find('dz:wheel:Red:advanced');
+  const red = s.find('dz:wheel:Red:' + table.mode);
   table.atStations();
   let card: FakeObject | undefined;
   let cardGuid = '';

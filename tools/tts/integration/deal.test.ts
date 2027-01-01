@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { clickControl, expectControl } from './controls';
-import { axes } from './fakeTable';
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses, staticUrl } from './session';
 import type { TestSession } from './session';
@@ -113,26 +112,25 @@ function expectLanding() {
   expectControl(piece('start'), piece('startTitle'), 'Start');
   expectControl(piece('redraft'), piece('back'), 'Redraft');
   expect(s.objects().some((o) => o.getGMNotes() === 'dz:swap:guide')).toBe(false);
+  expect(s.objects().some((o) => /^dz:swap:(target|base):/.test(o.getGMNotes() as string))).toBe(false);
   for (const [i, faction] of Object.entries(assignments)) {
     const crest = piece(`crest:${i}`);
-    const base = piece(`base:${i}`);
+    const rim = piece(`rim:${i}`);
     expect(crest.interactable && !crest.getLock()).toBe(true);
-    for (const medal of [crest, piece(`target:${i}`)]) {
-      expect(medal.data.Name).toBe('Custom_Tile');
-      expect(medal.data.CustomImage.ImageURL).toBe(tokens[faction]);
-      expect(medal.data.CustomImage.ImageSecondaryURL).toBe(medal.data.CustomImage.ImageURL);
-    }
+    expect(crest.data.Name).toBe('Custom_Tile');
+    expect(crest.data.CustomImage.ImageURL).toBe(tokens[faction]);
+    expect(crest.data.CustomImage.ImageSecondaryURL).toBe(crest.data.CustomImage.ImageURL);
     expect(text(`name:${i}`)).toBeTruthy();
     expect(crest.getRotation().z).toBeCloseTo(0, 7);
-    expect(crest.getPosition().x).toBeCloseTo(base.getPosition().x, 7);
-    expect(crest.getPosition().z).toBeCloseTo(base.getPosition().z, 7);
+    expect(crest.getPosition().x).toBeCloseTo(rim.getPosition().x, 7);
+    expect(crest.getPosition().z).toBeCloseTo(rim.getPosition().z, 7);
   }
 }
 
-test('the sunbursts flip in sequence, then the crests travel', () => {
+test('the sunbursts flip in sequence and the crests land on the ring', () => {
   deal();
   expect(paths()).toHaveLength(0);
-  expectLocked(piece('start'), piece('redraft'), piece('crest:1'), piece('seal:1'), piece('target:1'));
+  expectLocked(piece('start'), piece('redraft'), piece('crest:1'), piece('seal:1'));
   for (const key of ['start', 'startTitle', 'redraft', 'back']) {
     expect(piece(key).getPosition().y).toBeLessThan(0);
   }
@@ -140,7 +138,7 @@ test('the sunbursts flip in sequence, then the crests travel', () => {
   s.press(piece('start'), 'White');
   expect(text('status')).toBe(status);
   for (const [i, faction] of Object.entries(assignments)) {
-    const face = piece(`target:${i}`);
+    const face = piece(`crest:${i}`);
     expect([face.getPosition().x, face.getPosition().z]).toEqual(origins[faction]);
     expect(text(`seat:${i}`)).toBeFalsy();
     expectLocked(face);
@@ -152,7 +150,7 @@ test('the sunbursts flip in sequence, then the crests travel', () => {
     expectLocked(seal);
     expect(Math.hypot(seal.getPosition().x, seal.getPosition().z)).toBeLessThan(0.001);
     heights.push(seal.getPosition().y);
-    expect(piece(`target:${i}`).getPosition().y).toBeLessThan(0);
+    expect(piece(`crest:${i}`).getPosition().y).toBeLessThan(0);
   }
   heights.slice(1).forEach((height, i) => expect(heights[i] - height).toBeGreaterThan(0.25));
   expect(picks()).toEqual(assignments);
@@ -166,27 +164,25 @@ test('the sunbursts flip in sequence, then the crests travel', () => {
   expect(piece('start').interactable).toBeFalsy();
   s.flush(15);
   expect(seal.isDestroyed()).toBe(true);
-  expect(text('targetName:1')).toBeTruthy();
-  expect(paths()).toHaveLength(2);
-  expect(text('targetName:2')).toBeFalsy();
+  expect(text('name:1')).toBeTruthy();
+  expect(paths()).toHaveLength(0);
+  expect(text('name:2')).toBeFalsy();
   expect(piece('crest:2').data.Nickname).toBeFalsy();
-  expect(piece('target:2').getPosition().y).toBeLessThan(0);
+  expect(piece('crest:2').getPosition().y).toBeLessThan(0);
   const crest = piece('crest:1');
   s.game.onObjectRotate(crest, 180, 180, 'White', 180, 0);
   expect(ready()).toBe(false);
-  s.flush(30);
+  s.flush(8);
   const p = crest.getPosition();
-  expect(Math.hypot(p.x, p.z)).toBeGreaterThan(11.55);
-  expect(Math.hypot(p.x, p.z)).toBeLessThan(31);
-  expect(p.y).toBeGreaterThan(2);
-  expectLocked(crest, piece('target:1'));
+  expect(Math.hypot(p.x, p.z)).toBeCloseTo(11.55, 5);
+  expectLocked(crest);
   s.flush(160);
   expectLanding();
-  expect(paths()).toHaveLength(12);
+  expect(paths()).toHaveLength(0);
   const second = piece('crest:2');
   const name = second.data.Nickname;
   s.dropOn(crest, second);
-  s.rotate(piece('offer:1:2'), 0, true, 'Red');
+  s.turn(piece('offer:1:2'), 15, 'Red');
   expect(piece('crest:1').data.Nickname).toBe(name);
 });
 
@@ -208,26 +204,22 @@ test('the offer approach and the trade lock the original pieces', () => {
   deal();
   s.flush();
   const [first, second] = [piece('crest:1'), piece('crest:2')];
-  const [target1, target2] = [piece('target:1'), piece('target:2')];
   s.dropOn(first, second, 'White', 0);
   const offer = piece('offer:1:2');
   expectLocked(offer, first);
   s.flush(3);
   expectLocked(offer, first);
-  s.game.onObjectRotate(offer, 180, 180, 'White', 180, 0);
+  s.game.onObjectRotate(offer, 15, 0, 'White', 0, 0);
   expect(picks()).toEqual(assignments);
   s.flush();
   expect(offer.interactable && !offer.getLock()).toBe(true);
-  s.flip(offer, 0);
-  expectLocked(first, second, target1, target2);
+  s.rotate(offer, 15, false, 'White', 0);
+  expectLocked(first, second);
   expect(offer.isDestroyed()).toBe(true);
   s.flush();
-  expectLocked(target1, target2);
   for (const [key, medal] of [
     ['crest:1', second],
     ['crest:2', first],
-    ['target:1', target2],
-    ['target:2', target1],
   ] as const) {
     expect(piece(key).getGUID()).toBe(medal.getGUID());
   }
@@ -262,7 +254,7 @@ test('the recipient can drop their crest on the incoming offer', () => {
   expectLanding();
 });
 
-test('another player can accept the middle offer without disturbing other trades', () => {
+test('the recipient can accept the middle offer without disturbing other trades', () => {
   deal();
   s.flush();
   s.game.Player.Purple.seated = true;
@@ -281,13 +273,15 @@ test('another player can accept the middle offer without disturbing other trades
   expect(offers()).toHaveLength(pending.length);
   const unrelated = piece('offer:5:6');
   s.dropOn(piece('crest:1'), piece('offer:3:1'), 'Purple');
+  expect(offers()).toHaveLength(pending.length);
+  s.dropOn(piece('crest:1'), piece('offer:3:1'));
   expect(offers()).toEqual([[5, 6]]);
   expect(unrelated.isDestroyed()).toBe(false);
   swap(1, 3);
   expectLanding();
 });
 
-test('another player can complete a reciprocal crest drop', () => {
+test('only the seated player can trade or ready a seat', () => {
   deal();
   s.flush();
   for (const color of ['Red', 'Orange'] as const) {
@@ -298,6 +292,13 @@ test('another player can complete a reciprocal crest drop', () => {
   s.dropOn(first, second, 'White');
   expect(offers()).toEqual([[1, 2]]);
   s.dropOn(second, first, 'Orange');
+  expect(offers()).toEqual([[1, 2]]);
+  expect(text('status')).toBe('Only Red can do that.');
+  s.turn(piece('offer:1:2'), 15, 'Orange');
+  expect(offers()).toEqual([[1, 2]]);
+  s.rotate(second, 0, true, 'Orange');
+  expect(ready()).toBe(false);
+  s.dropOn(second, first, 'Red');
   expect(offers()).toHaveLength(0);
   swap(1, 2);
   expectLanding();
@@ -361,46 +362,33 @@ test('a second offer retargets the first midflight', () => {
     expect(p.interactable && !p.getLock()).toBe(true);
   }
   const [p, q] = [first.getPosition(), second.getPosition()];
-  expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(3.48, 7);
-  expect(first.getScale().x).toBeCloseTo(1.54, 7);
-  /* Only three seats have live offers. */
-  expect(paths()).toHaveLength(15);
-  s.dropOn(piece('crest:4'), target);
+  expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(1.52, 2);
+  expect(first.getScale().x).toBeCloseTo(0.68, 7);
+  for (let seat = 4; seat <= 6; seat += 1) {
+    s.dropOn(piece(`crest:${seat}`), target);
+  }
   expect(first.isDestroyed()).toBe(false);
-  expect(first.getScale().x).toBeLessThan(1.54);
-  s.turn(piece('offer:4:3'), 15);
-  expect(first.getScale().x).toBeCloseTo(1.54, 7);
+  expect(first.getScale().x).toBeLessThan(0.68);
+  s.flip(piece('offer:5:3'));
+  s.flip(piece('offer:6:3'));
+  expect(first.getScale().x).toBeCloseTo(0.68, 7);
   s.flip(target);
-  expect(paths()).toHaveLength(12);
+  expect(first.isDestroyed()).toBe(true);
 });
 
-type Token = [number, number, number, string];
-
 function tradeTokens() {
-  const found: Token[] = [];
+  const found: [number, number, number, string][] = [];
   for (const p of s.objects()) {
     const tag = p.getGMNotes() as string;
-    if (['dz:swap:offer:', 'dz:swap:target:', 'dz:swap:crest:'].some((prefix) => tag.startsWith(prefix))) {
+    if (['dz:swap:offer:', 'dz:swap:crest:'].some((prefix) => tag.startsWith(prefix))) {
       found.push([p.getPosition().x, p.getPosition().z, p.getScale().x, tag]);
     }
   }
   return found;
 }
 
-function expectPathClear(line: Data, pieces: Token[]) {
-  const [a, b] = (line.points as Parameters<typeof axes>[0][]).map(axes);
-  const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
-  const length = Math.hypot(dx, dz);
-  expect(length).toBeGreaterThan(4);
-  for (const [x, z, radius, tag] of pieces) {
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / length ** 2));
-    const gap = Math.hypot(x - a[0] - t * dx, z - a[2] - t * dz) - radius;
-    expect(gap, tag).toBeGreaterThan(line.thickness / 2);
-  }
-}
-
 test.each(Array.from({ length: 15 }, (_, i) => i + 2))(
-  'the paths clear all crests and offers at a table of %i',
+  'offers fan out beside the receiving crest without overlap at a table of %i',
   (count) => {
     deal(count);
     s.flush();
@@ -408,12 +396,21 @@ test.each(Array.from({ length: 15 }, (_, i) => i + 2))(
     for (let seat = 1; seat < count; seat += 1) {
       s.dropOn(piece(`crest:${seat}`), target);
     }
-    const lines = paths();
-    expect(lines).toHaveLength(3 * count);
+    s.flush();
     const found = tradeTokens();
-    expect(found).toHaveLength(3 * count - 1);
-    for (const line of lines) {
-      expectPathClear(line, found);
+    expect(found).toHaveLength(2 * count - 1);
+    found.forEach(([x, z, r, tag], i) => {
+      for (const [x2, z2, r2, other] of found.slice(i + 1)) {
+        expect(Math.hypot(x - x2, z - z2), `${tag} ${other}`).toBeGreaterThan(r + r2);
+      }
+    });
+    const home = target.getPosition();
+    for (const [x, z, , tag] of found) {
+      if (tag.startsWith('dz:swap:offer:')) {
+        /* Offers sit on the player's side of the crest. */
+        expect(Math.hypot(x, z), tag).toBeGreaterThan(Math.hypot(home.x, home.z));
+        expect(Math.hypot(x - home.x, z - home.z), tag).toBeLessThan(6);
+      }
     }
   }
 );
@@ -434,8 +431,10 @@ test('a redraft takes two clicks and removes the trade paths', () => {
 test('the last ready flip starts play unless a crest reopens trading', () => {
   deal(2);
   s.flush();
+  s.game.Player.Red.seated = true;
+  s.game.onPlayerChangeColor('Red');
   s.flip(piece('crest:1'));
-  s.flip(piece('crest:2'), 30);
+  s.rotate(piece('crest:2'), 0, true, 'Red', 30);
   expect(stage()).toBe('swap');
   s.flip(piece('crest:1'));
   expect(stage()).toBe('swap');
@@ -446,8 +445,7 @@ test('the last ready flip starts play unless a crest reopens trading', () => {
 test('setup hides the trade controls until a seat change cancels the build', () => {
   deal(2);
   s.flush();
-  s.flip(piece('crest:1'));
-  s.flip(piece('crest:2'), 15);
+  s.flip(piece('crest:1'), 15);
   expect(text('help')).toContain('reopen');
   const web = s.game.WebRequest;
   const get = web.get;
@@ -480,7 +478,8 @@ test('setup hides the trade controls until a seat change cancels the build', () 
   s.flush();
   expectLanding();
   expect(piece('crest:1').tooltip).toBeTruthy();
-  expect(text('help')).toContain('1 of 2 ready');
+  /* Red's seat is the only one still open, so nobody is left to trade with. */
+  expect(text('help')).toBe('Click Start to begin.');
   expect(text('status')).toContain('Red');
 });
 
@@ -488,8 +487,7 @@ describe('ready survives', () => {
   test.each(['repair', 'holding'])('%s', (action) => {
     deal(2);
     s.flush();
-    s.flip(piece('crest:1'));
-    s.flip(piece('crest:2'), 15);
+    s.flip(piece('crest:1'), 15);
     if (action === 'repair') {
       piece('start').destruct();
     } else {
@@ -508,8 +506,7 @@ test('starting play removes the trade paths and keeps the seat inlays', () => {
   deal(2);
   s.flush();
   const lines = piece('lines');
-  s.flip(piece('crest:1'));
-  s.flip(piece('crest:2'), 20);
+  s.flip(piece('crest:1'), 20);
   expect(text('reply')).toBeFalsy();
   clickControl(s, 'dz:swap:start');
   expect(lines.isDestroyed()).toBe(true);
@@ -542,7 +539,7 @@ test('the deal reuses single-face medals and locks in multi-state variants', () 
     expect(Object.keys(crest.getVectorLines() ?? {})).toHaveLength(0);
     const scale = crest.getScale();
     expect(scale.x).toBeGreaterThan(radius);
-    expect(scale.x).toBeCloseTo(2.05, 7);
+    expect(scale.x).toBeCloseTo(1.56, 7);
     expect(scale.z).toBe(scale.x);
     expect(scale.y).toBe(1);
   }

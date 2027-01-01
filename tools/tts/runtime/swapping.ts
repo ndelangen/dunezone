@@ -2,7 +2,7 @@ import type { Occupant } from './seatPlan';
 import { createSwapBoard, held, home } from './swappingBoard';
 import type { Board, Draw, Progress, Services } from './swappingBoard';
 import { createTradeLines } from './swappingLines';
-import { proposal, valid, waiting } from './swappingOffers';
+import { proposal, settled, valid } from './swappingOffers';
 import type { Offer, SwapState } from './swappingOffers';
 import { reveal } from './swappingReveal';
 import { createSwapView, offerKey } from './swappingView';
@@ -18,15 +18,34 @@ function isDealControl(key: string | undefined) {
 }
 
 export function createSwapping(kit: Services, progress: Progress) {
-  const { seats, seating, table, inlay } = kit;
+  const { seats, seating, inlay } = kit;
   const board = createSwapBoard(kit);
   const { stage, locate, write, message } = board;
-  const lines = createTradeLines(kit, board, check, accept);
-  const view = createSwapView(kit, board, lines, progress);
+  const lines = createTradeLines(kit, board, check, accept, allowed);
+  const view = createSwapView(kit, board, progress, seated);
   let occupants: Partial<Record<number, Occupant | typeof departed>> = {};
   let redraft = false;
   let warning: Warning | undefined;
   let advance: (() => void) | undefined;
+
+  function seated(seat: number) {
+    return !!seating.occupant(seats()[seat - 1]);
+  }
+
+  /* Players act for their own faction.
+   * A seat nobody sits in is open to everyone. */
+  function may(seat: number, color: PlayerColor) {
+    return color === seats()[seat - 1] || !seated(seat);
+  }
+
+  /* Names the seat's player when someone else tries to act for it. */
+  function allowed(seat: number, color: PlayerColor) {
+    if (may(seat, color)) {
+      return true;
+    }
+    message('Only ' + seats()[seat - 1] + ' can do that.');
+    return false;
+  }
 
   function refresh(state: SwapState) {
     if (stage.repair) {
@@ -193,8 +212,7 @@ export function createSwapping(kit: Services, progress: Progress) {
     view.closeSheets(b);
     const picks = state.picks;
     [picks[a - 1], picks[b - 1]] = [picks[b - 1], picks[a - 1]];
-    board.exchange('crest:', a, b);
-    board.exchange('target:', a, b);
+    board.exchange(a, b);
     view.identify(picks[a - 1], a);
     view.identify(picks[b - 1], b);
     seatPlayers(state);
@@ -233,7 +251,7 @@ export function createSwapping(kit: Services, progress: Progress) {
    * Elsewhere accept only an unambiguous hit.
    */
   function incomingAt(state: SwapState, seat: number, p: Vector, target?: number) {
-    if (target !== undefined) {
+    if (target !== undefined && target !== seat) {
       return stage.objects[offerKey(target, seat)]?.offer;
     }
     let match: Offer | undefined;
@@ -250,15 +268,18 @@ export function createSwapping(kit: Services, progress: Progress) {
 
   function dropOffer(state: SwapState, color: PlayerColor, offer: Offer, p: Vector) {
     const seat = offer.target;
-    const q = board.position(seat, table.radius(seats().length), 0);
-    if ((p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 <= 2.45 ** 2) {
+    if (board.droppedOn(p, true)?.seat === seat) {
       view.read(state, seat, color, offer);
     }
   }
 
-  function dropCrest(state: SwapState, seat: number, p: Vector) {
+  function dropCrest(state: SwapState, color: PlayerColor, seat: number, p: Vector) {
     const target = board.droppedOn(p)?.seat;
-    const offer = incomingAt(state, seat, p, target);
+    /* Offers sit close to the ring, so only a direct hit on the sender's crest picks its offer. */
+    const offer = incomingAt(state, seat, p, board.droppedOn(p, true)?.seat);
+    if ((offer || (target !== undefined && target !== seat)) && !allowed(seat, color)) {
+      return;
+    }
     if (offer) {
       accept(state, offer);
     } else if (target !== undefined && target !== seat) {
@@ -287,7 +308,7 @@ export function createSwapping(kit: Services, progress: Progress) {
     if (!state.busy && item.offer && valid(state, item.offer)) {
       dropOffer(state, color, item.offer, p);
     } else if (!state.busy && item.seat !== undefined) {
-      dropCrest(state, item.seat, p);
+      dropCrest(state, color, item.seat, p);
     }
     /* A reciprocal trade already sent this crest to its new seat. */
     if (item.object === original) {
@@ -321,8 +342,8 @@ export function createSwapping(kit: Services, progress: Progress) {
       return undefined;
     }
     redraft = false;
-    const missing = waiting(state);
-    if (missing.length > 0) {
+    const { missing, startable } = settled(state, seated);
+    if (!startable) {
       view.showWaiting(state, missing);
     } else if (confirmColors()) {
       return 'start';
@@ -345,8 +366,22 @@ export function createSwapping(kit: Services, progress: Progress) {
     lines.cancel(seat);
     expire(state, (other) => other.origin === seat || other.target === seat);
     refresh(state);
-    if (pick.ready && waiting(state).length === 0) {
+    if (pick.ready && settled(state, seated).done) {
       return 'ready' as const;
+    }
+    return undefined;
+  }
+
+  /* Turning an offer accepts it.
+   * Flipping declines it, or withdraws it for the sender. */
+  function rotateOffer(state: SwapState, offer: Offer, color: PlayerColor, flipped: boolean, spun: boolean) {
+    if (flipped) {
+      if (may(offer.origin, color) || allowed(offer.target, color)) {
+        expire(state, (other) => other === offer);
+        refresh(state);
+      }
+    } else if (spun && allowed(offer.target, color)) {
+      accept(state, offer);
     }
     return undefined;
   }
@@ -359,19 +394,15 @@ export function createSwapping(kit: Services, progress: Progress) {
     spun: boolean
   ) {
     if (offer) {
-      if (flipped) {
-        accept(state, offer);
-      } else if (spun) {
-        expire(state, (other) => other === offer);
-        refresh(state);
-      }
+      rotateOffer(state, offer, color, flipped, spun);
       return undefined;
     }
     if (seat === undefined) {
       return undefined;
     }
+    /* Reading is public, so anyone may turn a crest; only its player may flip it. */
     if (flipped) {
-      return toggleReady(state, seat);
+      return allowed(seat, color) ? toggleReady(state, seat) : undefined;
     }
     if (spun) {
       view.read(state, seat, color);

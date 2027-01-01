@@ -112,8 +112,7 @@ test('only the text below the wheel commits, without moving pieces', () => {
   expect(poses()).toEqual(before);
   b.flip('left');
   expect(permits([card])).toBe(true);
-  s.flip(wheel);
-  expect(b.sides().left.ready).toBeTruthy();
+  expect(b.sides().left.ready).toBeFalsy();
 });
 
 test('clicking a blank restored wheel shows the plan before committing', () => {

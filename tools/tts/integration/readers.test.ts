@@ -82,8 +82,7 @@ function compare() {
 
 function play() {
   /* Accepting an offer replaces both physical crests. */
-  s.flip(s.find('dz:swap:crest:1'));
-  s.rotate(s.find('dz:swap:crest:2'), 0, true, 'Red', 0);
+  s.flip(s.find('dz:swap:crest:1'), 0);
   clickControl(s, 'dz:swap:start');
   expect(state()).not.toHaveProperty('queue');
   return [s.find('dz:faction:1'), s.find('dz:shield:1')];
@@ -123,23 +122,26 @@ test('fifteen offers fit at the receiving seat', () => {
   }
   const offers = Array.from({ length: 15 }, (_, i) => s.find(`dz:swap:offer:${i + 2}:1`));
   const spots = offers.map((offer) => offer.getPosition());
-  expect(new Set(spots.map((p) => p.z)).size).toBe(3);
+  const home = own.getPosition();
+  const reach = (p: { x: number; z: number }) => Math.hypot(p.x - home.x, p.z - home.z).toFixed(3);
+  /* Three arcs on the player's side of the crest. */
+  expect(new Set(spots.map(reach)).size).toBe(3);
   for (const p of spots) {
-    expect(Math.abs(p.x)).toBeLessThan(5);
-    expect(-p.z).toBeGreaterThan(31);
-    expect(-p.z).toBeLessThan(36);
+    expect(-p.z).toBeGreaterThan(-home.z);
+    expect(Number(reach(p))).toBeLessThan(6);
   }
+  const width = offers[0].getScale().x * 2;
   spots.forEach((p, i) => {
     for (const other of spots.slice(i + 1)) {
-      expect((p.x - other.x) ** 2 + (p.z - other.z) ** 2).toBeGreaterThan(1.4 ** 2);
+      expect(Math.hypot(p.x - other.x, p.z - other.z)).toBeGreaterThan(width);
     }
   });
   s.dropOn(offers.at(-1)!, own);
   expectSheets([OWN, 'c'], [OTHER, 'q']);
-  s.turn(offers.at(-1)!, 15);
+  s.flip(offers.at(-1)!);
   expectSheets();
   expect(size(state().offers)).toBe(14);
-  s.flip(offers[0]);
+  s.turn(offers[0], 15);
   expect(size(state().offers)).toBe(0);
   expect(offers.every((offer) => offer.isDestroyed())).toBe(true);
 });
@@ -155,12 +157,12 @@ test('compare the selected offer when two arrive', () => {
   s.dropOn(s.find('dz:swap:offer:2:1'), own);
   expectSheets([OWN, 'c'], [OTHER, 'b']);
   expect(state()).toEqual(before);
-  s.turn(s.find('dz:swap:offer:3:1'), 15);
+  s.flip(s.find('dz:swap:offer:3:1'));
   expectSheets([OWN, 'c'], [OTHER, 'b']);
 });
 
 test('accepting clears the comparison and updates the shield', () => {
-  s.flip(compare());
+  s.turn(compare(), 15);
   expectSheets();
   expect(size(state().offers)).toBe(0);
   const [crest, shield] = play();
@@ -169,7 +171,7 @@ test('accepting clears the comparison and updates the shield', () => {
 });
 
 test('declining clears the comparison and keeps the variant', () => {
-  s.turn(compare(), 15);
+  s.flip(compare());
   expectSheets();
   expect(size(state().offers)).toBe(0);
   s.turn(own, 15);
@@ -180,7 +182,7 @@ test('a withdrawn offer cannot finish opening', () => {
   s.dropOn(theirs, own, 'Red');
   const offer = s.find('dz:swap:offer:2:1');
   s.dropOn(offer, own, 'White', 0);
-  s.turn(offer, 15, 'Red');
+  s.rotate(offer, 0, true, 'Red');
   expect(size(state().offers)).toBe(0);
   expectSheets();
 });

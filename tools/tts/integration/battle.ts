@@ -113,18 +113,6 @@ export function createBattleTable(mode: BattleMode = 'advanced', free = false, f
       expect(table.bank.data.ContainedObjects).toHaveLength(1);
       expect(s.find('dz:purse:2').getQuantity()).toBe(3);
     },
-    expectReveal(paid = false) {
-      expect(wheel.xml).not.toContain('visibility=');
-      expect(wheel.xml).toContain('>6<');
-      expect(wheel.xml).toContain('>+3½<');
-      expect(wheel.xml).toContain(paid ? '>Paid 2<' : '>2<');
-      expect(wheel.data.Description).toContain(paid ? 'Paid 2 spice' : '2 spice');
-    },
-    expectManualSettlement() {
-      expect(wheel.xml).not.toContain('Paid');
-      expect(wheel.data.Description).toContain('the bank');
-      expect(wheel.data.Description).toContain('by hand');
-    },
   };
   wheel.setPosition([0, 0.9, 0]);
   wheel.setRotation([0, 0, 0]);

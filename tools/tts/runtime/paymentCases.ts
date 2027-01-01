@@ -288,17 +288,6 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     withdraw(bank, amount, color, purse);
   }
 
-  function bank(seat: number, amount: number, confirm: Confirm) {
-    const target = findCase();
-    const purse = findCase(seat);
-    const color = seats()[seat - 1];
-    if (!target || !purse || hasHolder(target.held_by_color) || hasHolder(purse.held_by_color)) {
-      table.notify('Put the bank and your spice case on the table first.', color);
-      return false;
-    }
-    return withdraw(purse, amount, color, target, confirm);
-  }
-
   function drawSpot(source: GObject, seat: number, color: PlayerColor, count: number, top: number) {
     if (seat === 0) {
       const spot = bankDrawSpot(source.getPosition(), table.ring.outer);
@@ -391,5 +380,5 @@ export function createPaymentCases({ pieces, table, seats, delivery }: Services,
     }
   }
 
-  return { bankData, bank, charity, accept, enter, selectSpice, withdraw, takeStack, bind };
+  return { bankData, charity, accept, enter, selectSpice, withdraw, takeStack, bind };
 }

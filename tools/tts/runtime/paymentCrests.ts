@@ -79,7 +79,6 @@ export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
       offerHint,
       orderHint,
       'Drop on your shield to open or close your faction sheet.',
-      'In battle, drop on your revealed wheel to pay its spice cost to the bank.',
       'Drop troops here to return them. Flip to sit out of bidding or rejoin. During movement or battle, flip when done.',
       'At CHOAM Charity, flip for one spice or type your claim.',
       'During collection, drop this crest on a spice pile to collect it.',

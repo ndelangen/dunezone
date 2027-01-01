@@ -2,7 +2,7 @@ import { hasHolder } from './hands';
 import * as motion from './motion';
 import { overlapsFog } from './plan';
 import { distanceSquared, inRoom } from './wheelGeometry';
-import { identify, frozen, pending } from './wheelState';
+import { identify, frozen } from './wheelState';
 import type { Dial, Paint, Pledge, Target, WheelPlay, WheelServices } from './wheelState';
 
 export type Station = ReturnType<typeof createWheelStation>;
@@ -20,13 +20,18 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     if (!wheel.getLock()) {
       return false;
     }
+    const home = stationOf(owner);
+    return home !== undefined && distanceSquared(wheel.getPosition(), home) < 0.1 ** 2;
+  }
+
+  /* Where the owner's wheel rests behind the shield. */
+  function stationOf(owner: string) {
     const colors: readonly string[] = seats();
     const index = colors.indexOf(owner);
     if (index < 0) {
-      return false;
+      return undefined;
     }
-    const home = table.station(colors.length, index + 1, table.wheelX(colors.length), table.wheelZ);
-    return distanceSquared(wheel.getPosition(), home) < 0.1 ** 2;
+    return table.station(colors.length, index + 1, table.wheelX(colors.length), table.wheelZ);
   }
 
   function atStation(p: Target, owner: string) {
@@ -151,7 +156,7 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
       }
       return true;
     }
-    if (frozen(dial) || pending(play, owner)) {
+    if (frozen(dial)) {
       return false;
     }
     const station = readyStation(play, owner);
@@ -204,26 +209,22 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     ) {
       return undefined;
     }
-    return { wheel, dial };
-  }
-
-  function room(wheel: GObject) {
-    return inRoom(wheel.getPosition(), table.publicRadius(seats().length), wheel.getScale().x);
+    return { wheel, dial, pledge };
   }
 
   /*
-   * Helpers may withdraw a public seal or handle a revealed wheel.
+   * Helpers may handle a revealed wheel.
    * The owner opens a private draft.
    */
   function canHandle(wheel: GObject, owner: string, dial: Dial | undefined, actor: PlayerColor) {
     if (actor === owner) {
       return true;
     }
-    if (!dial || !(dial.revealed || dial.seal || (dial.opening && !dial.opening.home))) {
+    if (!dial?.revealed) {
       return false;
     }
     return table.participating(actor) && !table.inHandOrHidden(wheel);
   }
 
-  return { privateOwner, privateDraft, privateStation, visit, hold, release, ready, prepared, room, canHandle };
+  return { privateOwner, privateDraft, privateStation, stationOf, visit, hold, release, ready, prepared, canHandle };
 }

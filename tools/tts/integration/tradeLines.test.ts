@@ -99,7 +99,7 @@ function release(...colors: string[]) {
   }
 }
 
-function pair(prefix = 'target', seats = [1, 2]) {
+function pair(prefix = 'crest', seats = [1, 2]) {
   const names = state().seats as PlayerSeatColor[];
   for (const i of seats) {
     press(names[i - 1], `${prefix}:${i}`);
@@ -139,12 +139,12 @@ test('tapping, crossing or moving off a crest leaves no offer', () => {
   release('Red');
   s.flush(60);
   expect(strokes()).toHaveLength(1);
-  press('Red', 'target:2');
-  aim('Red', 'target:1');
+  press('Red', 'crest:2');
+  aim('Red', 'crest:1');
   s.flush(25);
   aim('White', 'start');
   s.flush(9);
-  aim('White', 'target:2');
+  aim('White', 'crest:2');
   s.flush(25);
   expect(strokes()).toHaveLength(2);
   release('White', 'Red');
@@ -156,10 +156,10 @@ test('tapping, crossing or moving off a crest leaves no offer', () => {
 
 test('helpers can draw both sides of a trade for other seats', () => {
   deal({ count: 4 });
-  press('White', 'target:3');
+  press('White', 'crest:3');
   press('Red', 'crest:4');
-  aim('White', 'target:4');
-  aim('Red', 'target:3');
+  aim('White', 'crest:4');
+  aim('Red', 'crest:3');
   s.flush(60);
   expect(picks()).toEqual([...before.slice(0, 2), ...reversed(before.slice(2))]);
   expect(strokes()).toHaveLength(0);
@@ -167,7 +167,7 @@ test('helpers can draw both sides of a trade for other seats', () => {
 
 test('a missing pointer cannot complete a trade', () => {
   const g = deal();
-  press('White', 'target:2');
+  press('White', 'crest:2');
   press('Red', 'start');
   press('Blue', 'crest:2');
   s.flush(8);
@@ -209,7 +209,7 @@ test('independent pairs can trade on the same table', () => {
     g.Player[color].seated = true;
     g.onPlayerChangeColor(color);
   }
-  pair('target');
+  pair();
   pair('crest', [3, 4]);
   s.flush(24);
   expect(strokes()).toHaveLength(4);
@@ -240,12 +240,12 @@ test('a physically accepted offer clears the lines', () => {
   for (const seat of [1, 2]) {
     expect(piece(`crest:${seat}`).measure_movement).toBe(true);
   }
-  s.dropOn(piece('crest:1'), piece('target:2'));
+  s.dropOn(piece('crest:1'), piece('crest:2'));
   const offer = piece('offer:1:2');
   expect(offer.measure_movement).toBe(true);
   pair();
   s.flush(26);
-  s.rotate(offer, 0, true, 'Red');
+  s.turn(offer, 15, 'Red');
   expect(strokes()).toHaveLength(0);
   expect(picks()).toEqual(reversed(before));
 });
@@ -276,4 +276,13 @@ test('a full table waits until all crests land', () => {
   pair('crest');
   s.flush(60);
   expect(picks()).toEqual([...reversed(before.slice(0, 2)), ...before.slice(2)]);
+});
+
+test('a trade line on another seated crest names its player', () => {
+  deal();
+  const names = state().seats as PlayerSeatColor[];
+  press(names[0], 'crest:2');
+  s.flush(21);
+  expect(strokes()).toHaveLength(0);
+  expect(piece('status').data.Text.Text).toBe(`Only ${names[1]} can do that.`);
 });

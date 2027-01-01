@@ -46,23 +46,52 @@ export function bySeat({ picks, offers }: SwapState) {
 }
 
 /*
- * Two offers can nearly fill the mat.
- * At sixteen seats, all fifteen fit in three rows.
+ * Offers fan out in arcs just outside the receiving token, facing its player.
+ * Each arc holds two more offers than the one inside it; fifteen fit in three arcs.
  */
 function offerDiameter(count: number) {
-  if (count <= 2) {
-    return 3.08;
+  if (count <= 3) {
+    return 1.36;
   }
-  return count <= 4 ? 2.32 : 1.72;
+  return count <= 7 ? 1.12 : 0.94;
 }
 
-export function offerSlot(index: number, count: number) {
-  const diameter = offerDiameter(count);
-  const pitch = diameter + 0.4;
-  const row = Math.floor(index / 5);
-  const columns = Math.min(count - row * 5, 5);
-  const side = ((index % 5) - (columns - 1) / 2) * pitch;
-  return { side, depth: 7.92 + diameter / 2 + row * pitch, diameter };
+/*
+ * The first arc clears the crest's rim at every table size; only the offers shrink with the table.
+ * Given the crest's distance from the centre and half the angle between seats, an arc also stays on its own seat's side.
+ */
+export function offerSlot(index: number, count: number, scale = 1, ring = 0, sector = Math.PI / 2) {
+  const diameter = offerDiameter(count) * scale;
+  let row = 0;
+  let first = 0;
+  while (index >= first + 5 + 2 * row) {
+    first += 5 + 2 * row;
+    row++;
+  }
+  const columns = Math.min(count - first, 5 + 2 * row);
+  const radius = 1.95 + diameter / 2 + row * (diameter + 0.22 * scale);
+  let step = (diameter + 0.18 * scale) / radius;
+  if (columns > 1 && ring > 0) {
+    /* The outermost offer may turn until its rim nears the line halfway to the next seat. */
+    const margin = diameter / 2 + 0.1 * scale;
+    const reach = (ring * Math.sin(sector) - margin * Math.cos(sector)) / radius;
+    step = Math.min(step, (sector + Math.asin(Math.max(-1, Math.min(1, reach)))) / ((columns - 1) / 2));
+  }
+  const angle = (index - first - (columns - 1) / 2) * step;
+  return { side: radius * Math.sin(angle), depth: radius * Math.cos(angle), diameter };
+}
+
+/*
+ * Seats nobody sits in never hold up setup. Setup starts by itself once every seated player is ready.
+ * Start works earlier, once at most one seat could still trade.
+ */
+export function settled(state: SwapState, seated: (this: void, seat: number) => boolean) {
+  const open = waiting(state);
+  /* A table with nobody seated, such as a spectating host, waits until every crest is ready. */
+  const anyone = state.picks.some((_, i) => seated(i + 1));
+  const missing = anyone ? open.filter((seat) => seated(seat)) : open;
+  const done = missing.length === 0;
+  return { missing, done, startable: done || open.length <= 1 };
 }
 
 function collapseSpaces(plain: string) {

@@ -392,7 +392,6 @@ export function createPayments(kit: Services, settings: BankSettings) {
     rotate,
     battleSeat,
     inBattle,
-    bank: cases.bank,
     home: ring.home,
     auction,
     drop,

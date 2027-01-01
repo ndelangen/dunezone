@@ -25,11 +25,8 @@ type Item = {
   seat?: number;
   offer?: Offer;
   width?: number;
-  revealed?: boolean;
   rotation?: VectorTuple;
   note?: string;
-  incoming?: boolean;
-  routes?: VectorLineParameter[];
 };
 type Options = { from?: VectorTuple; concealed?: boolean; claim?: Draw['claim']; id?: string };
 export type Board = ReturnType<typeof createSwapBoard>;
@@ -62,11 +59,10 @@ function prepare(key: string, data: Unplaced, p: VectorTuple, angle: number, { f
   return data;
 }
 
-function hitRadius(kind: string, exact: boolean) {
-  if (kind === 'target:') {
-    return exact ? 1.56 : 2.18;
-  }
-  return exact ? 2.05 : 3.2;
+/* Faction tokens sit on the ring.
+ * The loose radius still catches a drop that lands on the brass. */
+function hitRadius(exact: boolean) {
+  return exact ? 1.56 : 2.18;
 }
 
 function clear() {
@@ -178,21 +174,19 @@ export function createSwapBoard({ seats, pieces, seating, lettering }: Services)
 
   function droppedOn(p: Vector, exact = false) {
     for (let seat = 1; seat <= seats().length; seat++) {
-      for (const kind of ['target:', 'crest:']) {
-        const q = stage.objects[kind + seat]?.p;
-        const radius = hitRadius(kind, exact);
-        if (q && (p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 < radius ** 2) {
-          return { seat, p: q, radius };
-        }
+      const q = stage.objects['crest:' + seat]?.p;
+      const radius = hitRadius(exact);
+      if (q && (p.x - q[0]) ** 2 + (p.z - q[2]) ** 2 < radius ** 2) {
+        return { seat, p: q, radius };
       }
     }
     return undefined;
   }
 
-  // Keep the seat locations fixed while the original pieces fly to their new homes.
-  function exchange(kind: 'crest:' | 'target:', a: number, b: number) {
-    const left = stage.objects[kind + a];
-    const right = stage.objects[kind + b];
+  /* Keep the seat locations fixed while the original tokens fly to their new homes. */
+  function exchange(a: number, b: number) {
+    const left = stage.objects['crest:' + a];
+    const right = stage.objects['crest:' + b];
     [left.object, right.object] = [right.object, left.object];
     left.object.setGMNotes(prefix + left.key);
     right.object.setGMNotes(prefix + right.key);

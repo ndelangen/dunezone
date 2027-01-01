@@ -1,6 +1,7 @@
 /* Ported from test-commitments.py: the physical battle dials and their private readout on the wheel. */
 import { afterEach, expect, test } from 'vite-plus/test';
 
+import { summary } from '../runtime/forceDial';
 import { dealCommitments, elements } from './commitments';
 import type { CommitmentTable, DealOptions } from './commitments';
 import type { Data } from './fakeTable';
@@ -17,7 +18,8 @@ function deal(mode: string, options?: DealOptions) {
   return t;
 }
 
-const at = (x: number, y: number, z: number) => ({ x, y, z });
+/* The breakdown the revealed wheel shows the table. */
+const breakdown = () => summary(t!.state().dials.White, t!.dial() as Parameters<typeof summary>[1]);
 const xml = (tag: string) => (t!.s.find(tag).xml as string | undefined) ?? '';
 const anyDiscXml = () => [...t!.discs.values()].some((disc) => disc.xml);
 
@@ -99,10 +101,7 @@ test('the faces share their supply after a reload', () => {
 test('the back name matches the disc and the summary', () => {
   const r = deal('basic', { twoSided: true });
   r.number(2, 4);
-  const wheel = r.s.find('dz:wheel:White:basic');
-  wheel.setPosition(at(0, 0.9, 0));
-  r.s.flip(wheel);
-  const text = r.public.at(-1)!;
+  const text = breakdown();
   expect(r.disc(2).data.Nickname).toBe('Élite Guard (back)');
   expect(text).toContain('4 Élite Guard (back)');
   // eslint-disable-next-line no-control-regex
@@ -147,7 +146,6 @@ test('a free fixed face clears while a paid back chooses support', () => {
   r.number(1, 3);
   r.number(2, 2);
   r.s.flip(r.disc(2));
-  const wheel = r.s.find('dz:wheel:White:advanced');
   for (const value of ['3', '1/2']) {
     expect(xml('dz:wheel:White:advanced')).toContain(`>${value}<`);
   }
@@ -156,9 +154,7 @@ test('a free fixed face clears while a paid back chooses support', () => {
   expect(r.dial().counts).toEqual([0, 2, 0]);
   expect(r.dial().spice).toBe(1);
   r.number(1, 1);
-  wheel.setPosition(at(0, 0.9, 0));
-  r.s.flip(wheel);
-  expect(r.public.at(-1)).toContain('1 Guard   /   2 Élite Guard (back) (1 supported)');
+  expect(breakdown()).toContain('1 Guard   /   2 Élite Guard (back) (1 supported)');
 });
 
 test('only the wheel shows the private troop and spice counts', () => {

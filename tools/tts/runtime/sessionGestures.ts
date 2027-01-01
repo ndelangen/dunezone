@@ -209,9 +209,6 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     if (play.turns?.revival && order.seat(object) !== undefined) {
       return false;
     }
-    if (flip !== oldFlip && battle.flipPrivate(play, object, color)) {
-      return false;
-    }
     return (
       payments.tryRotate(object, color, flip, oldFlip) &&
       decks.tryRotate(object, flip, oldFlip, play, color) &&
@@ -342,7 +339,6 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin);
     storm.rotate(object, flip, oldFlip, play);
     decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color);
-    wheel.rotate(object, flip, oldFlip, play, color);
     tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play);
     tanks.orient(object, play);
     payments.rotate(object, flip, oldFlip, play, color);

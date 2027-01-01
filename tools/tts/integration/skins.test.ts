@@ -122,9 +122,7 @@ test('the board can change after a successful preview', () => {
   }
   clickControl(table, 'dz:draft:start');
   board.skinFingerprint = NEW;
-  for (const seat of [1, 2]) {
-    table.flip(table.find(`dz:swap:crest:${seat}`));
-  }
+  table.flip(table.find('dz:swap:crest:1'));
   reachPlacement(table);
   expectClassic(table, table.find('dz:terrain:1').data.CustomMesh);
   expect(count(reads, 'boards/plain')).toBe(2);

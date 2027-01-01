@@ -210,7 +210,7 @@ test('a reload without wheels unlocks both plans', () => {
 });
 
 test('an in-place flip, a reload and the resolution', () => {
-  const { w, r, wc, rc, troops, left, right, whiteHome, redHome, flipWheel } = t;
+  const { w, r, wc, rc, troops, left, right, whiteHome, redHome } = t;
   const coin = () => ({ Name: 'Custom_Tile', GMNotes: 'dz:spice', Transform: {} });
   const bag = t.spawn({
     Name: 'Custom_Model_Bag',
@@ -252,12 +252,9 @@ test('an in-place flip, a reload and the resolution', () => {
   t.disclosed();
   expect(find('White card').getPosition().x).toBeLessThan(0);
   expect(find('Red card').getPosition().x).toBeGreaterThan(0);
-  expect(flipWheel(w, 'White') || flipWheel(r, 'Red')).toBe(false);
 
   t.reload();
-  expect(flipWheel(w, 'White')).toBe(false);
   [a, b] = t.stations();
-  expect(flipWheel(a, 'White') || flipWheel(b, 'Red')).toBe(false);
   t.g.Time = undefined;
   Wheel().settleBattle(playState(play()));
   expect(a.isDestroyed() && b.isDestroyed()).toBe(true);
@@ -365,14 +362,59 @@ test('a moved leader keeps both plans private', () => {
   t.ready();
 });
 
-test('a claim blocks the manual reveal until it is cleared', () => {
-  const { w, r, left, right, request, flipWheel } = t;
-  w.setPosition(at(left.x, 1, left.z));
-  expect(request(w, 'White')).toBeFalsy();
-  r.setPosition(at(right.x, 1, right.z));
-  expect(request(w, 'White')).toBeFalsy();
-  play().battle = undefined;
-  expect(flipWheel(w, 'White') && flipWheel(r, 'Red')).toBe(true);
+test('the mod refuses a native turn or flip of any wheel, even one a player unlocked', () => {
+  const { w, r, request } = t;
+  for (const wheel of [w, r]) {
+    wheel.setLock(false);
+    expect(request(wheel, 'White') || request(wheel, 'Red')).toBe(false);
+    expect(Wheel().tryRotate(tableObject(wheel), 0, 0, playState(play()), 'White', 15, 0)).toBe(false);
+    wheel.setLock(true);
+  }
+  t.ready();
+  expect(t.launch()).toBe(true);
   t.s.flush();
-  expect(wheels().White.revealed && wheels().Red.revealed).toBeTruthy();
+  const [a, b] = t.stations();
+  expect(request(a, 'White') || request(b, 'Red')).toBe(false);
+});
+
+test("the wheel menu changes only the owner's strength, in the wheel's step, until the plan is ready", () => {
+  const { w, r } = t;
+  expect(wheels().White.value).toBe(6);
+  w.menu['Add 0.5 strength']('Red');
+  expect(wheels().White.value).toBe(6);
+  w.menu['Add 0.5 strength']('White');
+  expect(wheels().White.value).toBe(6.5);
+  w.menu['Subtract 0.5 strength']('White');
+  w.menu['Subtract 0.5 strength']('White');
+  expect(wheels().White.value).toBe(5.5);
+  r.menu['Add 1 strength']('Red');
+  expect(wheels().Red.value).toBe(5);
+  expect(ready('White', true)).toBe(true);
+  w.menu['Add 0.5 strength']('White');
+  expect(wheels().White.value).toBe(5.5);
+});
+
+test.each([
+  ['sealed beside an opponent', { seal: { wheel: 'a', other: 'b', inventory: '', opponent: 'Red' } }],
+  ['flipped open on the map', { opening: { x: 0, y: 1, z: 0, wheel: 'a', sx: 1, sy: 1, sz: 1 } }],
+  ['revealed on the map', { revealed: true }],
+])('an older save with a wheel %s clears the plan and sends the wheel home', (_, legacy) => {
+  const { w, wc, wl } = t;
+  const { Tabletop } = t.s.modules();
+  const home = Tabletop.station(4, 1, Tabletop.wheelX(4), Tabletop.wheelZ) as { x: number; z: number };
+  expect(ready('White', true)).toBe(true);
+  expect(frozenPiece(wc) && frozenPiece(wl)).toBe(true);
+  Object.assign(wheels().White, legacy);
+  w.setPosition(at(0, 1, 0));
+  w.setRotation(at(0, 0, 180));
+  t.reload();
+  t.s.flush();
+  expect(wheels().White).toBeUndefined();
+  expect(w.getPosition().x).toBeCloseTo(home.x, 7);
+  expect(w.getPosition().z).toBeCloseTo(home.z, 7);
+  expect(w.getRotation().z).toBe(0);
+  expect(w.getLock()).toBe(true);
+  expect(editable(wc) && editable(wl)).toBe(true);
+  expect(shows(w, 'SEALED')).toBe(false);
+  expect(w.menu['Add 0.5 strength']).toBeDefined();
 });

@@ -1,7 +1,7 @@
 import * as motion from './motion';
+import { vector } from './vector';
 import { createWheelControls } from './wheelControls';
 import { createWheelDrop } from './wheelDrop';
-import { createWheelFlips } from './wheelFlips';
 import { createWheelModel } from './wheelModel';
 import { createWheelPaint } from './wheelPaint';
 import { createWheelPayment } from './wheelPayment';
@@ -15,11 +15,13 @@ export function createWheel(services: WheelServices) {
   const model = createWheelModel(services);
   const paint = createWheelPaint(services);
   const station = createWheelStation(services, paint);
-  const payment = createWheelPayment(services, paint, station);
-  const reveal = createWheelReveal(services, paint, station, payment, model.displayFace);
-  const flips = createWheelFlips(services, paint, station, reveal);
-  const controls = createWheelControls(services, paint, station, flips);
-  const { accept, drop } = createWheelDrop(services, paint, station, payment, flips, controls);
+  const payment = createWheelPayment(services);
+  const reveal = createWheelReveal(services, paint, station, model.displayFace);
+  const controls = createWheelControls(services, paint, station);
+  const { accept, drop } = createWheelDrop(services, paint, station, controls);
+
+  /* Owners whose saved wheel sat outside the battle panel flow. */
+  const stray = new Set<string>();
 
   function resetStation(play: WheelPlay, owner: string, dial: Dial) {
     const face = dial.floating && motion.find(dial.floating);
@@ -68,6 +70,17 @@ export function createWheel(services: WheelServices) {
     if (dial.station && dial.battle !== play.battle?.id) {
       resetStation(play, owner, dial);
     }
+    /*
+     * Older saves could hold a wheel flipped open, or sealed, away from its station.
+     * Only the battle panel reveals a plan now, so clear the plan and send the wheel home.
+     */
+    if ((dial as { seal?: object }).seal || (dial.opening && !dial.opening.home) || (dial.revealed && !dial.station)) {
+      delete play.wheels?.[owner];
+      planPieces.lock(play, owner, false);
+      spice.refund(play, owner);
+      stray.add(owner);
+      return;
+    }
     const spot = dial.opening;
     if (spot && spot.home && !motion.find(spot.wheel)) {
       dial.opening = false;
@@ -75,16 +88,6 @@ export function createWheel(services: WheelServices) {
     }
     if (dial.pledge && dial.pledge.battle !== play.battle?.id) {
       station.ready(play, owner, false);
-    }
-    if (dial.seal && !flips.together(dial.seal)) {
-      flips.withdraw(play, owner, dial, true);
-    }
-    /*
-     * A reload loses native bag callbacks.
-     * Never retry a transfer.
-     */
-    if (dial.payment?.status === 'sending') {
-      dial.payment.status = 'check';
     }
   }
 
@@ -100,12 +103,18 @@ export function createWheel(services: WheelServices) {
   }
 
   function restoreWheel(play: WheelPlay, object: GObject, owner: string) {
+    const home = stray.has(owner) ? station.stationOf(owner) : undefined;
+    if (home) {
+      const { y } = object.getPosition();
+      paint(object, owner);
+      motion.home(object, vector(home.x, y, home.z), [0, object.getRotation().y, 0]);
+    }
     let dial = play.wheels?.[owner];
     if (dial && play.wheels) {
       dial = spice.restore(play, owner, dial, station.privateDraft(object, owner));
       play.wheels[owner] = dial;
     }
-    if (dial?.station || !(dial?.revealed || dial?.seal)) {
+    if (dial?.station || !dial?.revealed) {
       controls.pin(object, play);
     }
     if (!dial) {
@@ -116,7 +125,7 @@ export function createWheel(services: WheelServices) {
       plan.paint(object, owner, dial, '');
       return;
     }
-    if (dial.pledge?.wheel === object.getGUID() || (dial.opening && dial.opening.closed)) {
+    if (dial.pledge?.wheel === object.getGUID() || dial.opening) {
       station.hold(object, owner);
     }
     paint(object, owner, dial, play);
@@ -141,6 +150,7 @@ export function createWheel(services: WheelServices) {
   }
 
   function start(play: WheelPlay) {
+    stray.clear();
     reveal.start();
     fan.start(play);
     planPieces.start(play);
@@ -171,7 +181,6 @@ export function createWheel(services: WheelServices) {
     number: controls.number,
     tryRotate: controls.tryRotate,
     launch: reveal.launch,
-    rotate: flips.rotate,
     drop,
   };
 }
