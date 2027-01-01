@@ -120,6 +120,14 @@ test('an admin lists the starter channels once, in order and already reviewed', 
   await expect(admin.mutation(api.videoChannels.addStarterChannels, {})).resolves.toEqual({ added: 0 });
 });
 
+test('a starter channel names the person behind it when their profile is here', async () => {
+  const { t, admin, profile } = await people();
+  await t.run(async (ctx) => await ctx.db.patch('profiles', profile, { slug: 'eichmal' }));
+  await admin.mutation(api.videoChannels.addStarterChannels, {});
+  const named = (await t.query(api.videoChannels.list, {})).filter(({ person }) => person !== null);
+  expect(named).toMatchObject([{ name: 'eichmal', person: { slug: 'eichmal' } }]);
+});
+
 test("the picture on a new channel's own page is copied to our storage, and only that copy is shown", async () => {
   const { t, viewer } = await people();
   /* Under an address of its own, since pictures other tests left to be copied may ask the same fetch. */
