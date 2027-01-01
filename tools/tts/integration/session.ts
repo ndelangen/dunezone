@@ -17,7 +17,7 @@ import type { Data, FakeTableOptions } from './fakeTable';
 let options: ReturnType<typeof starterOptions> | undefined;
 
 /* Building the options hashes every table file, so each test file does it once. */
-function sessionOptions() {
+export function sessionOptions() {
   options ??= starterOptions();
   return options;
 }

@@ -124,6 +124,10 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
     }
   }
 
+  /* Pieces the table makes itself go through the global, as in TTS, so a test's wrapper sees them. */
+  const respawn = (p: { data: Data; callback_function?: (o: FakeObject) => void }): FakeObject =>
+    (g.spawnObjectData as typeof spawnObjectData)(p);
+
   function spawnObjectData(p: { data: Data; callback_function?: (o: FakeObject) => void }): FakeObject {
     const d = p.data;
     const id: string = d.States && d.GUID ? d.GUID : nextGUID();
@@ -211,7 +215,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         target.States = states;
         target.Transform ??= {};
         Object.assign(target.Transform, { posX: t.posX, posY: t.posY, posZ: t.posZ });
-        const replacement = spawnObjectData({ data: target });
+        const replacement = respawn({ data: target });
         g.onObjectStateChange?.(replacement, id);
         return replacement;
       },
@@ -400,7 +404,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
             d.Name = 'Custom_Tile';
             d.Number = undefined;
           }
-          return place(spawnObjectData({ data, callback_function: params.callback_function }));
+          return place(respawn({ data, callback_function: params.callback_function }));
         }
         if (infinite && (params.index !== undefined || params.guid !== undefined)) {
           throw new Error('An infinite bag only hands out its template.');
@@ -420,11 +424,11 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
           if (members.length === 1) {
             const last = members.pop()!;
             last.Transform = pose(o);
-            o.remainder = spawnObjectData({ data: last });
+            o.remainder = respawn({ data: last });
             o.destruct();
           }
         }
-        return place(spawnObjectData({ data, callback_function: params.callback_function }));
+        return place(respawn({ data, callback_function: params.callback_function }));
       },
       putObject: (piece: FakeObject): FakeObject | undefined => {
         if (o.type === 'Card' || o.type === 'Deck') {
@@ -435,7 +439,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
             const data = newDeck(o);
             addCards(data, o);
             addCards(data, piece, first);
-            return spawnObjectData({ data });
+            return respawn({ data });
           }
           addCards(d, piece, first);
           return o;
@@ -633,7 +637,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
     Hands: { getHands: () => [...world.values()].filter((o) => o.data.Name === 'HandTrigger') },
     spawnObjectData,
     spawnObject: (p: { type: string; callback_function?: (o: FakeObject) => void }) =>
-      spawnObjectData({ data: { Name: p.type }, callback_function: p.callback_function }),
+      respawn({ data: { Name: p.type }, callback_function: p.callback_function }),
     group: (piles: FakeObject[]) => {
       if (piles.length < 2) {
         return piles;
@@ -642,7 +646,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
       for (const piece of piles) {
         addCards(data, piece);
       }
-      return [spawnObjectData({ data })];
+      return [respawn({ data })];
     },
   };
 
