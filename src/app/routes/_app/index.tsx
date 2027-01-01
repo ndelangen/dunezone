@@ -19,6 +19,7 @@ import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { publicPageHead } from '@app/routes/publicPage';
 import { useMotionAllowed } from '@app/styles/motion';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
+import { BASE_FACTION_TOKENS } from '@app/widgets/faction-token/baseFactionTokens';
 import { AllianceCard } from '@game/assets/faction/alliance/Alliance';
 import { LeaderToken } from '@game/assets/faction/leader/Leader';
 import { Token } from '@game/assets/faction/token/Token';
@@ -27,7 +28,6 @@ import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
-import { BASE_FACTION_TOKENS } from './baseFactionTokens';
 import styles from './index.module.css';
 
 export const Route = createFileRoute('/_app/')({

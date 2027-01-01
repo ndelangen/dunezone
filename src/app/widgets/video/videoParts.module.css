@@ -91,9 +91,17 @@
   outline: none;
 }
 
-.tile:hover,
-.row:hover {
+.tile:hover {
   outline: 2px solid var(--color-brand);
+}
+
+/* A row has no pane, so pointing at it marks its picture and title rather than drawing a box around it. */
+.row:hover .rowFrame {
+  outline: 2px solid var(--color-brand);
+}
+
+.row:hover .open {
+  text-decoration: underline;
 }
 
 .tile:has(.open:focus-visible),
@@ -120,15 +128,6 @@
   display: grid;
   gap: var(--space-xs);
   min-width: 0;
-}
-
-.plainRow {
-  padding: var(--space-sm);
-  border-radius: var(--radius-md);
-}
-
-.plainRow[data-current] {
-  background: rgb(from var(--color-brand) r g b / 12%);
 }
 
 .tokens {

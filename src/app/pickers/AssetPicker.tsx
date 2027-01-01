@@ -1,15 +1,15 @@
-import { Combobox, Group, ScrollArea, Stack, Text, TextInput, useCombobox } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { Pending } from '@ui/content/Pending';
 import { matchAsset, searchTerms } from '@ui/control/assetSearch';
-import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { SearchList } from '@ui/control/SearchList';
 import { X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { useAssetsByTypes } from '@app/db/assets';
 import type { AssetListEntry } from '@app/db/assets';
 
-import { AssetPickerOptionRow, assetPickerSearchText } from './AssetPicker.parts';
+import { assetPickerRow, assetPickerSearchText } from './AssetPicker.parts';
 import type { AssetFaceSide } from './AssetPicker.parts';
 
 /**
@@ -82,34 +82,8 @@ export function AssetPicker({
   previewSide,
   focusSearch,
 }: AssetPickerProps) {
-  const focusSearchInput = useCallback(
-    (input: HTMLInputElement | null) => {
-      if (focusSearch) {
-        input?.focus();
-      }
-    },
-    [focusSearch]
-  );
   const catalogue = useAssetsByTypes(types);
-  /* No Dropdown is mounted, so "opened" changes nothing visually; it is what lets Enter submit the highlighted row, which Mantine gates on the dropdown state. */
-  const combobox = useCombobox({ defaultOpened: true });
-  /* Null until the reader types, so opening the picker highlights nothing and Enter picks nothing by itself. */
-  const [typed, setTyped] = useState<string | null>(null);
-  const search = typed ?? '';
-  /*
-   * Each search highlights its first row, so Enter after typing picks the best match.
-   * After the filtered list renders, not in onChange: highlighting there marks a row of the list still on screen, which may be filtered out or sorted down.
-   * Clearing the search clears the highlight, as before the reader typed.
-   * The methods are taken off the store, which is a fresh object every render, so a live catalogue update does not move the reader's highlight.
-   */
-  const { selectFirstOption, resetSelectedOption } = combobox;
-  useEffect(() => {
-    if (typed) {
-      selectFirstOption();
-    } else if (typed === '') {
-      resetSelectedOption();
-    }
-  }, [selectFirstOption, resetSelectedOption, typed]);
+  const [search, setSearch] = useState('');
 
   const availableRows = useMemo(() => {
     /* Built inside the memo that uses it: callers pass a fresh array each render, so memoizing the set alone never hits. */
@@ -126,7 +100,19 @@ export function AssetPicker({
     .sort((a, b) => b.match - a.match)
     .map(({ row }) => row);
 
-  const rowsById = useMemo(() => new Map(availableRows.map((row) => [String(row.id), row])), [availableRows]);
+  const pick = (id: string) => {
+    const row = availableRows.find((offered) => offered.id === id);
+    if (row) {
+      onPick({
+        id: row.id,
+        type: row.type,
+        slug: row.slug,
+        name: row.name,
+        data: row.data,
+        previewHref: row.previewHref,
+      });
+    }
+  };
 
   return (
     <Stack gap="md">
@@ -137,59 +123,17 @@ export function AssetPicker({
           {copy.emptyMessage}
         </Text>
       ) : (
-        /* One floating layer only: the options render inline in the pane, never as a second popover. */
-        <Combobox
-          store={combobox}
-          onOptionSubmit={(id) => {
-            const row = rowsById.get(id);
-            if (!row) {
-              return;
-            }
-            onPick({
-              id: row.id,
-              type: row.type,
-              slug: row.slug,
-              name: row.name,
-              data: row.data,
-              previewHref: row.previewHref,
-            });
-          }}
-        >
-          <ControlBlock
-            title={copy.searchLabel}
-            input={(fieldProps) => (
-              <Combobox.EventsTarget>
-                <TextInput
-                  {...fieldProps}
-                  ref={focusSearchInput}
-                  placeholder={copy.searchPlaceholder}
-                  value={search}
-                  type="search"
-                  name="asset-search"
-                  autoComplete="off"
-                  data-1p-ignore
-                  data-lpignore="true"
-                  data-bwignore
-                  data-form-type="other"
-                  onChange={(event) => setTyped(event.currentTarget.value)}
-                />
-              </Combobox.EventsTarget>
-            )}
-          />
-          <ScrollArea.Autosize mah={260} type="auto">
-            <Combobox.Options>
-              {filteredRows.length === 0 ? (
-                <Combobox.Empty>No matches</Combobox.Empty>
-              ) : (
-                filteredRows.map((row) => (
-                  <Combobox.Option value={String(row.id)} key={row.id}>
-                    <AssetPickerOptionRow entry={row} previewSide={previewSide} />
-                  </Combobox.Option>
-                ))
-              )}
-            </Combobox.Options>
-          </ScrollArea.Autosize>
-        </Combobox>
+        <SearchList
+          searchLabel={copy.searchLabel}
+          placeholder={copy.searchPlaceholder}
+          listLabel="Assets"
+          focusOnOpen={focusSearch}
+          query={search}
+          onQuery={setSearch}
+          rows={filteredRows.map((row) => assetPickerRow(row, previewSide))}
+          onToggle={pick}
+          empty="No matches"
+        />
       )}
 
       {onCancel ? (

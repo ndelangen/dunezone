@@ -1,0 +1,14 @@
+/* The pane is the only box: what stands in it is parted by hairlines, and a list's rows reach from edge to edge. */
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-inline: calc(-1 * var(--space-md));
+  padding: var(--space-sm) var(--space-md) 0;
+  border-top: 1px solid var(--mantine-color-default-border);
+}

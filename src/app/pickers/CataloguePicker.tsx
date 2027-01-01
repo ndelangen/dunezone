@@ -1,14 +1,13 @@
-import { Combobox, NativeSelect, ScrollArea, Stack, Text, useCombobox } from '@mantine/core';
+import { NativeSelect } from '@mantine/core';
 import { ASSET_TYPE_KEYS, ASSET_TYPES } from '@shared/assets/types';
-import { LoadMoreButton } from '@ui/control/LoadMoreButton';
-import { SearchRefine } from '@ui/control/SearchRefine';
-import { useEffect, useReducer } from 'react';
+import { SearchList } from '@ui/control/SearchList';
+import { useReducer } from 'react';
 
 import { useCataloguePickerGroup } from '@db/cataloguePicker';
 import type { CatalogueSelection, CatalogueTarget } from '@db/cataloguePicker';
 
-import styles from './CataloguePicker.module.css';
-import { CataloguePickerOption } from './CataloguePicker.parts';
+import { cataloguePickerRow } from './CataloguePicker.parts';
+import { searchStatus } from './tagPicks';
 
 export interface CataloguePickerProps {
   readonly selectedIds?: readonly string[];
@@ -41,101 +40,42 @@ export function CataloguePicker(props: CataloguePickerProps) {
     group: GROUPS.find((group) => group.value === 'card-treachery')!,
     search: '',
   });
-  const combobox = useCombobox({ defaultOpened: true });
-  useEffect(() => combobox.resetSelectedOption(), [combobox, state.group, state.search]);
-
+  const { group, search } = state;
+  const things = group.label.toLowerCase();
+  const query = useCataloguePickerGroup(group.value, search, props.selection);
   return (
-    <Combobox
-      store={combobox}
-      onOptionSubmit={(value) => {
-        const target = JSON.parse(value) as CatalogueTarget;
-        if (props.pending) {
-          return;
-        }
-        props.onPick(target);
-      }}
-    >
-      <CatalogueResults
-        {...props}
-        group={state.group}
-        search={state.search}
-        onSearch={(search) => dispatch({ type: 'changeSearch', search })}
-        onType={(group) => dispatch({ type: 'chooseType', group })}
-      />
-    </Combobox>
-  );
-}
-
-function CatalogueResults({
-  group,
-  search,
-  onSearch,
-  onType,
-  ...props
-}: CataloguePickerProps & {
-  readonly group: CatalogueGroup;
-  readonly search: string;
-  readonly onSearch: (search: string) => void;
-  readonly onType: (group: CatalogueGroup) => void;
-}) {
-  return (
-    <Stack gap="sm" mih={0} flex={1}>
-      <SearchRefine
-        label="Reference search"
-        search={{
-          inputTarget: Combobox.EventsTarget,
-          type: 'search',
-          autoFocus: true,
-          value: search,
-          onChange: onSearch,
-          label: `Search ${group.label.toLowerCase()}`,
-          placeholder: 'Search…',
-        }}
-      >
+    <SearchList
+      searchLabel={`Search ${things}`}
+      placeholder="Search…"
+      listLabel={`${group.label} choices`}
+      focusOnOpen
+      scope={
         <NativeSelect
           aria-label="Reference type"
           variant="unstyled"
           value={group.value}
           data={GROUPS}
-          onChange={(event) => onType(GROUPS.find((item) => item.value === event.currentTarget.value)!)}
-          onKeyDown={(event) => event.stopPropagation()}
+          onChange={(event) =>
+            dispatch({
+              type: 'chooseType',
+              group: GROUPS.find((item) => item.value === event.currentTarget.value)!,
+            })
+          }
         />
-      </SearchRefine>
-      <ScrollArea.Autosize mah="26rem" mih={0} flex={1} type="auto" overscrollBehavior="contain">
-        <Combobox.Options aria-label={`${group.label} choices`} className={styles.options}>
-          <CataloguePickerGroup group={group} search={search} {...props} />
-          <Combobox.Empty className={styles.empty}>No matching {group.label.toLowerCase()}.</Combobox.Empty>
-        </Combobox.Options>
-      </ScrollArea.Autosize>
-    </Stack>
-  );
-}
-
-function CataloguePickerGroup({
-  group,
-  search,
-  ...props
-}: CataloguePickerProps & {
-  group: CatalogueGroup;
-  search: string;
-}) {
-  const query = useCataloguePickerGroup(group.value, search, props.selection);
-  if (query.results.length === 0 && query.status === 'Exhausted') {
-    return null;
-  }
-  return (
-    <>
-      {query.status === 'LoadingFirstPage' ? (
-        <Text role="status" size="xs" c="dimmed">
-          Loading {group.label.toLowerCase()}...
-        </Text>
-      ) : null}
-      {query.results.map((choice) => (
-        <CataloguePickerOption key={choice.id} choice={choice} {...props} />
-      ))}
-      {query.status === 'CanLoadMore' || query.status === 'LoadingMore' ? (
-        <LoadMoreButton loading={query.status === 'LoadingMore'} onLoadMore={() => query.loadMore(6)} />
-      ) : null}
-    </>
+      }
+      query={search}
+      onQuery={(words) => dispatch({ type: 'changeSearch', search: words })}
+      rows={query.results.map((choice) => cataloguePickerRow(choice, props))}
+      onToggle={(id) => {
+        const choice = query.results.find((candidate) => candidate.id === id);
+        if (choice && !props.pending) {
+          props.onPick({ kind: choice.kind, id: choice.id } as CatalogueTarget);
+        }
+      }}
+      status={searchStatus(query.status)}
+      onMore={() => query.loadMore(6)}
+      loading={`Loading ${things}…`}
+      empty={`No matching ${things}.`}
+    />
   );
 }

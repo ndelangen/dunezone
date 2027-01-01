@@ -203,6 +203,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  --surface-inset: var(--panel-body-pad-inline);
   --panel-body-pad-block: 0.9rem;
   --panel-body-pad-inline: 1rem;
   padding: var(--panel-body-pad-block) var(--panel-body-pad-inline) 1rem;

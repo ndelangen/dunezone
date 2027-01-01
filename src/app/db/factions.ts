@@ -242,6 +242,12 @@ export function useNexusFactionChoices(q: string) {
   return { ...query, loadMore: () => query.loadMore(NEXUS_CHOICES_PAGE) };
 }
 
+/** The Factions a video may be tagged with: the base game's six first, then the newest, or what a search finds. */
+export function useVideoFactionChoices(q: string) {
+  const query = usePaginatedQuery(api.factionFamilies.videoChoices, { q }, { initialNumItems: NEXUS_CHOICES_PAGE });
+  return { ...query, loadMore: () => query.loadMore(NEXUS_CHOICES_PAGE) };
+}
+
 /**
  * The Faction a Nexus card's link leads to, by the id the link carries: its own id and address and its variant count.
  * Undefined while loading, null when the link leads nowhere.

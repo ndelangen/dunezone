@@ -17,10 +17,11 @@ import {
   ingestTokenCapabilityKindValidator,
   ingestTokenCapabilityValidator,
 } from './lib/ingestTokens';
+import type { IngestTokenCapability } from './lib/ingestTokens';
 import { isPendingAvatar, patchStoredAvatar } from './lib/profileAvatar';
 import { patchStoredCover } from './lib/rulesetCover';
 import { isUserImageDeliveryUrl } from './lib/userImageDelivery';
-import type { QueryCtx } from './types';
+import type { MutationCtx, QueryCtx } from './types';
 
 /**
  * The user-image ingest token ledger.
@@ -119,6 +120,23 @@ const consumeRefusalReasons = v.union(
   v.literal('superseded')
 );
 
+/* Writes a copied picture onto its video or channel, and says whether there was still one to write to. */
+async function patchVideoPicture(
+  ctx: MutationCtx,
+  capability: Extract<IngestTokenCapability, { kind: 'video_thumbnail' | 'video_channel_picture' }>,
+  url: string
+): Promise<boolean> {
+  if (capability.kind === 'video_thumbnail') {
+    const video = await ctx.db.get('videos', capability.video_id);
+    await (video && ctx.db.patch(video._id, { thumbnail_url: url }));
+    return video !== null;
+  }
+  const channel = await ctx.db.get('video_channels', capability.channel_id);
+  await (channel &&
+    ctx.db.patch(channel._id, capability.part === 'avatar' ? { avatar_url: url } : { banner_url: url }));
+  return channel !== null;
+}
+
 /**
  * The one write path for an ingest result: validate against the capability's own floor, write where the capability points, record the R2 keys and burn the token, all in one transaction.
  * The token row is read before the payload parse because the row's capability decides which floor applies;
@@ -202,7 +220,8 @@ export const consume = mutation({
         await ctx.db.patch(row._id, { board_skin_texture: { url, width, height, source_url: row.source_url } });
         return { ok: true as const };
       }
-      case 'video_thumbnail': {
+      case 'video_thumbnail':
+      case 'video_channel_picture': {
         const payload = userImageRulebookCoverIngestCallbackSchema.safeParse({ ...args.result, r2_keys: args.r2_keys });
         if (
           !payload.success ||
@@ -212,13 +231,10 @@ export const consume = mutation({
           return { ok: false as const, reason: 'invalid_payload' as const };
         }
         await ctx.db.patch(row._id, { consumed: true, r2_keys: payload.data.r2_keys });
-        /* A video an admin removed while the Worker fetched has nowhere to show a picture. */
-        const video = await ctx.db.get(row.capability.video_id);
-        if (!video) {
-          return { ok: false as const, reason: 'entity_gone' as const };
-        }
-        await ctx.db.patch(video._id, { thumbnail_url: payload.data.url });
-        return { ok: true as const };
+        /* A video or channel an admin removed while the Worker fetched has nowhere to show a picture. */
+        return (await patchVideoPicture(ctx, row.capability, payload.data.url))
+          ? { ok: true as const }
+          : { ok: false as const, reason: 'entity_gone' as const };
       }
       case 'ruleset_cover': {
         const payload = userImageIngestCallbackSchema.safeParse({ ...args.result, r2_keys: args.r2_keys });

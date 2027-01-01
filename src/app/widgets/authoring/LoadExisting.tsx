@@ -114,7 +114,7 @@ export function LoadExisting<Draft>({
         onChange={(opened) => (opened ? setPhase('catalogue') : close())}
         position="bottom-end"
         width={440}
-        styles={{ dropdown: { maxWidth: 'calc(100vw - 16px)' } }}
+        styles={{ dropdown: { maxWidth: 'calc(100vw - 32px)' } }}
         shadow="md"
         withArrow
         withRoles={false}

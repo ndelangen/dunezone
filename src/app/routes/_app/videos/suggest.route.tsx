@@ -1,9 +1,8 @@
-import { Checkbox, Group, NumberInput, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { Group, NumberInput, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import {
-  VIDEO_FACTIONS,
+  PLAYERS_CATEGORY,
   VIDEO_LANGUAGES,
   VIDEO_NOTE_MAX,
-  VIDEO_RULESETS,
   VIDEO_TITLE_MAX,
   guessVideoLanguage,
   parseVideoLink,
@@ -19,6 +18,7 @@ import { HelpMark } from '@ui/content/HelpMark';
 import { Pending } from '@ui/content/Pending';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { PickerField } from '@ui/control/PickerField';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
 import { Link as LinkIcon, Send } from 'lucide-react';
@@ -26,10 +26,14 @@ import { useEffect, useReducer, useState } from 'react';
 
 import { lookUpYouTubeVideo, usePostVideo, videoRefusal } from '@db/videos';
 import { useViewerUserId } from '@app/db/viewerAccess';
+import { FactionsPicker } from '@app/pickers/FactionsPicker';
+import { PlayersPicker } from '@app/pickers/PlayersPicker';
+import { RulesetsPicker } from '@app/pickers/RulesetsPicker';
+import type { PickedTag } from '@app/pickers/tagPicks';
 import { pageHead } from '@app/routes/pageTitle';
+import { CATEGORIES } from '@app/widgets/video/videoWords';
 
 import styles from './suggest.module.css';
-import { CATEGORIES } from './videos';
 
 /*
  * Posting a video.
@@ -97,8 +101,9 @@ type Draft = {
   language: string | null;
   recordedOn: string;
   minutes: number | string;
-  ruleset: string | null;
-  factions: string[];
+  rulesets: readonly PickedTag[];
+  factions: readonly PickedTag[];
+  players: readonly PickedTag[];
   summary: string;
 };
 
@@ -110,8 +115,9 @@ const EMPTY_DRAFT: Draft = {
   language: null,
   recordedOn: '',
   minutes: '',
-  ruleset: null,
+  rulesets: [],
   factions: [],
+  players: [],
   summary: '',
 };
 
@@ -153,8 +159,9 @@ function postArgs(draft: Draft, named: Found, language: string) {
     language,
     recordedOn: draft.recordedOn === '' ? null : draft.recordedOn,
     minutes: draft.minutes === '' ? null : Number(draft.minutes),
-    rulesets: draft.ruleset ? [draft.ruleset] : [],
-    factions: draft.factions,
+    rulesets: draft.rulesets.map(({ id }) => id),
+    factions: draft.factions.map(({ id }) => id),
+    players: draft.category === PLAYERS_CATEGORY ? draft.players.map(({ id }) => id) : [],
     summary: draft.summary,
   };
 }
@@ -267,6 +274,8 @@ function LanguageAndDate({ draft, set, language }: DraftFields & { language: str
             data={[...VIDEO_LANGUAGES]}
             value={language}
             onChange={(next) => set({ language: next })}
+            searchable
+            nothingFoundMessage="No language matches."
             allowDeselect={false}
           />
         )}
@@ -287,71 +296,88 @@ function LanguageAndDate({ draft, set, language }: DraftFields & { language: str
   );
 }
 
-function LengthAndRuleset({ draft, set }: DraftFields) {
+function LengthField({ draft, set }: DraftFields) {
+  return (
+    <ControlBlock
+      title="Length in minutes (optional)"
+      input={(field) => (
+        <NumberInput
+          {...field}
+          min={1}
+          max={24 * 60 - 1}
+          allowDecimal={false}
+          value={draft.minutes}
+          onChange={(next) => set({ minutes: next })}
+        />
+      )}
+    />
+  );
+}
+
+/* What a picker field of several tags says and clears: the names picked so far, or an invitation. */
+const pickedField = (picked: readonly PickedTag[], invitation: string, clear: () => void) => ({
+  chosen: picked.length === 0 ? invitation : picked.map(({ name }) => name).join(', '),
+  onClear: picked.length === 0 ? undefined : clear,
+});
+
+function TagFields({ draft, set }: DraftFields) {
   return (
     <div className={styles.pair}>
-      <ControlBlock
-        title="Length in minutes (optional)"
-        input={(field) => (
-          <NumberInput
-            {...field}
-            min={1}
-            max={24 * 60 - 1}
-            allowDecimal={false}
-            value={draft.minutes}
-            onChange={(next) => set({ minutes: next })}
-          />
-        )}
-      />
-      <ControlBlock
-        title="Ruleset (optional)"
+      <PickerField
+        title="Rulesets (optional)"
         description={'The rules the video teaches,\nor the table plays by.'}
-        input={(field) => (
-          <Select
-            {...field}
-            placeholder="Not sure"
-            data={[...VIDEO_RULESETS]}
-            value={draft.ruleset}
-            onChange={(next) => set({ ruleset: next })}
-            clearable
-          />
-        )}
+        chooseLabel="Choose Rulesets"
+        clearLabel="Clear Rulesets"
+        loadingLabel="Loading Rulesets"
+        {...pickedField(draft.rulesets, 'Choose Rulesets', () => set({ rulesets: [] }))}
+        picker={() => <RulesetsPicker picked={draft.rulesets} onChange={(rulesets) => set({ rulesets })} />}
+      />
+      <PickerField
+        title="Factions (optional)"
+        description={'The factions the video is about,\nor the ones at its table.'}
+        chooseLabel="Choose factions"
+        clearLabel="Clear factions"
+        loadingLabel="Loading factions"
+        {...pickedField(draft.factions, 'Choose factions', () => set({ factions: [] }))}
+        picker={() => <FactionsPicker picked={draft.factions} onChange={(factions) => set({ factions })} />}
       />
     </div>
   );
 }
 
-function FactionsAndSummary({ draft, set }: DraftFields) {
+/* Asked only for a game being played. */
+function PlayersField({ draft, set }: DraftFields) {
   return (
-    <>
-      <ControlBlock
-        title="Factions (optional)"
-        description={'The factions the video is about,\nor the ones at its table.'}
-        input={
-          <Checkbox.Group aria-label="Factions" value={draft.factions} onChange={(next) => set({ factions: next })}>
-            <Group gap="md">
-              {VIDEO_FACTIONS.map((name) => (
-                <Checkbox key={name} value={name} label={name} color="selected" />
-              ))}
-            </Group>
-          </Checkbox.Group>
-        }
-      />
-      <ControlBlock
-        title="What is it about? (optional)"
-        description="One or two sentences, shown with the video."
-        input={(field) => (
-          <Textarea
-            {...field}
-            maxLength={VIDEO_NOTE_MAX}
-            autosize
-            minRows={2}
-            value={draft.summary}
-            onChange={(event) => set({ summary: event.currentTarget.value })}
-          />
-        )}
-      />
-    </>
+    <PickerField
+      title="Players (optional)"
+      description={
+        'The people at the table who have a Dune Zone profile.\nThe video shows on their profile once an admin has reviewed it.'
+      }
+      chooseLabel="Choose players"
+      clearLabel="Clear players"
+      loadingLabel="Loading players"
+      {...pickedField(draft.players, 'Choose players', () => set({ players: [] }))}
+      picker={() => <PlayersPicker picked={draft.players} onChange={(players) => set({ players })} />}
+    />
+  );
+}
+
+function SummaryField({ draft, set }: DraftFields) {
+  return (
+    <ControlBlock
+      title="What is it about? (optional)"
+      description="One or two sentences, shown with the video."
+      input={(field) => (
+        <Textarea
+          {...field}
+          maxLength={VIDEO_NOTE_MAX}
+          autosize
+          minRows={2}
+          value={draft.summary}
+          onChange={(event) => set({ summary: event.currentTarget.value })}
+        />
+      )}
+    />
   );
 }
 
@@ -393,8 +419,10 @@ function SuggestPage() {
             <LookupResult lookup={lookup} draft={draft} set={set} />
             <KindField draft={draft} set={set} />
             <LanguageAndDate draft={draft} set={set} language={language} />
-            <LengthAndRuleset draft={draft} set={set} />
-            <FactionsAndSummary draft={draft} set={set} />
+            <LengthField draft={draft} set={set} />
+            <TagFields draft={draft} set={set} />
+            {draft.category === PLAYERS_CATEGORY ? <PlayersField draft={draft} set={set} /> : null}
+            <SummaryField draft={draft} set={set} />
             {refusal ? <FormError title="The video was not posted">{refusal}</FormError> : null}
             <Group>
               <LabeledAction

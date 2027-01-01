@@ -1,6 +1,7 @@
 import { Box } from '@mantine/core';
 import { ASSET_TYPES, isAssetType } from '@shared/assets/types';
 import { TitledLine } from '@ui/content/TitledLine';
+import type { SearchListRow } from '@ui/control/SearchList';
 
 import type { AssetListEntry } from '@app/db/assets';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
@@ -41,12 +42,22 @@ function AssetPickerPreview({ entry, side }: { entry: AssetListEntry; side?: Ass
   );
 }
 
-export function AssetPickerOptionRow({ entry, previewSide }: { entry: AssetListEntry; previewSide?: AssetFaceSide }) {
+/* What kind of thing it is, and whose. */
+const assetPickerDetail = (entry: AssetListEntry) => `${assetTypeLabel(entry.type)} · ${assetOwnerLabel(entry)}`;
+
+/** An Asset already picked, as the list of picks shows it. */
+export function PickedAssetLine({ entry }: { entry: AssetListEntry }) {
   return (
-    <TitledLine
-      media={<AssetPickerPreview entry={entry} side={previewSide} />}
-      title={entry.name}
-      detail={`${assetTypeLabel(entry.type)} · ${assetOwnerLabel(entry)}`}
-    />
+    <TitledLine media={<AssetPickerPreview entry={entry} />} title={entry.name} detail={assetPickerDetail(entry)} />
   );
+}
+
+/** One Asset in the picker's list: its face and name, and under it what kind of thing it is and whose. */
+export function assetPickerRow(entry: AssetListEntry, previewSide?: AssetFaceSide): SearchListRow {
+  return {
+    id: entry.id,
+    name: entry.name,
+    note: assetPickerDetail(entry),
+    figure: <AssetPickerPreview entry={entry} side={previewSide} />,
+  };
 }

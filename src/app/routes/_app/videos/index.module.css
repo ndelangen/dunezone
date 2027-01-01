@@ -1,17 +1,5 @@
 /* Styles for the videos page as shelves. */
 
-.suggest {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-lg);
-  align-items: center;
-}
-
-.suggestWords {
-  flex: 1 1 16rem;
-  min-width: 0;
-}
-
 /* The most recently recorded video: picture and words side by side, stacked where there is no room for both. */
 .featured {
   display: grid;

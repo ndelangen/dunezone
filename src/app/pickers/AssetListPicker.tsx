@@ -12,7 +12,7 @@ import type { AssetListEntry } from '@app/db/assets';
 
 import styles from './AssetListPicker.module.css';
 import { AssetPicker } from './AssetPicker';
-import { AssetPickerOptionRow } from './AssetPicker.parts';
+import { PickedAssetLine } from './AssetPicker.parts';
 
 /** One chosen asset, by the catalogue address a caller stores. */
 type AssetReference = { type: string; slug: string };
@@ -61,7 +61,7 @@ function typeOptions(types: readonly string[]) {
  */
 function ListedAsset({ reference, entry }: { reference: AssetReference; entry: AssetListEntry | null | undefined }) {
   if (entry) {
-    return <AssetPickerOptionRow entry={entry} />;
+    return <PickedAssetLine entry={entry} />;
   }
   return (
     <TitledLine

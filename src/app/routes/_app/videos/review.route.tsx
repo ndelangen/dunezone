@@ -1,10 +1,12 @@
 import { Group, Stack, Text } from '@mantine/core';
-import { createFileRoute } from '@tanstack/react-router';
+import type { VideoSuggestionKind } from '@shared/videos/videos';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
 import { FormError } from '@ui/block/FormError';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { ChannelLink } from '@ui/content/ChannelLink';
 import { EmptyNote } from '@ui/content/EmptyNote';
 import { Pending } from '@ui/content/Pending';
 import { StatusBadge } from '@ui/content/StatusBadge';
@@ -12,10 +14,11 @@ import { HoldAction } from '@ui/control/HoldAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
-import { Check, Flag, Hourglass, Plus, X } from 'lucide-react';
+import { Check, Flag, Hourglass, Pencil, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useAddStarterChannels, useApproveChannel, useRemoveChannel } from '@db/videoChannels';
 import {
   useAddStarterVideos,
   useAnswerVideoSuggestion,
@@ -27,9 +30,9 @@ import {
 import type { Video, VideoPoster } from '@db/videos';
 import { useViewerIsAdmin, useViewerUserId } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
+import { AwaitingReview, VideoRow } from '@app/widgets/video/videoParts';
 
 import styles from './review.module.css';
-import { VideoRow } from './videoParts';
 
 /*
  * The admin's page for everything the community posted that no admin has looked at yet.
@@ -44,7 +47,8 @@ export const Route = createFileRoute('/_app/videos/review')({
 
 type Entry = Readonly<{
   id: string;
-  video: Video;
+  /** What is under review, as the site lists it. */
+  subject: ReactNode;
   note: ReactNode;
   by: string;
   keep: () => void;
@@ -54,10 +58,14 @@ type Entry = Readonly<{
   drop: ReactNode;
 }>;
 
-const SUGGESTED: Record<'language' | 'ruleset' | 'faction', string> = {
+/* A video in a queue: its mark and category are left to the entry's own note. */
+const asRow = (video: Video) => <VideoRow video={video} summary={false} mark={false} review={false} />;
+
+const SUGGESTED: Record<VideoSuggestionKind, string> = {
   language: 'Language',
   ruleset: 'Related Ruleset',
   faction: 'Related faction',
+  player: 'Player',
 };
 
 const by = (poster: VideoPoster) => poster?.username ?? 'a member';
@@ -140,7 +148,7 @@ function Queues() {
   );
   const flagged: Entry[] = data.flagged.map(({ video, postedBy, reasons, seen }) => ({
     id: video.id,
-    video,
+    subject: asRow(video),
     note: (
       <>
         <StatusBadge tone="negative" icon={<Flag size={12} aria-hidden />}>
@@ -156,12 +164,8 @@ function Queues() {
   }));
   const fresh: Entry[] = data.fresh.map(({ video, postedBy, seen }) => ({
     id: video.id,
-    video,
-    note: (
-      <StatusBadge tone="pending" icon={<Hourglass size={12} aria-hidden />}>
-        Awaiting review
-      </StatusBadge>
-    ),
+    subject: asRow(video),
+    note: <AwaitingReview />,
     by: `Posted by ${by(postedBy)}`,
     keep: () => keepVideo(video.id, seen),
     waiting,
@@ -169,7 +173,7 @@ function Queues() {
   }));
   const suggestions: Entry[] = data.suggestions.map((suggestion) => ({
     id: suggestion.id,
-    video: suggestion.video,
+    subject: asRow(suggestion.video),
     note: (
       <>
         <Text size="sm" c="dimmed">
@@ -198,21 +202,13 @@ function Queues() {
     <Stack gap="xl" className={styles.column}>
       {refusal ? <FormError title="That did not go through">{refusal}</FormError> : null}
       {data.starter > 0 ? (
-        <Section
+        <Starters
           title={`Starter videos (${data.starter})`}
           help={'Videos we picked to open the section with.\nAdding posts them as you, already reviewed.'}
-        >
-          <Group>
-            <LabeledAction
-              icon={<Plus size={16} />}
-              busy={starter.isPending}
-              disabledReason={starter.isPending ? undefined : waiting}
-              onClick={addStarter}
-            >
-              Add them all
-            </LabeledAction>
-          </Group>
-        </Section>
+          busy={starter.isPending}
+          waiting={waiting}
+          onAdd={addStarter}
+        />
       ) : null}
       <Queue
         title="Flagged"
@@ -235,7 +231,94 @@ function Queues() {
         keep="Accept"
         done="No suggestions left."
       />
+      <ChannelQueues channels={data.channels} />
     </Stack>
+  );
+}
+
+/* A list we prepared, which an admin puts on the site in one go. */
+function Starters({
+  title,
+  help,
+  busy,
+  waiting,
+  onAdd,
+}: Readonly<{ title: string; help: string; busy: boolean; waiting?: string; onAdd: () => void }>) {
+  return (
+    <Section title={title} help={help}>
+      <Group>
+        <LabeledAction
+          icon={<Plus size={16} />}
+          busy={busy}
+          disabledReason={busy ? undefined : waiting}
+          onClick={onAdd}
+        >
+          Add them all
+        </LabeledAction>
+      </Group>
+    </Section>
+  );
+}
+
+type ReviewChannels = NonNullable<ReturnType<typeof useVideoReviewQueue>['data']>['channels'];
+
+/* The channels people added to subscribe to, and the ones we prepared; like the videos, every action waits for the last. */
+function ChannelQueues({ channels }: Readonly<{ channels: ReviewChannels }>) {
+  const approve = useApproveChannel();
+  const remove = useRemoveChannel();
+  const starter = useAddStarterChannels();
+  const waiting = [approve, remove, starter].some((action) => action.isPending) ? 'Sending your answer' : undefined;
+  const failed = [approve, remove, starter].find((action) => action.error)?.error;
+  const entries = channels.fresh.map(({ channel, addedBy }): Entry => {
+    const channelId = channel.id;
+    return {
+      id: channelId,
+      subject: <ChannelLink name={channel.name} href={channel.url} picture={channel.avatarUrl} />,
+      note: <AwaitingReview />,
+      by: `Added by ${addedBy ?? 'a member'}${channel.person ? `, as the channel of ${channel.person.name}` : ''}`,
+      keep: () => approve.mutate({ channelId }),
+      waiting,
+      drop: (
+        <>
+          <LabeledAction
+            icon={<Pencil size={16} />}
+            renderRoot={(props) => <Link {...props} to="/videos/add-channel" search={{ channel: channelId }} />}
+          >
+            Edit
+          </LabeledAction>
+          <HoldAction
+            label="Remove channel"
+            verb="remove"
+            pending={remove.isPending}
+            disabledReason={remove.isPending ? undefined : waiting}
+            onConfirm={() => remove.mutate({ channelId })}
+          />
+        </>
+      ),
+    };
+  });
+  return (
+    <>
+      {failed ? <FormError title="That did not go through">{videoRefusal(failed)}</FormError> : null}
+      {channels.starter > 0 ? (
+        <Starters
+          title={`Starter channels (${channels.starter})`}
+          help={'Channels we picked to subscribe to.\nAdding lists them as you, already reviewed.'}
+          busy={starter.isPending}
+          waiting={waiting}
+          onAdd={() => starter.mutate({})}
+        />
+      ) : null}
+      <Queue
+        title="New channels"
+        help={
+          'People to subscribe to, added and live, marked as awaiting review.\nEdit one to say it is devoted to Dune.'
+        }
+        entries={entries}
+        keep="Approve"
+        done="No new channels left."
+      />
+    </>
   );
 }
 
@@ -255,9 +338,7 @@ function Queue({
         <Stack gap="md">
           {entries.map((entry) => (
             <Surface key={entry.id} padding="sm" className={styles.entry}>
-              <div>
-                <VideoRow video={entry.video} plain summary={false} mark={false} review={false} />
-              </div>
+              <div>{entry.subject}</div>
               <Stack gap="xs" className={styles.entryNote}>
                 <Group gap="xs">{entry.note}</Group>
                 <Text size="xs" c="dimmed">

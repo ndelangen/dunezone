@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import type { Infer } from 'convex/values';
 
 /**
- * What one ingest token may write: a Ruleset cover, a profile avatar, a staged Rulebook cover, a staged board skin texture, or a video's picture.
+ * What one ingest token may write: a Ruleset cover, a profile avatar, a staged Rulebook cover, a staged board skin texture, a video's picture, or a channel's.
  * The capability fixes its target before the Worker fetches an image.
  */
 export const ingestTokenCapabilityValidator = v.union(
@@ -27,6 +27,12 @@ export const ingestTokenCapabilityValidator = v.union(
   v.object({
     kind: v.literal('video_thumbnail'),
     video_id: v.id('videos'),
+  }),
+  /** A listed channel's own picture or the strip over it, copied for the same reason. */
+  v.object({
+    kind: v.literal('video_channel_picture'),
+    channel_id: v.id('video_channels'),
+    part: v.union(v.literal('avatar'), v.literal('banner')),
   })
 );
 
@@ -38,7 +44,8 @@ export const ingestTokenCapabilityKindValidator = v.union(
   v.literal('profile_avatar'),
   v.literal('rulebook_cover'),
   v.literal('board_skin_texture'),
-  v.literal('video_thumbnail')
+  v.literal('video_thumbnail'),
+  v.literal('video_channel_picture')
 );
 
 /**

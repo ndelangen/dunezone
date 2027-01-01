@@ -7,6 +7,7 @@ import { loadOwnerFactionPreview } from './factionCatalogue';
 import { loadFaqAnswersGivenBy, loadFaqQuestionsAskedBy, loadProfileFaqLists } from './faqProfileActivity';
 import { PROFILE_MEMBERSHIP_LIMIT, profileMemberships } from './profileActivity';
 import { loadPublicProfileBySlug } from './profileAddress';
+import { loadPlayedVideos } from './videoPlayers';
 
 /** Factions the profile shows, as many as a ruleset's rail; "All N factions" opens the catalogue narrowed to the member for the rest. */
 export const PROFILE_FACTION_PREVIEW_SIZE = 3;
@@ -52,6 +53,7 @@ export async function loadProfilePageBySlug(ctx: QueryCtx, slug: string, pages: 
     listedFactionCount,
   } = await loadOwnerFactionPreview(ctx, profile.user_id, PROFILE_FACTION_PREVIEW_SIZE);
 
+  const playedVideos = await loadPlayedVideos(ctx, profile.user_id);
   const faqLists = await loadProfileFaqLists(ctx, faqAsked, faqAnswers, pages);
   const hasActivity = factionCount > 0 || groupSummaries.length > 0 || faqAsked.length > 0 || faqAnswers.length > 0;
 
@@ -65,6 +67,7 @@ export async function loadProfilePageBySlug(ctx: QueryCtx, slug: string, pages: 
     factionCount,
     listedFactionCount,
     groupSummaries,
+    playedVideos,
   };
 }
 
