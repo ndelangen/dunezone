@@ -2,13 +2,16 @@ import { testingPreview } from '@sb/preview';
 import { useState } from 'react';
 import { expect, userEvent, within } from 'storybook/test';
 
-import { db, storybookViewer, useStorybookDatabaseClient, useStorybookDatabaseReset } from '@db/storybook';
+import { db, storybookViewer } from '@db/storybook';
 
-import { convexStorybookReferences } from './runtime';
+import { ConvexStorybookWorkerClient, convexStorybookReferences } from './runtime';
 
-function assertContext(
-  result: Awaited<ReturnType<ReturnType<typeof useStorybookDatabaseClient>['runContextConformance']>>
-) {
+/* The creator tutorial's practice copy runs on this worker (Storybook's pages run on storybook-addon-convex). */
+const database = db((baseline) => {
+  baseline.users.push({ $key: 'storybook-observer', name: 'Storybook observer' });
+});
+
+function assertContext(result: Awaited<ReturnType<ConvexStorybookWorkerClient['runContextConformance']>>) {
   if (
     result.ambient.mismatches !== 0 ||
     result.explicit.mismatches !== 0 ||
@@ -20,9 +23,38 @@ function assertContext(
   }
 }
 
+async function runFoundationChecks() {
+  const client = new ConvexStorybookWorkerClient();
+  try {
+    await client.reset(database.create());
+    assertContext(await client.runContextConformance());
+    await expect(await client.runNetworkProbe()).toBe('Convex Storybook workers cannot make network requests.');
+    await expect(await client.runHttpProbe()).toEqual({ body: { error: 'Not found' }, status: 404 });
+    await expect(await client.runRollbackProbe()).toEqual({
+      error: 'Intentional rollback probe',
+      usersAfterFailure: 0,
+    });
+    const scheduled = await client.runSchedulerProbe();
+    await expect(scheduled.after.users).toBe(1);
+    await expect(scheduled.after.rulesets).toBe(1);
+    await expect(
+      await client.query(convexStorybookReferences.migrationsAdminDashboard, { ids: [] }, storybookViewer)
+    ).toMatchObject({ snapshots: [] });
+    await expect(
+      await client.mutation(convexStorybookReferences.migrationsSyncRuns, { ids: [] }, storybookViewer)
+    ).toEqual({ synced: 0 });
+    for (let count = 0; count < 20; count += 1) {
+      await client.reset(database.create());
+      await expect(await client.query(convexStorybookReferences.rulesetsCatalogue, {})).toMatchObject({
+        rulesetTotal: 1,
+      });
+    }
+  } finally {
+    client.terminate();
+  }
+}
+
 function RuntimeProof() {
-  const client = useStorybookDatabaseClient();
-  const reset = useStorybookDatabaseReset();
   const [status, setStatus] = useState('Ready to run the browser-local Convex conformance checks');
 
   return (
@@ -32,28 +64,7 @@ function RuntimeProof() {
       <button
         type="button"
         onClick={async () => {
-          assertContext(await client.runContextConformance());
-          await expect(await client.runNetworkProbe()).toBe('Convex Storybook workers cannot make network requests.');
-          await expect(await client.runHttpProbe()).toEqual({ body: { error: 'Not found' }, status: 404 });
-          await expect(await client.runRollbackProbe()).toEqual({
-            error: 'Intentional rollback probe',
-            usersAfterFailure: 0,
-          });
-          const scheduled = await client.runSchedulerProbe();
-          await expect(scheduled.after.users).toBe(1);
-          await expect(scheduled.after.rulesets).toBe(1);
-          await expect(
-            await client.query(convexStorybookReferences.migrationsAdminDashboard, { ids: [] }, storybookViewer)
-          ).toMatchObject({ snapshots: [] });
-          await expect(
-            await client.mutation(convexStorybookReferences.migrationsSyncRuns, { ids: [] }, storybookViewer)
-          ).toEqual({ synced: 0 });
-          for (let count = 0; count < 20; count += 1) {
-            const nextClient = await reset();
-            await expect(await nextClient.query(convexStorybookReferences.rulesetsCatalogue, {})).toMatchObject({
-              rulesetTotal: 1,
-            });
-          }
+          await runFoundationChecks();
           setStatus('Context, components, scheduling, rollback, network isolation, and 20 resets passed');
         }}
       >
@@ -66,17 +77,11 @@ function RuntimeProof() {
 const meta = testingPreview.meta({
   title: 'Browser-local Convex',
   component: RuntimeProof,
-  parameters: {
-    database: db((baseline) => {
-      baseline.users.push({ $key: 'storybook-observer', name: 'Storybook observer' });
-    }),
-  },
 });
 
 export const Conformance = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    /* The button appears only once the provider's worker has booted, so this wait is the boot's. */
     await userEvent.click(await page.findByRole('button', { name: 'Run foundation checks' }, { timeout: 30_000 }));
     /*
      * The 20 resets behind this text each reseed a pooled worker. Before workers were pooled each one booted a fresh worker, which cost 48 to 54 seconds in a full suite run against the 4 seconds it costs alone; the budget below was sized for that and is kept as headroom.

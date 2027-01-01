@@ -193,7 +193,15 @@ export default defineMain({
       titlePrefix: 'Foundation',
     },
   ],
-  addons: ['@storybook/addon-docs', '@storybook/addon-vitest'],
+  addons: [
+    '@storybook/addon-docs',
+    '@storybook/addon-vitest',
+    /* Page stories run the real Convex functions in a browser worker, over each story's own rows. */
+    {
+      name: 'storybook-addon-convex',
+      options: { backend: '.storybook/convex.backend.ts', lowerPaths: ['src/shared'] },
+    },
+  ],
   framework: {
     name: '@storybook/tanstack-react',
     options: {
