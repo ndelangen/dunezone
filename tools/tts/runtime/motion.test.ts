@@ -135,3 +135,17 @@ test('a lost model download and a normal completion share a single continuation'
 test('the first half of a backwards turn wraps through zero degrees', () => {
   expect(sweep(15, -90, 0.5)).toBe(330);
 });
+
+test('halt clears a moving body and leaves a kinematic one alone, which Unity would warn about', () => {
+  for (const kinematic of [false, true]) {
+    const piece = {
+      getComponent: () => ({ get: (name: string) => name === 'isKinematic' && kinematic }),
+      setVelocity: vi.fn(),
+      setAngularVelocity: vi.fn(),
+    } as unknown as GObject;
+    motion.halt(piece);
+    expect([piece.setVelocity, piece.setAngularVelocity].map((fn) => vi.mocked(fn).mock.calls.length)).toEqual(
+      kinematic ? [0, 0] : [1, 1]
+    );
+  }
+});

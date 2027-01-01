@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vite-plus/test';
 
 import { portableMath } from './portableMath';
@@ -20,16 +22,19 @@ function random() {
   return seed / 2_147_483_648;
 }
 
-/* The system library is itself within a unit of the true value, so these bounds leave one unit of slack. */
+/*
+ * The system library is itself within a unit of the true value, so these bounds leave one unit of slack.
+ * The inputs avoid the ** operator, whose result also differs between platforms.
+ */
 const cases: [keyof typeof portableMath, number, () => number[]][] = [
   ['sin', 2, () => [(random() - 0.5) * 2000]],
   ['cos', 2, () => [(random() - 0.5) * 2000]],
   ['tan', 4, () => [(random() - 0.5) * 20]],
-  ['atan', 2, () => [(random() - 0.5) * 1000 * random() ** 4]],
+  ['atan', 2, () => [(random() - 0.5) * 1000 * (random() * random()) * (random() * random())]],
   ['atan2', 2, () => [(random() - 0.5) * 200, (random() - 0.5) * 200]],
   ['asin', 3, () => [random() * 2 - 1]],
   ['acos', 3, () => [random() * 2 - 1]],
-  ['log', 2, () => [random() * 10 ** (random() * 40 - 20)]],
+  ['log', 2, () => [random() * portableMath.pow(10, random() * 40 - 20)]],
   ['log2', 2, () => [random() * 1e6]],
   ['log10', 3, () => [random() * 1e6]],
   ['exp', 2, () => [(random() - 0.5) * 100]],
@@ -47,6 +52,20 @@ describe('portableMath', () => {
       worst = Math.max(worst, ulps(fn(...values), native(...values)));
     }
     expect(worst).toBeLessThanOrEqual(bound);
+  });
+
+  /* The system library differs between macOS and Linux, so only fixed bits show that every machine computes the same models. */
+  it('gives the same bits on every platform', () => {
+    seed = 11;
+    const hash = createHash('sha256');
+    for (const [name, , input] of cases) {
+      const fn = portableMath[name] as (...values: number[]) => number;
+      for (let i = 0; i < 2000; i++) {
+        bits.setFloat64(0, fn(...input()));
+        hash.update(new Uint8Array(bits.buffer));
+      }
+    }
+    expect(hash.digest('hex')).toBe('64d9803de292b405018b9c28c680baee6a1ff7dd1209a05285baf743354f5c8e');
   });
 
   it('keeps exact answers exact', () => {
