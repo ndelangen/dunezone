@@ -1,5 +1,5 @@
-import { Anchor, Checkbox, Group, Select, Stack, Text, ThemeIcon } from '@mantine/core';
-import { VIDEO_LANGUAGES, byLatestRecording } from '@shared/videos/videos';
+import { Anchor, Checkbox, Group, Select, Stack, Text } from '@mantine/core';
+import { byLatestRecording } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
@@ -19,17 +19,25 @@ import { fadingItemClass, ScrollLane } from '@ui/list/ScrollLane';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowRight, ShieldCheck, Video as VideoIcon } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Users, Video as VideoIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { useVideoCategory, useVideoShelves } from '@db/videos';
 import type { Video } from '@db/videos';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
 import { pageHead } from '@app/routes/pageTitle';
+import { Invitation } from '@app/widgets/video/Invitation';
+import {
+  CategoryIcon,
+  CategoryMark,
+  ReviewMark,
+  VideoByline,
+  VideoFrame,
+  VideoTile,
+} from '@app/widgets/video/videoParts';
+import { CATEGORIES } from '@app/widgets/video/videoWords';
 
 import styles from './index.module.css';
-import { CategoryIcon, CategoryMark, ReviewMark, VideoByline, VideoFrame, VideoTile } from './videoParts';
-import { CATEGORIES } from './videos';
 
 /*
  * The videos page as shelves, the layout Norbert picked (2026-12-30).
@@ -68,7 +76,7 @@ function ShelvesPage() {
       <PageLayout.Content>
         <Stack gap="xl">
           <Shelves />
-          <SuggestAVideo />
+          <Invitations />
           <ReviewLink />
         </Stack>
       </PageLayout.Content>
@@ -87,27 +95,43 @@ function ReviewLink() {
   ) : null;
 }
 
-/* Under the shelves: the way to post a video that is not here yet. */
-function SuggestAVideo() {
+/* Under the shelves: who to subscribe to, and the way to post a video that is not here yet. */
+function Invitations() {
   return (
-    <Surface as="section" aria-label="Suggest a video" padding="lg" className={styles.suggest}>
-      <ThemeIcon size={56} radius="50%" variant="light" color="dune" aria-hidden>
-        <VideoIcon />
-      </ThemeIcon>
-      <Stack gap={4} className={styles.suggestWords}>
-        <Text fw={700}>Know a video that belongs here?</Text>
-        <Text size="sm" c="dimmed">
-          Paste its YouTube or Twitch link, your own or someone else's, and it shows here right away.
-        </Text>
-      </Stack>
-      <LabeledAction
-        emphasis="strong"
-        icon={<ArrowRight size={17} />}
-        renderRoot={(props) => <Link {...props} to="/videos/suggest" />}
+    <>
+      <Invitation
+        label="People to subscribe to"
+        icon={<Users />}
+        title="Want the next one as it comes out?"
+        action={
+          <LabeledAction
+            emphasis="strong"
+            icon={<ArrowRight size={17} />}
+            renderRoot={(props) => <Link {...props} to="/videos/channels" />}
+          >
+            People to subscribe to
+          </LabeledAction>
+        }
       >
-        Post a video
-      </LabeledAction>
-    </Surface>
+        These channels stream and post videos about Dune.
+      </Invitation>
+      <Invitation
+        label="Suggest a video"
+        icon={<VideoIcon />}
+        title="Know a video that belongs here?"
+        action={
+          <LabeledAction
+            emphasis="strong"
+            icon={<ArrowRight size={17} />}
+            renderRoot={(props) => <Link {...props} to="/videos/suggest" />}
+          >
+            Post a video
+          </LabeledAction>
+        }
+      >
+        Paste its YouTube or Twitch link, your own or someone else's, and it shows here right away.
+      </Invitation>
+    </>
   );
 }
 
@@ -201,11 +225,12 @@ function Shelves() {
   );
 }
 
-const LANGUAGES: string[] = ['Every language', ...VIDEO_LANGUAGES];
+const EVERY_LANGUAGE = 'Every language';
 const ORDERS = ['Latest recording', 'Oldest recording', 'Newest on Dune Zone'];
 
 type Refine = { query: string; language: string; order: string; sources: VideoSource[] };
-type RefineFields = { refine: Refine; set: (change: Partial<Refine>) => void };
+/* `languages` are the ones the category's videos are in: the whole list would mostly lead to nothing. */
+type RefineFields = { refine: Refine; set: (change: Partial<Refine>) => void; languages: readonly string[] };
 
 const SORTS: Record<string, (first: Video, second: Video) => number> = {
   [ORDERS[0]]: byLatestRecording,
@@ -218,13 +243,13 @@ function refined(videos: readonly Video[], { query, language, order, sources }: 
   const words = query.trim().toLowerCase();
   const tests: Array<(video: Video) => boolean> = [
     (video) => sources.includes(video.source),
-    (video) => language === LANGUAGES[0] || video.language === language,
+    (video) => language === EVERY_LANGUAGE || video.language === language,
     (video) => `${video.title} ${video.channel}`.toLowerCase().includes(words),
   ];
   return videos.filter((video) => tests.every((test) => test(video))).sort(SORTS[order]);
 }
 
-function OrderSelect({ refine, set }: RefineFields) {
+function OrderSelect({ refine, set }: Omit<RefineFields, 'languages'>) {
   return (
     <Select
       aria-label="Order"
@@ -236,25 +261,28 @@ function OrderSelect({ refine, set }: RefineFields) {
   );
 }
 
-function LanguageSelect({ refine, set, ...field }: RefineFields & { id?: string }) {
+function LanguageSelect({ refine, set, languages, ...field }: RefineFields & { id?: string }) {
   return (
     <Select
       aria-label="Language"
       {...field}
-      data={LANGUAGES}
+      data={[EVERY_LANGUAGE, ...languages]}
       value={refine.language}
-      onChange={(value) => set({ language: value ?? LANGUAGES[0] })}
+      onChange={(value) => set({ language: value ?? EVERY_LANGUAGE })}
       allowDeselect={false}
     />
   );
 }
 
 /* The same choices as the toolbar, stacked for the narrow screen's refine sheet, plus the source. */
-function RefineSheet({ refine, set }: RefineFields) {
+function RefineSheet({ refine, set, languages }: RefineFields) {
   return (
     <>
       <ControlBlock title="Order" input={<OrderSelect refine={refine} set={set} />} />
-      <ControlBlock title="Language" input={(field) => <LanguageSelect {...field} refine={refine} set={set} />} />
+      <ControlBlock
+        title="Language"
+        input={(field) => <LanguageSelect {...field} refine={refine} set={set} languages={languages} />}
+      />
       <ControlBlock
         title="Source"
         input={
@@ -274,8 +302,8 @@ function RefineSheet({ refine, set }: RefineFields) {
   );
 }
 
-function CategoryToolbar({ refine, set }: RefineFields) {
-  const narrowed = [refine.language !== LANGUAGES[0], refine.sources.length !== 2].filter(Boolean).length;
+function CategoryToolbar({ refine, set, languages }: RefineFields) {
+  const narrowed = [refine.language !== EVERY_LANGUAGE, refine.sources.length !== 2].filter(Boolean).length;
   return (
     <Toolbar>
       <Toolbar.Center>
@@ -291,11 +319,11 @@ function CategoryToolbar({ refine, set }: RefineFields) {
           refine={{
             label: 'Refine videos',
             active: narrowed,
-            content: <RefineSheet refine={refine} set={set} />,
+            content: <RefineSheet refine={refine} set={set} languages={languages} />,
           }}
         >
           <OrderSelect refine={refine} set={set} />
-          <LanguageSelect refine={refine} set={set} />
+          <LanguageSelect refine={refine} set={set} languages={languages} />
         </SearchRefine>
       </Toolbar.Center>
     </Toolbar>
@@ -356,12 +384,15 @@ function CategoryVideos({
 function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[number] }>) {
   const [refine, setRefine] = useState<Refine>({
     query: '',
-    language: LANGUAGES[0],
+    language: EVERY_LANGUAGE,
     order: ORDERS[0],
     sources: ['youtube', 'twitch'],
   });
   const set = (change: Partial<Refine>) => setRefine((current) => ({ ...current, ...change }));
   const { data: list } = useVideoCategory(category.id);
+  const languages = [...new Set(list?.videos.map((video) => video.language))].sort((one, other) =>
+    one.localeCompare(other)
+  );
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
@@ -372,12 +403,12 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
         />
       </PageLayout.Header>
       <PageLayout.Toolbar>
-        <CategoryToolbar refine={refine} set={set} />
+        <CategoryToolbar refine={refine} set={set} languages={languages} />
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="lg">
           <CategoryVideos label={category.label} list={list} refine={refine} />
-          <SuggestAVideo />
+          <Invitations />
         </Stack>
       </PageLayout.Content>
     </PageLayout>

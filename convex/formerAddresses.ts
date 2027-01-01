@@ -1,9 +1,10 @@
 import { v } from 'convex/values';
 import type { Infer } from 'convex/values';
 
-import type { Doc, Id } from './_generated/dataModel';
+import type { Id } from './_generated/dataModel';
 import { publicQuery } from './functions';
-import { familyAt, liveDefaultVariant, mergedInto } from './lib/factionAddresses';
+import { familyAt, formerFamilyAt, liveDefaultVariant, mergedInto } from './lib/factionAddresses';
+import { formerRecord, liveAt, rulesetAt } from './lib/formerSlugs';
 import type { QueryCtx } from './types';
 
 const addressValidator = v.union(
@@ -19,58 +20,6 @@ type Address = Infer<typeof addressValidator>;
 
 function pathname(...segments: string[]) {
   return segments.map((segment) => '/' + encodeURIComponent(segment)).join('');
-}
-
-/** Renames away from one address that a lookup follows, newest first, before giving up on it. */
-const FORMER_HOLDERS_READ = 8;
-
-/**
- * The newest live record a rename moved away from this address, read from the table the kind names.
- * A deleted former holder no longer holds the address, so an older live one behind it still answers.
- */
-async function formerRecord<
-  Table extends 'factions' | 'faction_families' | 'assets' | 'groups' | 'rulesets' | 'rulebooks',
->(
-  ctx: QueryCtx,
-  table: Table,
-  kind: Doc<'former_slugs'>['kind'],
-  scope: string,
-  slug: string,
-  holds: (record: Doc<Table>) => boolean = (record) => !record.is_deleted
-) {
-  const rows = await ctx.db
-    .query('former_slugs')
-    .withIndex('by_kind_and_scope_and_slug', (q) => q.eq('kind', kind).eq('scope', scope).eq('slug', slug))
-    .order('desc')
-    .take(FORMER_HOLDERS_READ);
-  for (const row of rows) {
-    const id = ctx.db.normalizeId(table, row.record_id);
-    const record = id && (await ctx.db.get(table, id));
-    if (record && holds(record)) {
-      return record;
-    }
-  }
-  return null;
-}
-
-/**
- * The live record an address leads to.
- * Deleted rows keep their addresses, so a current holder, live or deleted, is always newer than any rename away from that address and decides alone.
- */
-async function liveAt<Row extends { is_deleted: boolean }>(
-  holder: Row | null,
-  former: () => Promise<Row | null>
-): Promise<Row | null> {
-  const row = holder ?? (await former());
-  return row && !row.is_deleted ? row : null;
-}
-
-async function rulesetAt(ctx: QueryCtx, slug: string) {
-  const holder = await ctx.db
-    .query('rulesets')
-    .withIndex('by_slug', (q) => q.eq('slug', slug))
-    .first();
-  return await liveAt(holder, () => formerRecord(ctx, 'rulesets', 'ruleset', '', slug));
 }
 
 async function rulebookAt(ctx: QueryCtx, rulesetId: Id<'rulesets'>, slug: string) {
@@ -99,24 +48,7 @@ async function factionAt(ctx: QueryCtx, slug: string) {
     return await liveDefaultVariant(ctx, await mergedInto(ctx, family));
   }
   const former = await formerRecord(ctx, 'factions', 'faction', '', slug);
-  return (
-    former ??
-    (await liveDefaultVariant(
-      ctx,
-      await mergedInto(
-        ctx,
-        /* A Faction merged away still leads on, to the one it joined. */
-        await formerRecord(
-          ctx,
-          'faction_families',
-          'faction_family',
-          '',
-          slug,
-          (family) => !family.is_deleted || !!family.merged_into
-        )
-      )
-    ))
-  );
+  return former ?? (await liveDefaultVariant(ctx, await mergedInto(ctx, await formerFamilyAt(ctx, slug))));
 }
 
 async function assetAt(ctx: QueryCtx, type: string, slug: string) {

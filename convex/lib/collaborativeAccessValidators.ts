@@ -8,6 +8,7 @@ import { backgroundPresetSchema } from '../../src/shared/backgrounds/schema';
 import schema from '../schema';
 import { catalogueFactionDataValidator, factionCardImagesValidator, factionDataValidator } from './factionData';
 import { rulebookListEntryValidator } from './rulebookList';
+import { videoCardValidator } from './videoCards';
 
 /**
  * Document validators derive from their authority, 'convex/schema.ts' (ADR-0002);
@@ -266,6 +267,8 @@ export const profilePageValidator = v.object({
   /** How many of them the catalogue already lists for the member; below `factionCount` only until its backfill has run. */
   listedFactionCount: v.number(),
   groupSummaries: v.array(assignedGroupSummaryValidator),
+  /** The reviewed videos the member plays in, latest recording first. */
+  playedVideos: v.array(videoCardValidator),
 });
 
 /** One slotted asset: enough to name it and link to it, and deliberately not enough to draw it. A slot list is not a catalogue. */

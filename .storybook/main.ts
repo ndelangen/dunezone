@@ -154,6 +154,7 @@ export default defineMain({
       directory: '../src/app/widgets/board-skin-editor',
       titlePrefix: 'Widgets/Board Skin Editor',
     },
+    { directory: '../src/app/widgets/video', titlePrefix: 'Widgets/Video' },
     {
       directory: '../src/app/pickers',
       titlePrefix: 'Pickers',

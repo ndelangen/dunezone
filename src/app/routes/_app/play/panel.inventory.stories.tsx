@@ -175,10 +175,11 @@ export const Catalogue = meta.story({
     const picks = () => session.transport.messages.filter((message) => message.type === 'catalogue');
     const search = page.getByRole('searchbox', { name: 'Search the catalogue' });
     await waitFor(() => expect(options()).toHaveLength(SPAWN_PICKER_STEP), { timeout: 30_000 });
-    await waitFor(() => expect(highlighted()).toBe(0));
+    /* With nothing typed no row is marked, so a stray Enter picks nothing. */
+    await expect(highlighted()).toBe(-1);
     /* Load more grows the list under the reader's highlight, so a keyboard reader keeps their place in it. */
     await userEvent.click(search);
-    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
     await expect(highlighted()).toBe(1);
     await userEvent.click(page.getByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(options()).toHaveLength(discTokens), { timeout: 30_000 });

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ catalogue: vi.fn() }));
 vi.mock('@app/db/assets', () => ({ useAssetsByTypes: mocks.catalogue }));
 /* The rows' faces are drawn elsewhere; a name is all a keyboard test needs. */
 vi.mock('./AssetPicker.parts', () => ({
-  AssetPickerOptionRow: ({ entry }: { entry: { name: string } }) => <span>{entry.name}</span>,
+  assetPickerRow: ({ id, name }: { id: string; name: string }) => ({ id, name }),
   assetPickerSearchText: (entry: { name: string; slug: string }) => `${entry.name} ${entry.slug}`,
 }));
 

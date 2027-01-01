@@ -9,6 +9,7 @@ import { api } from '../../../convex/_generated/api';
 /** A video as every page draws it: where it plays, what it is about, and whether an admin has looked. */
 export type Video = NonNullable<FunctionReturnType<typeof api.videos.watch>>['video'];
 export type VideoPage = NonNullable<FunctionReturnType<typeof api.videos.watch>>;
+export type VideoFactionTag = Video['factionTags'][number];
 export type VideoPoster = VideoPage['postedBy'];
 
 /** The videos page: the newest video and a shelf per category. */
@@ -36,8 +37,8 @@ export function useVideoReviewQueue() {
   return toLiveQueryResult(useLiveQuery(api.videos.reviewQueue, {}));
 }
 
-/* A mutation hook typed from the function it calls, so the server owns both shapes. */
-function useVideoMutation<Mutation extends FunctionReference<'mutation'>>(mutation: Mutation) {
+/** A mutation hook typed from the function it calls, so the server owns both shapes. */
+export function useVideoMutation<Mutation extends FunctionReference<'mutation'>>(mutation: Mutation) {
   return useLiveMutation<FunctionArgs<Mutation>, FunctionReturnType<Mutation>>(mutation);
 }
 

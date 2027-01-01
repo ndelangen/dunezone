@@ -59,7 +59,7 @@ describe('ProfilePicker', () => {
     fireEvent.click(view.getByRole('option', { name: /Chani Kynes/ }));
     fireEvent.click(view.getByRole('button', { name: 'Use this profile' }));
     expect(onPick).toHaveBeenCalledWith(profiles[1]);
-    fireEvent.click(view.getByRole('button', { name: 'Load more profiles' }));
+    fireEvent.click(view.getByRole('button', { name: 'Load more' }));
     expect(mocks.loadMore).toHaveBeenCalledTimes(1);
   });
 
@@ -89,7 +89,7 @@ it('keeps pagination available when the first admin page has no eligible replace
     </MantineProvider>
   );
   expect(view.queryByText('No active replacement profiles are available.')).toBeNull();
-  fireEvent.click(view.getByRole('button', { name: 'Load more profiles' }));
+  fireEvent.click(view.getByRole('button', { name: 'Load more' }));
   expect(mocks.loadMore).toHaveBeenCalledTimes(1);
   expect(mocks.adminHook).toHaveBeenLastCalledWith('', 'managed-account');
   expect(mocks.hook).not.toHaveBeenCalled();

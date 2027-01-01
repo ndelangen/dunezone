@@ -2,6 +2,9 @@ import { expect, test, vi } from 'vite-plus/test';
 
 import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+import { repairCatalogueEntry } from './lib/catalogueEntries';
+import { recordFormerSlug } from './lib/formerSlugs';
+import { addVideoPlayers } from './lib/videoPlayers';
 
 const LINK = 'https://www.youtube.com/watch?v=teFtMnO17_s';
 const details = {
@@ -138,8 +141,8 @@ test('a suggestion shows at once and lands on the video only when an admin accep
   await viewer.mutation(api.videos.suggest, { videoId, kind: 'language', value: 'French' });
   const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
   expect(page?.suggested).toEqual([
-    { kind: 'faction', value: 'Emperor' },
-    { kind: 'language', value: 'French' },
+    { kind: 'faction', value: 'Emperor', id: 'Emperor' },
+    { kind: 'language', value: 'French', id: 'French' },
   ]);
   expect(page?.video.factions).toEqual(['Fremen']);
 
@@ -363,4 +366,144 @@ test('flags that arrive together share one later try of the email', async () => 
   const { t } = await posted();
   expect(await t.mutation(internal.videos.admitAlertRetry, {})).toBe(true);
   expect(await t.mutation(internal.videos.admitAlertRetry, {})).toBe(false);
+});
+
+test('several factions are suggested at once, all of them or none', async () => {
+  const { t, viewer, videoId } = await posted();
+  const suggest = (value: string[]) => viewer.mutation(api.videos.suggest, { videoId, kind: 'faction', value });
+  await suggest(['Emperor', 'Fremen', 'Harkonnen', 'Emperor']);
+  await suggest(['Harkonnen', 'Atreides']);
+  const suggested = async () =>
+    (await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.suggested.map(({ value }) => value);
+  expect(await suggested()).toEqual(['Emperor', 'Harkonnen', 'Atreides']);
+  await expect(suggest([])).rejects.toThrow('Pick');
+  await expect(suggest(['Not a faction'])).rejects.toThrow('list');
+  await t.run(async (ctx) => {
+    const { posted_by } = (await ctx.db.get('videos', videoId))!;
+    for (let nth = 0; nth < 16; nth += 1) {
+      const waiting = { video_id: videoId, suggested_by: posted_by, created_at: 1 };
+      await ctx.db.insert('video_suggestions', { ...waiting, kind: 'ruleset', value: `Gone ${nth}` });
+    }
+  });
+  await expect(suggest(['Bene Gesserit', 'Spacing Guild'])).rejects.toThrow(/enough suggestions/);
+  expect(await suggested()).toEqual(['Emperor', 'Harkonnen', 'Atreides']);
+});
+
+test('a Ruleset tag is a live Ruleset, one of the first names, or Other', async () => {
+  const { t, viewer, poster, videoId } = await posted();
+  const [gf9, retired] = await t.run(async (ctx) => {
+    const { posted_by } = (await ctx.db.get('videos', videoId))!;
+    const ruleset = (name: string, slug: string, is_deleted: boolean) =>
+      ctx.db.insert('rulesets', {
+        name,
+        slug,
+        about: '',
+        created_at: '',
+        updated_at: '',
+        owner_id: posted_by,
+        group_id: null,
+        is_deleted,
+      });
+    return [await ruleset('GF9 classic', 'gf9', false), await ruleset('Retired', 'retired', true)];
+  });
+  const tags = async () => (await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' }))?.video.rulesetTags;
+  /* The video was posted with the name alone, and follows the Ruleset now at that address. */
+  expect(await tags()).toEqual([{ id: gf9, name: 'GF9 classic' }]);
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'ruleset', value: [gf9, 'KISS', 'Other', retired] });
+  const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
+  expect(page?.suggested.map(({ value }) => value)).toEqual(['KISS', 'Other']);
+  const choices = async (q: string) =>
+    (await t.query(api.rulesets.choices, { q, paginationOpts: { numItems: 5, cursor: null } })).page;
+  expect((await choices('')).map(({ name }) => name)).toEqual(['GF9 classic']);
+  await t.run((ctx) => repairCatalogueEntry(ctx, 'ruleset', gf9));
+  expect((await choices('classic')).map(({ id }) => id)).toEqual([gf9]);
+  expect(await choices('retired')).toEqual([]);
+  await poster.mutation(api.videos.post, {
+    ...details,
+    link: 'https://youtu.be/hiofWvad3vQ',
+    rulesets: [gf9, 'GF9', retired],
+  });
+  const second = await t.query(api.videos.watch, { sourceId: 'hiofWvad3vQ' });
+  expect(second?.video.rulesets).toEqual(['GF9 classic']);
+  /* A rename leaves the old address behind, and the tags by the first names follow it. */
+  await t.run(async (ctx) => {
+    await recordFormerSlug(ctx, { kind: 'ruleset', scope: '', slug: 'gf9', record_id: gf9 });
+    await ctx.db.patch('rulesets', gf9, { name: 'GF9 renamed', slug: 'gf9-renamed' });
+  });
+  expect(await tags()).toEqual([{ id: gf9, name: 'GF9 renamed' }]);
+});
+
+test('the players of a game are named by profile, and their profiles show it once an admin has reviewed it', async () => {
+  const { t, viewer, admin, poster } = await people();
+  const [posterProfile, viewerProfile] = await t.run(async (ctx) => {
+    const users = await ctx.db.query('users').collect();
+    const profile = async (name: string) => {
+      const user = users.find((row) => row.name === name)!;
+      const times = { created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+      const slug = name.toLowerCase();
+      return await ctx.db.insert('profiles', {
+        ...times,
+        user_id: user._id,
+        username: name,
+        slug,
+        account_state: 'active',
+      });
+    };
+    return [await profile('Poster'), await profile('Viewer')];
+  });
+  const sourceId = 'hiofWvad3vQ';
+  const play = { ...details, link: `https://youtu.be/${sourceId}`, category: 'play' as const };
+  await poster.mutation(api.videos.post, { ...play, players: [posterProfile, 'nobody', posterProfile] });
+  const page = async () => (await t.query(api.videos.watch, { sourceId }))!;
+  const videoId = (await page()).video.id;
+  expect((await page()).players).toEqual([{ id: posterProfile, slug: 'poster', name: 'Poster', image: null }]);
+
+  await viewer.mutation(api.videos.suggest, { videoId, kind: 'player', value: [viewerProfile, posterProfile] });
+  expect((await page()).suggested).toEqual([{ kind: 'player', value: 'Viewer', id: viewerProfile }]);
+  const played = async (slug: string) =>
+    (await t.query(api.profiles.pageBySlug, { slug })).playedVideos.map((video) => video.sourceId);
+  expect(await played('poster')).toEqual([]);
+
+  const queue = await admin.query(api.videos.reviewQueue, {});
+  await admin.mutation(api.videos.keep, { videoId, seen: queue.fresh[0].seen });
+  expect(await played('poster')).toEqual([sourceId]);
+  /* A suggested player is not a player until an admin accepts it. */
+  expect(await played('viewer')).toEqual([]);
+  await admin.mutation(api.videos.answerSuggestion, { suggestionId: queue.suggestions[0].id, accept: true });
+  expect(await played('viewer')).toEqual([sourceId]);
+  expect((await page()).players.map(({ name }) => name)).toEqual(['Poster', 'Viewer']);
+
+  await t.run(async (ctx) => {
+    for (let nth = 0; nth < 97; nth += 1) {
+      const user_id = await ctx.db.insert('users', {});
+      await ctx.db.insert('video_players', { video_id: videoId, user_id, created_at: 1 });
+    }
+  });
+  await t.run((ctx) => addVideoPlayers(ctx, videoId, [viewerProfile]));
+  await t.run(async (ctx) => {
+    const user_id = await ctx.db.insert('users', {});
+    await ctx.db.insert('video_players', { video_id: videoId, user_id, created_at: 1 });
+  });
+  const times = { created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+  const oneMore = await t.run(async (ctx) =>
+    ctx.db.insert('profiles', {
+      ...times,
+      user_id: await ctx.db.insert('users', {}),
+      username: 'Late',
+      slug: 'late',
+      account_state: 'active',
+    })
+  );
+  await expect(t.run((ctx) => addVideoPlayers(ctx, videoId, [oneMore]))).rejects.toThrow('at most 100 players');
+
+  await admin.mutation(api.videos.remove, { videoId });
+  expect(await played('viewer')).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query('video_players').collect())).toEqual([]);
+});
+
+test('only a video of a game has players', async () => {
+  const { viewer, videoId } = await posted();
+  await expect(viewer.mutation(api.videos.suggest, { videoId, kind: 'player', value: ['anyone'] })).rejects.toThrow(
+    'Only a video of a game'
+  );
 });

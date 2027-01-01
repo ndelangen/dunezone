@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { SPOKEN_LANGUAGES } from './languages';
+
 /*
  * What the videos section means by its words, shared by the backend and the pages.
  * A video is a link to YouTube or Twitch that someone posted: the site stores what it is about, never the video itself.
@@ -8,27 +10,37 @@ import { z } from 'zod';
 export const VIDEO_CATEGORIES = ['teaching', 'analysis', 'announcement', 'play'] as const;
 export type VideoCategory = (typeof VIDEO_CATEGORIES)[number];
 
+/* The kind of video that has players: a game being played. */
+export const PLAYERS_CATEGORY: VideoCategory = 'play';
+
 export const VIDEO_SOURCES = ['youtube', 'twitch'] as const;
 export type VideoSource = (typeof VIDEO_SOURCES)[number];
 
-/* The six factions of the base game, the ones a viewer can tag a video with. */
-export const VIDEO_FACTIONS = ['Atreides', 'Bene Gesserit', 'Emperor', 'Fremen', 'Harkonnen', 'Spacing Guild'] as const;
+/*
+ * The names the starter list and the first posts tag factions and Rulesets with, and the address each one's page has on the site.
+ * A tag picked since then holds the id of the Faction or Ruleset itself.
+ */
+export const NAMED_VIDEO_FACTIONS: Readonly<Record<string, string>> = {
+  Atreides: 'house-atreides',
+  'Bene Gesserit': 'bene-gesserit',
+  Emperor: 'emperor',
+  Fremen: 'fremen',
+  Harkonnen: 'house-harkonnen',
+  'Spacing Guild': 'spacing-guild',
+};
+export const NAMED_VIDEO_RULESETS: Readonly<Record<string, string>> = {
+  GF9: 'gf9',
+  Dreamrules: 'dreamrules',
+  KISS: 'kiss',
+};
+/* The Ruleset tag for a video whose rules are not on the site. */
+export const OTHER_RULESET = 'Other';
 
-/* The Rulesets a video can be tagged with, by name. */
-export const VIDEO_RULESETS = ['GF9', 'Dreamrules', 'KISS'] as const;
+/* How many factions, Rulesets or players one post or one suggestion may name. */
+export const VIDEO_TAGS_MAX = 12;
 
-/* Spoken languages offered when posting or correcting; "Another language" keeps the list short without refusing anyone. */
-export const VIDEO_LANGUAGES = [
-  'English',
-  'German',
-  'French',
-  'Spanish',
-  'Italian',
-  'Polish',
-  'Dutch',
-  'Another language',
-] as const;
-type VideoLanguage = (typeof VIDEO_LANGUAGES)[number];
+/* Every language a video can be listed in; "Another language" refuses nobody whose language the list lacks. */
+export const VIDEO_LANGUAGES = [...SPOKEN_LANGUAGES, 'Another language'] as const;
 
 export const VIDEO_FLAG_REASONS = [
   'Not about Dune',
@@ -38,7 +50,7 @@ export const VIDEO_FLAG_REASONS = [
 ] as const;
 
 /* What a viewer may suggest about a video someone else posted. */
-export const VIDEO_SUGGESTION_KINDS = ['language', 'ruleset', 'faction'] as const;
+export const VIDEO_SUGGESTION_KINDS = ['language', 'ruleset', 'faction', 'player'] as const;
 export type VideoSuggestionKind = (typeof VIDEO_SUGGESTION_KINDS)[number];
 
 export const VIDEO_NOTE_MAX = 400;
@@ -47,13 +59,8 @@ export const VIDEO_TITLE_MAX = 200;
 const member = <T extends string>(values: readonly T[], value: string): value is T =>
   (values as readonly string[]).includes(value);
 
-/** Whether a suggested value is one the kind accepts. */
-export function isVideoSuggestionValue(kind: VideoSuggestionKind, value: string): boolean {
-  if (kind === 'language') {
-    return member(VIDEO_LANGUAGES, value);
-  }
-  return kind === 'ruleset' ? member(VIDEO_RULESETS, value) : member(VIDEO_FACTIONS, value);
-}
+/** Whether a video can be listed in this language. */
+export const isVideoLanguage = (value: string): boolean => member(VIDEO_LANGUAGES, value);
 
 export type VideoLink = Readonly<{ source: VideoSource; sourceId: string }>;
 
@@ -149,7 +156,7 @@ export const videoPostSchema = z.object({
   title: videoName,
   channel: videoName,
   summary: z.string().trim().max(VIDEO_NOTE_MAX, `Keep the summary under ${VIDEO_NOTE_MAX} characters.`),
-  language: z.string().refine((value) => member(VIDEO_LANGUAGES, value), 'Pick a language from the list.'),
+  language: z.string().refine(isVideoLanguage, 'Pick a language from the list.'),
   recordedOn: z.string().refine(isVideoDay, 'The recording date is not a date.').nullable(),
   minutes: z
     .number()
@@ -160,17 +167,13 @@ export const videoPostSchema = z.object({
     .nullable(),
 });
 
-/** A suggested detail: a kind, and a value from that kind's list. */
-export const videoSuggestionSchema = z
-  .object({ kind: z.enum(VIDEO_SUGGESTION_KINDS), value: z.string() })
-  .refine(({ kind, value }) => isVideoSuggestionValue(kind, value), 'Pick a value from the list.');
-
 /*
  * Everyday words that give a language away in a short title.
  * Letters with marks are folded off before matching, so "règles" and "regles" count the same.
  * Words two of these languages share ("de", "en", "la", "die") are left out of both.
  */
-const LANGUAGE_WORDS: Readonly<Record<Exclude<VideoLanguage, 'English' | 'Another language'>, readonly string[]>> = {
+type GuessedLanguage = 'German' | 'French' | 'Spanish' | 'Italian' | 'Polish' | 'Dutch';
+const LANGUAGE_WORDS: Readonly<Record<GuessedLanguage, readonly string[]>> = {
   German: [
     'der',
     'das',
@@ -309,7 +312,7 @@ const ENGLISH_WORDS = [
  * It counts the everyday words each language would use and names the clear winner, and says English when nothing stands out, since most Dune videos are.
  * It is only a guess: the poster sees it before posting, and any viewer can correct it afterwards.
  */
-export function guessVideoLanguage(text: string): VideoLanguage {
+export function guessVideoLanguage(text: string): string {
   const words = text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -318,9 +321,9 @@ export function guessVideoLanguage(text: string): VideoLanguage {
     .filter(Boolean);
   const count = (list: readonly string[]) => words.filter((word) => list.includes(word)).length;
   const english = count(ENGLISH_WORDS);
-  let best: VideoLanguage = 'English';
+  let best = 'English';
   let bestScore = 0;
-  for (const [language, list] of Object.entries(LANGUAGE_WORDS) as [VideoLanguage, readonly string[]][]) {
+  for (const [language, list] of Object.entries(LANGUAGE_WORDS)) {
     const score = count(list);
     if (score > bestScore) {
       best = language;

@@ -96,3 +96,45 @@ describe('the Faction a Nexus card’s link leads to (#2921)', () => {
     expect(await t.query(api.factionFamilies.nexusLink, { id: 'atreides' })).toBeNull();
   });
 });
+
+describe('the Factions a video may be tagged with', () => {
+  test('the base six come first and once, until something is searched', async () => {
+    const { t, stranger, settle } = await twoFactions();
+    for (const name of ['House Atreides', 'Ixians', 'Tleilaxu']) {
+      await stranger.mutation(api.factions.create, { data: { ...assetPublishingFaction, name }, group_id: null });
+    }
+    await settle();
+    const choices = async (q: string, cursor: string | null = null) =>
+      await t.query(api.factionFamilies.videoChoices, { q, paginationOpts: { numItems: 3, cursor } });
+    const first = await choices('');
+    expect(first.page.map(({ name }) => name)).toEqual(['House Atreides', 'Spacing Guild', 'Tleilaxu', 'Ixians']);
+    const rest = await choices('', first.continueCursor);
+    expect(rest.page.map(({ slug }) => slug)).toEqual(['atreides']);
+    expect((await choices('Ixians')).page.map(({ name }) => name)).toEqual(['Ixians']);
+  });
+
+  test('a tag follows its Faction, whether it holds the id or the name the first posts used', async () => {
+    const { t, owner, stranger } = await twoFactions();
+    const sourceId = 'teFtMnO17_s';
+    await owner.mutation(api.videos.post, {
+      link: `https://www.youtube.com/watch?v=${sourceId}`,
+      title: 'Dune',
+      channel: 'A channel',
+      category: 'play',
+      language: 'English',
+      recordedOn: null,
+      minutes: null,
+      rulesets: [],
+      factions: ['Spacing Guild', 'Fremen'],
+      summary: '',
+    });
+    const page = await t.query(api.videos.watch, { sourceId });
+    const guild = page!.video.factionTags[0];
+    expect(guild).toMatchObject({ name: 'Spacing Guild', token: { emblem: assetPublishingFaction.emblem } });
+    expect(page!.video.factionTags[1]).toEqual({ id: 'Fremen', name: 'Fremen', token: null });
+    /* The id and the name are one faction, so neither is suggested again. */
+    const suggestion = { videoId: page!.video.id, kind: 'faction' as const, value: [guild.id, 'Spacing Guild'] };
+    await stranger.mutation(api.videos.suggest, suggestion);
+    expect((await t.query(api.videos.watch, { sourceId }))?.suggested).toEqual([]);
+  });
+});

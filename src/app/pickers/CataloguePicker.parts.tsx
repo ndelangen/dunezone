@@ -1,13 +1,13 @@
-import { Box, Combobox, Group } from '@mantine/core';
+import { Box } from '@mantine/core';
 import { nameWithVariant } from '@shared/factions/variantName';
-import { TitledLine } from '@ui/content/TitledLine';
-import { Check } from 'lucide-react';
+import { QualifiedName } from '@ui/content/QualifiedName';
+import type { SearchListRow } from '@ui/control/SearchList';
 
 import type { CatalogueChoice } from '@db/cataloguePicker';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
-import { Token } from '@game/assets/faction/token/Token';
 
 import type { CataloguePickerProps } from './CataloguePicker';
+import { PickerToken } from './PickerToken';
 
 function catalogueChoiceCopy(choice: CatalogueChoice): { name: string; variant?: string; context: string } {
   if (choice.kind === 'faction') {
@@ -18,9 +18,7 @@ function catalogueChoiceCopy(choice: CatalogueChoice): { name: string; variant?:
 
 function CataloguePickerPreview({ choice }: { choice: CatalogueChoice }) {
   return choice.kind === 'faction' ? (
-    <Box w={32} h={32}>
-      <Token emblem={choice.faction.data.emblem} background={choice.faction.data.background} />
-    </Box>
+    <PickerToken emblem={choice.faction.data.emblem} background={choice.faction.data.background} />
   ) : (
     <AssetFace
       href={choice.asset.previewHref}
@@ -31,33 +29,32 @@ function CataloguePickerPreview({ choice }: { choice: CatalogueChoice }) {
   );
 }
 
-export function CataloguePickerOption({
-  choice,
-  selectedIds,
-  pending,
-}: CataloguePickerProps & { choice: CatalogueChoice }) {
+function choiceState(selected: boolean, pending = false): SearchListRow['state'] {
+  if (selected) {
+    return 'settled';
+  }
+  return pending ? 'out' : undefined;
+}
+
+/** One thing in the catalogue's list: its face and name, and what tells it from another; ticked once it is a reference. */
+export function cataloguePickerRow(
+  choice: CatalogueChoice,
+  { selectedIds, pending }: Pick<CataloguePickerProps, 'selectedIds' | 'pending'>
+): SearchListRow {
   const selected = choice.selected ?? (selectedIds?.includes(choice.id) || false);
   const { name, variant, context } = catalogueChoiceCopy(choice);
   const full = nameWithVariant(name, variant);
-  return (
-    <Combobox.Option
-      value={JSON.stringify({ kind: choice.kind, id: choice.id })}
-      disabled={selected || pending}
-      aria-label={selected ? `${full}, already selected` : full}
-    >
-      <Group gap="sm" wrap="nowrap">
-        <TitledLine
-          media={
-            <Box w={36} miw={36} h={42} style={{ display: 'grid', placeItems: 'center' }}>
-              <CataloguePickerPreview choice={choice} />
-            </Box>
-          }
-          title={name}
-          qualifier={variant}
-          detail={context}
-        />
-        {selected ? <Check size={16} aria-hidden /> : null}
-      </Group>
-    </Combobox.Option>
-  );
+  return {
+    id: choice.id,
+    name: <QualifiedName name={name} qualifier={variant} />,
+    label: selected ? `${full}, already selected` : full,
+    note: context,
+    figure: (
+      <Box aria-hidden w={36} miw={36} h={42} style={{ display: 'grid', placeItems: 'center' }}>
+        <CataloguePickerPreview choice={choice} />
+      </Box>
+    ),
+    wraps: variant !== undefined,
+    state: choiceState(selected, pending),
+  };
 }

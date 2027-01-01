@@ -1,7 +1,7 @@
 import { slugify } from '../../src/shared/slugify';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { recordFormerSlug } from './formerSlugs';
+import { formerRecord, recordFormerSlug } from './formerSlugs';
 import { allocateCounterSlug } from './slugCounters';
 
 /*
@@ -22,6 +22,18 @@ export async function familyAt(ctx: Reader, slug: string) {
     .query('faction_families')
     .withIndex('by_slug', (q) => q.eq('slug', slug))
     .first();
+}
+
+/** The faction a rename moved away from this address; one merged away still leads on, to the one it joined. */
+export async function formerFamilyAt(ctx: Reader, slug: string) {
+  return await formerRecord(
+    ctx,
+    'faction_families',
+    'faction_family',
+    '',
+    slug,
+    (family) => !family.is_deleted || !!family.merged_into
+  );
 }
 
 /**

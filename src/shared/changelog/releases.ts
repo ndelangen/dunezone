@@ -56,8 +56,23 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2027-01-01',
-    title: 'Tidier video lists and six new TTS colors',
+    title: 'Video channels, players and new TTS colors',
     changes: [
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'Name the people who play in a video of a game; it then shows on their profile.',
+      },
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'People to subscribe to: the YouTube and Twitch channels that make videos about Dune, and a way to add one.',
+      },
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'Tag a video with any faction or Ruleset on the site, several at once, and pick its language from a hundred.',
+      },
       {
         kind: 'new',
         area: 'Tools',

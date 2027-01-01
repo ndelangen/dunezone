@@ -5,7 +5,7 @@ import type { BattleDialing } from '@shared/rulesets/battleDialing';
 import { rulesetCoverThumbUrl } from '@shared/rulesets/cover';
 import { rulesetInputSchema } from '@shared/rulesets/validation';
 import type { RulesetInput } from '@shared/rulesets/validation';
-import { useAction, useQuery } from 'convex/react';
+import { useAction, usePaginatedQuery, useQuery } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 
@@ -457,4 +457,13 @@ export function useDeleteRuleset() {
 export function useRulesetsOwnedForGroupAssign() {
   const liveData = useQuery(api.rulesets.listOwnedForGroupAssign, {});
   return toLiveQueryResult(liveData);
+}
+
+/* Enough to show every ruleset at once today; the rest come as the reader scrolls or searches. */
+const RULESET_CHOICES_PAGE = 50;
+
+/** The live rulesets for a picker, by name or what a search finds, a page at a time. */
+export function useRulesetChoices(q: string) {
+  const query = usePaginatedQuery(api.rulesets.choices, { q }, { initialNumItems: RULESET_CHOICES_PAGE });
+  return { ...query, loadMore: () => query.loadMore(RULESET_CHOICES_PAGE) };
 }
