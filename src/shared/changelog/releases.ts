@@ -56,8 +56,13 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2027-01-01',
-    title: 'Tidier video lists',
+    title: 'Tidier video lists and six new TTS colors',
     changes: [
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'You can now choose Navy, Pine, Mint, Tan, Sky and Plum for your faction in Tabletop Simulator.',
+      },
       {
         kind: 'fixed',
         area: 'Site',
