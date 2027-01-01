@@ -84,6 +84,11 @@ export const RELEASES: Release[] = [
         text: 'The order and language menus on the video pages no longer have doubled borders.',
       },
       { kind: 'improved', area: 'Site', text: 'Videos are listed by recording date, the most recent first.' },
+      {
+        kind: 'new',
+        area: 'Site',
+        text: "A Ruleset's page shows the videos that teach it, in a row you can scroll.",
+      },
     ],
   },
   {

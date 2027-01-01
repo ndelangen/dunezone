@@ -1,5 +1,5 @@
 /* oxlint-disable-next-line no-restricted-imports -- The edition number is printed on the cover thumbnail, not a status. */
-import { Badge, Box, Menu, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
+import { Anchor, Badge, Box, Menu, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { parseFaqCatalogueSearch } from '@shared/faq/catalogueSearch';
 import { FAQ_TAG_VALUES } from '@shared/faq/tags';
 import type { FaqTag } from '@shared/faq/tags';
@@ -32,6 +32,7 @@ import { FaqList } from '@ui/list/FaqList';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
 import {
+  ArrowRight,
   EllipsisVertical,
   FileDown,
   FileText,
@@ -44,6 +45,7 @@ import {
   Search,
   UserRoundMinus,
   UsersRound,
+  Video,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -52,6 +54,7 @@ import { useCurrentProfile } from '@db/profiles';
 import { useRetryRulebookFirstPagePreview } from '@db/rulebooks';
 import type { RulebookListEntry } from '@db/rulebooks';
 import { loadRulesetDetailPage, useDeleteRuleset, useRulesetDetailPage, useSetRulesetGroup } from '@db/rulesets';
+import type { RulesetDetailPublicPage } from '@db/rulesets';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { resolveRouteNotice } from '@app/routes/routeNotices';
@@ -59,6 +62,7 @@ import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
+import { VideoShelf } from '@app/widgets/video/VideoShelf';
 
 import { rulesetFaqStats } from './faqStats';
 import styles from './index.module.css';
@@ -223,6 +227,29 @@ function RulesetRulebooks({
           })}
         </Box>
       )}
+    </Section>
+  );
+}
+
+/** The videos that teach this ruleset, latest recording first; a ruleset nobody has taught on video has no such section. */
+function RulesetTeachings({ videos }: { videos: RulesetDetailPublicPage['teachings'] }) {
+  return videos.length === 0 ? null : (
+    <Section
+      id="teachings"
+      title="Learn it on video"
+      icon={<Video size={20} aria-hidden />}
+      help="Videos that teach these rules, the latest recording first."
+      action={
+        <Anchor
+          renderRoot={(props) => <Link {...props} to="/videos" search={{ category: 'teaching' }} />}
+          fw={700}
+          size="sm"
+        >
+          All teaching videos <ArrowRight size={14} aria-hidden />
+        </Anchor>
+      }
+    >
+      <VideoShelf label="Learn it on video" videos={videos} />
     </Section>
   );
 }
@@ -626,62 +653,65 @@ function RulesetDetailPage() {
         </Toolbar>
       </PageLayout.Toolbar>
       <PageLayout.Content>
-        <ColumnsWithRailLayout>
-          <ColumnsWithRailLayout.Primary>
-            <Stack gap="xl">
-              {routeNotice ? (
-                <Notice tone={routeNotice.tone} title={routeNotice.title} live onDismiss={dismissRouteNotice}>
-                  {routeNotice.message}
-                </Notice>
-              ) : null}
-              <ActionError subject="The change" verb="save" error={mutationError} />
+        <Stack gap="xl">
+          <ColumnsWithRailLayout>
+            <ColumnsWithRailLayout.Primary>
+              <Stack gap="xl">
+                {routeNotice ? (
+                  <Notice tone={routeNotice.tone} title={routeNotice.title} live onDismiss={dismissRouteNotice}>
+                    {routeNotice.message}
+                  </Notice>
+                ) : null}
+                <ActionError subject="The change" verb="save" error={mutationError} />
 
-              <Section id="overview" icon={<TopicIcon topic="about" size={20} />} title="About this ruleset">
-                {r.about.trim() ? (
-                  <Surface padding="lg">
-                    <FormattedTextSource source={r.about} />
-                  </Surface>
+                <Section id="overview" icon={<TopicIcon topic="about" size={20} />} title="About this ruleset">
+                  {r.about.trim() ? (
+                    <Surface padding="lg">
+                      <FormattedTextSource source={r.about} />
+                    </Surface>
+                  ) : (
+                    <EmptyNote>Nothing written about this yet.</EmptyNote>
+                  )}
+                </Section>
+
+                <RulesetRulebooks
+                  rulebooks={page.rulebooks}
+                  rulesetSlug={r.slug}
+                  canEdit={viewerAccess.capabilities.edit}
+                />
+
+                <RulesetBoard board={page.board} />
+              </Stack>
+            </ColumnsWithRailLayout.Primary>
+
+            <ColumnsWithRailLayout.Secondary>
+              <RulesetFaqPreview rulesetSlug={r.slug} items={page.faqPreview} questionCount={faqCount} />
+            </ColumnsWithRailLayout.Secondary>
+
+            <ColumnsWithRailLayout.Rail>
+              <Section id="factions" icon={<Layers3 size={20} aria-hidden />} title="Factions">
+                {factionCount > 0 ? (
+                  <Stack gap="md">
+                    {page.factionPreview.map((faction) => (
+                      <FactionCard key={faction._id} faction={faction} />
+                    ))}
+                    {factionCount > page.factionPreview.length ? (
+                      <LabeledAction
+                        icon={<TopicIcon topic="factions" size={16} />}
+                        renderRoot={(props) => <Link {...props} to="/factions" search={{ ruleset: r.slug }} />}
+                      >
+                        {`All ${factionCount} factions`}
+                      </LabeledAction>
+                    ) : null}
+                  </Stack>
                 ) : (
-                  <EmptyNote>Nothing written about this yet.</EmptyNote>
+                  <EmptyNote>No factions have been added to this ruleset yet.</EmptyNote>
                 )}
               </Section>
-
-              <RulesetRulebooks
-                rulebooks={page.rulebooks}
-                rulesetSlug={r.slug}
-                canEdit={viewerAccess.capabilities.edit}
-              />
-
-              <RulesetBoard board={page.board} />
-            </Stack>
-          </ColumnsWithRailLayout.Primary>
-
-          <ColumnsWithRailLayout.Secondary>
-            <RulesetFaqPreview rulesetSlug={r.slug} items={page.faqPreview} questionCount={faqCount} />
-          </ColumnsWithRailLayout.Secondary>
-
-          <ColumnsWithRailLayout.Rail>
-            <Section id="factions" icon={<Layers3 size={20} aria-hidden />} title="Factions">
-              {factionCount > 0 ? (
-                <Stack gap="md">
-                  {page.factionPreview.map((faction) => (
-                    <FactionCard key={faction._id} faction={faction} />
-                  ))}
-                  {factionCount > page.factionPreview.length ? (
-                    <LabeledAction
-                      icon={<TopicIcon topic="factions" size={16} />}
-                      renderRoot={(props) => <Link {...props} to="/factions" search={{ ruleset: r.slug }} />}
-                    >
-                      {`All ${factionCount} factions`}
-                    </LabeledAction>
-                  ) : null}
-                </Stack>
-              ) : (
-                <EmptyNote>No factions have been added to this ruleset yet.</EmptyNote>
-              )}
-            </Section>
-          </ColumnsWithRailLayout.Rail>
-        </ColumnsWithRailLayout>
+            </ColumnsWithRailLayout.Rail>
+          </ColumnsWithRailLayout>
+          <RulesetTeachings videos={page.teachings} />
+        </Stack>
       </PageLayout.Content>
     </PageLayout>
   );

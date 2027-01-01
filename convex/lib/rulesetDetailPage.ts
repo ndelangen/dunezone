@@ -12,6 +12,7 @@ import { profileSummary } from './profileSummary';
 import { listPublishedRulebookNames, listRulesetRulebooks } from './rulebookList';
 import { RULESET_FACTION_LIMIT, rulesetFactionLinksByCreation } from './rulesetFactionLinks';
 import { readRulesetAssetSlots } from './rulesetSlots';
+import { loadRulesetTeachings } from './rulesetVideos';
 
 export { RULESET_FACTION_LIMIT };
 /** Factions the ruleset page shows; "All N factions" opens the catalogue filtered to the ruleset for the rest. */
@@ -151,6 +152,7 @@ export async function loadRulesetPublicDetailPageBySlug(ctx: QueryCtx, slug: str
     assetSlots: slots.map(({ slot, asset }) => ({ slot, asset })),
     board: rulesetBoardFace(slots),
     rulebooks: await listRulesetRulebooks(ctx, row._id),
+    teachings: await loadRulesetTeachings(ctx, row._id),
   };
 }
 
