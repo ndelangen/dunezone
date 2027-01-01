@@ -624,11 +624,25 @@ describe('production TTS starter check', () => {
     { Hands: { Enable: false } },
     { LuaScript: script + ' local texture = "file:///cache/t.png"' },
     { LuaScript: script + ' local texture = "C:\\\\Games\\\\t.png"' },
+    { LuaScript: `local api = "https://example.test${api}"` },
+    { LuaScript: `local site = "${APPLICATION_ORIGIN}"` },
   ])('refuses a saved game or local preview', async (fields) => {
     const { fetcher, starter, verify } = responses();
     Object.assign(starter, fields);
     await expect(verify()).rejects.toThrow('TTS');
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test('accepts a starter that joins the site and the API path at run time', async () => {
+    const { fetcher, starter, verify } = responses();
+    starter.LuaScript = `local site = "${APPLICATION_ORIGIN}"\nlocal api = site .. "${api}"\nlocal label = "Seats:\\n"`;
+    const bytes = await jpeg();
+    fetcher
+      .mockResolvedValueOnce(pngResponse())
+      .mockResolvedValueOnce(jpegResponse(bytes))
+      .mockResolvedValueOnce(fileKit(own, filePath(bytes)))
+      .mockResolvedValueOnce(jpegResponse(bytes));
+    await expect(verify()).resolves.toBe(imagePath(own.id, 'jpg'));
   });
 
   test('requires an attachment and a bounded OBJ with faces', async () => {
