@@ -143,7 +143,11 @@ export function createTestSession(
     return current;
   }
 
+  /* Loads a save. On a reload the old script's pending waits and requests never come back, as in TTS. */
   function load(saved = '') {
+    if (current) {
+      table.discardCallbacks();
+    }
     start();
     g.onLoad(saved);
     table.flush();
