@@ -23,7 +23,7 @@ const colors = {
   polar: rendererColors.white,
 };
 const hex = '0123456789abcdef';
-export type Skin = { front: string; shading?: string };
+export type Skin = { front: string; shading?: string } | { shading: string; front?: undefined };
 export type Territory = { type: keyof typeof colors; name: string; model: string; x: number; z: number };
 type Mesh = { MeshURL: string };
 

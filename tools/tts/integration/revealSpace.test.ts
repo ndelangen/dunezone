@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { createWheelPair, frozenPiece } from './wheelPair';
 import type { WheelPair } from './wheelPair';
 import { createWheelTable, editable } from './wheels';
@@ -272,7 +273,7 @@ describe('a battle reveal', () => {
     for (const card of cards) {
       expectRevealedCard(card, fanned);
     }
-    t.Wheel().settleBattle(t.play());
+    t.Wheel().settleBattle(playState(t.play()));
     t.s.flush();
     for (const card of cards) {
       expect(card.getLock()).toBeFalsy();

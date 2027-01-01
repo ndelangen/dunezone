@@ -1,5 +1,5 @@
 /* Ported from test-alliance-returns.py: when a stand returns home, changes partners or snaps to a plate. */
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createAllianceTable } from './alliances';
 import type { AllianceTable } from './alliances';
@@ -242,9 +242,10 @@ test('a reload restarts the return for a stand that was dropped', () => {
   const stand = s.find('dz:alliance:1');
   s.dropOn(stand, s.find('dz:map'), 'White', 300);
   const saved = s.save();
-  /* Cancel the old session's queued callback. */
-  g.onObjectPickUp('White', stand);
+  const stale = vi.fn();
+  g.Wait.frames(stale, 1);
   a.reload(saved);
+  expect(stale).not.toHaveBeenCalled();
   expect(stand.getPosition().x).toBeCloseTo(s.find('dz:alliancePlate:1').getPosition().x, 7);
   expect(Object.keys(a.state().returning ?? {})).toEqual([]);
 });

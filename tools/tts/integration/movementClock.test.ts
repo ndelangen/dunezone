@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { isEmpty } from './auction';
 import type { Data, FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';
 
@@ -17,7 +18,7 @@ beforeEach(() => {
     symbol: '/vector/icon/shipment_disc.svg',
   });
   (t.play.order as Data[]).forEach((_, i) => t.tile(`dz:faction:${i + 1}`, 1, 0, 0));
-  t.modules().Ring.start(t.play);
+  t.modules().Ring.start(playState(t.play));
   t.step(2);
   coin = t.s.find('dz:phase:3');
 });

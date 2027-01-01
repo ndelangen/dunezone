@@ -196,14 +196,18 @@ export function createDraftControls(
     item.object.interactable = true;
   }
 
+  function parkArrow(item: Item) {
+    if (!item.parked) {
+      motion.park(item.object);
+      item.parked = true;
+    }
+  }
+
   function arrows({ arrowX, arrowZ }: Plan<Family>, single?: Family) {
     for (const key of ['prev', 'next']) {
       const item = objects[key];
       if (arrowX === undefined || arrowZ === undefined) {
-        if (!item.parked) {
-          motion.park(item.object);
-        }
-        item.parked = true;
+        parkArrow(item);
       } else {
         placeArrow(item, key === 'prev' ? -arrowX : arrowX, arrowZ);
         item.object.setName((key === 'prev' ? 'Previous ' : 'Next ') + (single ? 'variant' : 'page'));

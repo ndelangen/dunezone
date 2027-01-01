@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { clickControl, expectControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createOpeningTable } from './openingCards';
 import type { OpeningTable } from './openingCards';
 
@@ -45,12 +46,14 @@ function medallion() {
     symbol: '/vector/icon/shipment_disc.svg',
     ready: true,
   };
-  t.s.modules().Opening.start(play);
+  t.s.modules().Opening.start(playState(play));
   t.s.flush();
 }
 
-function gesture(flip: boolean, color = 'White') {
-  t.s.modules().Opening.rotate(t.s.find('dz:setup:coin'), flip, false, t.play, color, flip ? 0 : 15, 0);
+function gesture(flip: boolean, color: PlayerColor = 'White') {
+  t.s
+    .modules()
+    .Opening.rotate(tableObject(t.s.find('dz:setup:coin')), flip, false, playState(t.play), color, flip ? 0 : 15, 0);
 }
 
 function startTable(treachery = 3, fate?: number) {

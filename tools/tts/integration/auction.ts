@@ -31,10 +31,6 @@ export function bidOptionButton(xml: string | undefined, label: string, color = 
   return undefined;
 }
 
-function attribute(attrs: string, name: string) {
-  return new RegExp(`${name}="([^"]*)"`).exec(attrs)?.[1];
-}
-
 export type AuctionPlay = Data;
 
 export type AuctionTable = ReturnType<typeof createAuctionTable>;
@@ -104,17 +100,12 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
   }
 
   function bidButton(label: string) {
-    for (const piece of s.objects()) {
-      if (piece.getGMNotes() !== 'dz:auction:face') {
-        continue;
-      }
-      for (const [, attrs, value] of (piece.xml ?? '').matchAll(/<Text ([^>]*)>([^<]*)<\/Text>/g)) {
-        if (value === label && attrs.includes('onClick="Global/bidChoice"')) {
-          return attribute(attrs, 'id');
-        }
-      }
-    }
-    return undefined;
+    const face = s.objects().find((piece) => piece.getGMNotes() === 'dz:auction:face');
+    return (
+      [...parseXml(face?.xml).querySelectorAll('Text[onClick="Global/bidChoice"]')]
+        .find((button) => button.textContent === label)
+        ?.getAttribute('id') ?? undefined
+    );
   }
 
   function bidClick(label: string, color = 'White', frames?: number) {
@@ -128,35 +119,25 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
 
   function clickOpener(name: string, color = 'White') {
     const face = s.find('dz:auction:face');
-    for (const [, attrs] of (face.xml as string).matchAll(/<[A-Za-z]+ ([^>]+)>/g)) {
-      if (attribute(attrs, 'tooltip') === 'Start bid at ' + name) {
-        const id = attribute(attrs, 'id');
-        if (!id) {
-          return false;
-        }
-        decks.choose(play, color, id);
-        s.flush();
-        return true;
-      }
+    const button = [...parseXml(face.xml).querySelectorAll('[tooltip]')].find(
+      (node) => node.getAttribute('tooltip') === 'Start bid at ' + name
+    );
+    const id = button?.getAttribute('id');
+    if (!id) {
+      return false;
     }
-    return false;
+    decks.choose(play, color, id);
+    s.flush();
+    return true;
   }
 
   function payButton(label: string) {
-    const xml = s.ui.xml ?? '';
-    for (const [, attrs] of xml.matchAll(/<Button ([^>]*)>/g)) {
-      if (attribute(attrs, 'tooltip') === label) {
-        return attribute(attrs, 'id');
-      }
-    }
-    for (const [, attrs, value] of xml.matchAll(/<Button ([^>]*)>([^<]*)<\/Button>/g)) {
-      if (value === label && attrs.includes('onClick="bidChoice"')) {
-        return attribute(attrs, 'id');
-      }
-    }
-    return undefined;
+    const buttons = [...parseXml(s.ui.xml).querySelectorAll('Button')];
+    const target =
+      buttons.find((b) => b.getAttribute('tooltip') === label) ??
+      buttons.find((b) => b.getAttribute('onClick') === 'bidChoice' && b.textContent === label);
+    return target?.getAttribute('id') ?? undefined;
   }
-
   function payBid(label: string, color = 'White', frames?: number) {
     if (!bidClick('Pay', color, 0)) {
       return false;
@@ -213,9 +194,10 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
   }
 
   function win(color: string, amount = 3) {
-    const other = color === 'White' ? 'Red' : 'White';
+    const seat = color === 'White' ? 1 : 2;
+    const other = seat === 1 ? 'Red' : 'White';
     const before = calls.length;
-    if (play.bidder.turn !== (color === 'White' ? 1 : 2)) {
+    if (play.bidder.turn !== seat) {
       finishBid(other);
     }
     if (!setBid(color, amount)) {
@@ -225,7 +207,10 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
     if (play.bidder.turn) {
       finishBid(other);
     }
-    if (play.bidder.turn || play.bidder.amount !== amount || calls.length !== before) {
+    if (calls.length !== before) {
+      throw new Error('The card was dealt before payment.');
+    }
+    if (play.bidder.turn || play.bidder.amount !== amount) {
       throw new Error(`${color} did not win the lot for ${amount}.`);
     }
   }
@@ -284,8 +269,9 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
     auction: { limits: { White: 2, Red: 3 } },
   });
 
-  function start() {
+  function start(between?: () => void) {
     const session = s.start();
+    between?.();
     session.session.seats = [...script.seats] as typeof session.session.seats;
     session.session.state.play = saved ? JSON.parse(saved) : (initial ?? defaultPlay)();
     play = session.session.state.play as AuctionPlay;
@@ -340,9 +326,7 @@ export function createAuctionTable(initial?: () => AuctionPlay) {
   /* `between` runs after the old callbacks are gone and before the new session starts. */
   function reload(between?: () => void) {
     saved = s.save();
-    s.discardCallbacks();
-    between?.();
-    start();
+    start(between);
   }
 
   const lot = card(-19.03);

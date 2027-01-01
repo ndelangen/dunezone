@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
+import { playState } from './fixtures';
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';
 
@@ -40,7 +41,7 @@ beforeEach(() => {
   phase('spice-collection', 'Spice collection');
   phase('mentat-pause', 'Mentat pause');
   (play.order as Data[]).forEach((_, i) => t.tile(`dz:faction:${i + 1}`, 1, 0, 0));
-  t.modules().Ring.start(play);
+  t.modules().Ring.start(playState(play));
   t.step(10 * play.phases.length - 1);
   original = phases();
 });

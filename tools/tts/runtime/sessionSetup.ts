@@ -245,7 +245,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
         }
         showBoard(state, selected, supplement, saved);
       },
-      !saved && !supplement
+      supplement ? 'supplement' : saved ? undefined : 'draft'
     );
   }
 
@@ -292,7 +292,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
         return;
       }
       if (UI.loading) {
-        printToAll(welcome.permission.split('\n').join(' '));
+        printToAll(welcome.permission.replaceAll('\n', ' '));
       }
       get('catalogue', received, undefined, observe);
     }, 2);

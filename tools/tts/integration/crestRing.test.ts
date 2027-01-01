@@ -4,6 +4,7 @@ import { afterEach, expect, test } from 'vite-plus/test';
 import { createCrestRing, dealCrestRing, dist, spot } from './crestRing';
 import type { CrestRingTable } from './crestRing';
 import type { Data } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { staticUrl } from './session';
 
 let t: CrestRingTable | undefined;
@@ -43,7 +44,7 @@ test.each(Array.from({ length: 15 }, (_, i) => i + 2))('spacing and storm cleara
     expect(16.5 - p.getScale().x).toBeGreaterThan(15.16);
     expect(16.5 + p.getScale().x).toBeLessThan(17.84);
     r.play().storm = sector;
-    r.modules().Storm.start(r.map(), r.play());
+    r.modules().Storm.start(tableObject(r.map()), playState(r.play()));
     const marker = r.s.find('Storm').getPosition();
     expect(dist(spot(sector), xz(marker))).toBeGreaterThan(p.getScale().x + 0.5);
   }
@@ -54,7 +55,7 @@ test('a reset turns a crest face up even without a sector', () => {
   const crest = r.crest(1);
   crest.setRotation(at(0, 60, 180));
   expect(crest.is_face_down).toBe(true);
-  r.modules().Ring.home(crest, r.play(), 1, undefined, false);
+  r.modules().Ring.home(tableObject(crest), playState(r.play()), 1, undefined, false);
   r.s.flush();
   expect(crest.is_face_down).toBe(false);
   expect(crest.getRotation().y).toBe(60);
@@ -83,13 +84,13 @@ test('the storm shares a sector and lifts over crests', () => {
   r.move(5.3, 17.75);
   r.expectCrest(1, 5);
   marker.held_by_color = 'White';
-  expect(Storm.place(r.play(), 3)).toBeFalsy();
+  expect(Storm.place(playState(r.play()), 3)).toBeFalsy();
   marker.held_by_color = undefined;
-  expect(Storm.place(r.play(), 3)).toBe(true);
+  expect(Storm.place(playState(r.play()), 3)).toBe(true);
   r.s.flush();
   expect(Ring.sectorAt(marker.getPosition())).toBe(3);
-  expect(Storm.advance(r.play(), 18)).toBe(true);
-  expect(Storm.place(r.play(), 5)).toBeFalsy();
+  expect(Storm.advance(playState(r.play()), 18)).toBe(true);
+  expect(Storm.place(playState(r.play()), 5)).toBeFalsy();
   const crests = (r.play().ring as number[]).map((index) => spot(index));
   let crossed = false;
   for (let i = 0; i < 160; i += 1) {
@@ -250,7 +251,7 @@ test('both swap sites must be free and the other crest available', () => {
   r.expectCrest(1, 4);
   expect(other.getPosition().y).toBe(3);
   other.held_by_color = undefined;
-  r.modules().Ring.home(other, r.play(), 2);
+  r.modules().Ring.home(tableObject(other), playState(r.play()), 2);
   for (const sector of [1, 4]) {
     const block = r.block(...spot(sector));
     r.move(1.3);
@@ -297,7 +298,7 @@ test('crests wait for a slow rail even after the flight deadline', () => {
   const frame = r.s.find('dz:inlay:rim');
   const original = frame.getBoundsNormalized;
   frame.getBoundsNormalized = () => ({ center: { y: -0.5 }, size: { y: 1 } });
-  r.modules().Ring.start(r.play());
+  r.modules().Ring.start(playState(r.play()));
   r.s.flush(16 * 60);
   expect(r.crest(1).getLock()).toBe(true);
   expect(r.crest(1).interactable).toBeFalsy();
@@ -312,7 +313,7 @@ test('a missing support cannot trap crests below the rail', () => {
   const frame = r.s.find('dz:inlay:rim');
   frame.loading_custom = true;
   r.g.Time = { time: 0 };
-  r.modules().Ring.start(r.play());
+  r.modules().Ring.start(playState(r.play()));
   r.s.flush(4);
   expect(r.crest(1).getLock()).toBe(true);
   r.g.Time.time = 61;

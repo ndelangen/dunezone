@@ -1,11 +1,11 @@
 import { cleanName } from './label';
 
 export function xmlLabel(value: string) {
-  return cleanName(value, 'preserve').split('&').join('&amp;');
+  return cleanName(value, 'preserve').replaceAll('&', '&amp;');
 }
 
 export function bidHint(value: string) {
-  return xmlLabel(value).split('"').join('&quot;');
+  return xmlLabel(value).replaceAll('"', '&quot;');
 }
 
 /* A transparent outer panel catches clicks. History leaves the dial free for bidding. */

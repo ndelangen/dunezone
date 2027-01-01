@@ -1,7 +1,9 @@
 /* Ported from test-leader-skills.py: published deck member types place leader skills during Traitors. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import type { Opening } from '../runtime/openingState';
 import type { Data, FakeObject } from './fakeTable';
+import { tableObject } from './fixtures';
 import { setupData } from './setupFixtures';
 import { createSuppliesTable } from './supplies';
 import type { SuppliesTable } from './supplies';
@@ -23,7 +25,7 @@ afterEach(() => {
 });
 
 const m = () => t.s.modules();
-const isSkill = (data: Data) => m().Extras.isSkill(data) as boolean;
+const isSkill = (data: Data) => m().Extras.isSkill(data as GObjectData);
 const findCase = () => m().SharedCase.find() as FakeObject;
 const find = (tag: string) => t.s.find(tag);
 const turnCoin = () => t.s.turn(find('dz:setup:coin'), 15);
@@ -357,14 +359,14 @@ test('the shared case excludes faction extras and a tall layout clears two rows'
   begin(true);
   const personal = find('dz:items:1');
   expect(personal).toBeDefined();
-  expect(m().SharedCase.shared(personal)).toBeFalsy();
-  expect(m().SharedCase.shared(bag)).toBeTruthy();
+  expect(m().SharedCase.shared(tableObject(personal))).toBeFalsy();
+  expect(m().SharedCase.shared(tableObject(bag))).toBeTruthy();
   expect(findCase().getGUID()).toBe(bag.getGUID());
   const opening: Data = { players: [], steps: [{ kind: 'traitors' }], index: 1 };
   for (let seat = 1; seat <= 9; seat += 1) {
     opening.players[seat - 1] = { seat };
   }
-  m().Extras.reveal({ opening });
+  m().Extras.reveal({ opening: opening as Opening });
   expect(opening.skillBeside).toBe(true);
   t.s.flush();
   const [pack] = skills() as [FakeObject];

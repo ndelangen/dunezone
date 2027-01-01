@@ -18,8 +18,8 @@ afterEach(() => {
   delete s.game.host;
 });
 
-function toggle(color = 'White') {
-  s.globalMenu['Toggle TTS turns']!(color as never, [0, 0, 0] as never);
+function toggle(color: PlayerColor = 'White') {
+  s.globalMenu['Toggle TTS turns']!(color, { x: 0, y: 0, z: 0 } as Vector);
 }
 
 test('one player can toggle TTS turns and another can toggle them back', () => {

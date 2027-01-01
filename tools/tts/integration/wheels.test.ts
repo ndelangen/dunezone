@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createWheelTable, editable, frozenPiece, shows } from './wheels';
 import type { WheelTable } from './wheels';
 
@@ -33,7 +34,7 @@ test('a seal freezes the private plan through a reload', () => {
   expect(frozenPiece(wc) && frozenPiece(wl) && !nickname(w).includes('6')).toBe(true);
   number(w, 'White', 9);
   number(troops, 'White', 5);
-  expect(t.Wheel().tryRotate(w, 0, 0, t.play(), 'White', 15, 0)).toBeFalsy();
+  expect(t.Wheel().tryRotate(tableObject(w), 0, 0, playState(t.play()), 'White', 15, 0)).toBeFalsy();
   expect(wheels().White.value).toBe(6);
   expect(wheels().White.counts).toBeFalsy();
   expect(flipWheel(r, 'White')).toBe(false);
@@ -78,7 +79,7 @@ test('helpers can withdraw or reset a public wheel without exposing a draft', ()
   expect(wheels().White.revealed && wheels().Red.revealed).toBeTruthy();
   const [leader, p] = [find('dz:leader:1'), w.getPosition()];
   leader.setPosition(at(p.x, p.y + 1, p.z));
-  expect(t.Wheel().drop(leader, t.play(), 'Red')).toBeTruthy();
+  expect(t.Wheel().drop(tableObject(leader), playState(t.play()), 'Red')).toBeTruthy();
   t.s.flush();
   expect(leader.getPosition().x).toBeCloseTo(p.x + 0.88, 3);
   w.zones = [t.shields.White];
@@ -162,7 +163,7 @@ test('a withdrawal and changed physical pieces', () => {
   expect(wc.interactable && shows(w, 'visibility="White"')).toBe(true);
   expect(flipWheel(w, 'White')).toBe(true);
   r.setPosition(at(5, 1, 0));
-  t.Wheel().drop(r, t.play(), 'Red');
+  t.Wheel().drop(tableObject(r), playState(t.play()), 'Red');
   expect(wc.interactable).toBe(true);
   expect(wheels().White.seal).toBeFalsy();
   expect(w.getRotation().z).toBe(0);

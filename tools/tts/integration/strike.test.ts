@@ -11,6 +11,47 @@ type Point = [number, number, number];
 let s: TestSession;
 let strike: Data;
 
+function collider(t: Data) {
+  const c: Data = { enabled: true };
+  c.set = (key: string, value: unknown) => {
+    if (key === 'enabled' && value === false && c.enabled && !(t.posY < 0)) {
+      throw new Error('pointer was already above the table when collisions were disabled');
+    }
+    c[key] = value;
+  };
+  return c;
+}
+function configurePointer(o: FakeObject) {
+  const t = o.data.Transform;
+  if (!(t.posY < 0)) {
+    throw new Error('pointer spawned above the table');
+  }
+  o.colliders = [collider(t), collider(t)];
+  o.getComponentsInChildren = (kind: string) => {
+    if (kind !== 'Collider') {
+      throw new Error(`Unexpected component ${kind}`);
+    }
+    return o.colliders;
+  };
+  o.setPosition = (v: Data) => {
+    const [x, y, z] = axes(v);
+    if (y >= 0) {
+      if (o.loading_custom || o.spawning) {
+        throw new Error('pointer moved before its mesh loaded');
+      }
+      if ((o.colliders as Data[]).some((c) => c.enabled)) {
+        throw new Error('pointer moved with a live collider');
+      }
+    }
+    [t.posX, t.posY, t.posZ] = [x, y, z];
+  };
+  o.setRotation = (v: Data) => {
+    [t.rotX, t.rotY, t.rotZ] = axes(v);
+  };
+  o.getRotation = () => ({ x: t.rotX, y: t.rotY, z: t.rotZ });
+  o.setPositionSmooth = o.setPosition;
+  o.setRotationSmooth = o.setRotation;
+}
 beforeEach(() => {
   s = createTestSession(undefined, { host: false });
   s.game.Time = {
@@ -26,45 +67,7 @@ beforeEach(() => {
     if (o.getGMNotes() !== 'dz:battle:pointer') {
       return o;
     }
-    const t = o.data.Transform;
-    if (!(t.posY < 0)) {
-      throw new Error('pointer spawned above the table');
-    }
-    const collider = () => {
-      const c: Data = { enabled: true };
-      c.set = (key: string, value: unknown) => {
-        if (key === 'enabled' && value === false && c.enabled && !(t.posY < 0)) {
-          throw new Error('pointer was already above the table when collisions were disabled');
-        }
-        c[key] = value;
-      };
-      return c;
-    };
-    o.colliders = [collider(), collider()];
-    o.getComponentsInChildren = (kind: string) => {
-      if (kind !== 'Collider') {
-        throw new Error(`Unexpected component ${kind}`);
-      }
-      return o.colliders;
-    };
-    o.setPosition = (v: Data) => {
-      const [x, y, z] = axes(v);
-      if (y >= 0) {
-        if (o.loading_custom || o.spawning) {
-          throw new Error('pointer moved before its mesh loaded');
-        }
-        if ((o.colliders as Data[]).some((c) => c.enabled)) {
-          throw new Error('pointer moved with a live collider');
-        }
-      }
-      [t.posX, t.posY, t.posZ] = [x, y, z];
-    };
-    o.setRotation = (v: Data) => {
-      [t.rotX, t.rotY, t.rotZ] = axes(v);
-    };
-    o.getRotation = () => ({ x: t.rotX, y: t.rotY, z: t.rotZ });
-    o.setPositionSmooth = o.setPosition;
-    o.setRotationSmooth = o.setRotation;
+    configurePointer(o);
     return o;
   };
   strike = fresh();

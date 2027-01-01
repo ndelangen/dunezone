@@ -627,6 +627,10 @@ describe('production TTS starter check', () => {
     { LuaScript: `local api = "https://example.test${api}"` },
     { LuaScript: `local site = "${APPLICATION_ORIGIN}"` },
     { LuaScript: `local site = "${APPLICATION_ORIGIN}.example.test"\nlocal api = site .. "${api}"` },
+    {
+      LuaScript: `local help = "${APPLICATION_ORIGIN}"\nlocal site = "https://example.test"\nlocal api = site .. "${api}"`,
+    },
+    { LuaScript: `local help = "${APPLICATION_ORIGIN}${api}"\nlocal api = "https://example.test${api}"` },
     { LuaScript: `local home = "${APPLICATION_ORIGIN}"\nlocal api = "https://example.test${api}"` },
   ])('refuses a saved game or local preview', async (fields) => {
     const { fetcher, starter, verify } = responses();

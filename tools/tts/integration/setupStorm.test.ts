@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { positionXyz, SETUP_COIN } from './setupFixtures';
 import { createSetupTable } from './setupTable';
 import type { SetupTable } from './setupTable';
@@ -141,8 +142,8 @@ test('only the two private storm choices can finish the setup', () => {
   let requested: string | undefined;
   let complete: (() => void) | undefined;
   const m = () => t.s.modules();
-  const canAdvance = () => m().Opening.canAdvance(t.s.session().session.state.play, 'White') as boolean;
-  const target = () => m().Phase.setupSpot(t.s.session().session.state.play) as number[] | undefined;
+  const canAdvance = () => m().Opening.canAdvance(t.s.session().session.state.play!, 'White') as boolean;
+  const target = () => m().Phase.setupSpot(t.s.session().session.state.play!) as number[] | undefined;
   const restore = (snapshot: Data) => {
     t.interrupt();
     t.s.start();
@@ -150,7 +151,7 @@ test('only the two private storm choices can finish the setup', () => {
     firstStorm.start = (play: Data, medal: FakeObject, done: () => void) => {
       expect(medal.getLock()).toBe(true);
       expect(play.opening.steps[play.opening.index - 1].kind).toBe('storm');
-      const [pos, spot] = [medal.getPosition(), m().Phase.setupSpot(play) as number[]];
+      const [pos, spot] = [medal.getPosition(), m().Phase.setupSpot(playState(play)) as number[]];
       expect([pos.x, pos.z]).toEqual([spot[0], spot[2]]);
       prompts += 1;
       complete = () => {

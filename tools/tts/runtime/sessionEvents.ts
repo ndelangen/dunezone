@@ -258,5 +258,16 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     ...createSessionObjects(modules, session, setup),
     ...createSessionGestures(modules, session, setup),
   };
-  return events satisfies TTSGlobalEvents;
+  return events satisfies Required<
+    Pick<
+      TTSGlobalEvents,
+      | 'onPlayerTurn'
+      | 'onPlayerConnect'
+      | 'onPlayerChangeColor'
+      | 'onPlayerDisconnect'
+      | 'onUpdate'
+      | 'onChat'
+      | 'onObjectStateChange'
+    >
+  >;
 }

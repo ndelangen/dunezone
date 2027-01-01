@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { parseXml } from './auction';
 import { finishSetup } from './battle';
 import type { Data, FakeObject } from './fakeTable';
+import { tableObject } from './fixtures';
 import { createTestSession, responses, staticUrl } from './session';
 import type { TestSession } from './session';
 
@@ -358,8 +359,8 @@ test('a slow mesh cannot cover the next predictor', () => {
     data: { Name: 'backgammon_piece_white', Transform: { posX: 0, posY: 1, posZ: 1 } },
   }) as FakeObject;
   const { Phase } = s.modules();
-  Phase.style(coin, { symbol: '/obj/emblem/atreides.obj', before: 'traitors' });
-  Phase.style(coin, { symbol: '/obj/emblem/bene-gesserit.obj', before: 'traitors' });
+  Phase.style(tableObject(coin), { symbol: '/obj/emblem/atreides.obj', before: 'traitors' });
+  Phase.style(tableObject(coin), { symbol: '/obj/emblem/bene-gesserit.obj', before: 'traitors' });
   s.flush();
   const faces = Object.values(coin.getAttachments()) as Data[];
   expect(faces.map((f) => f.gm_notes)).toEqual(['/obj/emblem/bene-gesserit.obj']);

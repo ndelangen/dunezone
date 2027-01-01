@@ -48,7 +48,7 @@ export type TestSession = ReturnType<typeof createTestSession>;
  * them again after a reload: each session builds its own.
  */
 function bindings(running: ReturnType<typeof createSession>) {
-  const modules = running.modules as unknown as Data;
+  const modules = running.modules;
   const { kit, stations, bids } = modules;
   return {
     Tabletop: kit.table,
@@ -94,7 +94,7 @@ function bindings(running: ReturnType<typeof createSession>) {
     Opening: modules.opening,
     OpeningCards: modules.openingCards,
     OpeningRail: modules.openingRail,
-  } as Record<string, Data>;
+  };
 }
 
 export type TestSessionOptions = Partial<FakeTableOptions> & {
@@ -128,6 +128,9 @@ export function createTestSession(
 
   /* Runs the script again, as a reload does. The caller then decides when onLoad runs. */
   function start() {
+    if (current) {
+      table.discardCallbacks();
+    }
     table.globals.clearContextMenu();
     /* The modules stay loaded between sessions, so drop what a fresh script would not know. */
     forgetFlights();
@@ -145,9 +148,6 @@ export function createTestSession(
 
   /* Loads a save. On a reload the old script's pending waits and requests never come back, as in TTS. */
   function load(saved = '') {
-    if (current) {
-      table.discardCallbacks();
-    }
     start();
     g.onLoad(saved);
     table.flush();

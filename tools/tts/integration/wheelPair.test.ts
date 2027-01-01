@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createWheelPair, editable, frozenPiece, hiddenFrom } from './wheelPair';
 import type { WheelPair } from './wheelPair';
 import { shows } from './wheels';
@@ -21,7 +22,7 @@ const find = (tag: string) => t.s.find(tag);
 const play = () => t.play();
 const wheels = () => play().wheels;
 const Wheel = () => t.Wheel();
-const ready = (owner: string, value: boolean) => Wheel().ready(play(), owner, value) as boolean;
+const ready = (owner: string, value: boolean) => Wheel().ready(playState(play()), owner, value) as boolean;
 
 test('a pickup restores the original size and removes only that card after a reload', () => {
   const { w, wc, wl, whiteHome } = t;
@@ -80,7 +81,7 @@ test('editability and cancellation survive a reload', () => {
   t.number(w, 'White', 9);
   t.number(troops, 'White', 5);
   expect(t.request(w, 'White')).toBeFalsy();
-  expect(Wheel().tryRotate(w, 0, 0, play(), 'White', 15, 0)).toBeFalsy();
+  expect(Wheel().tryRotate(tableObject(w), 0, 0, playState(play()), 'White', 15, 0)).toBeFalsy();
   expect(dial.value).toBe(6);
   expect(dial.counts).toBeFalsy();
   t.intact();
@@ -125,10 +126,10 @@ test('the wheel and its pieces must share their private station', () => {
   expect(ready('White', true)).toBeFalsy();
   wc.setLock(false);
   t.ready();
-  expect(Wheel().launch(play(), 'White', 'White', left, right)).toBeFalsy();
-  expect(Wheel().launch(play(), 'Red', 'White', left, right)).toBeFalsy();
-  expect(Wheel().launch(play(), 'White', 'Red', left, left)).toBeFalsy();
-  expect(Wheel().launch(play(), 'White', 'Red', left, at(5, 1, 30))).toBeFalsy();
+  expect(Wheel().launch(playState(play()), 'White', 'White', left, right)).toBeFalsy();
+  expect(Wheel().launch(playState(play()), 'Red', 'White', left, right)).toBeFalsy();
+  expect(Wheel().launch(playState(play()), 'White', 'Red', left, left)).toBeFalsy();
+  expect(Wheel().launch(playState(play()), 'White', 'Red', left, at(5, 1, 30))).toBeFalsy();
   rl.setPosition(at(0, 1, 0));
   expect(t.launch()).toBeFalsy();
   expect(w.getPosition().z).toBe(whiteHome.z);
@@ -258,7 +259,7 @@ test('an in-place flip, a reload and the resolution', () => {
   [a, b] = t.stations();
   expect(flipWheel(a, 'White') || flipWheel(b, 'Red')).toBe(false);
   t.g.Time = undefined;
-  Wheel().settleBattle(play());
+  Wheel().settleBattle(playState(play()));
   expect(a.isDestroyed() && b.isDestroyed()).toBe(true);
   expect(w.interactable && r.interactable && w.getLock() && r.getLock()).toBe(true);
   expect(hiddenFrom(w)).toHaveLength(0);
@@ -306,7 +307,7 @@ test('the two plans flip in place on one clock', () => {
   t.ready();
   t.g.Time = { time: 0 };
   let back = 0;
-  expect(Wheel().launch(play(), 'White', 'Red', left, right, (value: number) => (back = value))).toBe(true);
+  expect(Wheel().launch(playState(play()), 'White', 'Red', left, right, (value: number) => (back = value))).toBe(true);
   t.s.flush(8);
   t.intact();
   expect(w.getPosition().z).toBe(whiteHome.z);

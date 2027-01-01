@@ -79,8 +79,8 @@ function setTable(count: number, playing: boolean) {
   return seats;
 }
 
-function setColors(colors: string[], again = false) {
-  s.session().session.seats = colors as never;
+function setColors(colors: PlayerSeatColor[], again = false) {
+  s.session().session.seats = colors;
   if (again) {
     table().setup(colors, true);
   } else {
@@ -495,7 +495,7 @@ test('a card transfer and play release only the source hand privacy', () => {
 test('a swap and a new color keep the chairs through a reload', () => {
   setTable(3, false);
   const before = expectChairs(['White', 'Red', 'Orange']);
-  const colors = ['Red', 'White', 'Pine'];
+  const colors: PlayerSeatColor[] = ['Red', 'White', 'Pine'];
   for (let i = 0; i < 2; i += 1) {
     expect(table().prepareHands(colors, 'Mint')).toBe(true);
   }
@@ -531,7 +531,7 @@ test('a switch refuses to displace cards', () => {
   zones().Red.cards = [card()];
   expect(table().prepareHands(['Sky', 'Pink', 'Orange'], 'Blue')).toBe(false);
   expect(expectChairs(['White', 'Red', 'Orange'])).toEqual(before);
-  const onlyOthers = ['Orange', 'Red', 'White'];
+  const onlyOthers: PlayerSeatColor[] = ['Orange', 'Red', 'White'];
   expect(table().prepareHands(onlyOthers, 'Blue')).toBe(true);
   setColors(onlyOthers);
   expect(zones().Red.cards![0].type).toBe('Card');
@@ -542,7 +542,7 @@ test('a partial switch keeps an occupied spare until it is vacated', () => {
   setTable(2, false);
   expect(table().prepareHands(['Mint', 'Sky'], 'Plum')).toBe(true);
   s.game.Player.Plum.seated = true;
-  const actual = ['White', 'Sky'];
+  const actual: PlayerSeatColor[] = ['White', 'Sky'];
   setColors(actual);
   expect(new Set(Object.keys(zones()))).toEqual(new Set(['White', 'Sky', 'Plum']));
   table().privacy(actual);

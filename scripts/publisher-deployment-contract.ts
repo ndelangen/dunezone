@@ -151,13 +151,18 @@ function verifyStarterSave(downloaded: Buffer, expectedStarter: Uint8Array) {
   invariant(Array.isArray(pieces) && pieces.length === 1, fresh);
   invariant(pieces[0]?.Name === 'HandTrigger', fresh);
   const remote = 'The TTS starter must use the public catalogue and contain no local paths';
-  /* The compiled runtime may join the site and the API path at run time, so accept both as whole strings too. */
+  /* Match the catalogue assignment emitted by the compiler. An unrelated help link can also
+   * contain the public origin. The compiled smoke test checks the first actual request.
+   */
   const script = typeof starter.LuaScript === 'string' ? starter.LuaScript : '';
-  invariant(
-    script.includes(APPLICATION_ORIGIN + TTS_API) ||
-      (script.includes(`"${APPLICATION_ORIGIN}"`) && script.includes(`"${TTS_API}"`)),
-    remote
-  );
+  const publicApi = ['local ', '____exports.'].some((prefix) => {
+    const site = prefix === 'local ' ? 'site' : '____exports.site';
+    return (
+      script.includes(`${prefix}api = "${APPLICATION_ORIGIN}${TTS_API}"`) ||
+      script.includes(`${prefix}site = "${APPLICATION_ORIGIN}"\n${prefix}api = ${site} .. "${TTS_API}"`)
+    );
+  });
+  invariant(publicApi, remote);
   invariant(
     !/file:\/\/|\/(?:Users|home|tmp)\/|\b[a-z]:\\\\|localhost|127\.0\.0\.1/i.test(JSON.stringify(starter)),
     remote

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
+import { duringSetup, tableObject } from './fixtures';
 import { createOpeningTable } from './openingCards';
 import type { OpeningTable } from './openingCards';
 import { sessionOptions } from './session';
@@ -28,17 +29,17 @@ afterEach(() => {
 const returns = () => t.s.modules().Returns;
 const kept = () => t.s.modules().OpeningCards.kept() as Record<string, number>;
 
-function take(card: FakeObject, zone: FakeObject, color: string) {
+function take(card: FakeObject, zone: FakeObject, color: PlayerColor) {
   card.zones = [zone];
   card.held_by_color = color;
-  returns().pick(t.play, card, color);
+  returns().pick(t.play, tableObject(card), color);
   card.zones = [];
-  returns().withdraw(t.play, zone, card);
+  returns().withdraw(t.play, tableObject(zone), tableObject(card));
 }
 
-function release(card: FakeObject, color: string) {
+function release(card: FakeObject) {
   card.held_by_color = undefined;
-  returns().drop(t.play, card, color);
+  returns().drop(t.play, tableObject(card));
 }
 
 function dealTraitors() {
@@ -65,7 +66,7 @@ function dragTraitor(color: string) {
 }
 
 function proceed() {
-  t.s.modules().OpeningCards.pack(t.play, (problem?: string) => {
+  t.s.modules().OpeningCards.pack(duringSetup(t.play), (problem?: string) => {
     if (problem) {
       throw new Error(problem);
     }
@@ -129,7 +130,7 @@ test("a flip returns one traitor to its owner's sector", () => {
   expectSlot(a, 2);
   expect(t.play.opening.returned[a.getGUID()]).toBe(2);
   expect({ ...kept() }).toEqual({ White: 2, Red: 1 });
-  expect(returns().inTransit(a)).toBeUndefined();
+  expect(returns().inTransit(tableObject(a))).toBeUndefined();
 });
 
 test('a face-down traitor returns on one flip and stays face down', () => {
@@ -186,7 +187,7 @@ test('dragging a traitor back into the hand keeps it', () => {
   expect(t.g.tryObjectRotate(a, 0, 180, 'White', 0, 0)).toBeTruthy();
   t.hands.White.shift();
   t.s.flush();
-  expect(returns().inTransit(a)).toBe('White');
+  expect(returns().inTransit(tableObject(a))).toBe('White');
   expect(a.is_face_down).toBe(true);
   t.hands.White.push(a);
   a.held_by_color = undefined;
@@ -209,11 +210,11 @@ test('a hand card remains face down while held across proceed', () => {
   proceed();
   t.s.flush();
   expect(t.play.opening.index).toBe(2);
-  expect(returns().inTransit(a)).toBe('White');
+  expect(returns().inTransit(tableObject(a))).toBe('White');
   a.zones = [];
   expect(a.masked).toBe(true);
   expect(a.held_flip_index).toBe(12);
-  release(a, 'White');
+  release(a);
   t.s.flush();
   expect(a.is_face_down).toBe(true);
   expect(a.masked).toBe(false);
@@ -311,15 +312,15 @@ test('hidden and central piles stay put and manual moves are respected', () => {
   const [a, b, c] = [t.pile('dz:traitors', 1), t.pile('dz:traitors', 1), t.pile('dz:traitors', 1)];
   for (const item of [a, b]) {
     take(item, white, 'White');
-    release(item, 'White');
+    release(item);
   }
   b.zones = [red];
   t.s.flush();
-  returns().pick(t.play, a, 'White');
+  returns().pick(t.play, tableObject(a), 'White');
   a.setPosition([0, 1, 4]);
-  release(a, 'White');
+  release(a);
   take(c, white, 'White');
-  release(c, 'White');
+  release(c);
   t.s.flush();
   expect(a.isDestroyed() || b.isDestroyed()).toBe(false);
   expect(a.getPosition().x).toBe(0);
@@ -331,7 +332,7 @@ test('a pack checks the destination of a last drop', () => {
   const [a, b, c] = [t.pile('dz:traitors', 1), t.pile('dz:traitors', 1), t.pile('dz:traitors', 1)];
   for (const item of [a, b, c]) {
     take(item, white, 'White');
-    release(item, 'White');
+    release(item);
   }
   proceed();
   t.hands.White[0] = a;
@@ -341,7 +342,7 @@ test('a pack checks the destination of a last drop', () => {
   expect(t.play.opening.returned).toBeFalsy();
   expect(t.hands.White[0]).toBe(a);
   expect(b.zones[0]).toBe(red);
-  const contents = t.s.modules().SharedCase.find().getData().ContainedObjects as Data[];
+  const contents = t.s.modules().SharedCase.find()!.getData().ContainedObjects as Data[];
   expect(contents).toHaveLength(1);
   expect(contents[0]!.GMNotes).toBe('dz:traitors');
   expect(contents[0]!.ContainedObjects).toHaveLength(2);
@@ -356,7 +357,7 @@ test('a native merge before the drop callbacks', () => {
   for (const item of [a, b]) {
     item.data.GUID = item.getGUID();
     take(item, white, 'White');
-    release(item, 'White');
+    release(item);
   }
   const merged = t.g.group([a, b])[0] as FakeObject;
   t.s.flush();
@@ -380,7 +381,7 @@ test('the hand owner wins when another shield overlaps', () => {
   t.hands.White.length = 0;
   a.zones = [];
   t.g.onObjectLeaveZone(red, a);
-  release(a, 'Red');
+  release(a);
   t.s.flush();
   expectSlot(a, 1);
 });

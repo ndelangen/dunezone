@@ -1,6 +1,7 @@
 /* Ported from test-phase-history.py: homebrew phases revisited after the storm and the crests move. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { playState } from './fixtures';
 import { createRevivalTable } from './revival';
 import type { RevivalTable } from './revival';
 
@@ -8,7 +9,7 @@ let t: RevivalTable;
 
 function setRing(first: number, second: number) {
   t.play.ring = [first, second];
-  t.modules().Ring.start(t.play);
+  t.modules().Ring.start(playState(t.play));
 }
 
 beforeEach(() => {

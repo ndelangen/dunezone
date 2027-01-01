@@ -1,11 +1,12 @@
+import { expect } from 'vite-plus/test';
+
+import type { Data, FakeObject } from './fakeTable';
 /*
  * Alliance stands on dealt faction stations, ported from AllianceTable in test-alliances.py. The
  * session starts without onLoad: each table deals the stations, then starts the alliances and the
  * station layout directly, as the Lua fixture did.
  */
-import { expect } from 'vite-plus/test';
-
-import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createTestSession } from './session';
 
 export type AllianceTable = ReturnType<typeof createAllianceTable>;
@@ -82,9 +83,9 @@ export function createAllianceTable(count = 6, troopCount?: number, planets?: Da
       }
     }
     const play = saved ? (JSON.parse(saved) as Data) : { count: total, order: rows, tanks: rows };
-    running.session.state.play = play as never;
-    m().Alliance.start(play);
-    m().Layout.stations(play);
+    running.session.state.play = playState(play);
+    m().Alliance.start(playState(play));
+    m().Layout.stations(playState(play));
     s.flush();
   }
 
@@ -108,17 +109,18 @@ export function createAllianceTable(count = 6, troopCount?: number, planets?: Da
       const total = seats().length;
       return [m().Tabletop.radius(total), m().Tabletop.scale(total)] as [number, number];
     },
-    spiceSpot: (index: number, seat = 1) => m().SpiceSpot.position(table.play(), seat, index) as Data | undefined,
+    spiceSpot: (index: number, seat = 1) =>
+      m().SpiceSpot.position(playState(table.play()), seat, index) as Data | undefined,
     /* Every hand and hidden zone stays clear of every station's spice spots. */
     publicSpots() {
-      const zones = s.objects().filter((piece) => m().Tabletop.isHandOrHidden(piece));
+      const zones = s.objects().filter((piece) => m().Tabletop.isHandOrHidden(tableObject(piece)));
       const play = table.play();
       for (let seat = 1; seat <= seats().length; seat += 1) {
         const radius = s.find(`dz:bribes:${seat}`).getScale().x as number;
         const slots = play.tanks[seat - 1].centered ? 7 : 6;
         for (let i = 1; i <= slots; i += 1) {
-          const p = m().SpiceSpot.position(play, seat, i);
-          if (zones.some((zone) => m().Plan.covers(zone, p, -radius))) {
+          const p = m().SpiceSpot.position(playState(play), seat, i);
+          if (!p || zones.some((zone) => m().Plan.covers(tableObject(zone), p, -radius))) {
             return false;
           }
         }
@@ -126,7 +128,7 @@ export function createAllianceTable(count = 6, troopCount?: number, planets?: Da
       return zones.length === 2 * seats().length;
     },
     startRing() {
-      m().Ring.start(table.play());
+      m().Ring.start(playState(table.play()));
       s.flush();
     },
     state: () => s.state().alliances as Data,

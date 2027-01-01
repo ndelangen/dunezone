@@ -164,5 +164,5 @@ export function createSessionSave(
     return JSON.encode(snapshot);
   }
 
-  return { onLoad, onSave } satisfies TTSGlobalEvents;
+  return { onLoad, onSave } satisfies Required<Pick<TTSGlobalEvents, 'onLoad' | 'onSave'>>;
 }

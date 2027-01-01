@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { seatColors } from '../seatColors';
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createTestSession, staticUrl } from './session';
 import type { TestSession } from './session';
 
@@ -36,15 +37,15 @@ function run() {
 
 function phase(step: number) {
   play.phaseStep = step;
-  m().Order.phase(play);
-  m().Result.phase(play);
+  m().Order.phase(playState(play));
+  m().Result.phase(playState(play));
   s.flush();
 }
 
 function track() {
   play.map = (s.spawnObjectData({ data: { Name: 'BlockSquare', GMNotes: 'dz:map' } }) as FakeObject).getGUID();
   play.storm = 5;
-  m().Phase.start(play);
+  m().Phase.start(playState(play));
   s.flush();
 }
 
@@ -61,7 +62,7 @@ function prepare(count: number | undefined, save?: string) {
         ],
       };
   const { session } = s.session();
-  session.state.play = play as never;
+  session.state.play = playState(play);
   for (let i = 0; i < play.count; i += 1) {
     const color = seatColors[i];
     session.seats[i] = color;
@@ -83,7 +84,7 @@ function imitate(tag: string) {
   const o = s.spawnObjectData({
     data: { GMNotes: tag, Name: 'Custom_Tile', Transform: { posX: p.x, posY: 1, posZ: p.z } },
   }) as FakeObject;
-  const accepted = m().Result.drop(o, play, 'White') as boolean;
+  const accepted = m().Result.drop(tableObject(o), playState(play), 'White') as boolean;
   o.destruct();
   return accepted;
 }
