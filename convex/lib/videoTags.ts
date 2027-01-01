@@ -3,8 +3,9 @@ import type { Infer } from 'convex/values';
 
 import { NAMED_VIDEO_FACTIONS, NAMED_VIDEO_RULESETS, OTHER_RULESET } from '../../src/shared/videos/videos';
 import type { QueryCtx } from '../types';
-import { familyAt, mergedInto } from './factionAddresses';
+import { familyAt, formerFamilyAt, mergedInto } from './factionAddresses';
 import { factionSharedValidator } from './factionData';
+import { rulesetAt } from './formerSlugs';
 import { memoised } from './memoised';
 
 /*
@@ -30,7 +31,7 @@ const namedAddress = (names: Readonly<Record<string, string>>, stored: string) =
 
 async function factionFamily(ctx: QueryCtx, stored: string, named: string | null) {
   if (named !== null) {
-    return await mergedInto(ctx, await familyAt(ctx, named));
+    return await mergedInto(ctx, (await familyAt(ctx, named)) ?? (await formerFamilyAt(ctx, named)));
   }
   const id = ctx.db.normalizeId('faction_families', stored);
   return await mergedInto(ctx, id && (await ctx.db.get('faction_families', id)));
@@ -48,10 +49,7 @@ async function readFaction(ctx: QueryCtx, stored: string): Promise<FactionTag | 
 
 async function taggedRuleset(ctx: QueryCtx, stored: string, named: string | null) {
   if (named !== null) {
-    return await ctx.db
-      .query('rulesets')
-      .withIndex('by_slug', (q) => q.eq('slug', named))
-      .first();
+    return await rulesetAt(ctx, named);
   }
   const id = ctx.db.normalizeId('rulesets', stored);
   return id && (await ctx.db.get('rulesets', id));

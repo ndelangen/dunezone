@@ -1,4 +1,6 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
+import type { PaginationOptions } from 'convex/server';
 import { v } from 'convex/values';
 
 import { RULESET_ASSET_SLOTS } from '../src/shared/rulesets/assetSlots';
@@ -24,6 +26,7 @@ import {
   selectCataloguePage,
   selectCatalogueSearch,
 } from './lib/catalogueOrder';
+import { paginateCatalogueEntries } from './lib/cataloguePickerOptions';
 import {
   requireGroupReassignment,
   requireRulesetMaintenance,
@@ -222,21 +225,37 @@ export const catalogue = publicQuery({
   },
 });
 
-/* Far more rulesets than the catalogue holds, so the answer stays inside a query's reads. */
-const RULESET_CHOICES_LIMIT = 200;
-
-/** Every live ruleset by name, for a picker that searches them as the reader types. */
+/** The live rulesets for a picker, a page at a time: by name, or the best matches of a search. */
 export const choices = publicQuery({
-  args: {},
-  returns: v.array(v.object({ id: v.id('rulesets'), name: v.string(), coverThumbUrl: v.union(v.string(), v.null()) })),
-  handler: async (ctx) => {
-    const rows = await ctx.db
-      .query('rulesets')
-      .withIndex('by_deleted_name', (q) => q.eq('is_deleted', false))
-      .take(RULESET_CHOICES_LIMIT);
-    return rows.map((row) => ({ id: row._id, name: row.name, coverThumbUrl: rulesetCoverThumbUrl(row) }));
+  args: { q: v.string(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
+    v.object({ id: v.id('rulesets'), name: v.string(), coverThumbUrl: v.union(v.string(), v.null()) })
+  ),
+  handler: async (ctx, args) => {
+    const rows = args.q.trim() ? await searchedRulesets(ctx, args) : await rulesetsByName(ctx, args.paginationOpts);
+    return {
+      ...rows,
+      page: rows.page.map((row) => ({ id: row._id, name: row.name, coverThumbUrl: rulesetCoverThumbUrl(row) })),
+    };
   },
 });
+
+const rulesetsByName = (ctx: QueryCtx, paginationOpts: PaginationOptions) =>
+  ctx.db
+    .query('rulesets')
+    .withIndex('by_deleted_name', (q) => q.eq('is_deleted', false))
+    .paginate(paginationOpts);
+
+async function searchedRulesets(ctx: QueryCtx, args: { q: string; paginationOpts: PaginationOptions }) {
+  const entries = await paginateCatalogueEntries(ctx, { ...args, kind: 'ruleset', partition: ALL_PARTITION });
+  const rows = await Promise.all(
+    entries.page.map(async ({ source_id }) => {
+      const id = ctx.db.normalizeId('rulesets', source_id);
+      return id && (await ctx.db.get('rulesets', id));
+    })
+  );
+  return { ...entries, page: rows.filter((row) => row !== null).filter((row) => !row.is_deleted) };
+}
 
 /* Three rulesets with two full decks each need at most 3,000 card lookups, leaving room for boards and skins. */
 const PLAY_CATALOGUE_PAGE_SIZE = 3;

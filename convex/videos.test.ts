@@ -2,6 +2,9 @@ import { expect, test, vi } from 'vite-plus/test';
 
 import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+import { repairCatalogueEntry } from './lib/catalogueEntries';
+import { recordFormerSlug } from './lib/formerSlugs';
+import { addVideoPlayers } from './lib/videoPlayers';
 
 const LINK = 'https://www.youtube.com/watch?v=teFtMnO17_s';
 const details = {
@@ -409,7 +412,12 @@ test('a Ruleset tag is a live Ruleset, one of the first names, or Other', async 
   await viewer.mutation(api.videos.suggest, { videoId, kind: 'ruleset', value: [gf9, 'KISS', 'Other', retired] });
   const page = await t.query(api.videos.watch, { sourceId: 'teFtMnO17_s' });
   expect(page?.suggested.map(({ value }) => value)).toEqual(['KISS', 'Other']);
-  expect((await t.query(api.rulesets.choices, {})).map(({ name }) => name)).toEqual(['GF9 classic']);
+  const choices = async (q: string) =>
+    (await t.query(api.rulesets.choices, { q, paginationOpts: { numItems: 5, cursor: null } })).page;
+  expect((await choices('')).map(({ name }) => name)).toEqual(['GF9 classic']);
+  await t.run((ctx) => repairCatalogueEntry(ctx, 'ruleset', gf9));
+  expect((await choices('classic')).map(({ id }) => id)).toEqual([gf9]);
+  expect(await choices('retired')).toEqual([]);
   await poster.mutation(api.videos.post, {
     ...details,
     link: 'https://youtu.be/hiofWvad3vQ',
@@ -417,6 +425,12 @@ test('a Ruleset tag is a live Ruleset, one of the first names, or Other', async 
   });
   const second = await t.query(api.videos.watch, { sourceId: 'hiofWvad3vQ' });
   expect(second?.video.rulesets).toEqual(['GF9 classic']);
+  /* A rename leaves the old address behind, and the tags by the first names follow it. */
+  await t.run(async (ctx) => {
+    await recordFormerSlug(ctx, { kind: 'ruleset', scope: '', slug: 'gf9', record_id: gf9 });
+    await ctx.db.patch('rulesets', gf9, { name: 'GF9 renamed', slug: 'gf9-renamed' });
+  });
+  expect(await tags()).toEqual([{ id: gf9, name: 'GF9 renamed' }]);
 });
 
 test('the players of a game are named by profile, and their profiles show it once an admin has reviewed it', async () => {
@@ -458,6 +472,29 @@ test('the players of a game are named by profile, and their profiles show it onc
   await admin.mutation(api.videos.answerSuggestion, { suggestionId: queue.suggestions[0].id, accept: true });
   expect(await played('viewer')).toEqual([sourceId]);
   expect((await page()).players.map(({ name }) => name)).toEqual(['Poster', 'Viewer']);
+
+  await t.run(async (ctx) => {
+    for (let nth = 0; nth < 97; nth += 1) {
+      const user_id = await ctx.db.insert('users', {});
+      await ctx.db.insert('video_players', { video_id: videoId, user_id, created_at: 1 });
+    }
+  });
+  await t.run((ctx) => addVideoPlayers(ctx, videoId, [viewerProfile]));
+  await t.run(async (ctx) => {
+    const user_id = await ctx.db.insert('users', {});
+    await ctx.db.insert('video_players', { video_id: videoId, user_id, created_at: 1 });
+  });
+  const times = { created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+  const oneMore = await t.run(async (ctx) =>
+    ctx.db.insert('profiles', {
+      ...times,
+      user_id: await ctx.db.insert('users', {}),
+      username: 'Late',
+      slug: 'late',
+      account_state: 'active',
+    })
+  );
+  await expect(t.run((ctx) => addVideoPlayers(ctx, videoId, [oneMore]))).rejects.toThrow('at most 100 players');
 
   await admin.mutation(api.videos.remove, { videoId });
   expect(await played('viewer')).toEqual([]);

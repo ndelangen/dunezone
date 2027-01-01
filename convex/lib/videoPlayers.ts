@@ -1,4 +1,4 @@
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 
 import { profileAvatarUrl } from '../../src/shared/profiles/avatar';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -24,7 +24,7 @@ export const videoPlayerValidator = v.object({
 /* How many of a person's videos their profile considers, and how many it shows. */
 const PLAYED_VIDEOS_READ = 200;
 const PLAYED_VIDEOS_SHOWN = 24;
-/* Far more players than one video can name. */
+/* No more are named on one video, so reading this many reads them all. */
 const PLAYERS_PER_VIDEO = 100;
 
 /* The profile an id leads to now: itself, or the one its account was merged into. */
@@ -84,6 +84,9 @@ export async function addVideoPlayers(ctx: MutationCtx, videoId: Id<'videos'>, p
   for (const value of profileIds) {
     const profile = await readProfile(ctx, value);
     if (profile && !named.has(profile.user_id)) {
+      if (named.size >= PLAYERS_PER_VIDEO) {
+        throw new ConvexError(`A video names at most ${PLAYERS_PER_VIDEO} players.`);
+      }
       named.add(profile.user_id);
       await ctx.db.insert('video_players', { video_id: videoId, user_id: profile.user_id, created_at: Date.now() });
     }

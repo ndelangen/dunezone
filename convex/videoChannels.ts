@@ -127,7 +127,9 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     await requireAdminUserId(ctx);
     const channel = await ctx.db.get('video_channels', args.channelId);
-    await (channel && ctx.db.delete(channel._id));
+    if (channel) {
+      await ctx.db.delete(channel._id);
+    }
     return null;
   },
 });

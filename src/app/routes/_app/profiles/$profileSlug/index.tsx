@@ -234,35 +234,11 @@ function PlayedVideos({ videos }: Readonly<{ videos: readonly VideoCard[] }>) {
   );
 }
 
-function ProfileDetailPage() {
-  const { profileSlug } = Route.useParams();
-  const loaderData = Route.useLoaderData();
-  const search = Route.useSearch();
-  const profileQuery = useProfileBySlug(profileSlug, { initialData: loaderData.profilePage, pages: search });
-  const page = profileQuery.data;
-  useLivePageTitle(page?.profile.username ?? undefined, 'Profile');
-  const currentProfile = useCurrentProfile();
-  const { signOut } = useAuthActions();
-  const navigate = useNavigate();
-
-  if (!page) {
-    return <RouteNotFound title="Profile" back={backToProfiles} noun="profile" recent />;
-  }
-
-  const isSelf = currentProfile.data?._id === page.profile._id;
-  const bandAvatarUrl = profileAvatarUrl(page.profile);
-
-  const handleSignOut = async () => {
-    forgetStoredPlayTables();
-    await signOut();
-    await navigate({ to: '/auth/login' });
-  };
-
-  const acceptedAnswerCount = page.acceptedAnswerCount;
+/* The five counts the header carries, in place of the old "At a glance" card; each is its list's whole count, not the slice shown. */
+function profileStats(page: ProfilePageData) {
   const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`;
-  const { factionCount } = page;
-  /** The five counts the header carries, in place of the old "At a glance" card; each is its list's whole count, not the slice shown. */
-  const headerStats = [
+  const { factionCount, acceptedAnswerCount } = page;
+  return [
     {
       key: 'factions',
       icon: <Shield size={17} aria-hidden />,
@@ -294,6 +270,31 @@ function ProfileDetailPage() {
       label: count(page.faqAsked.length, 'question', 'questions'),
     },
   ];
+}
+
+function ProfileDetailPage() {
+  const { profileSlug } = Route.useParams();
+  const loaderData = Route.useLoaderData();
+  const search = Route.useSearch();
+  const profileQuery = useProfileBySlug(profileSlug, { initialData: loaderData.profilePage, pages: search });
+  const page = profileQuery.data;
+  useLivePageTitle(page?.profile.username ?? undefined, 'Profile');
+  const currentProfile = useCurrentProfile();
+  const { signOut } = useAuthActions();
+  const navigate = useNavigate();
+
+  if (!page) {
+    return <RouteNotFound title="Profile" back={backToProfiles} noun="profile" recent />;
+  }
+
+  const isSelf = currentProfile.data?._id === page.profile._id;
+  const bandAvatarUrl = profileAvatarUrl(page.profile);
+
+  const handleSignOut = async () => {
+    forgetStoredPlayTables();
+    await signOut();
+    await navigate({ to: '/auth/login' });
+  };
 
   const toolbar = (
     <Toolbar>
@@ -348,7 +349,7 @@ function ProfileDetailPage() {
           }
           breadcrumb={<Breadcrumb to="/profiles">Profiles</Breadcrumb>}
           standing={isSelf ? { tone: 'brand', label: 'You' } : null}
-          stats={headerStats}
+          stats={profileStats(page)}
         >
           <Text size="sm" c="dimmed">
             Member since{' '}

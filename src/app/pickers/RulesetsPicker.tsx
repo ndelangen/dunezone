@@ -8,7 +8,7 @@ import { useState } from 'react';
 
 import { useRulesetChoices } from '@db/rulesets';
 
-import { rowState, toggled } from './tagPicks';
+import { rowState, searchStatus, toggled } from './tagPicks';
 import type { TagPicks } from './tagPicks';
 
 const OTHER = { id: OTHER_RULESET, name: OTHER_RULESET, coverThumbUrl: null };
@@ -29,15 +29,13 @@ function Cover({ id, name, coverThumbUrl, size }: Choice & Readonly<{ size: numb
 /**
  * A Picker: any number of the Rulesets on Dune Zone, each with its cover, and "Other" for rules the site does not hold.
  * "Other" stays at the end of the list whatever is searched, since a search that finds nothing is when it is wanted.
- * It reads the Rulesets while it is open, and every press hands the whole choice back.
+ * It reads a page at a time while it is open, and every press hands the whole choice back.
  */
 export function RulesetsPicker({ picked, settled, onChange }: TagPicks) {
   const [query, setQuery] = useState('');
   const size = useTouchSurface() ? 36 : 28;
-  const { data } = useRulesetChoices();
-  const words = query.trim().toLowerCase();
-  const found = (data ?? []).filter(({ name }) => name.toLowerCase().includes(words));
-  const offered: readonly Choice[] = data ? [...found, OTHER] : [];
+  const { results, status, loadMore } = useRulesetChoices(query.trim());
+  const offered: readonly Choice[] = status === 'LoadingFirstPage' ? [] : [...results, OTHER];
   return (
     <SearchList
       several
@@ -51,7 +49,8 @@ export function RulesetsPicker({ picked, settled, onChange }: TagPicks) {
         figure: <Cover {...choice} size={size} />,
         state: rowState(choice.id, picked, settled),
       }))}
-      status={data ? 'done' : 'loading'}
+      status={searchStatus(status)}
+      onMore={loadMore}
       loading="Loading the Rulesets…"
       empty="No Ruleset matches."
       onToggle={(id) => onChange(toggled(picked, offered, id))}
