@@ -1,5 +1,5 @@
 import { Anchor, Checkbox, Group, Select, Stack, Text } from '@mantine/core';
-import { byLatestRecording } from '@shared/videos/videos';
+import { byLatestRecording, videoPageSearch } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';
@@ -166,7 +166,7 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
         <VideoByline video={video} />
         <CallToAction
           direction="forward"
-          renderRoot={(props) => <Link {...props} to="/videos/watch" search={{ v: video.sourceId }} />}
+          renderRoot={(props) => <Link {...props} to="/videos/watch" search={videoPageSearch(video.sourceId)} />}
         >
           Watch
         </CallToAction>

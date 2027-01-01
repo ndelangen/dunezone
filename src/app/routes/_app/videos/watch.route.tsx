@@ -5,6 +5,7 @@ import {
   VIDEO_LANGUAGES,
   VIDEO_TAGS_MAX,
   videoSourceUrl,
+  videoPageSearch,
 } from '@shared/videos/videos';
 import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
@@ -91,11 +92,11 @@ function watchHead(video: Video) {
 }
 
 export const Route = createFileRoute('/_app/videos/watch')({
-  validateSearch: (search: Record<string, unknown>): { v?: string } =>
-    typeof search.v === 'string' ? { v: search.v } : {},
+  validateSearch: (search: Record<string, unknown>): { v?: string | number } =>
+    typeof search.v === 'string' || typeof search.v === 'number' ? videoPageSearch(String(search.v)) : {},
   ssr: true,
   codeSplitGroupings: [['loader'], ['component', 'notFoundComponent']],
-  loaderDeps: ({ search }) => ({ v: search.v ?? '' }),
+  loaderDeps: ({ search }) => ({ v: String(search.v ?? '') }),
   loader: async ({ deps: { v } }) => {
     const page = await loadVideoPage(v);
     if (!page) {
@@ -174,8 +175,8 @@ function useVideoEdits({ video, players, suggested }: VideoPage): Edits {
 }
 
 function WatchPage() {
-  const { v } = Route.useSearch();
-  const { data } = useVideoPage(v ?? '', { initialData: Route.useLoaderData() });
+  const { v } = Route.useLoaderDeps();
+  const { data } = useVideoPage(v, { initialData: Route.useLoaderData() });
   const signedIn = useViewerUserId() != null;
   if (data === undefined) {
     return (

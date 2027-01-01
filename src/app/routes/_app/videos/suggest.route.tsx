@@ -7,6 +7,7 @@ import {
   guessVideoLanguage,
   parseVideoLink,
   videoPostSchema,
+  videoPageSearch,
 } from '@shared/videos/videos';
 import type { VideoCategory, VideoLink } from '@shared/videos/videos';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -399,7 +400,7 @@ function SuggestPage() {
   const send = () => {
     tell({ type: 'sent' });
     post.mutate(args, {
-      onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: { v: sourceId } }),
+      onSuccess: ({ sourceId }) => void navigate({ to: '/videos/watch', search: videoPageSearch(sourceId) }),
       onError: (error) => tell({ type: 'refused', why: videoRefusal(error) }),
     });
   };
