@@ -87,10 +87,10 @@ export function offerSlot(index: number, count: number, scale = 1, ring = 0, sec
  */
 export function settled(state: SwapState, seated: (this: void, seat: number) => boolean) {
   const open = waiting(state);
-  const missing = open.filter((seat) => seated(seat));
   /* A table with nobody seated, such as a spectating host, waits until every crest is ready. */
   const anyone = state.picks.some((_, i) => seated(i + 1));
-  const done = anyone ? missing.length === 0 : open.length === 0;
+  const missing = anyone ? open.filter((seat) => seated(seat)) : open;
+  const done = missing.length === 0;
   return { missing, done, startable: done || open.length <= 1 };
 }
 

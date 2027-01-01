@@ -62,13 +62,15 @@ test('setup starts once every seated player is ready, and Start works with one s
   picks[0].ready = true;
   const state: SwapState = { picks, offers: [] };
   expect(settled(state, () => true)).toEqual({ missing: [2, 3, 4], done: false, startable: false });
+  /* Start on a table with nobody seated names a waiting crest instead of failing. */
+  expect(settled(state, () => false)).toEqual({ missing: [2, 3, 4], done: false, startable: false });
   expect(settled(state, (seat) => seat === 1)).toEqual({ missing: [], done: true, startable: true });
   expect(settled(state, (seat) => seat <= 2)).toEqual({ missing: [2], done: false, startable: false });
   picks[1].ready = true;
   picks[2].ready = true;
   expect(settled(state, () => true)).toEqual({ missing: [4], done: false, startable: true });
   /* With nobody seated, every crest must be ready before setup starts by itself. */
-  expect(settled(state, () => false)).toEqual({ missing: [], done: false, startable: true });
+  expect(settled(state, () => false)).toEqual({ missing: [4], done: false, startable: true });
   picks[3].ready = true;
   expect(settled(state, () => false)).toEqual({ missing: [], done: true, startable: true });
 });

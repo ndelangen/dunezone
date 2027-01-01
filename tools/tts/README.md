@@ -66,8 +66,9 @@ appear. You only need to choose once.
    an offer you sent.
 9. Flip your crest (**F**) when you are ready. That declines every offer to or from it. Flip it
    again to reopen trading. Setup starts by itself once every seated player is ready; seats
-   nobody sits in never hold it up. Once at most one seat can still trade, anyone can click
-   **Start**. Click **Redraft** twice to undo the deal.
+   nobody sits in never hold it up (on a table where nobody is seated, every crest must be
+   ready). Only a ready flip starts setup by itself; if the last unready player leaves, click
+   **Start**. Once at most one seat can still trade, anyone can click **Start**. Click **Redraft** twice to undo the deal.
 
 For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
 Start on opposite crests. Each player holds **Tab** and points at the other crest.
