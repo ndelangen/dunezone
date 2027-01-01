@@ -65,8 +65,8 @@ export function createSceneryTable() {
     s.flip(s.find(`dz:draft:crest:${i}`));
   }
   clickControl(s, 'dz:draft:start');
-  s.flip(s.find('dz:swap:crest:1'));
-  s.flip(s.find('dz:swap:crest:2'), 0);
+  /* Red's seat is empty, so it doesn't hold up setup. */
+  s.flip(s.find('dz:swap:crest:1'), 0);
   clickControl(s, 'dz:swap:start', 'White', 0);
 
   const find = (tag: string) => s.find(tag);

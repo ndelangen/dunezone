@@ -50,9 +50,8 @@ export function dealCrestRing() {
     t.s.flip(t.s.find(`dz:draft:crest:${seat}`));
   }
   clickControl(t.s, 'dz:draft:start');
-  for (const seat of [1, 2]) {
-    t.s.flip(t.s.find(`dz:swap:crest:${seat}`));
-  }
+  /* Red's seat is empty, so White's ready crest starts setup. */
+  t.s.flip(t.s.find('dz:swap:crest:1'));
   return t;
 }
 

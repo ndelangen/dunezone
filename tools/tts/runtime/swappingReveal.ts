@@ -25,7 +25,7 @@ function gatherPosition(p: VectorTuple, level: number, t: number, linear: number
  * Turn the visible faces over in place, gather the sunbursts and deal from the top.
  */
 export function reveal(
-  { seats, table }: Services,
+  { seats }: Services,
   { board, progress, identify, seatPlayers }: Reveal,
   state: SwapState,
   origins: Draw['origins']
@@ -33,7 +33,6 @@ export function reveal(
   const { stage, position, yaw, remove } = board;
   const objects = stage.objects;
   const count = seats().length;
-  const radius = table.radius(count);
   const interval = Math.min(0.35, 2.14 / (count - 1));
   let remaining = count;
   progress.stage('Dealing factions', 0, count);
@@ -72,7 +71,7 @@ export function reveal(
 
   function gather(seat: number) {
     const origin = origins[state.picks[seat - 1].id];
-    const face = objects['target:' + seat].object;
+    const face = objects['crest:' + seat].object;
     const seal = objects['seal:' + seat].object;
     const p = origin?.p ?? vector(0, 1, 0);
     const level = 1.12 + 0.29 * (count - seat);
@@ -111,19 +110,7 @@ export function reveal(
   function deal(seat: number) {
     gather(seat);
     const key = 'seal:' + seat;
-    const target = objects['target:' + seat];
     const crest = objects['crest:' + seat];
-
-    function travel(t: number, linear: number) {
-      if (!current()) {
-        return false;
-      }
-      const arc = linear < 1 ? Math.sin(Math.PI * linear) : 0;
-      const r = ring + (radius - ring) * t;
-      crest.object.setPosition(position(seat, r, 0.73 + 0.02 * t + 3.1 * arc, 1.2 * arc));
-      crest.object.setRotation(vector(0, crest.yaw + 14 * arc, -9 * arc));
-      return undefined;
-    }
 
     function turn(t: number, linear: number) {
       if (!current()) {
@@ -136,14 +123,14 @@ export function reveal(
           remove(key);
           identify(state.picks[seat - 1], seat);
         }
-        face = target;
+        face = crest;
         roll -= 180;
       }
       face.object.setPosition(position(seat, ring, 0.73 + 2.1 * Math.sin(Math.PI * linear)));
       face.object.setRotation(vector(0, face.yaw, roll));
       return undefined;
     }
-    motion.run(1.38 + (seat - 1) * interval, 0.6, turn, () => motion.run(0, 0.66, travel, landed));
+    motion.run(1.38 + (seat - 1) * interval, 0.6, turn, landed);
   }
 
   for (let seat = 1; seat <= count; seat++) {
