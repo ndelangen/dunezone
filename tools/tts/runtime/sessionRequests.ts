@@ -106,7 +106,7 @@ export function createPageReader(
 
     function fetch(page?: number) {
       let target = page ? url + '?files=' + page : url;
-      const snapshot = first?.fileSnapshot;
+      const snapshot = first?.fileSnapshot ?? undefined;
       if (snapshot !== undefined) {
         target += '&snapshot=' + snapshot;
       }

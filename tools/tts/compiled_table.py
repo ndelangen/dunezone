@@ -62,3 +62,15 @@ def static_url(path):
     file = Path(__file__).resolve().parents[2] / "public" / path.lstrip("/")
     digest = hashlib.sha256(file.read_bytes()).hexdigest()
     return f"https://dune.zone/published/files/{digest}{file.suffix}"
+
+
+def compiled_modules(lua, table):
+    # Expose the bundle's local loader only in this test, keeping the shipped exports unchanged.
+    script = fresh_save()["LuaScript"]
+    entry = "return ____entry\n"
+    if script.count(entry) != 1:
+        raise ValueError("Cannot locate the runtime entry in the starter save")
+    lua.globals().decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
+    lua.execute(table)
+    lua.execute(script.replace(entry, "loadModule = require\n" + entry))
+    return lua.globals().loadModule

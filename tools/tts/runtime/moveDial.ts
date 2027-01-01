@@ -89,15 +89,19 @@ export function dialArtwork(services: DialServices) {
     return vector(distance * Math.sin(angle), height + lift, radius + distance * Math.cos(angle));
   }
 
-  /* Keep each vertex on the same spoke while the endpoint retreats. */
+  /* Each lift has its own fixed vertices. Only the endpoint moves between spokes. */
+  const spokes: Partial<Record<number, VectorInput[]>> = {};
+
   function arc(color: ColorInput, thickness: number, lift: number, length: number): VectorLineParameter {
+    const ring = (spokes[lift] ??= []);
     const points: VectorInput[] = [];
     for (let i = 0; i < 96; i++) {
       const angle = (tau * i) / 96;
       if (angle >= length) {
         break;
       }
-      points.push(point(angle, 1.418, lift));
+      ring[i] ??= point(angle, 1.418, lift);
+      points.push(ring[i]);
     }
     points.push(point(length, 1.418, lift));
     return { points, color, thickness };

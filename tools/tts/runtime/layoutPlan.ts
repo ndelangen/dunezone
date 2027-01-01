@@ -162,13 +162,13 @@ export function createLayoutPlan({
   };
 
   /* Only the old purse position identifies a legacy seat. Keep the original Extras bag and its contents. */
-  function itemCases() {
+  function itemCases(objects = getObjects()) {
     const items: Partial<Record<number, GObject>> = {};
     const legacy: Partial<Record<number, boolean>> = {};
     const extras: GObject[] = [];
     const colors = seats();
     const oldSpot = (seat: number, x: number) => table.station(colors.length, seat, x, 2.77);
-    for (const piece of getObjects()) {
+    for (const piece of objects) {
       const tag = piece.getGMNotes();
       const seat = taggedSeat(tag, 'dz:items:');
       const purse = taggedSeat(tag, 'dz:purse:');

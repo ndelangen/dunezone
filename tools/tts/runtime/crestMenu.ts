@@ -66,8 +66,8 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
     sheets.show('shield:' + from, row, color, shield.sheetPose(play, from));
   }
 
-  function bindAll(play: Play) {
-    for (const token of getObjects()) {
+  function bindAll(play: Play, objects = getObjects()) {
+    for (const token of objects) {
       const seat = taggedSeat(token.getGMNotes());
       if (seat !== undefined && seats()[seat - 1]) {
         bind(play, token, seat);
@@ -136,14 +136,14 @@ export function createCrestMenu(kit: Services, tanks: Tanks) {
     });
   }
 
-  function start(play: Play) {
+  function start(play: Play, objects = getObjects()) {
     active = play;
     rows = {};
     whispers.reset();
     for (const row of play.order ?? []) {
       rows[row.seat] = row;
     }
-    bindAll(play);
+    bindAll(play, objects);
   }
 
   return { start, chat: whispers.chat, changed: whispers.changed };
