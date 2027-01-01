@@ -170,8 +170,11 @@ function pad(mesh: Pad) {
   const tile = mesh.part !== 'tray';
   const vertices: string[] = [];
   const faces: string[] = [];
-  /* TTS uses hundredths for the fixed scenery and inches for the loose tile. */
-  const { scale, pivot } = tile ? { scale: 1, pivot: tanksPad.revivalHeight } : { scale: 100, pivot: 0 };
+  /**
+   * TTS uses tenths for the fixed scenery and inches for the loose tile.
+   * In hundredths the tray's triangles would span over 500 units, and PhysX warns when TTS loads them.
+   */
+  const { scale, pivot } = tile ? { scale: 1, pivot: tanksPad.revivalHeight } : { scale: 10, pivot: 0 };
   const lastCap = tile ? profile.length - 1 : 0;
   for (const [band, layer] of profile.entries()) {
     const [, height] = layer;

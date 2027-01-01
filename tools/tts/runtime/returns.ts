@@ -8,7 +8,7 @@ import {
   seatOf,
   zoneSeat,
 } from './hands';
-import { busy } from './motion';
+import { busy, halt } from './motion';
 import { halfCard, traitors } from './openingState';
 import { vector } from './vector';
 
@@ -117,8 +117,7 @@ function pileHeight(target: Spot, piece: GObject) {
 
 function place(piece: GObject, { x, z, heading }: Spot, height: number) {
   /* Stop a dragged card from spinning or sliding out of the pile. */
-  piece.setVelocity(vector(0, 0, 0));
-  piece.setAngularVelocity(vector(0, 0, 0));
+  halt(piece);
   piece.setRotation(vector(0, heading, 180));
   piece.setPosition(vector(x, height, z));
 }

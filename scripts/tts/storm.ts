@@ -38,9 +38,11 @@ export const stormArt = {
 /**
  * The importer mirrors OBJ X.
  * Sector zero runs from +X towards -Z.
+ * TTS scales these tenths back to inches.
+ * In hundredths the fan's triangles would span over 500 units, and PhysX warns when TTS loads them.
  */
 function point(x: number, z: number) {
-  return 'v ' + (-100 * x).toFixed(5) + ' 0 ' + (100 * z).toFixed(5);
+  return 'v ' + (-10 * x).toFixed(6) + ' 0 ' + (10 * z).toFixed(6);
 }
 
 function sector() {

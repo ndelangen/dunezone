@@ -59,10 +59,10 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   }
 
   function cloth() {
-    const scale = 11.5 / 3084;
+    const scale = 11.5 / 308.4;
     sign = put({
       Name: 'Custom_Model',
-      Transform: transform(-5.75, 0.52, bannerZ + 0.24 - 339.5 * scale, 180, scale, 0.007, scale),
+      Transform: transform(-5.75, 0.52, bannerZ + 0.24 - 33.95 * scale, 180, scale, 0.007, scale),
       ColorDiffuse: tint(parchment),
       CustomMesh: {
         MeshURL: model('/obj/books/logo.obj'),

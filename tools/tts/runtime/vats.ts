@@ -76,7 +76,7 @@ export function createVats<P extends Pad>({ pad, version, model, url, onlyFor, i
           ...fixed,
           Name: 'Custom_Model',
           CustomMesh: inlayMesh(model, '/obj/vats/pad.obj', url('/obj/wells/tray.png')),
-          Transform: { posX: 0, posY: 1, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scaleX: 0.01, scaleY: 0.01, scaleZ: 0.01 },
+          Transform: { posX: 0, posY: 1, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scaleX: 0.1, scaleY: 0.1, scaleZ: 0.1 },
         },
       ]);
       piece.memo = version;

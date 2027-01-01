@@ -80,9 +80,9 @@ export function stormLayer(
       rotX: 0,
       rotY: 0,
       rotZ: 0,
-      scaleX: 0.01,
-      scaleY: 0.01,
-      scaleZ: 0.01,
+      scaleX: 0.1,
+      scaleY: 0.1,
+      scaleZ: 0.1,
     },
   };
 }

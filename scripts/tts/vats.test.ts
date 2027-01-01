@@ -21,19 +21,19 @@ beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-vats-'));
   try {
     await generateVats(root);
-    function model(name: string, placement?: Placement) {
+    function model(name: string, placement?: Placement, unit = 0.01) {
       const obj = new OBJLoader().parse(readFileSync(join(root, 'vats', name + '.obj'), 'utf8'));
       if (placement) {
         const { angle, radius } = placement;
         obj.rotation.y = -angle;
         obj.position.set(radius * Math.sin(angle), tanksPad.revivalHeight, -radius * Math.cos(angle));
       } else {
-        obj.scale.setScalar(0.01);
+        obj.scale.setScalar(unit);
       }
       obj.updateMatrixWorld();
       return obj;
     }
-    pad = model('pad');
+    pad = model('pad', undefined, 0.1);
     title = model('name');
     const revival = { angle: -tanksPad.revivalAngle, radius: (tanksPad.inner + tanksPad.outer) / 2 };
     tile = model('revival', revival);
