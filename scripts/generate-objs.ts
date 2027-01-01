@@ -86,6 +86,26 @@ function decalFace(shapes: Shape[], segments = 2) {
   return lines.join('\n') + '\n';
 }
 
+function longestSide(obj: string) {
+  const vertices: number[][] = [];
+  let longest = 0;
+  for (const line of obj.split('\n')) {
+    const [kind, ...fields] = line.trim().split(/\s+/);
+    if (kind === 'v') {
+      vertices.push(fields.map(Number));
+    }
+    if (kind !== 'f') {
+      continue;
+    }
+    const corners = fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!);
+    for (const [i, a] of corners.entries()) {
+      const b = corners[(i + 1) % corners.length]!;
+      longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+    }
+  }
+  return longest;
+}
+
 /**
  * PhysX logs a warning whenever TTS loads a mesh with a triangle side over 500 model units.
  * List each model that has one.
@@ -96,23 +116,12 @@ function largeTriangles(root: string) {
     if (!entry.isFile() || !entry.name.endsWith('.obj')) {
       continue;
     }
-    const vertices: number[][] = [];
-    let longest = 0;
-    for (const line of readFileSync(path.join(entry.parentPath, entry.name), 'utf8').split('\n')) {
-      const [kind, ...fields] = line.trim().split(/\s+/);
-      if (kind === 'v') {
-        vertices.push(fields.map(Number));
-      } else if (kind === 'f') {
-        const corners = fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!);
-        for (const [i, a] of corners.entries()) {
-          const b = corners[(i + 1) % corners.length]!;
-          longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
-        }
-      }
-    }
+    const file = path.join(entry.parentPath, entry.name);
+    const longest = longestSide(readFileSync(file, 'utf8'));
     if (longest > 500) {
-      const file = path.relative(root, path.join(entry.parentPath, entry.name));
-      found.push(`${file}: a triangle side spans ${Math.round(longest)} units. TTS warns above 500.`);
+      found.push(
+        `${path.relative(root, file)}: a triangle side spans ${Math.round(longest)} units. TTS warns above 500.`
+      );
     }
   }
   return found;
