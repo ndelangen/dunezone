@@ -236,7 +236,11 @@ test('a player without a faction can arrange the tanks', () => {
 test('alliances use stands after the opening storm', () => {
   const [white, red] = [s.find('dz:faction:1'), s.find('dz:faction:2')];
   const noAllianceMenu = (piece: FakeObject) =>
-    expect(Object.keys(piece.menu ?? {}).some((label) => label.toLowerCase().includes('alliance'))).toBe(false);
+    expect(
+      Object.keys((piece.menu ?? {}) as Record<string, unknown>).some((label) =>
+        label.toLowerCase().includes('alliance')
+      )
+    ).toBe(false);
   noAllianceMenu(white);
   noAllianceMenu(red);
   const { opening } = s.state();
