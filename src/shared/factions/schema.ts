@@ -208,6 +208,12 @@ export const TTSColor = z.enum([
   'Blue',
   'Purple',
   'Pink',
+  'Navy',
+  'Pine',
+  'Mint',
+  'Tan',
+  'Sky',
+  'Plum',
 ]);
 
 const FactionComplexitySchema = z.strictObject({
