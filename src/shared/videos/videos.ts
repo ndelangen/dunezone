@@ -119,16 +119,6 @@ export function parseVideoLink(input: string): VideoLink | null {
   return twitch !== null && TWITCH_ID.test(twitch) ? { source: 'twitch', sourceId: twitch } : null;
 }
 
-/**
- * The query of a video's own page, as the router should spell it.
- * The router reads a query of digits, as every Twitch id is, as a number, and wraps a string of digits in quotes.
- * Handing it the number keeps one plain address, `?v=2301234567`, for links, the sitemap and the canonical.
- */
-export function videoPageSearch(sourceId: string): { v: string | number } {
-  const number = Number(sourceId);
-  return { v: String(number) === sourceId ? number : sourceId };
-}
-
 /** Where a video plays at its source. */
 export function videoSourceUrl({ source, sourceId }: VideoLink): string {
   return source === 'youtube'

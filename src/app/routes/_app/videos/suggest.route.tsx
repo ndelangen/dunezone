@@ -1,4 +1,5 @@
 import { Group, NumberInput, Radio, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import {
   PLAYERS_CATEGORY,
   VIDEO_LANGUAGES,
@@ -7,7 +8,6 @@ import {
   guessVideoLanguage,
   parseVideoLink,
   videoPostSchema,
-  videoPageSearch,
 } from '@shared/videos/videos';
 import type { VideoCategory, VideoLink } from '@shared/videos/videos';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';

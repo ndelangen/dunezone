@@ -1,5 +1,6 @@
 import { Anchor, Checkbox, Group, Select, Stack, Text } from '@mantine/core';
-import { byLatestRecording, videoPageSearch } from '@shared/videos/videos';
+import { videoPageSearch } from '@shared/videos/videoPages';
+import { byLatestRecording } from '@shared/videos/videos';
 import type { VideoCategory, VideoSource } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { EmptyResults } from '@ui/block/EmptyResults';

@@ -1,11 +1,11 @@
 import { Divider, Group, Popover, Radio, Stack, Text, Tooltip } from '@mantine/core';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import {
   PLAYERS_CATEGORY,
   VIDEO_FLAG_REASONS,
   VIDEO_LANGUAGES,
   VIDEO_TAGS_MAX,
   videoSourceUrl,
-  videoPageSearch,
 } from '@shared/videos/videos';
 import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';

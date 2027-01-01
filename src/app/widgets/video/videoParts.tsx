@@ -1,6 +1,6 @@
 import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { resolveAsset } from '@shared/media/resolveAsset';
-import { videoPageSearch } from '@shared/videos/videos';
+import { videoPageSearch } from '@shared/videos/videoPages';
 import type { VideoCategory } from '@shared/videos/videos';
 import { Link } from '@tanstack/react-router';
 import { formatStableDate } from '@ui/content/dates';

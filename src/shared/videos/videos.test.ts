@@ -1,7 +1,7 @@
 import { defaultParseSearch, defaultStringifySearch } from '@tanstack/react-router';
 import { expect, test } from 'vite-plus/test';
 
-import { isVideoPageId } from './videoPages';
+import { isVideoPageId, videoPageSearch } from './videoPages';
 import {
   VIDEO_LANGUAGES,
   guessVideoLanguage,
@@ -9,7 +9,6 @@ import {
   isVideoLanguage,
   parseVideoLink,
   videoSourceUrl,
-  videoPageSearch,
 } from './videos';
 
 test.each([
