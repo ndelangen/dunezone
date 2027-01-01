@@ -305,7 +305,7 @@ function LearnMore() {
               How to play Dune (2019) on TTS
             </Anchor>
           }
-          detail="A Steam guide by kkt2002 to the GF9 Discord Mod, phase by phase."
+          detail="A Steam guide by kkt2002, phase by phase. It explains the 2019 edition, while the mod it shows now plays the 2nd edition only."
         />
         <Bullets.Item
           icon={<Play size={18} />}

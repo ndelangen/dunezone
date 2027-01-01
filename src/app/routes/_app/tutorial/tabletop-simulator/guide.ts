@@ -117,10 +117,10 @@ const HOST_MOD: GuidePart = {
   steps: [
     {
       title: 'Subscribe to a mod',
-      body: 'Press Subscribe on its Workshop page.',
+      body: 'Press Subscribe on its Workshop page. The mod by Krell plays the 2nd edition only. The mod by Tautrimas plays classic Dune with the KISS rules.',
       actions: [
-        { label: 'GF9 Classic Dune 2nd Edition', href: `${WORKSHOP}1972622978` },
-        { label: 'DUNE Classic (Larger Board)', href: `${WORKSHOP}3255353069` },
+        { label: 'GF9 Dune 2nd Edition', href: `${WORKSHOP}1972622978` },
+        { label: 'DUNE Classic - KISS', href: `${WORKSHOP}3820251691` },
       ],
     },
     OPEN_A_SERVER,
