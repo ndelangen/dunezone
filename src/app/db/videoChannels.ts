@@ -9,9 +9,12 @@ import { useVideoMutation } from './videos';
 /** A channel to subscribe to: who it is, what it makes about Dune, and whether an admin has looked. */
 export type Channel = FunctionReturnType<typeof api.videoChannels.list>[number];
 
+/** The subscribe page's loader, paired with `useVideoChannels`. */
+export const loadVideoChannels = async () => await db.query(api.videoChannels.list, {});
+
 /** Every channel to subscribe to, in the order they were added. */
-export function useVideoChannels() {
-  return toLiveQueryResult(useLiveQuery(api.videoChannels.list, {}));
+export function useVideoChannels(options?: { initialData?: Channel[] }) {
+  return toLiveQueryResult(useLiveQuery(api.videoChannels.list, {}), () => options?.initialData);
 }
 
 /** One channel for an admin to correct, with the person it names even before a review; null when it is not listed. */

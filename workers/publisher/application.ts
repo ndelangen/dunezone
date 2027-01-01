@@ -5,6 +5,7 @@ import {
   prerenderedPageFile,
 } from '../../src/shared/recordlessPublicPages';
 import { isEncodedTextLocator } from '../../src/shared/rulebooks/textLocator';
+import { isVideoCategoryPage, isVideoPageId } from '../../src/shared/videos/videoPages';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
 import { handlePlayDocumentRequest, isPlayDocumentPath } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
@@ -25,7 +26,7 @@ const BROWSER_PAGES = [
   /^\/admin\/account\/[^/]+$/,
   /^\/auth(?:\/(?:error|login|oauth|steam))?$/,
   /^\/imports$/,
-  /^\/videos(?:\/(?:add-channel|channels|review|suggest|watch))?$/,
+  /^\/videos\/(?:add-channel|review|suggest)$/,
   /^\/preview\/sheet\/[^/]+$/,
   /^\/media\/(?:topics|lucide)$/,
   /^\/(?:factions|groups|rulesets)\/create$/,
@@ -77,6 +78,9 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
   }
   if (root === 'faq') {
     return segments.length === 1 ? 'public' : null;
+  }
+  if (root === 'videos') {
+    return /^\/videos(?:\/(?:channels|watch))?$/.test(path) ? 'public' : null;
   }
   /* These routes render their own 404 for unknown descendants. */
   return RECORDLESS_PUBLIC_PAGES.includes(`/${root}`) || ['assets', 'media', 'create', 'factions'].includes(root)
@@ -156,6 +160,12 @@ function serverRenderedQuery(path: string): Record<string, (value: string) => bo
      * The server renders the reader's notice about the locator, so it is read on the server, spelled as the reader writes it.
      */
     return { edition: page, loc: isEncodedTextLocator };
+  }
+  if (path === '/videos') {
+    return { category: isVideoCategoryPage };
+  }
+  if (path === '/videos/watch') {
+    return { v: isVideoPageId };
   }
   return {};
 }

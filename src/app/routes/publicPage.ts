@@ -39,7 +39,7 @@ export function publicDescription(source: string | undefined): string {
 const EXCERPT_LIMIT = 200;
 
 /** Text cut to the excerpt bound at a word, with an ellipsis when anything was cut. */
-function clipExcerpt(text: string, limit: number): string {
+export function clipExcerpt(text: string, limit = EXCERPT_LIMIT): string {
   const points = Array.from(text);
   if (points.length <= limit) {
     return text;

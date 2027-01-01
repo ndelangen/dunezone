@@ -20,12 +20,12 @@ import { Surface } from '@ui/surface';
 import { ExternalLink, Languages, Pencil } from 'lucide-react';
 import { useId } from 'react';
 
-import { useVideoChannels } from '@db/videoChannels';
+import { loadVideoChannels, useVideoChannels } from '@db/videoChannels';
 import type { Channel } from '@db/videoChannels';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
-import { pageHead } from '@app/routes/pageTitle';
+import { publicPageHead } from '@app/routes/publicPage';
 import { AwaitingReview } from '@app/widgets/video/videoParts';
-import { CATEGORIES, sourceName } from '@app/widgets/video/videoWords';
+import { CATEGORIES, sourceName, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
 
 import styles from './channels.module.css';
 
@@ -35,7 +35,18 @@ import styles from './channels.module.css';
  */
 
 export const Route = createFileRoute('/_app/videos/channels')({
-  head: () => pageHead('People to subscribe to', { noindex: true }),
+  ssr: true,
+  codeSplitGroupings: [['loader'], ['component']],
+  loader: async () => await loadVideoChannels(),
+  head: ({ match }) =>
+    publicPageHead({
+      name: 'Dune board game channels on YouTube and Twitch',
+      pathname: '/videos/channels',
+      description:
+        "YouTube and Twitch channels about Gale Force Nine's Dune board game: who to subscribe to for tutorials, strategy, live games and news.",
+      trail: [VIDEOS_CRUMB],
+      match,
+    }),
   component: ChannelsPage,
 });
 
@@ -160,7 +171,7 @@ function OtherChannels({ channels }: Readonly<{ channels: readonly Channel[] }>)
 
 /* The listed channels, or the line that stands in for them. */
 function Channels() {
-  const { data } = useVideoChannels();
+  const { data } = useVideoChannels({ initialData: Route.useLoaderData() });
   if (!data) {
     return <Pending>Loading the channels</Pending>;
   }
@@ -195,9 +206,9 @@ function ChannelsPage() {
     <PageLayout>
       <PageLayout.Header size="compact">
         <PageTitle
-          title="People to subscribe to"
+          title="Dune board game channels"
           breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
-          lede="They stream and post videos about Dune."
+          lede="People to subscribe to on YouTube and Twitch."
           action={
             <CallToAction renderRoot={(props) => <Link {...props} to="/videos/add-channel" />}>
               Add a channel

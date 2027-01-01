@@ -18,6 +18,7 @@ export const SITEMAP_RECORD_COLLECTIONS = [
   'ruleset-faq',
   'profiles',
   'groups',
+  'videos',
 ];
 export const SITEMAP_COLLECTIONS: string[] = [...SITEMAP_RECORD_COLLECTIONS, ...SITEMAP_ASSET_COLLECTIONS];
 

@@ -94,6 +94,11 @@ export const RELEASES: Release[] = [
         area: 'Site',
         text: "A Ruleset's page shows the videos that teach it, in a row you can scroll.",
       },
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'The video pages say what they hold, can be found with a search engine, and have their buttons at the top.',
+      },
     ],
   },
   {

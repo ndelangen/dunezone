@@ -158,6 +158,15 @@ export const page = publicQuery({
           const group = liveGroupOrNull(row);
           return group && entry(['groups'], group.slug);
         });
+      case 'videos': {
+        /* A video enters search once an admin has reviewed it, and leaves while a flag on it waits. */
+        const rows = ctx.db.query('videos').withIndex('by_reviewed_flags_created', (q) => q.gt('reviewed_at', 0));
+        return await listed(await rows.paginate(pagination), (row) =>
+          row.open_flags > 0
+            ? null
+            : { pathname: `/videos/watch?v=${encodeURIComponent(row.source_id)}`, lastmod: null }
+        );
+      }
     }
     if (!SITEMAP_ASSET_COLLECTIONS.includes(collection as AssetType)) {
       throw new Error(`No sitemap collection named ${collection}`);

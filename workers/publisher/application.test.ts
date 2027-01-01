@@ -96,9 +96,9 @@ describe('anonymous application dispatch', () => {
     '/auth/steam',
     '/auth/login?redirect=%2Ffactions',
     '/imports',
-    '/videos',
-    '/videos/',
-    '/videos?category=play',
+    '/videos?category=other',
+    '/videos?category=play&language=German',
+    '/videos/add-channel',
     '/videos/review',
     '/videos/suggest',
     '/videos/watch?v=abc123',
@@ -158,6 +158,20 @@ describe('anonymous application dispatch', () => {
     const render = vi.fn();
     expect(await handleApplicationRequest(new Request(`https://dune.zone${pathname}`), env, render)).toBeNull();
     expect(render).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    '/videos',
+    '/videos?category=play',
+    '/videos/channels',
+    '/videos/watch',
+    '/videos/watch?v=teFtMnO17_s',
+    '/videos/watch?v=2301234567',
+  ])('renders the video page at %s on the server, so search can list it', async (pathname) => {
+    const render = vi.fn(async () => new Response('rendered'));
+    const response = await handleApplicationRequest(new Request(`https://dune.zone${pathname}`), env, render);
+    expect(await response?.text()).toBe('rendered');
+    expect(response?.headers.get('X-Robots-Tag')).toBeNull();
   });
 
   test('preserves failure status, strips HEAD bodies and never dispatches mutations', async () => {

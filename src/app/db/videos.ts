@@ -12,19 +12,27 @@ export type VideoPage = NonNullable<FunctionReturnType<typeof api.videos.watch>>
 export type VideoFactionTag = Video['factionTags'][number];
 export type VideoPoster = VideoPage['postedBy'];
 
+type VideoShelves = FunctionReturnType<typeof api.videos.shelves>;
+type VideoCategoryList = FunctionReturnType<typeof api.videos.category>;
+
+/** The route loaders' reads, each paired with the live hook below that takes its result as `initialData`. */
+export const loadVideoShelves = async () => await db.query(api.videos.shelves, {});
+export const loadVideoCategory = async (category: VideoCategory) => await db.query(api.videos.category, { category });
+export const loadVideoPage = async (sourceId: string) => await db.query(api.videos.watch, { sourceId });
+
 /** The videos page: the newest video and a shelf per category. */
-export function useVideoShelves() {
-  return toLiveQueryResult(useLiveQuery(api.videos.shelves, {}));
+export function useVideoShelves(options?: { initialData?: VideoShelves }) {
+  return toLiveQueryResult(useLiveQuery(api.videos.shelves, {}), () => options?.initialData);
 }
 
 /** One category whole, newest first. */
-export function useVideoCategory(category: VideoCategory) {
-  return toLiveQueryResult(useLiveQuery(api.videos.category, { category }));
+export function useVideoCategory(category: VideoCategory, options?: { initialData?: VideoCategoryList }) {
+  return toLiveQueryResult(useLiveQuery(api.videos.category, { category }), () => options?.initialData);
 }
 
 /** One video's page, or null when no video has that id. */
-export function useVideoPage(sourceId: string) {
-  return toLiveQueryResult(useLiveQuery(api.videos.watch, { sourceId }));
+export function useVideoPage(sourceId: string, options?: { initialData?: VideoPage }) {
+  return toLiveQueryResult(useLiveQuery(api.videos.watch, { sourceId }), () => options?.initialData);
 }
 
 /** Whether the viewer has an open flag on this video; false while it loads and when signed out. */

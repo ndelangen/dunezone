@@ -21,10 +21,10 @@ import { Toolbar } from '@ui/surface/Toolbar';
 import { ArrowRight, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 
-import { useVideoCategory, useVideoShelves } from '@db/videos';
+import { loadVideoCategory, loadVideoShelves, useVideoCategory, useVideoShelves } from '@db/videos';
 import type { Video } from '@db/videos';
 import { useViewerIsAdmin } from '@app/db/viewerAccess';
-import { pageHead } from '@app/routes/pageTitle';
+import { publicPageHead } from '@app/routes/publicPage';
 import {
   CategoryIcon,
   CategoryMark,
@@ -34,7 +34,7 @@ import {
   VideoTile,
 } from '@app/widgets/video/videoParts';
 import { VideoShelf } from '@app/widgets/video/VideoShelf';
-import { CATEGORIES } from '@app/widgets/video/videoWords';
+import { CATEGORIES, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
 
 import styles from './index.module.css';
 
@@ -45,12 +45,36 @@ import styles from './index.module.css';
 
 const CATEGORY_IDS = CATEGORIES.map((category) => category.id);
 
+/* What a search result says about the videos page. */
+const VIDEOS_SEARCH = {
+  name: 'Dune board game videos: tutorials and playthroughs',
+  description:
+    "Videos about Gale Force Nine's Dune board game: how-to-play tutorials, strategy and faction guides, and full playthroughs from YouTube and Twitch.",
+};
+
 export const Route = createFileRoute('/_app/videos/')({
   validateSearch: (search: Record<string, unknown>): { category?: VideoCategory } => {
     const category = CATEGORY_IDS.find((id) => id === search.category);
     return category ? { category } : {};
   },
-  head: () => pageHead('Videos'),
+  ssr: true,
+  codeSplitGroupings: [['loader'], ['component']],
+  loaderDeps: ({ search }) => ({ category: search.category }),
+  loader: async ({ deps: { category } }) =>
+    category
+      ? { category, list: await loadVideoCategory(category) }
+      : { category: undefined, shelves: await loadVideoShelves() },
+  head: ({ match }) => {
+    const opened = CATEGORIES.find((entry) => entry.id === match.search.category);
+    return opened
+      ? publicPageHead({
+          ...opened.search,
+          pathname: `/videos?category=${opened.id}`,
+          trail: [VIDEOS_CRUMB],
+          match,
+        })
+      : publicPageHead({ ...VIDEOS_SEARCH, pathname: '/videos', match });
+  },
   component: VideosPage,
 });
 
@@ -66,9 +90,8 @@ function ShelvesPage() {
       <PageLayout.Header size="hero">
         <Stack gap="md" miw={0} align="center" ta="center">
           <PageTitle
-            title="Videos"
-            subtitle="Dune on screen"
-            lede="Learn the game, study it, and watch whole games being played. Posted by the community from YouTube and Twitch."
+            title="Dune board game videos"
+            lede="Learn how to play, sharpen your strategy and watch whole games being played. Posted by the community from YouTube and Twitch."
             action={<HeaderActions />}
           />
         </Stack>
@@ -158,7 +181,8 @@ function Featured({ video, eyebrow }: Readonly<{ video: Video; eyebrow: string }
  * Reads like a streaming service: the reader sees every category at once and browses by sliding.
  */
 function Shelves() {
-  const { data } = useVideoShelves();
+  const loaded = Route.useLoaderData();
+  const { data } = useVideoShelves({ initialData: loaded.shelves });
   if (!data) {
     return <Pending>Loading videos</Pending>;
   }
@@ -352,7 +376,10 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
     sources: ['youtube', 'twitch'],
   });
   const set = (change: Partial<Refine>) => setRefine((current) => ({ ...current, ...change }));
-  const { data: list } = useVideoCategory(category.id);
+  const loaded = Route.useLoaderData();
+  const { data: list } = useVideoCategory(category.id, {
+    initialData: loaded.category === category.id ? loaded.list : undefined,
+  });
   const languages = [...new Set(list?.videos.map((video) => video.language))].sort((one, other) =>
     one.localeCompare(other)
   );
@@ -360,7 +387,7 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
     <PageLayout>
       <PageLayout.Header size="compact">
         <PageTitle
-          title={category.label}
+          title={category.title}
           breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
           lede={category.about}
           action={<HeaderActions />}
