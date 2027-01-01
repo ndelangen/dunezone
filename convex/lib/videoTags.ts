@@ -24,11 +24,21 @@ export const videoRulesetTagValidator = v.object({ id: v.string(), name: v.strin
 type FactionTag = Infer<typeof videoFactionTagValidator>;
 type RulesetTag = Infer<typeof videoRulesetTagValidator>;
 
+/* The address one of the earlier names stands for, or null for a tag stored as an id. */
+const namedAddress = (names: Readonly<Record<string, string>>, stored: string) =>
+  Object.hasOwn(names, stored) ? names[stored] : null;
+
+async function factionFamily(ctx: QueryCtx, stored: string, named: string | null) {
+  if (named !== null) {
+    return await mergedInto(ctx, await familyAt(ctx, named));
+  }
+  const id = ctx.db.normalizeId('faction_families', stored);
+  return await mergedInto(ctx, id && (await ctx.db.get('faction_families', id)));
+}
+
 async function readFaction(ctx: QueryCtx, stored: string): Promise<FactionTag | null> {
-  const named = Object.hasOwn(NAMED_VIDEO_FACTIONS, stored) ? NAMED_VIDEO_FACTIONS[stored] : null;
-  const id = named === null ? ctx.db.normalizeId('faction_families', stored) : null;
-  const found = named === null ? id && (await ctx.db.get('faction_families', id)) : await familyAt(ctx, named);
-  const family = await mergedInto(ctx, found);
+  const named = namedAddress(NAMED_VIDEO_FACTIONS, stored);
+  const family = await factionFamily(ctx, stored, named);
   if (family?.data && !family.is_deleted) {
     const { name, emblem, background } = family.data;
     return { id: family._id, name, token: { emblem, background } };
@@ -36,19 +46,23 @@ async function readFaction(ctx: QueryCtx, stored: string): Promise<FactionTag | 
   return named === null ? null : { id: stored, name: stored, token: null };
 }
 
+async function taggedRuleset(ctx: QueryCtx, stored: string, named: string | null) {
+  if (named !== null) {
+    return await ctx.db
+      .query('rulesets')
+      .withIndex('by_slug', (q) => q.eq('slug', named))
+      .first();
+  }
+  const id = ctx.db.normalizeId('rulesets', stored);
+  return id && (await ctx.db.get('rulesets', id));
+}
+
 async function readRuleset(ctx: QueryCtx, stored: string): Promise<RulesetTag | null> {
   if (stored === OTHER_RULESET) {
     return { id: stored, name: stored };
   }
-  const named = Object.hasOwn(NAMED_VIDEO_RULESETS, stored) ? NAMED_VIDEO_RULESETS[stored] : null;
-  const id = named === null ? ctx.db.normalizeId('rulesets', stored) : null;
-  const ruleset =
-    named === null
-      ? id && (await ctx.db.get('rulesets', id))
-      : await ctx.db
-          .query('rulesets')
-          .withIndex('by_slug', (q) => q.eq('slug', named))
-          .first();
+  const named = namedAddress(NAMED_VIDEO_RULESETS, stored);
+  const ruleset = await taggedRuleset(ctx, stored, named);
   if (ruleset && !ruleset.is_deleted) {
     return { id: ruleset._id, name: ruleset.name };
   }

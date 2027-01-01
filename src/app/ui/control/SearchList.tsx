@@ -121,39 +121,16 @@ export function SearchList({
   return (
     <div className={styles.search}>
       <Combobox store={combobox} onOptionSubmit={onToggle}>
-        <div className={styles.field}>
-          <Combobox.EventsTarget>
-            {/* Safari and password managers ignore autoComplete="off" alone; the search type, neutral name and opt-outs keep their prompts off this field. */}
-            <TextInput
-              type="search"
-              name="list-search"
-              variant="unstyled"
-              classNames={{ root: styles.words, input: styles.input, section: styles.glass }}
-              aria-label={searchLabel}
-              placeholder={placeholder}
-              size={touch ? 'lg' : 'sm'}
-              leftSection={<Search size={16} />}
-              leftSectionWidth="calc(var(--list-inset) + 28px)"
-              value={query}
-              disabled={disabled}
-              ref={focusOnOpen ? takeFocus : undefined}
-              data-autofocus={focusOnOpen || undefined}
-              autoComplete="off"
-              data-1p-ignore
-              data-lpignore="true"
-              data-bwignore
-              data-form-type="other"
-              onChange={(event) => onQuery(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                /* Enter takes a row or does nothing; it never sends the form the list stands in. */
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                }
-              }}
-            />
-          </Combobox.EventsTarget>
-          {scope}
-        </div>
+        <SearchField
+          label={searchLabel}
+          placeholder={placeholder}
+          query={query}
+          onQuery={onQuery}
+          touch={touch}
+          disabled={disabled}
+          scope={scope}
+          focusOnOpen={focusOnOpen}
+        />
         <ScrollArea.Autosize mah={touch ? '55dvh' : 320} mih={0} type="auto" overscrollBehavior="contain">
           <Combobox.Options
             className={rows.length === 0 ? undefined : styles.rows}
@@ -168,6 +145,61 @@ export function SearchList({
           <ListEnd status={status} bare={rows.length === 0} loading={loading} empty={empty} onMore={onMore} />
         </ScrollArea.Autosize>
       </Combobox>
+    </div>
+  );
+}
+
+/* The line the search is typed on, and what narrows it at its end. */
+function SearchField({
+  label,
+  placeholder,
+  query,
+  onQuery,
+  touch,
+  disabled,
+  scope,
+  focusOnOpen,
+}: Readonly<
+  Pick<SearchListProps, 'placeholder' | 'query' | 'onQuery' | 'scope'> & {
+    label: string;
+    touch: boolean;
+    disabled: boolean;
+    focusOnOpen: boolean;
+  }
+>) {
+  return (
+    <div className={styles.field}>
+      <Combobox.EventsTarget>
+        {/* Safari and password managers ignore autoComplete="off" alone; the search type, neutral name and opt-outs keep their prompts off this field. */}
+        <TextInput
+          type="search"
+          name="list-search"
+          variant="unstyled"
+          classNames={{ root: styles.words, input: styles.input, section: styles.glass }}
+          aria-label={label}
+          placeholder={placeholder}
+          size={touch ? 'lg' : 'sm'}
+          leftSection={<Search size={16} />}
+          leftSectionWidth="calc(var(--list-inset) + 28px)"
+          value={query}
+          disabled={disabled}
+          ref={focusOnOpen ? takeFocus : undefined}
+          data-autofocus={focusOnOpen || undefined}
+          autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
+          data-form-type="other"
+          onChange={(event) => onQuery(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            /* Enter takes a row or does nothing; it never sends the form the list stands in. */
+            if (event.key === 'Enter') {
+              event.preventDefault();
+            }
+          }}
+        />
+      </Combobox.EventsTarget>
+      {scope}
     </div>
   );
 }

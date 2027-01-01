@@ -390,7 +390,9 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
   });
   const set = (change: Partial<Refine>) => setRefine((current) => ({ ...current, ...change }));
   const { data: list } = useVideoCategory(category.id);
-  const languages = [...new Set(list?.videos.map((video) => video.language))].sort();
+  const languages = [...new Set(list?.videos.map((video) => video.language))].sort((one, other) =>
+    one.localeCompare(other)
+  );
   return (
     <PageLayout>
       <PageLayout.Header size="compact">

@@ -36,6 +36,7 @@ import { isPublicPageNotFound, loadPublicPage } from '@db/core/publicPage';
 import { forgetStoredPlayTables } from '@db/playTables';
 import type { ProfileEntry, ProfilePageData } from '@db/profiles';
 import { loadProfileBySlug, profileAvatarUrl, useCurrentProfile, useProfileBySlug } from '@db/profiles';
+import type { Video as VideoCard } from '@db/videos';
 import { publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { detailError, RouteNotFound } from '@app/routes/routeStates';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
@@ -220,6 +221,19 @@ function ProfileSidebar({ page, isSelf }: { page: ProfilePageData; isSelf: boole
   );
 }
 
+/* The videos of games the person plays in; nobody is told that there are none. */
+function PlayedVideos({ videos }: Readonly<{ videos: readonly VideoCard[] }>) {
+  return videos.length === 0 ? null : (
+    <Section icon={<Video size={20} aria-hidden />} title="Videos played in">
+      <TileGrid size="wide" aria-label="Videos played in">
+        {videos.map((video) => (
+          <VideoTile key={video.id} video={video} tokens />
+        ))}
+      </TileGrid>
+    </Section>
+  );
+}
+
 function ProfileDetailPage() {
   const { profileSlug } = Route.useParams();
   const loaderData = Route.useLoaderData();
@@ -356,15 +370,7 @@ function ProfileDetailPage() {
               <ProfileFactions page={page} isSelf={isSelf} />
             </Section>
 
-            {page.playedVideos.length === 0 ? null : (
-              <Section icon={<Video size={20} aria-hidden />} title="Videos played in">
-                <TileGrid size="wide" aria-label="Videos played in">
-                  {page.playedVideos.map((video) => (
-                    <VideoTile key={video.id} video={video} tokens />
-                  ))}
-                </TileGrid>
-              </Section>
-            )}
+            <PlayedVideos videos={page.playedVideos} />
 
             <ProfileFaqActivity
               lists={page.faqLists}

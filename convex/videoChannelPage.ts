@@ -65,12 +65,13 @@ export const copyPictures = internalAction({
       avatar: string | null;
       banner: string | null;
     } | null = await ctx.runQuery(internal.videoChannels.pictureSources, { channelId });
-    if (baseUrl === null || known === null) {
-      return null;
-    }
-    const avatar = known.avatar ?? (await fetchChannelPage(known.link).catch(() => null))?.picture ?? null;
-    for (const [part, source] of [['avatar', avatar] as const, ['banner', known.banner] as const]) {
-      await (source && copyPicture(ctx, baseUrl, { channelId, part, source }));
+    if (baseUrl !== null && known !== null) {
+      const avatar = known.avatar ?? (await fetchChannelPage(known.link).catch(() => null))?.picture ?? null;
+      for (const [part, source] of [['avatar', avatar] as const, ['banner', known.banner] as const]) {
+        if (source) {
+          await copyPicture(ctx, baseUrl, { channelId, part, source });
+        }
+      }
     }
     return null;
   },

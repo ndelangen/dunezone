@@ -134,17 +134,19 @@ function OtherChannels({ channels }: Readonly<{ channels: readonly Channel[] }>)
               <Eyebrow>{label}</Eyebrow>
               <EntityLinkList>
                 {made.map((channel) => (
-                  <Group key={channel.id} gap="xs">
-                    <ChannelLink name={channel.name} href={channel.url} picture={channel.avatarUrl} />
-                    {channel.person ? (
-                      <ProfileLink
-                        density="compact"
-                        slug={channel.person.slug}
-                        name={channel.person.name}
-                        image={channel.person.image}
-                      />
-                    ) : null}
-                    {channel.reviewed ? null : <AwaitingReview />}
+                  <Group key={channel.id} gap="xs" wrap="nowrap">
+                    <Group gap="xs" flex={1} miw={0}>
+                      <ChannelLink name={channel.name} href={channel.url} picture={channel.avatarUrl} />
+                      {channel.person ? (
+                        <ProfileLink
+                          density="compact"
+                          slug={channel.person.slug}
+                          name={channel.person.name}
+                          image={channel.person.image}
+                        />
+                      ) : null}
+                      {channel.reviewed ? null : <AwaitingReview />}
+                    </Group>
                     <EditChannel channel={channel} />
                   </Group>
                 ))}

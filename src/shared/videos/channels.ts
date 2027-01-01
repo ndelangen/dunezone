@@ -58,16 +58,18 @@ function pathParts(url: URL): string[] {
   }
 }
 
+/* Each source, the site it lives on and how its addresses name a channel. */
+const READERS = [
+  { source: 'youtube', host: 'youtube.com', read: youtubeChannel },
+  { source: 'twitch', host: 'twitch.tv', read: twitchChannel },
+] as const;
+
 /** Reads a pasted address as a YouTube or Twitch channel, or null when it is neither. */
 export function parseChannelLink(input: string): ChannelLink | null {
   const url = readAddress(input);
-  const host = url?.hostname.replace(/^(www|m)\./, '');
-  if (!url || (host !== 'youtube.com' && host !== 'twitch.tv')) {
-    return null;
-  }
-  const source = host === 'youtube.com' ? 'youtube' : 'twitch';
-  const path = source === 'youtube' ? youtubeChannel(pathParts(url)) : twitchChannel(pathParts(url));
-  return path === null ? null : { source, path };
+  const reader = url && READERS.find(({ host }) => host === url.hostname.replace(/^(www|m)\./, ''));
+  const path = reader ? reader.read(pathParts(url)) : null;
+  return reader && path !== null ? { source: reader.source, path } : null;
 }
 
 /** Where a channel lives at its source. */

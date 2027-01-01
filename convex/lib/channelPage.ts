@@ -44,27 +44,44 @@ function previewTag(html: string, property: string): string {
   return unescaped(content).replace(/\s+/g, ' ').trim();
 }
 
-/* What the sources write where a channel said nothing about itself. */
-const SOURCE_FILLER = [/^share your videos with friends/i, /streams live on twitch/i];
+/* Twitch ends every channel's words with a sentence of its own, and has only that where the channel said nothing. */
+const TWITCH_SENTENCE = / streams live on Twitch!/i;
+
+/* What a channel says about itself, without what its source adds, and cut between words where it is too long. */
+function ownWords(description: string): string {
+  const [words, sentence] = description.split(TWITCH_SENTENCE);
+  const own = sentence === undefined ? words : words.slice(0, Math.max(0, words.lastIndexOf(' — ')));
+  if (/^share your videos with friends/i.test(own)) {
+    return '';
+  }
+  const cut = own.slice(0, CHANNEL_ABOUT_MAX - 1);
+  return own.length <= CHANNEL_ABOUT_MAX ? own : `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 1))}…`;
+}
+
+/* A page that names nobody names its source, or nothing. */
+const NOBODY = ['', 'Twitch', 'YouTube'];
 
 /** The name, words and picture in a channel's page, or null when it does not name one. */
 export function readChannelPage(html: string): ChannelPage | null {
   const name = previewTag(html, 'title').replace(/ - (Twitch|YouTube)$/, '');
-  if (name === '' || name === 'Twitch' || name === 'YouTube') {
+  if (NOBODY.includes(name)) {
     return null;
   }
-  const about = previewTag(html, 'description');
   /* YouTube gives its picture far larger than the page draws it. */
   const picture = previewTag(html, 'image').replace(/=s\d+-/, '=s240-');
   return {
     name: name.slice(0, CHANNEL_NAME_MAX),
-    about: SOURCE_FILLER.some((filler) => filler.test(about)) ? '' : about.slice(0, CHANNEL_ABOUT_MAX),
+    about: ownWords(previewTag(html, 'description')),
     picture: isChannelPicture(picture) ? picture : null,
   };
 }
 
-/** Fetches a channel's page at its source and reads it; null when there is no such channel. */
-export async function fetchChannelPage(link: ChannelLink): Promise<ChannelPage | null> {
+/* Twitch answers the first request for a quiet channel without its tags, and has them about a second later. */
+const ATTEMPTS = 3;
+const ATTEMPT_GAP_MS = 1200;
+
+/* A channel's page as its source sends it, or null when there is none. */
+async function requestPage(link: ChannelLink): Promise<string | null> {
   const response = await fetch(channelUrl(link), {
     /* YouTube asks a European visitor about cookies before showing any page; this is that question answered with no. */
     headers: { 'Accept-Language': 'en', Cookie: 'SOCS=CAI' },
@@ -74,5 +91,22 @@ export async function fetchChannelPage(link: ChannelLink): Promise<ChannelPage |
     await response.body?.cancel();
     return null;
   }
-  return readChannelPage((await response.text()).slice(0, PAGE_MAX_CHARS));
+  return (await response.text()).slice(0, PAGE_MAX_CHARS);
+}
+
+/** Fetches a channel's page at its source and reads it, asking again while the page comes without its tags; null when there is no such channel. */
+export async function fetchChannelPage(link: ChannelLink, gapMs = ATTEMPT_GAP_MS): Promise<ChannelPage | null> {
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    const html = await requestPage(link);
+    if (html === null) {
+      return null;
+    }
+    if (previewTag(html, 'title') !== '') {
+      return readChannelPage(html);
+    }
+    if (attempt < ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, gapMs));
+    }
+  }
+  return null;
 }
