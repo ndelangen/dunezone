@@ -6,4 +6,3 @@ export function reveal(label: string | undefined): void {
   }
   log(label);
 }
-
