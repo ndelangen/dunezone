@@ -343,8 +343,8 @@ export function createBattle(services: Services) {
     return claimedSide(battle, seat);
   }
 
-  /* The private flip and the public crest share a pledge. Only the owner's camera moves. */
-  function flipPrivate(play: Play, object: GObject, color?: PlayerColor) {
+  /* Ready battleplan and the public crest share a pledge. Only the owner's camera moves. */
+  function toggleReady(play: Play, object: GObject, color?: PlayerColor) {
     const battle = play.battle;
     if (!color || battle?.stage !== 'preparing') {
       return undefined;
@@ -555,5 +555,5 @@ export function createBattle(services: Services) {
     }
   }
 
-  return { rail, start, check, flipPrivate, press, rotate, drop, destroy };
+  return { rail, start, check, toggleReady, press, rotate, drop, destroy };
 }

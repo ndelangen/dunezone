@@ -121,7 +121,7 @@ export function createWheelControls(
     }
     const { owner, mode } = tag;
     const dial = play.wheels?.[owner];
-    if (canHandle(wheel, owner, dial, color) && !committed(dial, play)) {
+    if (canHandle(wheel, owner, dial, color) && !committed(dial, play) && !frozen(dial)) {
       set(wheel, play, owner, mode, (dial?.value ?? 0) + spinStep(delta, mode));
     }
   }

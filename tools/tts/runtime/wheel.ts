@@ -1,4 +1,5 @@
 import * as motion from './motion';
+import { vector } from './vector';
 import { createWheelControls } from './wheelControls';
 import { createWheelDrop } from './wheelDrop';
 import { createWheelModel } from './wheelModel';
@@ -18,6 +19,9 @@ export function createWheel(services: WheelServices) {
   const reveal = createWheelReveal(services, paint, station, model.displayFace);
   const controls = createWheelControls(services, paint, station);
   const { accept, drop } = createWheelDrop(services, paint, station, controls);
+
+  /* Owners whose saved wheel sat outside the battle panel flow. */
+  const stray = new Set<string>();
 
   function resetStation(play: WheelPlay, owner: string, dial: Dial) {
     const face = dial.floating && motion.find(dial.floating);
@@ -66,12 +70,16 @@ export function createWheel(services: WheelServices) {
     if (dial.station && dial.battle !== play.battle?.id) {
       resetStation(play, owner, dial);
     }
-    /* Saves from before the battle panel could hold a wheel flipped open on the map. */
-    const legacy = dial as Dial & { seal?: object };
-    if (legacy.seal || (dial.opening && !dial.opening.home)) {
-      legacy.seal = undefined;
-      dial.opening = false;
+    /*
+     * Older saves could hold a wheel flipped open, or sealed, away from its station.
+     * Only the battle panel reveals a plan now, so clear the plan and send the wheel home.
+     */
+    if ((dial as { seal?: object }).seal || (dial.opening && !dial.opening.home) || (dial.revealed && !dial.station)) {
+      delete play.wheels?.[owner];
       planPieces.lock(play, owner, false);
+      spice.refund(play, owner);
+      stray.add(owner);
+      return;
     }
     const spot = dial.opening;
     if (spot && spot.home && !motion.find(spot.wheel)) {
@@ -95,6 +103,12 @@ export function createWheel(services: WheelServices) {
   }
 
   function restoreWheel(play: WheelPlay, object: GObject, owner: string) {
+    const home = stray.has(owner) ? station.stationOf(owner) : undefined;
+    if (home) {
+      const { y } = object.getPosition();
+      paint(object, owner);
+      motion.home(object, vector(home.x, y, home.z), [0, object.getRotation().y, 0]);
+    }
     let dial = play.wheels?.[owner];
     if (dial && play.wheels) {
       dial = spice.restore(play, owner, dial, station.privateDraft(object, owner));
@@ -111,7 +125,7 @@ export function createWheel(services: WheelServices) {
       plan.paint(object, owner, dial, '');
       return;
     }
-    if (dial.pledge?.wheel === object.getGUID() || (dial.opening && dial.opening.closed)) {
+    if (dial.pledge?.wheel === object.getGUID() || dial.opening) {
       station.hold(object, owner);
     }
     paint(object, owner, dial, play);
@@ -136,6 +150,7 @@ export function createWheel(services: WheelServices) {
   }
 
   function start(play: WheelPlay) {
+    stray.clear();
     reveal.start();
     fan.start(play);
     planPieces.start(play);

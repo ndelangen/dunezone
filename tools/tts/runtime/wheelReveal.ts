@@ -132,7 +132,6 @@ export function createWheelReveal(
     }
     const home = locked.home;
     if (
-      !locked.closed ||
       station.privateStation(wheel, owner, home.zone) === undefined ||
       !wheel.getLock() ||
       wheel.interactable ||
@@ -279,7 +278,7 @@ export function createWheelReveal(
       x: target.x,
       y: target.y,
       z: target.z,
-      ...headings(target, wheel.getRotation().y, table.publicRadius(seats().length), opposite, true),
+      ...headings(target, table.publicRadius(seats().length), opposite),
       wheel: wheel.getGUID(),
       opponent: identify(opponent)?.owner,
       sx: scale.x,
@@ -287,7 +286,6 @@ export function createWheelReveal(
       sz: scale.z,
       inventory,
       home,
-      closed: true,
     };
     dial.opening = spot;
     plan.hide(wheel);

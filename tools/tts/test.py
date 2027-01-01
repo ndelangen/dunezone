@@ -401,6 +401,11 @@ function find(name)
     error("Missing object " .. name)
 end
 function rotate(o, spin, flip, color, duration)
+    -- Real TTS sends no rotate events for Q, E or F over a locked object.
+    if o.getLock() then
+        flush(duration)
+        return
+    end
     local old = o.getRotation()
     local yaw, face = old.y + spin, flip and 180 - old.z or old.z
     if tryObjectRotate(o, yaw, face, color, old.y, old.z) then

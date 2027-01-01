@@ -34,17 +34,15 @@ function heading({ x, z }: Point, yaw: number, radius: number) {
 }
 
 // Both players read the row from the same side. Narrow wheels still need room for two cards.
-export function headings(p: Point, yaw: number, radius: number, opposite?: Point, station = false) {
-  if (!opposite) {
-    return { yaw, cardYaw: heading(p, yaw, radius), shiftX: 0, shiftZ: 0 };
-  }
+// The public wheel stays upright, whatever the row's heading.
+export function headings(p: Point, radius: number, opposite: Point) {
   const q = opposite;
   const angle = Math.atan2(p.z - q.z, q.x - p.x) / rad;
   const shift = Math.max(0, 2.12 - Math.sqrt(distanceSquared(p, q)) / 2);
   const center = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
   const cardYaw = heading(center, angle - 180 * Math.floor((angle + 90) / 180), radius);
   return {
-    yaw: station ? 0 : cardYaw,
+    yaw: 0,
     cardYaw,
     shiftX: -Math.cos(angle * rad) * shift,
     shiftZ: Math.sin(angle * rad) * shift,

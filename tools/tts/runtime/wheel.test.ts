@@ -14,25 +14,23 @@ test('a bare KISS dial stops at 20 while counted plans keep manual adjustments',
   expect(manualStrength('advanced', -0.5, true)).toBe(-0.5);
 });
 
-test('both rows face the centre at the rim while a private launch keeps the two wheels upright', () => {
+test('both rows face the centre at the rim while the two wheels stay upright', () => {
   const a = { x: -2.6, z: 20 };
   const b = { x: 2.6, z: 20 };
   for (const [first, second] of [
     [a, b],
     [b, a],
   ]) {
-    expect(headings(first, 270, 25, second)).toMatchObject({ yaw: 180, cardYaw: 180 });
-    expect(headings(first, 270, 25, second, true)).toMatchObject({ yaw: 0, cardYaw: 180 });
+    expect(headings(first, 25, second)).toMatchObject({ yaw: 0, cardYaw: 180 });
   }
-  expect(headings(a, 0, 25)).toMatchObject({ yaw: 0, cardYaw: 180 });
-  expect(headings({ x: 0, z: 18 }, 0, 25).cardYaw).toBe(0);
+  expect(headings({ x: -2.6, z: 0 }, 25, { x: 2.6, z: 0 }).cardYaw).toBe(0);
 });
 
 test('compact opposing wheels shift the card rows apart and agree on a heading', () => {
   const a = { x: 0, z: -1.8 };
   const b = { x: 0, z: 1.8 };
-  const first = headings(a, 0, 25, b);
-  const second = headings(b, 300, 25, a);
+  const first = headings(a, 25, b);
+  const second = headings(b, 25, a);
   expect(first.cardYaw).toBe(-90);
   expect(second.cardYaw).toBe(-90);
   expect(first.shiftZ).toBeCloseTo(-0.32);

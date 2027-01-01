@@ -25,7 +25,6 @@ export type Opening = Omit<RevealSpot, 'cards'> & {
   opponent?: string;
   inventory?: string;
   home: Pledge;
-  closed?: boolean;
 };
 export type Spot = Opening & RevealSpot & { lift?: number };
 export type TurnBacks = (this: void, fraction: number) => void;

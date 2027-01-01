@@ -92,3 +92,27 @@ test('the ruleset decides the price', () => {
     }
   }
 });
+
+test('a bank that takes only part of the reserved spice asks the players to settle by hand', () => {
+  const table = battle();
+  const stage = claimed(table);
+  const { s, bank, purse } = table;
+  table.plan(2);
+  const publicLines: string[] = [];
+  s.game.printToAll = (text: string) => publicLines.push(text);
+  const deposit = bank.putObject;
+  let taken = 0;
+  bank.putObject = (coin: unknown) => (taken++ === 0 ? deposit(coin) : undefined);
+  stage.flip('left');
+  stage.flip('right', 'Red');
+  const dial = table.state().wheels.White;
+  expect(dial.revealed).toBeTruthy();
+  expect(dial.payment.status).toBe('check');
+  expect(bank.deposits).toBe(1);
+  /* The coin the bank refused goes back to the case. */
+  expect(purse.getQuantity()).toBe(9);
+  expect(publicLines).toContain('White paid 1 of 2 spice. Check the balance by hand.');
+  expect(s.find('dz:reveal:White:advanced').data.Description).toContain(
+    "Check White's spice case and the bank before settling by hand."
+  );
+});

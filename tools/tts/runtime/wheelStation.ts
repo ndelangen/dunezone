@@ -20,13 +20,18 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     if (!wheel.getLock()) {
       return false;
     }
+    const home = stationOf(owner);
+    return home !== undefined && distanceSquared(wheel.getPosition(), home) < 0.1 ** 2;
+  }
+
+  /* Where the owner's wheel rests behind the shield. */
+  function stationOf(owner: string) {
     const colors: readonly string[] = seats();
     const index = colors.indexOf(owner);
     if (index < 0) {
-      return false;
+      return undefined;
     }
-    const home = table.station(colors.length, index + 1, table.wheelX(colors.length), table.wheelZ);
-    return distanceSquared(wheel.getPosition(), home) < 0.1 ** 2;
+    return table.station(colors.length, index + 1, table.wheelX(colors.length), table.wheelZ);
   }
 
   function atStation(p: Target, owner: string) {
@@ -221,5 +226,5 @@ export function createWheelStation({ seats, table, plan, planPieces, spice }: Wh
     return table.participating(actor) && !table.inHandOrHidden(wheel);
   }
 
-  return { privateOwner, privateDraft, privateStation, visit, hold, release, ready, prepared, canHandle };
+  return { privateOwner, privateDraft, privateStation, stationOf, visit, hold, release, ready, prepared, canHandle };
 }

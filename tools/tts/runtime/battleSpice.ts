@@ -327,7 +327,7 @@ export function createBattleSpice(
     return paid;
   }
 
-  /* Record exactly what the bank took so a later crest action cannot charge twice. */
+  /* Record exactly what the bank took. A shortfall asks the players to settle by hand. */
   function pay(play: Play, owner: string, dial: Dial, wheel: GObject) {
     const list = coins(owner);
     if (list.length === 0) {
