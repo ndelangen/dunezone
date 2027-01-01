@@ -94,7 +94,7 @@ function ChannelTile({ channel }: Readonly<{ channel: Channel }>) {
         <div className={styles.who}>
           <NameDisc name={channel.name} src={channel.avatarUrl} size={72} />
           <Text fw={700} lh={1.3}>
-            <a id={nameId} href={channel.url} target="_blank" rel="noreferrer" className={styles.open}>
+            <a id={nameId} href={channel.url} target="_blank" rel="noreferrer nofollow ugc" className={styles.open}>
               {channel.name} <ExternalLink size={14} aria-hidden className={styles.away} />
             </a>
           </Text>

@@ -34,7 +34,7 @@ import {
   VideoTile,
 } from '@app/widgets/video/videoParts';
 import { VideoShelf } from '@app/widgets/video/VideoShelf';
-import { CATEGORIES, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
+import { CATEGORIES, CATEGORY_PAGES, VIDEOS_CRUMB } from '@app/widgets/video/videoWords';
 
 import styles from './index.module.css';
 
@@ -68,7 +68,7 @@ export const Route = createFileRoute('/_app/videos/')({
     const opened = CATEGORIES.find((entry) => entry.id === match.search.category);
     return opened
       ? publicPageHead({
-          ...opened.search,
+          ...CATEGORY_PAGES[opened.id].search,
           pathname: `/videos?category=${opened.id}`,
           trail: [VIDEOS_CRUMB],
           match,
@@ -388,7 +388,7 @@ function CategoryPage({ category }: Readonly<{ category: (typeof CATEGORIES)[num
       <PageLayout.Header size="compact">
         <Stack gap="md" miw={0} align="center" ta="center">
           <PageTitle
-            title={category.title}
+            title={CATEGORY_PAGES[category.id].title}
             breadcrumb={<Breadcrumb to="/videos">Videos</Breadcrumb>}
             lede={category.about}
             action={<HeaderActions />}
