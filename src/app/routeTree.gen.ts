@@ -90,6 +90,7 @@ import { Route as AppProfilesProfileSlugDeleteRouteRouteImport } from './routes/
 import { Route as AppProfilesProfileSlugEditRouteRouteImport } from './routes/_app/profiles/$profileSlug/edit.route'
 import { Route as AppRulesetsRulesetSlugIndexRouteImport } from './routes/_app/rulesets/$rulesetSlug/index'
 import { Route as AppRulesetsRulesetSlugEditRouteRouteImport } from './routes/_app/rulesets/$rulesetSlug/edit.route'
+import { Route as AppTutorialTabletopSimulatorIndexRouteImport } from './routes/_app/tutorial/tabletop-simulator/index'
 import { Route as ToolToolsAtreidesTreacheryTrackerIndexRouteImport } from './routes/_tool/tools/atreides-treachery-tracker/index'
 import { Route as AppAssetsTypeSlugIndexRouteImport } from './routes/_app/assets/$type/$slug/index'
 import { Route as AppAssetsTypeSlugConvertToSpiceRouteRouteImport } from './routes/_app/assets/$type/$slug/convert-to-spice.route'
@@ -530,6 +531,12 @@ const AppRulesetsRulesetSlugEditRouteRoute =
     path: '/rulesets/$rulesetSlug/edit',
     getParentRoute: () => AppRouteRoute,
   } as any)
+const AppTutorialTabletopSimulatorIndexRoute =
+  AppTutorialTabletopSimulatorIndexRouteImport.update({
+    id: '/tabletop-simulator/',
+    path: '/tabletop-simulator/',
+    getParentRoute: () => AppTutorialRouteRoute,
+  } as any)
 const ToolToolsAtreidesTreacheryTrackerIndexRoute =
   ToolToolsAtreidesTreacheryTrackerIndexRouteImport.update({
     id: '/tools/atreides-treachery-tracker/',
@@ -682,6 +689,7 @@ export interface FileRoutesByFullPath {
   '/groups/$groupSlug/': typeof AppGroupsGroupSlugIndexRoute
   '/profiles/$profileSlug/': typeof AppProfilesProfileSlugIndexRoute
   '/rulesets/$rulesetSlug/': typeof AppRulesetsRulesetSlugIndexRoute
+  '/tutorial/tabletop-simulator/': typeof AppTutorialTabletopSimulatorIndexRoute
   '/tools/atreides-treachery-tracker/': typeof ToolToolsAtreidesTreacheryTrackerIndexRoute
   '/assets/$type/$slug/convert-to-spice': typeof AppAssetsTypeSlugConvertToSpiceRouteRoute
   '/rulesets/$rulesetSlug/faq/$questionSlug': typeof AppRulesetsRulesetSlugFaqQuestionSlugRouteRoute
@@ -771,6 +779,7 @@ export interface FileRoutesByTo {
   '/groups/$groupSlug': typeof AppGroupsGroupSlugIndexRoute
   '/profiles/$profileSlug': typeof AppProfilesProfileSlugIndexRoute
   '/rulesets/$rulesetSlug': typeof AppRulesetsRulesetSlugIndexRoute
+  '/tutorial/tabletop-simulator': typeof AppTutorialTabletopSimulatorIndexRoute
   '/tools/atreides-treachery-tracker': typeof ToolToolsAtreidesTreacheryTrackerIndexRoute
   '/assets/$type/$slug/convert-to-spice': typeof AppAssetsTypeSlugConvertToSpiceRouteRoute
   '/rulesets/$rulesetSlug/faq/$questionSlug': typeof AppRulesetsRulesetSlugFaqQuestionSlugRouteRoute
@@ -867,6 +876,7 @@ export interface FileRoutesById {
   '/_app/groups/$groupSlug/': typeof AppGroupsGroupSlugIndexRoute
   '/_app/profiles/$profileSlug/': typeof AppProfilesProfileSlugIndexRoute
   '/_app/rulesets/$rulesetSlug/': typeof AppRulesetsRulesetSlugIndexRoute
+  '/_app/tutorial/tabletop-simulator/': typeof AppTutorialTabletopSimulatorIndexRoute
   '/_tool/tools/atreides-treachery-tracker/': typeof ToolToolsAtreidesTreacheryTrackerIndexRoute
   '/_app/assets/$type/$slug/convert-to-spice': typeof AppAssetsTypeSlugConvertToSpiceRouteRoute
   '/_app/rulesets/$rulesetSlug/faq/$questionSlug': typeof AppRulesetsRulesetSlugFaqQuestionSlugRouteRoute
@@ -962,6 +972,7 @@ export interface FileRouteTypes {
     | '/groups/$groupSlug/'
     | '/profiles/$profileSlug/'
     | '/rulesets/$rulesetSlug/'
+    | '/tutorial/tabletop-simulator/'
     | '/tools/atreides-treachery-tracker/'
     | '/assets/$type/$slug/convert-to-spice'
     | '/rulesets/$rulesetSlug/faq/$questionSlug'
@@ -1051,6 +1062,7 @@ export interface FileRouteTypes {
     | '/groups/$groupSlug'
     | '/profiles/$profileSlug'
     | '/rulesets/$rulesetSlug'
+    | '/tutorial/tabletop-simulator'
     | '/tools/atreides-treachery-tracker'
     | '/assets/$type/$slug/convert-to-spice'
     | '/rulesets/$rulesetSlug/faq/$questionSlug'
@@ -1146,6 +1158,7 @@ export interface FileRouteTypes {
     | '/_app/groups/$groupSlug/'
     | '/_app/profiles/$profileSlug/'
     | '/_app/rulesets/$rulesetSlug/'
+    | '/_app/tutorial/tabletop-simulator/'
     | '/_tool/tools/atreides-treachery-tracker/'
     | '/_app/assets/$type/$slug/convert-to-spice'
     | '/_app/rulesets/$rulesetSlug/faq/$questionSlug'
@@ -1736,6 +1749,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRulesetsRulesetSlugEditRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/tutorial/tabletop-simulator/': {
+      id: '/_app/tutorial/tabletop-simulator/'
+      path: '/tabletop-simulator'
+      fullPath: '/tutorial/tabletop-simulator/'
+      preLoaderRoute: typeof AppTutorialTabletopSimulatorIndexRouteImport
+      parentRoute: typeof AppTutorialRouteRoute
+    }
     '/_tool/tools/atreides-treachery-tracker/': {
       id: '/_tool/tools/atreides-treachery-tracker/'
       path: '/tools/atreides-treachery-tracker'
@@ -1909,11 +1929,14 @@ const AppToolsRouteRouteWithChildren = AppToolsRouteRoute._addFileChildren(
 interface AppTutorialRouteRouteChildren {
   AppTutorialChapterRouteRoute: typeof AppTutorialChapterRouteRoute
   AppTutorialIndexRoute: typeof AppTutorialIndexRoute
+  AppTutorialTabletopSimulatorIndexRoute: typeof AppTutorialTabletopSimulatorIndexRoute
 }
 
 const AppTutorialRouteRouteChildren: AppTutorialRouteRouteChildren = {
   AppTutorialChapterRouteRoute: AppTutorialChapterRouteRoute,
   AppTutorialIndexRoute: AppTutorialIndexRoute,
+  AppTutorialTabletopSimulatorIndexRoute:
+    AppTutorialTabletopSimulatorIndexRoute,
 }
 
 const AppTutorialRouteRouteWithChildren =
