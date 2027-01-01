@@ -15,7 +15,6 @@ import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { SearchRefine } from '@ui/control/SearchRefine';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { fadingItemClass, ScrollLane } from '@ui/list/ScrollLane';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
@@ -35,6 +34,7 @@ import {
   VideoFrame,
   VideoTile,
 } from '@app/widgets/video/videoParts';
+import { VideoShelf } from '@app/widgets/video/VideoShelf';
 import { CATEGORIES } from '@app/widgets/video/videoWords';
 
 import styles from './index.module.css';
@@ -208,15 +208,7 @@ function Shelves() {
             {videos.length === 0 ? (
               <EmptyNote>{`No ${category.label.toLowerCase()} posted yet.`}</EmptyNote>
             ) : (
-              <div className={styles.shelf}>
-                <ScrollLane as="ul" aria-label={category.label} focusable fade="items">
-                  {videos.map((video) => (
-                    <li key={video.id} className={styles.shelfCell}>
-                      <VideoTile video={video} tokens className={fadingItemClass} />
-                    </li>
-                  ))}
-                </ScrollLane>
-              </div>
+              <VideoShelf label={category.label} videos={videos} />
             )}
           </Section>
         );

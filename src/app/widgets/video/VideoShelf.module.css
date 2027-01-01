@@ -1,0 +1,21 @@
+/* A shelf's tiles hold one width, so the next tile shows its edge and says the line scrolls. */
+.shelf {
+  container: video-shelf / inline-size;
+  width: 100%;
+}
+
+.shelf li {
+  display: flex;
+  flex: 0 0 17rem;
+  scroll-snap-align: start;
+}
+
+@container video-shelf (width < 30rem) {
+  .shelf li {
+    flex-basis: 14rem;
+  }
+}
+
+.cell {
+  list-style: none;
+}
