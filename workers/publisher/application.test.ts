@@ -169,7 +169,13 @@ describe('anonymous application dispatch', () => {
     '/videos/watch?v=2301234567',
   ])('renders the video page at %s on the server, so search can list it', async (pathname) => {
     const render = vi.fn(async () => new Response('rendered'));
-    const response = await handleApplicationRequest(new Request(`https://dune.zone${pathname}`), env, render);
+    /* With assets present, a query the server render does not read would get the browser shell instead. */
+    const ASSETS = { fetch: async () => new Response('shell') } as unknown as Fetcher;
+    const response = await handleApplicationRequest(
+      new Request(`https://dune.zone${pathname}`),
+      { ...env, ASSETS },
+      render
+    );
     expect(await response?.text()).toBe('rendered');
     expect(response?.headers.get('X-Robots-Tag')).toBeNull();
   });
