@@ -487,11 +487,8 @@ async function handleRequest(request: WorkerRequest): Promise<unknown> {
   if (lifecycleResult !== unhandledRequest) {
     return lifecycleResult;
   }
-  /* The scheduler probe runs scheduled functions, so it writes too. */
-  if (request.operation !== 'mutation' && request.operation !== 'action' && request.operation !== 'schedulerProbe') {
-    return await handleWorldRequest(request as WorldRequest, await world);
-  }
-  return await handleWorldRequest(request, await world);
+  /* Every lifecycle request was answered above, so what remains is a world request. */
+  return await handleWorldRequest(request as WorldRequest, await world);
 }
 
 /* By name, not instanceof: the function code and this module may hold different copies of convex/values. */

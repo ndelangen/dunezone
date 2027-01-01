@@ -6,7 +6,6 @@ import { getFunctionName } from 'convex/server';
 import { defineStorybookBackend, NEVER_ANSWER } from 'storybook-addon-convex/backend';
 
 import { api } from '../convex/_generated/api';
-import type { Id } from '../convex/_generated/dataModel';
 import type { MutationCtx } from '../convex/_generated/server';
 import { applicationTriggers } from '../convex/lib/applicationTriggers';
 import { insertSeedFaction } from '../convex/lib/factionFamilies';
@@ -78,12 +77,9 @@ export default defineStorybookBackend({
     if (table !== 'factions') {
       return undefined;
     }
-    const db = ctx.db as MutationCtx['db'];
-    const id = await insertSeedFaction(
-      { db } as MutationCtx,
-      value as unknown as Parameters<typeof insertSeedFaction>[1]
-    );
-    const familyId = (await db.get('factions', id as Id<'factions'>))?.family_id;
+    const mutationCtx = ctx as unknown as MutationCtx;
+    const id = await insertSeedFaction(mutationCtx, value as unknown as Parameters<typeof insertSeedFaction>[1]);
+    const familyId = (await mutationCtx.db.get('factions', id))?.family_id;
     return { id, keys: key && familyId ? { [`${key}:family`]: familyId } : {} };
   },
   queryModes: {
