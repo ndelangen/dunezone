@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 function spawn() {
-  const data = (play.queue as Data[]).shift();
+  const data = (play.queue as Data[]).shift()!;
   const piece = s.spawnObjectData({ data }) as FakeObject;
   piece.setColorTint = (value: unknown) => {
     piece.tint = value;
