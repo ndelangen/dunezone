@@ -1,0 +1,13 @@
+/* The showcase video's 16:9 place, held by a dashed frame until there is a video; a narrow frame grows with its words. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  aspect-ratio: 16 / 9;
+  padding: var(--space-lg);
+  border: 2px dashed var(--mantine-color-dimmed);
+  border-radius: var(--mantine-radius-md);
+  text-align: center;
+}

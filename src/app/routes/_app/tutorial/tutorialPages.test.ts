@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { TUTORIAL_PAGES } from '@shared/recordlessPublicPages';
+import { TABLETOP_SIMULATOR_GUIDE, TUTORIAL_PAGES } from '@shared/recordlessPublicPages';
 import { expect, test } from 'vite-plus/test';
 
 import { CREATOR_TUTORIALS } from '../create/creatorTutorials';
@@ -14,7 +14,7 @@ import { CHAPTER_SCRIPTS } from './chapterScripts/scripts';
  * so the list is held to the chapter scripts, the creator tutorials and the generated route tree.
  */
 test('the sitemap lists every built Play chapter', () => {
-  const chapters = TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/'));
+  const chapters = TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/') && page !== TABLETOP_SIMULATOR_GUIDE);
   const built = TUTORIAL_CHAPTERS.filter((chapter) => chapter.slug in CHAPTER_SCRIPTS);
   expect(chapters).toEqual(built.map((chapter) => `/tutorial/${chapter.slug}`));
 });
@@ -31,6 +31,6 @@ test('the sitemap lists exactly the routes under /create, and every creator tuto
   }
 });
 
-test('both catalogues are listed', () => {
-  expect(TUTORIAL_PAGES).toEqual(expect.arrayContaining(['/tutorial', '/create']));
+test('both catalogues and the Tabletop Simulator guide are listed', () => {
+  expect(TUTORIAL_PAGES).toEqual(expect.arrayContaining(['/tutorial', '/create', TABLETOP_SIMULATOR_GUIDE]));
 });

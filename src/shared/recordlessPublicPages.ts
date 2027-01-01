@@ -50,6 +50,9 @@ export function prerenderedPageFile(pathname: string): string | null {
   return pathname.endsWith('/') ? null : `${pathname}/index.html`;
 }
 
+/** The guide to playing in Tabletop Simulator: a page beside the Play chapters, which teach our own table. */
+export const TABLETOP_SIMULATOR_GUIDE = '/tutorial/tabletop-simulator';
+
 /**
  * The tutorial catalogues and every tutorial that is built: public, server-rendered and in the landing sitemap.
  * Play chapters live below `/tutorial`, creator tutorials below `/create`;
@@ -60,6 +63,7 @@ export const TUTORIAL_PAGES = [
   '/create',
   '/create/faction',
   '/create/variant',
+  TABLETOP_SIMULATOR_GUIDE,
   ...[
     'welcome',
     'create-a-game',

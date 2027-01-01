@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core';
-import { TUTORIAL_PAGES } from '@shared/recordlessPublicPages';
+import { TABLETOP_SIMULATOR_GUIDE, TUTORIAL_PAGES } from '@shared/recordlessPublicPages';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -40,7 +40,7 @@ const root = createRootRoute({
   ),
 });
 const routeTree = root.addChildren([Route.update({ path: '/tutorial/$chapter', getParentRoute: () => root } as never)]);
-const chapters = TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/'));
+const chapters = TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/') && page !== TABLETOP_SIMULATOR_GUIDE);
 
 test.each(chapters)('%s serves instructions, an example and chapter links without JavaScript', async (path) => {
   const response = await createRequestHandler({

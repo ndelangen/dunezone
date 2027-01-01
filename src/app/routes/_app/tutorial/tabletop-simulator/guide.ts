@@ -1,11 +1,11 @@
 /*
- * PROTOTYPE: the words of the Tabletop Simulator guide, shared by its four layouts.
+ * The words of the Tabletop Simulator guide.
+ * The menu names are Tabletop Simulator's own, and what our table does follows `tools/tts/README.md`.
  * A key in braces, such as `{F}`, is drawn as a key cap.
  */
-
 import { resolveAsset } from '@shared/media/resolveAsset';
 
-export const STORE = 'https://store.steampowered.com/app/286160/Tabletop_Simulator/';
+const STORE = 'https://store.steampowered.com/app/286160/Tabletop_Simulator/';
 const WORKSHOP = 'https://steamcommunity.com/sharedfiles/filedetails/?id=';
 export const DISCORD_MOD_GUIDE = `${WORKSHOP}2949968172`;
 
@@ -16,7 +16,7 @@ export type GuideAction = Readonly<
 export type GuideStep = Readonly<{ title: string; body: string; actions?: readonly GuideAction[] }>;
 export type GuidePicture = Readonly<{ src: string; alt: string; aspect: number }>;
 export type GuidePart = Readonly<{
-  id: 'join' | 'host' | 'host-mod';
+  id: 'host' | 'host-mod';
   title: string;
   /** The tab's short name. */
   tab: string;
@@ -34,17 +34,7 @@ export const PICTURES = {
     alt: 'The Dune Zone table in Tabletop Simulator, offering the Dreamrules, GF9, GF9 2.0 and KISS rulesets',
     aspect: ASPECT,
   },
-  draft: {
-    src: art('draft'),
-    alt: 'The faction draft, with Atreides and Harkonnen picked and five more crests to choose from',
-    aspect: ASPECT,
-  },
   table: { src: art('table'), alt: 'A close-up of the Lady Jessica traitor card over the map', aspect: ASPECT },
-  battle: {
-    src: art('battle'),
-    alt: 'A battle between Atreides and Harkonnen in The Minor Erg, with a Battle plan button',
-    aspect: ASPECT,
-  },
   discordMod: {
     src: resolveAsset('/web/blog/tabletop-simulator/game-night.jpg', 'small'),
     alt: 'A game on the GF9 Discord Mod seen from above, with player areas around the round board',
@@ -93,16 +83,7 @@ export const CONNECT: readonly GuideStep[] = [
   { title: 'Take a seat', body: 'Pick a free color at the table. You are in.' },
 ];
 
-export const JOIN: GuidePart = {
-  id: 'join',
-  title: 'Join a game',
-  tab: 'Join a game',
-  lede: 'Someone else is hosting. You only need Tabletop Simulator, with no mod to download.',
-  picture: PICTURES.table,
-  steps: [GET[1]!, TUTORIAL, ...CONNECT],
-};
-
-export const HOST: GuidePart = {
+const HOST: GuidePart = {
   id: 'host',
   title: 'Host the Dune Zone table',
   tab: 'Host Dune Zone',
@@ -127,7 +108,7 @@ export const HOST: GuidePart = {
   ],
 };
 
-export const HOST_MOD: GuidePart = {
+const HOST_MOD: GuidePart = {
   id: 'host-mod',
   title: 'Host another Dune mod',
   tab: 'Host another mod',
@@ -138,7 +119,7 @@ export const HOST_MOD: GuidePart = {
       title: 'Subscribe to a mod',
       body: 'Press Subscribe on its Workshop page.',
       actions: [
-        { label: 'GF9 Dune 2nd Edition (Discord Mod)', href: `${WORKSHOP}1972622978` },
+        { label: 'GF9 Classic Dune 2nd Edition', href: `${WORKSHOP}1972622978` },
         { label: 'DUNE Classic (Larger Board)', href: `${WORKSHOP}3255353069` },
       ],
     },
@@ -148,27 +129,5 @@ export const HOST_MOD: GuidePart = {
   ],
 };
 
-export const PARTS = [JOIN, HOST, HOST_MOD] as const;
-
-/** Keys that work on every table in Tabletop Simulator. */
-export const CONTROLS: readonly GuideStep[] = [
-  { title: 'Flip a piece', body: 'Point at it and press {F}.' },
-  { title: 'Turn a piece', body: 'Press {Q} or {E}.' },
-  { title: 'Look closer', body: 'Hold {Alt} over a card.' },
-  { title: 'Take some of a stack', body: 'Point at it and type a number.' },
-  { title: 'See what a piece can do', body: 'Right-click it.' },
-  { title: 'Move the camera', body: 'Drag with the right mouse button, and scroll to zoom. {Space} resets it.' },
-];
-
-/** What is particular to the Dune Zone table. */
-export const AT_THE_TABLE: readonly GuideStep[] = [
-  { title: 'Next phase', body: 'Point at the gold phase icon and press {E}.' },
-  { title: 'Keep a secret', body: 'Anything behind your shield is hidden from the others.' },
-  { title: 'Pay a player', body: 'Drop spice on their crest.' },
-  { title: 'Bid', body: 'Click Bid or Pass on the dial in the centre.' },
-  { title: 'Fight', body: 'Drag the marker above the Battle coin to the territory.' },
-  {
-    title: 'Read the full guide',
-    body: 'Right-click the Worthless symbol beside your leaders and choose Toggle table guide.',
-  },
-];
+/** The ways to host, one tab each. */
+export const HOSTING: readonly GuidePart[] = [HOST, HOST_MOD];

@@ -61,6 +61,11 @@ export const RELEASES: Release[] = [
       {
         kind: 'new',
         area: 'Site',
+        text: 'Dune in Tabletop Simulator: a guide to getting it on Steam, learning the controls, joining a game and hosting your own.',
+      },
+      {
+        kind: 'new',
+        area: 'Site',
         text: 'Name the people who play in a video of a game; it then shows on their profile.',
       },
       {
