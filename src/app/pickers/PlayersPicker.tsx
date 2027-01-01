@@ -21,6 +21,7 @@ export function PlayersPicker({ picked, settled, onChange }: TagPicks) {
   const size = useTouchSurface() ? 36 : 28;
   return (
     <SearchList
+      several
       searchLabel="Search players"
       listLabel="Players"
       query={query}

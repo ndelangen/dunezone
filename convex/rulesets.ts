@@ -228,13 +228,13 @@ const RULESET_CHOICES_LIMIT = 200;
 /** Every live ruleset by name, for a picker that searches them as the reader types. */
 export const choices = publicQuery({
   args: {},
-  returns: v.array(v.object({ id: v.id('rulesets'), name: v.string() })),
+  returns: v.array(v.object({ id: v.id('rulesets'), name: v.string(), coverThumbUrl: v.union(v.string(), v.null()) })),
   handler: async (ctx) => {
     const rows = await ctx.db
       .query('rulesets')
       .withIndex('by_deleted_name', (q) => q.eq('is_deleted', false))
       .take(RULESET_CHOICES_LIMIT);
-    return rows.map(({ _id, name }) => ({ id: _id, name }));
+    return rows.map((row) => ({ id: row._id, name: row.name, coverThumbUrl: rulesetCoverThumbUrl(row) }));
   },
 });
 

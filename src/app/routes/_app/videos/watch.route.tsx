@@ -1,5 +1,11 @@
 import { Divider, Group, Popover, Radio, Stack, Text, Tooltip } from '@mantine/core';
-import { PLAYERS_CATEGORY, VIDEO_FLAG_REASONS, VIDEO_TAGS_MAX, videoSourceUrl } from '@shared/videos/videos';
+import {
+  PLAYERS_CATEGORY,
+  VIDEO_FLAG_REASONS,
+  VIDEO_LANGUAGES,
+  VIDEO_TAGS_MAX,
+  videoSourceUrl,
+} from '@shared/videos/videos';
 import type { VideoSuggestionKind } from '@shared/videos/videos';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { BackToolbar } from '@ui/block/BackToolbar';
@@ -14,8 +20,8 @@ import { Eyebrow } from '@ui/content/Eyebrow';
 import { Pending } from '@ui/content/Pending';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
+import { AssignOptions, AssignPopover, AssignSeveral } from '@ui/control/AssignPopover';
 import { ControlBlock } from '@ui/control/ControlBlock';
-import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { ChipList } from '@ui/list/ChipList';
@@ -38,7 +44,6 @@ import { pageHead } from '@app/routes/pageTitle';
 import { CategoryMark, FactionTokens, VideoPlayer, VideoRow } from '@app/widgets/video/videoParts';
 import { categoryOf, lengthOf, sourceName } from '@app/widgets/video/videoWords';
 
-import { LanguageSearch } from './LanguageSearch';
 import styles from './watch.module.css';
 
 /*
@@ -69,10 +74,10 @@ type Edits = Readonly<{
   flagged: boolean;
   flaggedByViewer: boolean;
   refusal: string | null;
-  correctLanguage: (value: string) => void;
-  addRulesets: (ids: string[]) => void;
-  addFactions: (ids: string[]) => void;
-  addPlayers: (ids: string[]) => void;
+  correctLanguage: (value: string) => Promise<void>;
+  addRulesets: (ids: string[]) => Promise<void>;
+  addFactions: (ids: string[]) => Promise<void>;
+  addPlayers: (ids: string[]) => Promise<void>;
   flag: (reason: string) => void;
 }>;
 
@@ -90,9 +95,13 @@ function useVideoEdits({ video, players, suggested }: VideoPage): Edits {
     ...settled.map((tag) => ({ ...tag, pending: false })),
     ...waiting(kind).map(({ id, value }) => ({ id, name: value, pending: true })),
   ];
-  const send = (kind: VideoSuggestionKind) => (value: string | string[]) => {
-    setRefusal(null);
-    suggest.mutate({ videoId: video.id, kind, value }, { onError: (error) => setRefusal(videoRefusal(error)) });
+  /* A refusal is thrown back in words, for the popover it was sent from to show beside the choice. */
+  const send = (kind: VideoSuggestionKind) => async (value: string | string[]) => {
+    try {
+      await suggest.mutateAsync({ videoId: video.id, kind, value });
+    } catch (error) {
+      throw new Error(videoRefusal(error), { cause: error });
+    }
   };
   const language = waiting('language').at(-1);
   return {
@@ -248,81 +257,68 @@ function Tags({ tags, empty }: Readonly<{ tags: readonly Tag[]; empty: string }>
   );
 }
 
-/* A small plus or pencil beside a line of tags, which opens the picker to suggest more; `children` draws the picker and is told how to close it. */
-function SuggestIcon({
+/* The plus beside a line of tags: picks several more and suggests them together. */
+function SuggestTags({
+  noun,
   label,
-  icon,
-  signedIn,
   title,
-  children,
+  signedIn,
+  picker: Picker,
+  tags,
+  onSuggest,
 }: Readonly<{
+  noun: string;
   label: string;
-  icon: ReactNode;
-  signedIn: boolean;
   title: string;
-  children: (close: () => void) => ReactNode;
+  signedIn: boolean;
+  picker: ComponentType<TagPicks>;
+  tags: readonly Tag[];
+  onSuggest: (ids: string[]) => Promise<void>;
 }>) {
-  const [opened, setOpened] = useState(false);
-  if (!signedIn) {
-    return <IconAction label={label} icon={icon} size="sm" emphasis="quiet" disabledReason={SIGN_IN} />;
-  }
   return (
-    <Popover
-      opened={opened}
-      onChange={setOpened}
-      position="bottom-start"
-      withArrow
-      trapFocus
-      returnFocus
-      /* A picker that is still loading grows once its rows arrive, so the side it opened on may no longer have room. */
-      preventPositionChangeWhenVisible={false}
+    <AssignPopover
+      noun={noun}
+      verb="suggest"
+      size="sm"
+      emphasis="quiet"
+      icon={<Plus size={14} />}
+      triggerLabel={label}
+      title={title}
+      disabledReason={signedIn ? undefined : SIGN_IN}
     >
-      <Popover.Target>
-        <IconAction
-          label={label}
-          icon={icon}
-          size="sm"
-          emphasis="quiet"
-          onClick={() => setOpened((current) => !current)}
-        />
-      </Popover.Target>
-      <Popover.Dropdown>
-        {/* Mounted only while open, so a picker reads its choices no longer than it is on screen and forgets a cancelled pick. */}
-        {opened ? (
-          <div className={styles.popover}>
-            <ControlBlock title={title} input={children(() => setOpened(false))} />
-          </div>
-        ) : null}
-      </Popover.Dropdown>
-    </Popover>
+      <AssignSeveral<PickedTag>
+        icon={<Send size={16} />}
+        limit={VIDEO_TAGS_MAX}
+        onAssign={(picked) => onSuggest(picked.map(({ id }) => id))}
+      >
+        {(picked, onChange) => <Picker picked={picked} settled={tags.map(({ id }) => id)} onChange={onChange} />}
+      </AssignSeveral>
+    </AssignPopover>
   );
 }
 
-/* Several tags picked together, then sent together. */
-function SuggestTags({
-  picker: Picker,
-  tags,
-  onSend,
-}: Readonly<{ picker: ComponentType<TagPicks>; tags: readonly Tag[]; onSend: (ids: string[]) => void }>) {
-  const [picked, setPicked] = useState<PickedTag[]>([]);
-  const reasons: Array<[boolean, string]> = [
-    [picked.length === 0, 'Pick at least one first'],
-    [picked.length > VIDEO_TAGS_MAX, `Pick at most ${VIDEO_TAGS_MAX} at a time`],
-  ];
+/* The pencil beside the language: one pick from the fixed list is the correction. */
+function CorrectLanguage({ edits, signedIn }: Readonly<{ edits: Edits; signedIn: boolean }>) {
   return (
-    <Stack gap="sm">
-      <Picker picked={picked} settled={tags.map(({ id }) => id)} onChange={setPicked} />
-      <Group justify="flex-end">
-        <LabeledAction
-          emphasis="strong"
-          icon={<Send size={16} />}
-          disabledReason={reasons.find(([blocked]) => blocked)?.[1]}
-          onClick={() => onSend(picked.map(({ id }) => id))}
-        >
-          {picked.length > 1 ? `Suggest ${picked.length}` : 'Suggest'}
-        </LabeledAction>
-      </Group>
-    </Stack>
+    <AssignPopover
+      noun="language"
+      verb="suggest"
+      size="sm"
+      emphasis="quiet"
+      icon={<Pencil size={14} />}
+      triggerLabel="Correct the language"
+      title="What language is spoken?"
+      disabledReason={signedIn ? undefined : SIGN_IN}
+    >
+      <AssignOptions
+        options={VIDEO_LANGUAGES.map((language) => ({
+          value: language,
+          label: language,
+          state: language === edits.language.name ? 'settled' : undefined,
+        }))}
+        onAssign={edits.correctLanguage}
+      />
+    </AssignPopover>
   );
 }
 
@@ -403,22 +399,7 @@ function Related({ edits, signedIn, played }: Readonly<{ edits: Edits; signedIn:
         input={
           <Group gap="sm">
             <Tags tags={[edits.language]} empty="Not known yet." />
-            <SuggestIcon
-              label="Correct the language"
-              icon={<Pencil size={14} />}
-              signedIn={signedIn}
-              title="What language is spoken?"
-            >
-              {(close) => (
-                <LanguageSearch
-                  current={edits.language.name}
-                  onPick={(language) => {
-                    edits.correctLanguage(language);
-                    close();
-                  }}
-                />
-              )}
-            </SuggestIcon>
+            <CorrectLanguage edits={edits} signedIn={signedIn} />
           </Group>
         }
       />
@@ -428,23 +409,15 @@ function Related({ edits, signedIn, played }: Readonly<{ edits: Edits; signedIn:
         input={
           <Group gap="sm">
             <Tags tags={edits.rulesets} empty="No Ruleset tagged yet." />
-            <SuggestIcon
+            <SuggestTags
+              noun="Ruleset"
               label="Suggest related Rulesets"
-              icon={<Plus size={14} />}
-              signedIn={signedIn}
               title="Which Rulesets are related?"
-            >
-              {(close) => (
-                <SuggestTags
-                  picker={RulesetsPicker}
-                  tags={edits.rulesets}
-                  onSend={(ids) => {
-                    edits.addRulesets(ids);
-                    close();
-                  }}
-                />
-              )}
-            </SuggestIcon>
+              signedIn={signedIn}
+              picker={RulesetsPicker}
+              tags={edits.rulesets}
+              onSuggest={edits.addRulesets}
+            />
           </Group>
         }
       />
@@ -454,23 +427,15 @@ function Related({ edits, signedIn, played }: Readonly<{ edits: Edits; signedIn:
         input={
           <Group gap="sm">
             <Tags tags={edits.factions} empty="No faction tagged yet." />
-            <SuggestIcon
+            <SuggestTags
+              noun="faction"
               label="Suggest related factions"
-              icon={<Plus size={14} />}
-              signedIn={signedIn}
               title="Which factions are related?"
-            >
-              {(close) => (
-                <SuggestTags
-                  picker={FactionsPicker}
-                  tags={edits.factions}
-                  onSend={(ids) => {
-                    edits.addFactions(ids);
-                    close();
-                  }}
-                />
-              )}
-            </SuggestIcon>
+              signedIn={signedIn}
+              picker={FactionsPicker}
+              tags={edits.factions}
+              onSuggest={edits.addFactions}
+            />
           </Group>
         }
       />
@@ -484,23 +449,15 @@ function Related({ edits, signedIn, played }: Readonly<{ edits: Edits; signedIn:
             input={
               <Group gap="sm">
                 <Tags tags={edits.players} empty="No players named yet." />
-                <SuggestIcon
+                <SuggestTags
+                  noun="player"
                   label="Suggest players"
-                  icon={<Plus size={14} />}
-                  signedIn={signedIn}
                   title="Who is playing?"
-                >
-                  {(close) => (
-                    <SuggestTags
-                      picker={PlayersPicker}
-                      tags={edits.players}
-                      onSend={(ids) => {
-                        edits.addPlayers(ids);
-                        close();
-                      }}
-                    />
-                  )}
-                </SuggestIcon>
+                  signedIn={signedIn}
+                  picker={PlayersPicker}
+                  tags={edits.players}
+                  onSuggest={edits.addPlayers}
+                />
               </Group>
             }
           />

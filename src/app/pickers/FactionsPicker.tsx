@@ -20,6 +20,7 @@ export function FactionsPicker({ picked, settled, onChange }: TagPicks) {
   const size = useTouchSurface() ? 36 : 28;
   return (
     <SearchList
+      several
       searchLabel="Search factions"
       listLabel="Factions"
       query={query}

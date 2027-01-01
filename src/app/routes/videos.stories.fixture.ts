@@ -1,6 +1,7 @@
+import { drawnCover } from '@ui/list/RulesetCovers.stories.fixture';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { ref } from '@db/storybook';
+import { ref, rulesetCover } from '@db/storybook';
 import type { StorybookDatabase } from '@db/storybook';
 import { withFactionVariants } from '@app/pickers/factionVariants.stories.fixture';
 
@@ -9,6 +10,10 @@ const PLAYERS = ['Irulan', 'Stilgar', 'Chani', 'Gurney', 'Thufir', 'Jessica'];
 /** The factions and Rulesets a video may be tagged with, and a table of people: three named on one game, one of them on a second. */
 export function withVideoTags(baseline: StorybookDatabase) {
   withFactionVariants(baseline);
+  /* All but the last Ruleset have a cover, so the picker shows both a cover and the initial that stands in for one. */
+  for (const row of baseline.rulesets.slice(0, -1)) {
+    row.cover = rulesetCover(drawnCover('#27445c', '#c98a3c'));
+  }
   const at = Date.parse('2026-12-30T12:00:00Z');
   const video_id = ref('video:Js_WINTqtjo');
   for (const name of PLAYERS) {

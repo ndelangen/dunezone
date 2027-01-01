@@ -6,7 +6,7 @@ import { pageStoryMeta } from './storybookConfig';
 import { withVideoTags } from './videos.stories.fixture';
 
 /*
- * Design round: people to subscribe to, four ways to lay out the same links.
+ * Design round: people to subscribe to, by what they make.
  */
 const meta = preview.meta({
   ...pageStoryMeta,
@@ -15,14 +15,10 @@ const meta = preview.meta({
   parameters: { ...pageStoryMeta.parameters, database: db(withVideoTags) },
 });
 
-/** One list, most videos first, with what each channel makes under its name. */
-export const OneList = meta.story({ args: { path: '/videos/channels' } });
+/** A section per kind of video, each channel a tile with the pictures of its own videos. */
+export const ByWhatTheyMake = meta.story({ args: { path: '/videos/channels' } });
 
-/** Names alone, in columns. */
-export const NamesOnly = meta.story({ args: { path: '/videos/channels?variant=names' } });
-
-/** Grouped by what each channel makes most. */
-export const ByWhatTheyMake = meta.story({ args: { path: '/videos/channels?variant=makes' } });
-
-/** Grouped by language. */
-export const ByLanguage = meta.story({ args: { path: '/videos/channels?variant=language' } });
+export const ByWhatTheyMakePhone = meta.story({
+  args: { path: '/videos/channels' },
+  globals: { viewport: { value: 'appMobile' } },
+});
