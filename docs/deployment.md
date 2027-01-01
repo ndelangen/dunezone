@@ -341,6 +341,8 @@ uploads a `ci-pass-*` record named by that hash, holding its coverage report. On
 job whose hash matches a record from a run of this repository's own branches restores the record,
 skips its checks, and uploads the restored report under its usual flag. Codecov therefore receives
 every flag on every full run, and coverage never depends on carryforward from `main`, which uploads none.
+`model_parity` looks for both systems' records from a Linux job (`model_parity_reuse`) first, so a pull request
+that changes no model input never waits for a macOS runner.
 The unit test of that file holds each job's list to the import graph of its suites and entry
 points. A file a job reads without importing it must be listed by hand.
 Prose and the files only agents, editors and other services load (`.agents/`, `.claude/`,
