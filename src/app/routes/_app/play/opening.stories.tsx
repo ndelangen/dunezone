@@ -2,8 +2,6 @@ import preview from '@sb/preview';
 import { finishTransitions } from '@sb/storyWaits';
 import { expect, waitFor, within } from 'storybook/test';
 
-import { convexNeverAnswers } from '@db/storybook';
-
 import { gameMeta, install, session } from './game.stories.fixture';
 import { withoutGraphics, expectGraphicsMessage } from './opening.stories.fixture';
 import {
@@ -53,8 +51,7 @@ export const Preparing = meta.story({
 
 /** A game link whose server never answers says so after ten seconds, with the Lobby button still there. */
 export const GameServerUnreachable = meta.story({
-  decorators: [convexNeverAnswers],
-  parameters: parameters('ready'),
+  parameters: { ...parameters('ready'), convexQueries: 'neverAnswers' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     const status = await page.findByText("Can't reach the server. Retrying...", {}, { timeout: 30_000 });

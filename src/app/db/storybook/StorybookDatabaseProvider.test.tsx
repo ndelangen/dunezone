@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import type { WorkerRequest, WorkerResponse } from './protocol';
@@ -8,11 +9,11 @@ import { loadStorybookDatabase, StorybookDatabaseProvider } from './StorybookDat
 
 vi.mock('../core', () => ({ db: { query: vi.fn(), mutation: vi.fn(), action: vi.fn() } }));
 vi.mock('convex/react', () => ({
-  useQuery: vi.fn(),
-  useQueries: vi.fn(),
-  useMutation: vi.fn(),
-  useAction: vi.fn(),
-  usePaginatedQuery: vi.fn(),
+  ConvexReactClient: class {
+    setAuth = vi.fn();
+    close = vi.fn(async () => undefined);
+  },
+  ConvexProviderWithAuth: ({ children }: { children: ReactNode }) => children,
 }));
 
 const workers: ControlledWorker[] = [];

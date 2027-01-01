@@ -66,6 +66,7 @@ export const convexWorkerOptimizeDeps = {
     '@convex-dev/batch-worker',
     '@convex-dev/migrations',
     '@convex-dev/rate-limiter',
+    'convex/react',
     'convex/server',
     'convex/values',
     'convex-helpers',
@@ -100,6 +101,29 @@ function isolateConvexTestStorageUrls(): Plugin {
       return code
         .replaceAll('https://some-deployment.convex.cloud', 'https://storybook.invalid')
         .replaceAll('https://some.convex.site', 'https://storybook.invalid');
+    },
+  };
+}
+
+/**
+ * Convex's client names example deployment addresses in its error messages.
+ * A published Storybook must name no Convex deployment, and its clients only reach the story worker, so those words are rewritten to addresses that cannot resolve.
+ */
+export function isolateConvexClientUrls(): Plugin {
+  return {
+    name: 'dunezone:isolate-convex-client-urls',
+    enforce: 'pre',
+    apply: 'build',
+    transform(code, id) {
+      if (!/[/\\]node_modules[/\\]convex[/\\]dist[/\\]/.test(id)) {
+        return;
+      }
+      if (!code.includes('.convex.cloud') && !code.includes('.convex.site')) {
+        return;
+      }
+      return code
+        .replaceAll('.convex.cloud', '.convex-cloud.invalid')
+        .replaceAll('.convex.site', '.convex-site.invalid');
     },
   };
 }

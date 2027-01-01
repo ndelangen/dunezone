@@ -14,12 +14,15 @@ export { confirmStoryProvisioning } from './provisioning';
 export { SEED_REF_TOKEN, STORYBOOK_NOW } from './protocol';
 export type { DatabaseDefinition, StorybookDatabase, StorybookRow } from './database';
 export type { SeedReference } from './protocol';
-export type { WorkerIdentity } from './protocol';
+export type { StoryQueryMode, WorkerIdentity } from './protocol';
 export {
-  convexNeverAnswers,
+  InertConvexProvider,
   loadStorybookDatabase,
-  seatFactionsResolve,
   StorybookDatabaseProvider,
+  useStorybookConvexClient,
   useStorybookDatabaseClient,
   useStorybookDatabaseReset,
 } from './StorybookDatabaseProvider';
+
+/* Stories that watch the Convex client's calls tell them apart by function name. */
+export { getFunctionName } from 'convex/server';
