@@ -137,7 +137,13 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
       lines: (d.AttachedVectorLines ?? []) as unknown[],
       zones: [] as unknown[],
       is_face_down: t.rotZ === 180,
-      type: (d.Name === 'CardCustom' ? 'Card' : d.Name === 'Custom_Tile_Stack' ? 'Tile' : d.Name) as string,
+      type: (infinite
+        ? 'Infinite'
+        : d.Name === 'CardCustom'
+          ? 'Card'
+          : d.Name === 'Custom_Tile_Stack'
+            ? 'Tile'
+            : d.Name) as string,
       deposits: infinite ? 0 : undefined,
       interactable: true,
       reloads: 0,
