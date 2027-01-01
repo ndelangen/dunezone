@@ -1,4 +1,4 @@
-import { faction, ref } from '@db/storybook';
+import { SEED_REF_TOKEN, faction, ref, refText } from '@db/storybook';
 import type { StorybookDatabase } from '@db/storybook';
 
 import { publishEverything } from './_app/play/create.route.stories.fixture';
@@ -39,4 +39,15 @@ export function readyForPlay(baseline: StorybookDatabase) {
   baseline.ruleset_asset_slots.push({ ...treachery, slot: 'spice' });
   publishEverything(baseline);
   return baseline;
+}
+
+/** The sample teaching videos, tagged with ClassicRules. */
+export function seedTeachings(baseline: StorybookDatabase) {
+  /* The sample list still holds a video about another game of the same name. */
+  const teachings = baseline.videos.filter(
+    ({ category, title }) => category === 'teaching' && !title.includes('Conquest and Diplomacy')
+  );
+  for (const video of teachings) {
+    video.rulesets = [refText('ruleset:classicrules', SEED_REF_TOKEN)];
+  }
 }
