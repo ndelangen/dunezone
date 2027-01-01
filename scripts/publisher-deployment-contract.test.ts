@@ -626,6 +626,7 @@ describe('production TTS starter check', () => {
     { LuaScript: script + ' local texture = "C:\\\\Games\\\\t.png"' },
     { LuaScript: `local api = "https://example.test${api}"` },
     { LuaScript: `local site = "${APPLICATION_ORIGIN}"` },
+    { LuaScript: `local site = "${APPLICATION_ORIGIN}.example.test"\nlocal api = site .. "${api}"` },
   ])('refuses a saved game or local preview', async (fields) => {
     const { fetcher, starter, verify } = responses();
     Object.assign(starter, fields);
