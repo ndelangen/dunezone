@@ -182,8 +182,9 @@ export function createOpening(services: Services) {
     }
   }
 
+  /* Real TTS sends no Q, E or F for a locked object, so the medallion stays unlocked and goes home after each gesture. */
   function stormMenu(play: DuringSetup, piece: GObject, step: Step) {
-    piece.setLock(true);
+    piece.setLock(false);
     piece.addContextMenuItem('Show storm prompts', (color) => {
       if (medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step) {
         firstStorm.again(play, color);
@@ -660,10 +661,11 @@ export function createOpening(services: Services) {
       Wait.frames(() => home(play, piece), 16);
       return printToColor('Wait for the map to settle.', color);
     }
-    /* The medallion stays locked here, but TTS still reports the turn key. Turning skips the choices as on other steps. */
+    /* Turning skips the choices as on other steps. Flipping shows the prompts again. */
     if (step?.kind === 'storm' && hasOpening(play)) {
       const act = flip === oldFlip ? placeStorm : firstStorm.again;
       act(play, color);
+      Wait.frames(() => home(play, piece), 18);
       return undefined;
     }
     if (!step) {

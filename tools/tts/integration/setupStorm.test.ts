@@ -151,7 +151,7 @@ test('only the two private storm choices can finish the setup', () => {
     t.s.start();
     const firstStorm = m().FirstStorm;
     firstStorm.start = (play: Data, medal: FakeObject, done: () => void) => {
-      expect(medal.getLock()).toBe(true);
+      expect(medal.getLock()).toBeFalsy();
       expect(play.opening.steps[play.opening.index - 1].kind).toBe('storm');
       const [pos, spot] = [medal.getPosition(), m().Phase.setupSpot(playState(play)) as number[]];
       expect([pos.x, pos.z]).toEqual([spot[0], spot[2]]);
@@ -199,7 +199,7 @@ test('only the two private storm choices can finish the setup', () => {
   expect(tile.data.Description).toContain('private');
   expect(tile.data.Description).not.toContain('Turn to skip');
   expect(Object.keys(tile.menu)).toEqual([SHOW_PROMPTS, PLACE_RANDOM]);
-  expect(tile.getLock()).toBe(true);
+  expect(tile.getLock()).toBeFalsy();
   expect(starts).toBe(0);
   expect(canAdvance()).toBeFalsy();
   skip('White');
@@ -213,6 +213,8 @@ test('only the two private storm choices can finish the setup', () => {
   expect(placed).toBe(0);
   t.s.turn(tile, 15);
   expect(placed).toBe(1);
+  t.s.flush(20);
+  expect(tile.getRotation().y).toBe(0);
   tile.menu[PLACE_RANDOM]('White');
   expect(placed).toBe(2);
   expect(prompts).toBe(1);
