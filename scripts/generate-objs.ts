@@ -97,10 +97,12 @@ function longestSide(obj: string) {
     if (kind !== 'f') {
       continue;
     }
+    /* Pairs of corners cover the diagonals a viewer adds when it splits a larger polygon into triangles. */
     const corners = fields.map((field) => vertices[Number(field.split('/')[0]) - 1]!);
     for (const [i, a] of corners.entries()) {
-      const b = corners[(i + 1) % corners.length]!;
-      longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+      for (const b of corners.slice(i + 1)) {
+        longest = Math.max(longest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+      }
     }
   }
   return longest;
