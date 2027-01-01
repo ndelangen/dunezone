@@ -342,7 +342,26 @@ describe('setup progress', () => {
     expect(mounts).toBe(2);
   });
 
-  test('a guest repeats a choice during a failure and can retry', () => {
+  test.each([
+    ['missing publication', 404, {}],
+    ['missing ruleset', 200, { ruleset: undefined }],
+    ['invalid faction list', 200, { factions: 42 }],
+    [
+      'invalid early faction',
+      200,
+      { factions: [false], draftReady: true, fileSnapshot: 'b'.repeat(64), nextFilePage: 2 },
+    ],
+    ['invalid slot asset', 200, { slots: [{ slot: 'traitors', asset: false }] }],
+    ['invalid linked flag', 200, { factions: [{ id: 'a', slug: 'a', name: 'Amber', linked: 'no' }] }],
+    ['missing primary factions', 200, { factions: undefined }],
+    ['invalid artwork map', 200, { files: 42, draftReady: true, fileSnapshot: 'b'.repeat(64), nextFilePage: 2 }],
+    ['artwork list', 200, { files: ['/published/example.jpg'] }],
+    ['invalid snapshot', 200, { nextFilePage: 2, fileSnapshot: 'broken' }],
+    ['invalid artwork URL', 200, { files: { '/back.jpg': true } }],
+    ['invalid readiness flag', 200, { draftReady: 'yes' }],
+    ['missing slots', 200, { slots: undefined }],
+    ['missing board asset', 200, { board: {} }],
+  ] as const)('a guest can retry after %s', (_reason, code, changes) => {
     const g = s.game;
     const original = g.WebRequest.get;
     const pending: ((response: Data) => void)[] = [];
@@ -354,7 +373,8 @@ describe('setup progress', () => {
     expect(book.interactable).toBeFalsy();
     s.rotate(book, 0, true, 'Red');
     expect(pending).toHaveLength(1);
-    pending[0]({ response_code: 404 });
+    pending[0]({ response_code: code, text: JSON.stringify({ ...data['rulesets/r'], ...changes }) });
+    expect(s.session().session.state.rules).toBeUndefined();
     expect(book.interactable).toBeTruthy();
     expect(xml()).toBe('');
     g.WebRequest.get = original;

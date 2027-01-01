@@ -1,11 +1,12 @@
-/*
- * Ported from test-opening-cards.py with its OpeningPacking and OpeningTreachery mixins: setup card
- * transfers, hidden zones, the shared case and reloads.
- */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import * as Motion from '../runtime/motion';
 import type { Data, FakeObject } from './fakeTable';
+/*
+ * Ported from test-opening-cards.py with its OpeningPacking and OpeningTreachery mixins: setup card
+ * transfers, hidden zones, the shared case and reloads.
+ */
+import { duringSetup, tableObject } from './fixtures';
 import { createOpeningTable, FATE, SHARED_CASE } from './openingCards';
 import type { OpeningTable } from './openingCards';
 
@@ -38,30 +39,30 @@ test('a loose battle card keeps its group during setup and spawn recovery', () =
   const card = g.spawnObjectData({ data: { Name: 'CardCustom', Transform: {} } }) as FakeObject;
   card.memo = 'dz:battle:1';
   card.spawning = true;
-  Motion.stage(card as never, [3, 1, 7]);
+  Motion.stage(tableObject(card), [3, 1, 7]);
   card.spawning = false;
-  Motion.home(card as never, [3, 1, 7]);
+  Motion.home(tableObject(card), [3, 1, 7]);
   expect(Pieces.battlePriority(card)).toBe(1);
   s.flush();
   expect(card.memo).toBe('dz:battle:1');
   expect(card.getLock()).toBeFalsy();
   expect(card.interactable).toBeTruthy();
 
-  Motion.stage(card as never, [5, 1, 8]);
+  Motion.stage(tableObject(card), [5, 1, 8]);
   const saved = card.memo;
-  Motion.cancel(card as never);
+  Motion.cancel(tableObject(card));
   card.memo = saved;
-  Motion.resumeSpawn(card as never);
+  Motion.resumeSpawn(tableObject(card));
   expect(card.memo).toBe('dz:battle:1');
   expect(card.getLock()).toBeFalsy();
   expect(card.interactable).toBeTruthy();
   expect([card.getPosition().x, card.getPosition().z]).toEqual([5, 8]);
-  Motion.stow(card as never);
-  Motion.unstow(card as never, true);
+  Motion.stow(tableObject(card));
+  Motion.unstow(tableObject(card), true);
   expect(Pieces.battlePriority(card)).toBe(1);
 
   card.memo = 'dz:landing:[2,1,6]';
-  Motion.resumeSpawn(card as never);
+  Motion.resumeSpawn(tableObject(card));
   expect(card.memo).toBe('');
   expect(card.getPosition().z).toBe(6);
   /* Saved tuples with a hole need Lua's length operator, so test-lua-semantics.py covers them. */
@@ -438,7 +439,7 @@ test('an interrupted cover restores only the temporary lock', () => {
   target.memo = 'original';
   const wait = t.g.Wait.condition;
   t.g.Wait.condition = () => undefined;
-  t.s.modules().OpeningCards.pack(t.play, () => {
+  t.s.modules().OpeningCards.pack(duringSetup(t.play), () => {
     throw new Error('Unexpected callback');
   });
   t.s.flush();
@@ -461,7 +462,7 @@ test('a queue migration and later imports cannot reuse sheet ids', () => {
   const deck = t.play.queue[0].ContainedObjects[0];
   expect(deck.ContainedObjects[2].GMNotes).toBe('dz:double-back');
   const fresh = t.packet('dz:supply:custom', 1);
-  const art = Object.values(fresh.CustomDeck)[0];
+  const art = Object.values(fresh.CustomDeck!)[0]!;
   fresh.CustomDeck = { [String(t.nextSheet())]: art };
   fresh.CardID = t.nextSheet() * 100;
   const external = t.g.spawnObjectData({ data: fresh });

@@ -38,7 +38,7 @@ export function abridge(name: string, limit: number) {
 }
 
 export function coverLabel(name: string) {
-  const title = singleLine(name).split('’').join("'");
+  const title = singleLine(name).replaceAll('’', "'");
   if (title.length <= 17) {
     return { title, size: Math.min(56, Math.floor(655 / Math.max(1, title.length))) };
   }

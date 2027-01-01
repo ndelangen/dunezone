@@ -8,12 +8,12 @@ import { createPageReader } from './sessionRequests';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const base = api + 'rulesets/r.json?files=';
+const base = api + 'assets/deck/r.json?files=';
 const catalogueUrl = api + 'catalogue.json';
 const card = (name: string) => '/published/cards/' + name + '/card.jpg';
 const file = (hex: string) => '/published/files/' + hex.repeat(64) + '.jpg';
 
-function reader(path = 'rulesets/r', immediateFailure?: number) {
+function reader(path = 'assets/deck/r', immediateFailure?: number) {
   const session: SetupSession = { state: { stage: 'welcome' }, seats: [] };
   const files = createFiles({});
   const get = createPageReader(files, { hasArtwork, artworkLoaded: vi.fn() }, session, (read) => read());
@@ -34,13 +34,13 @@ function reader(path = 'rulesets/r', immediateFailure?: number) {
   });
   const done = vi.fn();
   const observe = vi.fn();
-  get(path, done, false, observe);
+  get(path, done, undefined, observe);
   return { session, requests, replies, done, observe, image: createPrints(files).image };
 }
 
 test.each([0, 408, 503])('track the pending retry when the catalogue immediately returns %i', (code) => {
   const { requests, replies, done, observe } = reader('catalogue', code);
-  const catalogue = { rulesets: [{ name: 'KISS' }] };
+  const catalogue = { rulesets: [{ id: 'r', slug: 'kiss', name: 'KISS' }], phases: [] };
   expect(observe).toHaveBeenLastCalledWith({ url: catalogueUrl });
   expect(done).not.toHaveBeenCalled();
   replies[1](catalogue);

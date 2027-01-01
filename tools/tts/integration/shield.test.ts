@@ -50,7 +50,10 @@ const copy = (value: unknown) => JSON.parse(JSON.stringify(value)) as Data;
 
 test('either player can open the bidder from any current case', () => {
   const opened: [number, string][] = [];
-  s.modules().Decks.openBidder = (play: Data, color: string) => opened.push([play.count, color]);
+  s.modules().Decks.openBidder = (play: Data, color: string) => {
+    opened.push([play.count, color]);
+    return true;
+  };
   const white = bookcase.menu['Open bidder'];
   const red = s.find('dz:items:2').menu['Open bidder'];
   white('Red');

@@ -83,7 +83,7 @@ export function createCharacters(unicode?: Unicode) {
 }
 
 function normalize(name: string) {
-  const upper = name.toUpperCase().split('’').join("'");
+  const upper = name.toUpperCase().replaceAll('’', "'");
   let text = '';
   let gap = false;
   for (const char of upper) {

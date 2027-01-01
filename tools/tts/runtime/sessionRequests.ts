@@ -1,9 +1,9 @@
-import { isFileDigest } from '../../../src/shared/tableFilePath';
 import type { Draft } from './draftTable';
 import { api } from './files';
 import type { Get, Rules, SetupSession } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
 import type { BuildRequest } from './sessionSupplies';
+import { validArtwork, validSetupResponse } from './setupResponse';
 import type { SwapState } from './swappingOffers';
 
 type Page = {
@@ -43,7 +43,7 @@ export function createPageReader(
    * The first page carries the publication.
    * Later pages add file URLs only.
    */
-  function get<T>(path: string, done: Delivered<T>, openDraft?: boolean, observe?: Observe) {
+  function get<T>(path: string, done: Delivered<T>, mode?: Parameters<Get>[2], observe?: Observe) {
     const url = api + path + '.json';
     const owner = session.state;
     /*
@@ -85,14 +85,17 @@ export function createPageReader(
         return failedPage(page, code);
       }
       const value = decode(request.text ?? '');
-      if (!value || (snapshot && value.fileSnapshot !== snapshot)) {
+      if (!value || !validArtwork(value) || (snapshot && value.fileSnapshot !== snapshot)) {
         return finish(first ? 200 : 502);
+      }
+      if (!first && !validSetupResponse(path, value, mode === 'supplement')) {
+        return finish(502);
       }
       first ??= value as Page & T;
       files.include(value.files);
       const more = nextPage(page, value.nextFilePage);
       if (more !== undefined) {
-        if (page === 1 && openDraft && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {
+        if (page === 1 && mode === 'draft' && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {
           owner.fetchingCrests = true;
           finish(200);
         }
@@ -105,9 +108,6 @@ export function createPageReader(
       let target = page ? url + '?files=' + page : url;
       const snapshot = first?.fileSnapshot;
       if (snapshot !== undefined) {
-        if (!isFileDigest(snapshot)) {
-          return finish(200);
-        }
         target += '&snapshot=' + snapshot;
       }
       let answered = false;

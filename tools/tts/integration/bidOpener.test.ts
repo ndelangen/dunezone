@@ -26,6 +26,9 @@ function crest(name: string) {
 }
 
 function click(button: string | null | undefined, color = 'White') {
+  if (!button) {
+    throw new Error('The bid control has no action ID.');
+  }
   t.g.bidChoice(t.g.Player[color], '-1', button);
   t.s.flush();
 }

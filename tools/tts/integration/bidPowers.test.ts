@@ -48,6 +48,9 @@ function button(text: string) {
 }
 
 function send(id: string | null, player = 'White') {
+  if (!id) {
+    throw new Error('The bid control has no action ID.');
+  }
   t.g.bidChoice(t.g.Player[player], '-1', id);
   t.s.flush();
 }

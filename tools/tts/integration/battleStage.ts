@@ -77,7 +77,7 @@ export function createBattleStage(table: BattleTable = createBattleTable()) {
       expect(pieces('dz:supply:treachery').map((o) => o.getGUID())).toEqual([cardGuid]);
     },
     /** Drops the beacon at a point on the map. */
-    mark(x = 0, z = 0, color = 'White') {
+    mark(x = 0, z = 0, color: PlayerColor = 'White') {
       const beacons = pieces('dz:beacon');
       expect(beacons).toHaveLength(1);
       const beacon = beacons[0]!;
@@ -86,10 +86,10 @@ export function createBattleStage(table: BattleTable = createBattleTable()) {
       g.onObjectDrop(color, beacon);
       s.flush();
     },
-    flip(side: string, color = 'White', duration?: number) {
+    flip(side: string, color: PlayerColor = 'White', duration?: number) {
       s.rotate(s.find('dz:battle:' + side), 0, true, color, duration);
     },
-    turn(side: string, degrees: number, color = 'White') {
+    turn(side: string, degrees: number, color: PlayerColor = 'White') {
       s.turn(s.find('dz:battle:' + side), degrees, color);
     },
     /** White takes the left side and Red the right, at the default target. */

@@ -1,7 +1,6 @@
-import type { BattleDialing } from '../../../src/shared/rulesets/battleDialingModes';
+import type { TtsBoardSkin, TtsCatalogue, TtsRules } from '../../../src/shared/play/ttsDraft';
 import type { Faction, Family, Selection } from './draftSearch';
 import type { Draft, Model } from './draftTable';
-import type { PhaseEntry } from './phaseTrack';
 import type { SessionModules } from './sessionModules';
 import type { Offer } from './swappingOffers';
 import type { Skin } from './terrain';
@@ -11,7 +10,7 @@ export type Get = <T>(
   this: void,
   path: string,
   done: (this: void, value: T | undefined, code: number) => void,
-  openDraft?: boolean,
+  mode?: 'draft' | 'supplement',
   observe?: (this: void, request?: WebRequest, code?: number) => void
 ) => void;
 
@@ -29,19 +28,16 @@ export type SavedSetup = NonNullable<Parameters<SessionModules['draft']['prepare
   offers?: Offer[];
 };
 
-type Board = { id: string; slug: string; name: string };
-type Finish = Skin & { id: string };
+type Board = NonNullable<TtsRules['board']>['asset'];
+type Finish = TtsBoardSkin;
 type Fingerprint = { skinFingerprint?: string };
-type Asset = { type: string; slug: string; name?: string };
-type Source = {
-  ruleset: Ruleset;
-  board?: Fingerprint & { asset: Board; skins?: Finish[] };
-  slots: { slot: string; asset: Asset }[];
-  battleDialing?: BattleDialing;
-  defaultStorm?: Asset;
+export type Source = Omit<TtsRules, 'factions' | 'board' | 'defaultStorm' | 'battleDialing'> & {
+  battleDialing?: NonNullable<TtsRules['battleDialing']>;
+  board?: NonNullable<TtsRules['board']>;
+  defaultStorm?: NonNullable<TtsRules['defaultStorm']>;
 };
-export type Rules = Source & { factions: Faction[] };
-export type Catalogue = { rulesets: (Ruleset & { id: string })[]; phases: PhaseEntry[] };
+export type Rules = Source & Pick<TtsRules, 'factions'>;
+export type Catalogue = { rulesets: (TtsCatalogue['rulesets'][number] & Ruleset)[]; phases: TtsCatalogue['phases'] };
 export type Sample = {
   source: Board;
   loading?: boolean;

@@ -344,5 +344,22 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     payments.rotate(object, flip, oldFlip, play, color);
   }
 
-  return { onPlayerAction, onObjectPickUp, onObjectNumberTyped, tryObjectRotate, onObjectDrop, onObjectRotate };
+  return {
+    onPlayerAction,
+    onObjectPickUp,
+    onObjectNumberTyped,
+    tryObjectRotate,
+    onObjectDrop,
+    onObjectRotate,
+  } satisfies Required<
+    Pick<
+      TTSGlobalEvents,
+      | 'onPlayerAction'
+      | 'onObjectPickUp'
+      | 'onObjectNumberTyped'
+      | 'tryObjectRotate'
+      | 'onObjectDrop'
+      | 'onObjectRotate'
+    >
+  >;
 }

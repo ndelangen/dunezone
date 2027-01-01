@@ -168,5 +168,19 @@ export function createSessionObjects(modules: SessionModules, session: EventSess
     onObjectLeaveZone,
     onObjectSpawn,
     onObjectDestroy,
-  };
+  } satisfies Required<
+    Pick<
+      TTSGlobalEvents,
+      | 'onObjectPeek'
+      | 'onObjectSearchStart'
+      | 'tryObjectEnterContainer'
+      | 'onObjectCollisionEnter'
+      | 'onObjectEnterContainer'
+      | 'onObjectLeaveContainer'
+      | 'onObjectEnterZone'
+      | 'onObjectLeaveZone'
+      | 'onObjectSpawn'
+      | 'onObjectDestroy'
+    >
+  >;
 }

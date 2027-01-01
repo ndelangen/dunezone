@@ -25,7 +25,7 @@ function station(mode: BattleMode = 'advanced', cost = 1) {
   return t;
 }
 
-function typeAmount(index: number, amount: number, color = 'White') {
+function typeAmount(index: number, amount: number, color: PlayerColor = 'White') {
   expect(t!.g.onObjectNumberTyped(t!.s.find(`dz:dial:White:${index}`), color, amount)).toBe(true);
 }
 

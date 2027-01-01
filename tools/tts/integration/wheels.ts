@@ -1,11 +1,12 @@
+import { expect } from 'vite-plus/test';
+
+import type { Data, FakeObject } from './fakeTable';
 /*
  * Two battle wheels on a four-seat table, ported from the FIXTURE in test-wheel.py. White plans on
  * an advanced wheel and Red on a kiss wheel. Each has a leader and a card, either already on its
  * plan or waiting behind its shield, and starts on the numbers 6 and 4.
  */
-import { expect } from 'vite-plus/test';
-
-import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createTestSession } from './session';
 
 type Spot = { x: number; y: number; z: number };
@@ -26,7 +27,7 @@ export function createWheelTable(publicPlans = true) {
     seats.length = 0;
     seats.push('White', 'Red', 'Blue', 'Green');
     play = saved ? (JSON.parse(saved) as Data) : { dials: {}, wheels: {} };
-    s.session().session.state.play = play as never;
+    s.session().session.state.play = playState(play);
   }
 
   const seatPoint = (seat: number, x: number, z: number) => m().Tabletop.station(total, seat, x, z) as Spot;
@@ -67,18 +68,18 @@ export function createWheelTable(publicPlans = true) {
     return [wheel, troops] as const;
   }
 
-  function request(wheel: FakeObject, color: string) {
+  function request(wheel: FakeObject, color: PlayerColor) {
     const r = wheel.getRotation();
-    return m().Wheel.tryRotate(wheel, 180 - r.z, r.z, play, color, r.y, r.y) as boolean;
+    return m().Wheel.tryRotate(tableObject(wheel), 180 - r.z, r.z, playState(play), color, r.y, r.y) as boolean;
   }
 
-  function finish(wheel: FakeObject, color: string) {
+  function finish(wheel: FakeObject, color: PlayerColor) {
     const r = wheel.getRotation();
     wheel.setRotation({ x: 0, y: r.y, z: 180 - r.z });
-    m().Wheel.rotate(wheel, 180 - r.z, r.z, play, color);
+    m().Wheel.rotate(tableObject(wheel), 180 - r.z, r.z, playState(play), color);
   }
 
-  function flipWheel(wheel: FakeObject, color: string) {
+  function flipWheel(wheel: FakeObject, color: PlayerColor) {
     if (!request(wheel, color)) {
       return false;
     }
@@ -86,15 +87,15 @@ export function createWheelTable(publicPlans = true) {
     return true;
   }
 
-  function number(item: FakeObject, color: string, value: number) {
-    expect(m().Wheel.number(item, color, value, play)).toBeTruthy();
+  function number(item: FakeObject, color: PlayerColor, value: number) {
+    expect(m().Wheel.number(tableObject(item), color, value, playState(play))).toBeTruthy();
   }
 
   run();
   play.plans = {};
   const [w, troops] = seat('White', 1, 'advanced', -2.6);
   const [r, guards] = seat('Red', 2, 'kiss', 2.6);
-  m().Wheel.start(play);
+  m().Wheel.start(playState(play));
   const prepare = (owner: string, kind: string, tag: string, at: number) =>
     publicPlans ? addPiece(owner, kind, tag) : physical(owner, kind, tag, at);
   const wl = prepare('White', 'leader', 'dz:leader:1', 1);
@@ -133,7 +134,7 @@ export function createWheelTable(publicPlans = true) {
       const saved = s.save();
       s.discardCallbacks();
       run(saved);
-      m().Wheel.start(play);
+      m().Wheel.start(playState(play));
     },
   };
 }

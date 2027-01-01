@@ -64,7 +64,7 @@ export function revivalRows({ order = [], suddenDeath }: { order?: Row[]; sudden
 }
 
 function words(text: string) {
-  const name = asciiWords(text.split('’').join('').split("'").join(''));
+  const name = asciiWords(text.replaceAll('’', '').replaceAll("'", ''));
   return ' ' + name + ' ';
 }
 

@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
+import { playState, tableObject } from './fixtures';
 import { createTestSession } from './session';
 import type { TestSession } from './session';
 
@@ -62,18 +63,18 @@ function table(instructions: string) {
     opening: { steps: [{ kind: 'forces', ready: true }], index: 1, ordered: true },
   };
   running.session.state.play = play as typeof running.session.state.play;
-  order.phase(play);
+  order.phase(playState(play));
   crest = s.find('dz:order:1');
 }
 
-const refreshOrder = () => s.modules().Order.phase(s.session().session.state.play);
+const refreshOrder = () => s.modules().Order.phase(s.session().session.state.play!);
 
 function paintBasin(saved?: string) {
   const { state } = s.session().session;
   if (saved) {
     state.play = JSON.parse(saved);
   }
-  s.modules().Terrain.paint(s.find('dz:terrain:1'), state.play);
+  s.modules().Terrain.paint(tableObject(s.find('dz:terrain:1')), state.play!);
 }
 
 function expectHighlights(seat?: number, names: string[] = []) {

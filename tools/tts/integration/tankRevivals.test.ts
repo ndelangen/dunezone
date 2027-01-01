@@ -103,7 +103,7 @@ test('a native split counts the detached tile only after it leaves', () => {
 
 test('a simultaneous reserve split cannot claim a tank rearrangement', () => {
   for (const spawnFirst of [true, false]) {
-    t.plates(2, 1, 1, 17);
+    t.plates({ count: 2, seat: 1, kinds: 1, amount: 17 });
     const reserve = find('dz:troop:1:1');
     const pile = t.casualty('dz:troop:1:1', 6);
     const marker = t.revival();
@@ -137,7 +137,7 @@ test('a simultaneous reserve split cannot claim a tank rearrangement', () => {
 });
 
 test('an unrelated spawn far from a split does not spend a revival', () => {
-  t.plates(2, 1, 1, 17);
+  t.plates({ count: 2, seat: 1, kinds: 1, amount: 17 });
   const reserve = find('dz:troop:1:1');
   const pile = t.casualty('dz:troop:1:1', 6);
   t.revival();
@@ -222,7 +222,7 @@ test("a revival from another player's stack goes to that player's bag once", () 
 });
 
 test('a free revival uses only the selected type and real tiles', () => {
-  t.plates(6, 1, 2, 17);
+  t.plates({ count: 6, seat: 1, kinds: 2, amount: 17 });
   const marker = t.revival();
   const [regular, elite] = [find('dz:troop:1:1'), find('dz:troop:1:2')];
   for (const pile of [regular, elite]) {
@@ -246,7 +246,7 @@ test('a free revival uses only the selected type and real tiles', () => {
 });
 
 test('a held selection does not spend a different type', () => {
-  t.plates(6, 1, 2, 17);
+  t.plates({ count: 6, seat: 1, kinds: 2, amount: 17 });
   const marker = t.revival();
   const [regular, elite] = [find('dz:troop:1:1'), find('dz:troop:1:2')];
   const held = regular.takeObject();
@@ -262,7 +262,7 @@ test('a held selection does not spend a different type', () => {
 
 test('a split revival stays in the Tanks if the phase or the destination changes', () => {
   for (const phaseChange of [true, false]) {
-    t.plates(6, 1, 1, 17);
+    t.plates({ count: 6, seat: 1, kinds: 1, amount: 17 });
     const marker = t.revival();
     const reserve = find('dz:troop:1:1');
     for (let i = 0; i < 4; i += 1) {
@@ -284,7 +284,7 @@ test('a split revival stays in the Tanks if the phase or the destination changes
 
 test('a failed automatic split does not hide a manual exit', () => {
   for (const tag of ['dz:leader:1', 'dz:troop:1:2']) {
-    t.plates(2, 1, 2, 17);
+    t.plates({ count: 2, seat: 1, kinds: 2, amount: 17 });
     const reserve = find('dz:troop:1:1');
     t.casualty('dz:troop:1:1', 4);
     const manual = t.casualty(tag, 1);

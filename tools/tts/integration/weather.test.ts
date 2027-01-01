@@ -1,7 +1,9 @@
 /* Ported from test-weather.py: the spice and storm cards in the physical trays. */
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
+import type { Blow } from '../runtime/weatherPlacement';
 import type { Data, FakeObject } from './fakeTable';
+import { playState } from './fixtures';
 import { createTestSession } from './session';
 import type { TestSession } from './session';
 
@@ -24,7 +26,7 @@ function fresh() {
   const { seats } = s.session().session;
   seats.push('White', 'Red');
   play = { phases: [{ id: 'spice-blow' }, { id: 'storm' }], roster: seats };
-  decks().start(play);
+  decks().start(playState(play));
   s.flush();
   moved = 0;
   notice = undefined;
@@ -44,7 +46,7 @@ const weather = () => play.weather as Data;
 function phase(step: number) {
   play.phaseStep = step;
   /* The title is the first of the values Decks.weather returns. */
-  const [title] = decks().weather(play) as [string];
+  const [title] = decks().weather(play);
   return title;
 }
 
@@ -86,21 +88,23 @@ function expectCard(piece: FakeObject, slot: string, { down = true } = {}) {
 }
 
 function spiceNote(effect: Data, single: boolean) {
-  let supply: Data = {
-    asset: { type: 'deck' },
+  const deck = {
+    asset: { type: 'deck', name: 'Spice' },
+    front: '',
     back: '/published/decks/spice/back.jpg',
     members: [
       {
         count: 1,
         front: '/published/cards/blow/card.jpg',
-        asset: { type: 'card-spice', data: { spiceBlow: effect } },
+        asset: {
+          name: 'Blow',
+          type: 'card-spice',
+          data: { spiceBlow: effect as Blow, physicalSize: 1 },
+        },
       },
     ],
   };
-  if (single) {
-    supply.members[0].back = supply.back;
-    supply = supply.members[0];
-  }
+  const supply = single ? { ...deck.members[0]!, back: deck.back } : deck;
   const data = s.modules().Pieces.asset(supply);
   decks().annotate(data, supply, 'spiceExtras');
   return data.GMNotes as string;
@@ -152,9 +156,9 @@ function discoveryStock(...keys: string[]) {
     front: `/published/discs/secret${i}/token.jpg`,
     back: `/published/discs/${i}.back/token.jpg`,
   }));
-  const supply = { asset: { type: 'bundle' }, members };
-  const shared: Data[] = [];
-  const plan: Data[] = [];
+  const supply = { asset: { type: 'bundle', name: 'Discovery' }, front: '', members };
+  const shared: GObjectData[] = [];
+  const plan: GObjectData[] = [];
   const { Discoveries, Pieces } = s.modules();
   Discoveries.collect(shared, Pieces.asset(supply), supply, 'discovery');
   play.discoveryCases = Discoveries.plan(plan, shared);

@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 /* Drops a disc on the wheel; it always returns to its own spot. */
-function drop(index: number, color = 'White', offset = 0) {
+function drop(index: number, color: PlayerColor = 'White', offset = 0) {
   const disc = t.disc(index);
   const p = wheel.getPosition();
   disc.setPosition({ x: p.x + offset, y: p.y + 1, z: p.z });

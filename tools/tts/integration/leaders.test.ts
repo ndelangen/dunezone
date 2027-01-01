@@ -107,7 +107,7 @@ test('casualties read strongest first across rows and after a reload', () => {
   verify([7, 4, 2, 5, 0, 3, 1, 6]);
   table.load(table.s.state());
   verify([7, 4, 2, 5, 0, 3, 1, 6]);
-  table.g.onObjectPickUp(owner, tiles[4]);
+  table.g.onObjectPickUp(owner, tiles[4]!);
   tiles[4]!.zones = [table.zones[owner]];
   table.s.dropOn(tiles[4]!, table.well(4, 1), owner);
   verify([7, 2, 5, 0, 3, 1, 6]);

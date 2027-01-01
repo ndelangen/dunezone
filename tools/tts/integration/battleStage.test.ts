@@ -119,7 +119,7 @@ test('the controls resist a drag without blocking a crest or its flip', () => {
   }
   const drops: string[] = [];
   part!.drop = () => drops.push(part!.getGUID());
-  g.onObjectPickUp('White', part);
+  g.onObjectPickUp('White', part!);
   expect(drops).toEqual([part!.getGUID()]);
   expect(b.sides()).toSatisfy((sides: unknown) => !sides || Object.keys(sides).length === 0);
   s.dropOn(crest, s.find('dz:battle:left'), 'White');

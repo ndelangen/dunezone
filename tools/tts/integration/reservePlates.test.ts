@@ -20,10 +20,10 @@ const find = (tag: string) => t.s.find(tag);
 const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 const others = (pile: FakeObject) =>
   t.s.objects().filter((o) => o.getGMNotes() === pile.getGMNotes() && o.getGUID() !== pile.getGUID());
-const typed = (piece: FakeObject, color: string, n: number) => t.g.onObjectNumberTyped(piece, color, n);
+const typed = (piece: FakeObject, color: PlayerColor, n: number) => t.g.onObjectNumberTyped(piece, color, n);
 
 test('a native stack sits on a matching relief, with a plain fallback', () => {
-  t.plates(6, 1, 2, 17);
+  t.plates({ count: 6, seat: 1, kinds: 2, amount: 17 });
   const [first, second] = [find('dz:reserve:1:1'), find('dz:reserve:1:2')];
   const emblem = first.data.ChildObjects[1];
   expect(emblem.CustomMesh.MeshURL).toBe(staticUrl('/obj/troop/atreides.obj'));
@@ -54,7 +54,7 @@ test('a native stack sits on a matching relief, with a plain fallback', () => {
 });
 
 test.each(range(2, 17))('spice uses the troop well with a spice relief on a table of %i', (seats) => {
-  t.plates(seats, seats, 1, 3);
+  t.plates({ count: seats, seat: seats, kinds: 1, amount: 3 });
   const troop = find(`dz:reserve:${seats}:1`);
   const well = find(`dz:bribes:${seats}`);
   expect(well.data.CustomMesh.MeshURL).toBe(troop.data.CustomMesh.MeshURL);
@@ -81,7 +81,7 @@ test('published stars clear the figure on the sixteen-seat table', () => {
     ['right-red', '#b21c16'],
   ] as const) {
     const path = `/obj/troop_modifier/star-${side}.obj`;
-    t.plates(16, 16, 2, 3, path, hue);
+    t.plates({ count: 16, seat: 16, kinds: 2, amount: 3, star: path, hue });
     const plate = find('dz:reserve:16:1').data;
     const [emblem, outline, star] = [1, 2, 3].map((i) => plate.ChildObjects[i]) as [Data, Data, Data];
     expect(star.CustomMesh.MeshURL).toBe(staticUrl(path));
@@ -96,7 +96,7 @@ test('published stars clear the figure on the sixteen-seat table', () => {
 });
 
 test('a stack known by its members returns, then draws from the stack and the plate', () => {
-  const spot = t.plates(6, 1, 1, 3);
+  const spot = t.plates({ count: 6, seat: 1, kinds: 1, amount: 3 });
   find('dz:troop:1:1').destruct();
   const tile = { Name: 'Custom_Tile', GMNotes: 'dz:troop:1:1', Transform: { scaleX: 0.5, scaleZ: 0.5 } };
   const stack = t.g.spawnObjectData({
@@ -123,7 +123,7 @@ test('a stack known by its members returns, then draws from the stack and the pl
 });
 
 test('a number preserves the face and a typed draw returns to the plate', () => {
-  const spot = t.plates(6, 1, 2, 17);
+  const spot = t.plates({ count: 6, seat: 1, kinds: 2, amount: 17 });
   const pile = find('dz:troop:1:1');
   pile.setRotation([0, 180, 180]);
   expect(typed(pile, 'Red', 5)).toBe(true);
@@ -149,7 +149,7 @@ test('a number preserves the face and a typed draw returns to the plate', () => 
 
 test.each(['Shield', 'Hand', 'FogOfWar'])('a public plate cannot draw a stack in a private %s', (kind) => {
   t.g.Player.Red.seated = true;
-  t.plates(6, 1, 1, 8);
+  t.plates({ count: 6, seat: 1, kinds: 1, amount: 8 });
   const pile = find('dz:troop:1:1');
   const tag = kind === 'Shield' ? 'dz:private' : '';
   pile.zones = [{ type: kind, getGMNotes: () => tag }];
@@ -160,7 +160,7 @@ test.each(['Shield', 'Hand', 'FogOfWar'])('a public plate cannot draw a stack in
 });
 
 test.each([false, true])('only the home stack faces the seat (planet %s)', (planet) => {
-  t.plates(6, 3, 1, 10, undefined, undefined, planet);
+  t.plates({ count: 6, seat: 3, kinds: 1, amount: 10, planet });
   const pile = find('dz:troop:3:1');
   expect(pile.getRotation().y).toBe(60);
   typed(pile, t.color!, 1);
@@ -174,7 +174,7 @@ test.each([false, true])('only the home stack faces the seat (planet %s)', (plan
   ] as const) {
     loose[0]!.setPosition([x, 1, z]);
     loose[0]!.setRotation([0, 37, 180]);
-    t.g.onObjectDrop(t.color, loose[0]);
+    t.g.onObjectDrop(t.color!, loose[0]!);
     t.s.flush();
     expect(loose[0]!.getRotation().y).toBe(expected);
     expect(loose[0]!.is_face_down).toBe(true);
@@ -182,7 +182,7 @@ test.each([false, true])('only the home stack faces the seat (planet %s)', (plan
 });
 
 test.each(range(2, 17))('centered shipments fill four gaps in order, then stop (%i seats)', (seats) => {
-  t.plates(seats, seats, 1, 8, undefined, undefined, true);
+  t.plates({ count: seats, seat: seats, kinds: 1, amount: 8, planet: true });
   const pile = find(`dz:troop:${seats}:1`);
   for (const [tag, x] of [
     ['planet', 0],
@@ -222,7 +222,7 @@ test.each(range(2, 17))('centered shipments fill four gaps in order, then stop (
 });
 
 test('saved off-center reserves keep their own draw spot', () => {
-  t.plates(8, 3, 2, 5);
+  t.plates({ count: 8, seat: 3, kinds: 2, amount: 5 });
   t.oldPlates();
   const [well, expected] = [find('dz:bribes:3'), t.point(2.28, 7.6)];
   expect(well.getPosition().x).toBeCloseTo(expected.x, 7);
@@ -236,7 +236,7 @@ test('saved off-center reserves keep their own draw spot', () => {
 });
 
 test.each([1, 3, 7])('a planet accepts returns to each of %i groups without individual plates', (kinds) => {
-  const spot = t.plates(16, 16, kinds, 4, undefined, undefined, true);
+  const spot = t.plates({ count: 16, seat: 16, kinds, amount: 4, planet: true });
   const planet = find('dz:planet:16:1');
   expect(t.atHome(planet)).toBeFalsy();
   expect(typed(planet, t.color!, 2)).toBeFalsy();
@@ -258,7 +258,7 @@ test.each([1, 3, 7])('a planet accepts returns to each of %i groups without indi
 });
 
 test('a revival to a planet with no plate', () => {
-  t.plates(6, 1, 1, 5, undefined, undefined, true);
+  t.plates({ count: 6, seat: 1, kinds: 1, amount: 5, planet: true });
   const pile = find('dz:troop:1:1');
   const marker = t.revival();
   t.s.dropOn(pile.takeObject(), marker);
@@ -268,7 +268,7 @@ test('a revival to a planet with no plate', () => {
 });
 
 test('the setup guide finds only the stack still on the planet', () => {
-  t.plates(6, 1, 2, 4, undefined, undefined, true);
+  t.plates({ count: 6, seat: 1, kinds: 2, amount: 4, planet: true });
   const departing = find('dz:troop:1:1');
   expect(typed(departing, 'White', 4)).toBe(true);
   t.placementGuide();
@@ -278,7 +278,7 @@ test('the setup guide finds only the stack still on the planet', () => {
 });
 
 function returning(amount: number) {
-  t.plates(2, 1, 1, 17);
+  t.plates({ count: 2, seat: 1, kinds: 1, amount: 17 });
   const pile = find('dz:troop:1:1');
   expect(typed(pile, 'White', amount)).toBe(true);
   t.g.Time = { time: 1 };
@@ -334,7 +334,7 @@ test('a reload during a return draws across the surviving piles', () => {
 });
 
 test('a revival checks the plate before and after a split', () => {
-  t.plates(2, 1, 1, 17);
+  t.plates({ count: 2, seat: 1, kinds: 1, amount: 17 });
   const reserve = find('dz:troop:1:1');
   const fallen = reserve.takeObject();
   fallen.putObject(reserve.takeObject());
@@ -359,7 +359,7 @@ test('a revival checks the plate before and after a split', () => {
 
 test('a whole stack and a singleton share the rotated homebrew strip', () => {
   for (const n of [1, 8]) {
-    const spot = t.plates(16, 16, 7, n);
+    const spot = t.plates({ count: 16, seat: 16, kinds: 7, amount: n });
     const [pile, plate] = [find('dz:troop:16:7'), find('dz:reserve:16:7')];
     expect(typed(plate, t.color!, n)).toBe(true);
     t.s.flush();
