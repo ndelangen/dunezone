@@ -577,16 +577,17 @@ function identityFromToken(token: string): WorkerIdentity {
   return identity;
 }
 
+const moduleLoaders = new Map(Object.entries(modules));
+
 /** A client reaches public functions only, as on a deployment. */
 async function assertPublic(udfPath: string) {
   const [modulePath, exportName = 'default'] = udfPath.split(':');
-  /* Own keys only: the path comes from the client, so a name such as `__proto__` or `constructor` must not reach a loader or an export. */
-  const key = [`../../../../convex/${modulePath}.ts`, `../../../../convex/${modulePath}.js`].find((candidate) =>
-    Object.hasOwn(modules, candidate)
-  );
-  const loader = key === undefined ? undefined : modules[key];
-  const module = typeof loader === 'function' ? ((await loader()) as Record<string, unknown>) : undefined;
-  const exported = module && Object.hasOwn(module, exportName) ? module[exportName] : undefined;
+  /* Looked up in a Map, not on an object: the path comes from the client, so a name such as `__proto__` must not reach a loader or an export. */
+  const loader =
+    moduleLoaders.get(`../../../../convex/${modulePath}.ts`) ??
+    moduleLoaders.get(`../../../../convex/${modulePath}.js`);
+  const module = loader ? new Map(Object.entries((await loader()) as Record<string, unknown>)) : undefined;
+  const exported = module?.get(exportName);
   if (typeof exported !== 'function' || !(exported as { isPublic?: boolean }).isPublic) {
     throw new Error(`Could not find public function for '${udfPath}'.`);
   }

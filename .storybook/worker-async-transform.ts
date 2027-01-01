@@ -106,6 +106,29 @@ function isolateConvexTestStorageUrls(): Plugin {
 }
 
 /**
+ * Convex's client names example deployment addresses in its error messages.
+ * A published Storybook must name no Convex deployment, and its clients only reach the story worker, so those words are rewritten to addresses that cannot resolve.
+ */
+export function isolateConvexClientUrls(): Plugin {
+  return {
+    name: 'dunezone:isolate-convex-client-urls',
+    enforce: 'pre',
+    apply: 'build',
+    transform(code, id) {
+      if (!/[/\\]node_modules[/\\]convex[/\\]dist[/\\]/.test(id)) {
+        return;
+      }
+      if (!code.includes('.convex.cloud') && !code.includes('.convex.site')) {
+        return;
+      }
+      return code
+        .replaceAll('.convex.cloud', '.convex-cloud.invalid')
+        .replaceAll('.convex.site', '.convex-site.invalid');
+    },
+  };
+}
+
+/**
  * Lowers every async function that can enter the Convex Storybook worker.
  * Storybook itself keeps a modern target so Convex BigInt values remain valid.
  */
