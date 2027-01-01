@@ -22,7 +22,7 @@ export const channelCardValidator = v.object({
   dedicated: v.boolean(),
   avatarUrl: v.union(v.string(), v.null()),
   bannerUrl: v.union(v.string(), v.null()),
-  /* The person behind it, when they have a public profile here. */
+  /* The person behind it, when they have a public profile here; before the review only an admin is told whom it names. */
   person: v.union(videoPlayerValidator, v.null()),
   reviewed: v.boolean(),
 });
@@ -32,7 +32,7 @@ async function personOf(ctx: QueryCtx, channel: Doc<'video_channels'>) {
   return profile && isPublicProfile(profile) ? videoPlayerOf(profile) : null;
 }
 
-/** A channel as the pages list it. */
+/** A channel with everything said about it, for an admin. */
 export async function channelCard(ctx: QueryCtx, channel: Doc<'video_channels'>) {
   return {
     id: channel._id,
@@ -48,6 +48,15 @@ export async function channelCard(ctx: QueryCtx, channel: Doc<'video_channels'>)
     person: await personOf(ctx, channel),
     reviewed: channel.reviewed_at !== undefined,
   };
+}
+
+/**
+ * A channel as everyone sees it.
+ * Anyone can add a channel and name a person behind it, so nobody is shown as that person until an admin has looked.
+ */
+export async function publicChannelCard(ctx: QueryCtx, channel: Doc<'video_channels'>) {
+  const card = await channelCard(ctx, channel);
+  return card.reviewed ? card : { ...card, person: null };
 }
 
 /** The listed channel with this key, if any. */

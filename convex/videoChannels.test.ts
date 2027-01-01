@@ -59,11 +59,20 @@ test('an added channel shows at once, waits for review, and is listed only once'
       about: null,
       dedicated: false,
       reviewed: false,
-      person: { slug: 'viewer' },
+      /* Anyone may name a person, so the page names nobody before an admin has looked. */
+      person: null,
     },
   ]);
+  const [{ id: channelId }] = listed;
+  await expect(viewer.query(api.videoChannels.forEditing, { channelId })).rejects.toThrow();
+  expect(await admin.query(api.videoChannels.forEditing, { channelId })).toMatchObject({ person: { slug: 'viewer' } });
+  expect(await admin.query(api.videoChannels.forEditing, { channelId: 'gone' })).toBeNull();
   const { channels } = await admin.query(api.videos.reviewQueue, {});
-  expect(channels.fresh).toMatchObject([{ channel: { name: 'Eichmal' }, addedBy: 'Viewer' }]);
+  expect(channels.fresh).toMatchObject([
+    { channel: { name: 'Eichmal', person: { slug: 'viewer' } }, addedBy: 'Viewer' },
+  ]);
+  await admin.mutation(api.videoChannels.approve, { channelId });
+  expect(await t.query(api.videoChannels.list, {})).toMatchObject([{ person: { slug: 'viewer' } }]);
 });
 
 test('a channel is refused when its address or details are wrong', async () => {

@@ -14,6 +14,11 @@ export function useVideoChannels() {
   return toLiveQueryResult(useLiveQuery(api.videoChannels.list, {}));
 }
 
+/** One channel for an admin to correct, with the person it names even before a review; null when it is not listed. */
+export function useChannelForEditing(channelId: string) {
+  return toLiveQueryResult(useLiveQuery(api.videoChannels.forEditing, { channelId }));
+}
+
 export const useAddChannel = () => useVideoMutation(api.videoChannels.add);
 export const useSaveChannel = () => useVideoMutation(api.videoChannels.save);
 export const useApproveChannel = () => useVideoMutation(api.videoChannels.approve);

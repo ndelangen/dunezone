@@ -275,7 +275,7 @@ function ChannelQueues({ channels }: Readonly<{ channels: ReviewChannels }>) {
       id: channelId,
       subject: <ChannelLink name={channel.name} href={channel.url} picture={channel.avatarUrl} />,
       note: <AwaitingReview />,
-      by: `Added by ${addedBy ?? 'a member'}`,
+      by: `Added by ${addedBy ?? 'a member'}${channel.person ? `, as the channel of ${channel.person.name}` : ''}`,
       keep: () => approve.mutate({ channelId }),
       waiting,
       drop: (

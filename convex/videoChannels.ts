@@ -4,10 +4,16 @@ import { ConvexError, v } from 'convex/values';
 import { channelDetailsSchema, channelKey, parseChannelLink } from '../src/shared/videos/channels';
 import { components, internal } from './_generated/api';
 import { internalQuery } from './_generated/server';
-import { mutation, publicQuery } from './functions';
+import { adminQuery, mutation, publicQuery } from './functions';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { videoCategoryCardValidator } from './lib/videoCards';
-import { channelByKey, channelCard, channelCardValidator, missingStarterChannels } from './lib/videoChannels';
+import {
+  channelByKey,
+  channelCard,
+  channelCardValidator,
+  missingStarterChannels,
+  publicChannelCard,
+} from './lib/videoChannels';
 import { accountOfProfile } from './lib/videoPlayers';
 import type { MutationCtx } from './types';
 
@@ -29,7 +35,18 @@ export const list = publicQuery({
   returns: v.array(channelCardValidator),
   handler: async (ctx) => {
     const rows = await ctx.db.query('video_channels').withIndex('by_created').take(PAGE_SIZE);
-    return await Promise.all(rows.map((row) => channelCard(ctx, row)));
+    return await Promise.all(rows.map((row) => publicChannelCard(ctx, row)));
+  },
+});
+
+/** One channel for the form an admin corrects it in, or null when it is not listed. */
+export const forEditing = adminQuery({
+  args: { channelId: v.string() },
+  returns: v.union(channelCardValidator, v.null()),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('video_channels', args.channelId);
+    const channel = id && (await ctx.db.get('video_channels', id));
+    return channel ? await channelCard(ctx, channel) : null;
   },
 });
 

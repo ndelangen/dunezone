@@ -25,7 +25,13 @@ import { Link as LinkIcon, Save, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { lookUpChannel, useAddChannel, useRemoveChannel, useSaveChannel, useVideoChannels } from '@db/videoChannels';
+import {
+  lookUpChannel,
+  useAddChannel,
+  useRemoveChannel,
+  useSaveChannel,
+  useChannelForEditing,
+} from '@db/videoChannels';
 import type { Channel } from '@db/videoChannels';
 import { videoRefusal } from '@db/videos';
 import { useViewerIsAdmin, useViewerUserId } from '@app/db/viewerAccess';
@@ -180,7 +186,9 @@ function PersonField({ details, set }: Fields) {
   return (
     <PickerField
       title="On Dune Zone (optional)"
-      description="The profile of the person behind the channel, when they have one here."
+      description={
+        'The profile of the person behind the channel, when they have one here.\nIt shows once an admin has reviewed the channel.'
+      }
       chosen={person?.name ?? 'Choose a person'}
       chooseLabel="Choose the person behind the channel"
       clearLabel="Clear the person"
@@ -356,28 +364,35 @@ function EditForm({ channel }: Readonly<{ channel: Channel }>) {
   );
 }
 
-/* The form on a listed channel, once it is known to be listed and the viewer to be an admin. */
+/* The form on a listed channel, once the viewer is known to be an admin. */
 function EditListed({ channelId }: Readonly<{ channelId: string }>) {
   const userId = useViewerUserId();
   const admin = useViewerIsAdmin();
-  const { data } = useVideoChannels();
-  const channel = data?.find(({ id }) => id === channelId);
-  if (admin && channel) {
+  if (admin) {
+    return <EditAsAdmin channelId={channelId} />;
+  }
+  return userId === undefined ? <LoadingChannel /> : <NoChannel title="Only admins change a listed channel" />;
+}
+
+function EditAsAdmin({ channelId }: Readonly<{ channelId: string }>) {
+  const { data: channel } = useChannelForEditing(channelId);
+  if (channel) {
     return <EditForm channel={channel} />;
   }
-  const waiting = admin ? data === undefined : userId === undefined;
-  return (
-    <Surface padding="xl">
-      {waiting ? (
-        <Pending>Loading the channel</Pending>
-      ) : (
-        <EmptyResults title={admin ? 'This channel is not listed' : 'Only admins change a listed channel'}>
-          Everyone to subscribe to is on the page before this one.
-        </EmptyResults>
-      )}
-    </Surface>
-  );
+  return channel === undefined ? <LoadingChannel /> : <NoChannel title="This channel is not listed" />;
 }
+
+const LoadingChannel = () => (
+  <Surface padding="xl">
+    <Pending>Loading the channel</Pending>
+  </Surface>
+);
+
+const NoChannel = ({ title }: Readonly<{ title: string }>) => (
+  <Surface padding="xl">
+    <EmptyResults title={title}>Everyone to subscribe to is on the page before this one.</EmptyResults>
+  </Surface>
+);
 
 function AddChannelPage() {
   const { channel } = Route.useSearch();
