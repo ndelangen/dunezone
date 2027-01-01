@@ -14,7 +14,7 @@ import {
   missingStarterChannels,
   publicChannelCard,
 } from './lib/videoChannels';
-import { accountOfProfile } from './lib/videoPlayers';
+import { accountAtSlug, accountOfProfile } from './lib/videoPlayers';
 import type { MutationCtx } from './types';
 
 /* Far more channels than the page is meant to hold; past it the newest are left out. */
@@ -163,7 +163,7 @@ export const addStarterChannels = mutation({
     const now = Date.now();
     const missing = await missingStarterChannels(ctx);
     for (const [nth, channel] of missing.entries()) {
-      const { key, source, path, name, about, makes, languages, dedicated, avatar, banner } = channel;
+      const { key, source, path, name, about, makes, languages, dedicated, avatar, banner, profile } = channel;
       const channelId = await ctx.db.insert('video_channels', {
         key,
         source,
@@ -175,6 +175,7 @@ export const addStarterChannels = mutation({
         dedicated,
         avatar_source: avatar,
         banner_source: banner ?? undefined,
+        user_id: profile === undefined ? undefined : await accountAtSlug(ctx, profile),
         added_by: userId,
         /* A millisecond apart, so the page keeps the list's order. */
         created_at: now + nth,

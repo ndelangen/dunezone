@@ -17,6 +17,8 @@ export type StarterChannel = Readonly<{
   /** Its own pictures at their source; some channels have no strip. */
   avatar: string;
   banner: string | null;
+  /** The address of the profile of the person behind it, for the ones known to be on Dune Zone. */
+  profile?: string;
 }>;
 
 /* The list lives in a data file beside this one; the test beside it checks every entry as an added channel would be. */

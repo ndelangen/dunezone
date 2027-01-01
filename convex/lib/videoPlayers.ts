@@ -39,6 +39,15 @@ async function readProfile(ctx: QueryCtx, value: string): Promise<Doc<'profiles'
 export const accountOfProfile = async (ctx: QueryCtx, profileId: string) =>
   (await readProfile(ctx, profileId))?.user_id ?? null;
 
+/** The account behind the public profile at an address, if any. */
+export async function accountAtSlug(ctx: QueryCtx, slug: string) {
+  const profile = await ctx.db
+    .query('profiles')
+    .withIndex('by_slug', (q) => q.eq('slug', slug))
+    .unique();
+  return profile && isPublicProfile(profile) ? profile.user_id : undefined;
+}
+
 export const videoPlayerOf = (profile: Doc<'profiles'>) => ({
   id: profile._id,
   slug: profile.slug,
