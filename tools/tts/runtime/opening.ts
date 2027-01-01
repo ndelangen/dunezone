@@ -188,9 +188,8 @@ export function createOpening(services: Services) {
       }
     });
     piece.addContextMenuItem('Place storm at random', (color) => {
-      const live = medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step;
-      if (live && table.participating(color) && firstStorm.place(play)) {
-        printToAll(`${color} placed the storm at random.`);
+      if (medal === piece && !piece.isDestroyed() && stepOf(play.opening) === step) {
+        placeStorm(play, color);
       }
     });
     firstStorm.start(play, piece, () => {
@@ -202,6 +201,12 @@ export function createOpening(services: Services) {
       }
       finish(play);
     });
+  }
+
+  function placeStorm(play: DuringSetup, color: PlayerColor) {
+    if (table.participating(color) && firstStorm.place(play)) {
+      printToAll(`${color} placed the storm at random.`);
+    }
   }
 
   /* A context menu can outlive its step. Check each gesture again when the player clicks. */
@@ -640,8 +645,13 @@ export function createOpening(services: Services) {
       Wait.frames(() => home(play, piece), 16);
       return printToColor('Wait for the map to settle.', color);
     }
+    /* The medallion stays locked here, but TTS still reports the turn key. Turning skips the choices as on other steps. */
     if (step?.kind === 'storm' && hasOpening(play)) {
-      firstStorm.again(play, color);
+      if (flip === oldFlip) {
+        placeStorm(play, color);
+      } else {
+        firstStorm.again(play, color);
+      }
       return;
     }
     if (!step) {

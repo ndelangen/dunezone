@@ -8,6 +8,7 @@ import { createSetupTable } from './setupTable';
 import type { SetupTable } from './setupTable';
 
 const SHOW_PROMPTS = 'Show storm prompts';
+const PLACE_RANDOM = 'Place storm at random';
 const PLACE_STORM = 'Place the storm';
 const STORM_MARKER = 'dz:storm';
 
@@ -140,6 +141,7 @@ test('only the two private storm choices can finish the setup', () => {
   let prompts = 0;
   let starts = 0;
   let requested: string | undefined;
+  let placed = 0;
   let complete: (() => void) | undefined;
   const m = () => t.s.modules();
   const canAdvance = () => m().Opening.canAdvance(t.s.session().session.state.play!, 'White') as boolean;
@@ -161,6 +163,10 @@ test('only the two private storm choices can finish the setup', () => {
     };
     firstStorm.again = (_: Data, color: string) => {
       requested = color;
+    };
+    firstStorm.place = () => {
+      placed += 1;
+      return true;
     };
     const events = t.s.session().events as Data;
     const begin = events.beginPlay;
@@ -191,8 +197,8 @@ test('only the two private storm choices can finish the setup', () => {
   expect(find('dz:phase:title').data.Text.Text).toContain(PLACE_STORM);
   expect(tile.data.Description).toContain('0 to 20');
   expect(tile.data.Description).toContain('private');
-  expect(tile.data.Description).not.toContain('skip');
-  expect(Object.keys(tile.menu)).toEqual([SHOW_PROMPTS]);
+  expect(tile.data.Description).not.toContain('Turn to skip');
+  expect(Object.keys(tile.menu)).toEqual([SHOW_PROMPTS, PLACE_RANDOM]);
   expect(tile.getLock()).toBe(true);
   expect(starts).toBe(0);
   expect(canAdvance()).toBeFalsy();
@@ -201,13 +207,16 @@ test('only the two private storm choices can finish the setup', () => {
   expect(requested).toBeUndefined();
   tile.menu[SHOW_PROMPTS]('Red');
   expect(requested).toBe('Red');
-  for (const gesture of [(piece: FakeObject) => t.s.flip(piece), (piece: FakeObject) => t.s.turn(piece, 15)]) {
-    requested = undefined;
-    gesture(tile);
-    expect(requested).toBe('White');
-    expect(prompts).toBe(1);
-    expect(starts).toBe(0);
-  }
+  requested = undefined;
+  t.s.flip(tile);
+  expect(requested).toBe('White');
+  expect(placed).toBe(0);
+  t.s.turn(tile, 15);
+  expect(placed).toBe(1);
+  tile.menu[PLACE_RANDOM]('White');
+  expect(placed).toBe(2);
+  expect(prompts).toBe(1);
+  expect(starts).toBe(0);
 
   const pending = t.s.state();
   expect(pending.storm).toBe(saved.storm);

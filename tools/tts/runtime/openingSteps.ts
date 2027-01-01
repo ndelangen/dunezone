@@ -37,7 +37,8 @@ const traitorHelp =
   'Click Deal to give cards to everyone or a crest for one faction. Type a number over the gold phase icon to change the count. Keep chosen cards in hand or behind your shield.';
 const treacheryHelp = 'Click Deal starting hands for everyone or a crest for one faction.';
 const stormLabel = 'Place the storm';
-export const stormRandomHint = 'To skip the choices, right-click the gold phase icon and choose Place storm at random.';
+export const stormRandomHint =
+  'To skip the choices, rotate the gold phase icon (E) or right-click it and choose Place storm at random.';
 export const stormHelp =
   'The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total.\n' +
   stormRandomHint;
