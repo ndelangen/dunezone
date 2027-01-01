@@ -195,10 +195,16 @@ export const DetailMemberRowCitesOnce = meta.story({
      * By role and name, which this story could not do while the avatar and the initials both spoke:
      * a citation announced as "Central Central" matches no name a reader would use.
      */
-    const citations = await page.findAllByRole('link', { name: 'Central' }, { timeout: 30_000 });
-    await expect(citations.length).toBeGreaterThan(0);
-    for (const citation of citations) {
-      await expect(citation.querySelectorAll('img')).toHaveLength(1);
-    }
+    /* A citation's picture arrives with its own query, so the links are read again until every one holds it. */
+    await waitFor(
+      async () => {
+        const citations = page.getAllByRole('link', { name: 'Central' });
+        await expect(citations.length).toBeGreaterThan(0);
+        for (const citation of citations) {
+          await expect(citation.querySelectorAll('img')).toHaveLength(1);
+        }
+      },
+      { timeout: 30_000 }
+    );
   },
 });

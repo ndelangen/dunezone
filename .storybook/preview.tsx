@@ -3,8 +3,13 @@ import addonDocs from '@storybook/addon-docs';
 import { definePreview } from '@storybook/tanstack-react';
 import { sb } from 'storybook/test';
 
-import { loadStorybookDatabase, StorybookDatabaseProvider, storybookViewer } from '../src/app/db/storybook';
-import type { DatabaseDefinition, WorkerIdentity } from '../src/app/db/storybook';
+import {
+  InertConvexProvider,
+  loadStorybookDatabase,
+  StorybookDatabaseProvider,
+  storybookViewer,
+} from '../src/app/db/storybook';
+import type { DatabaseDefinition, StoryQueryMode, WorkerIdentity } from '../src/app/db/storybook';
 import { TutorialPlayersContext } from '../src/app/routes/_app/tutorial/players';
 import '../src/app/styles/mantine.generated.css';
 import '../src/app/styles/fonts.css';
@@ -189,6 +194,16 @@ const parameters = {
   },
 };
 
+const STORY_QUERY_MODES: readonly StoryQueryMode[] = ['live', 'neverAnswers', 'seatFactionsResolve'];
+
+/* A misspelt mode fails the story rather than quietly answering every query. */
+function storyQueryMode(value: unknown): StoryQueryMode | undefined {
+  if (value === undefined || STORY_QUERY_MODES.includes(value as StoryQueryMode)) {
+    return value as StoryQueryMode | undefined;
+  }
+  throw new Error(`Unknown convexQueries mode: ${JSON.stringify(value)}`);
+}
+
 const preview = definePreview({
   addons: [addonDocs()],
   loaders: [loadStorybookDatabase],
@@ -271,8 +286,13 @@ const preview = definePreview({
     },
     (Story, { parameters, loaded }) => {
       const database = parameters.database as DatabaseDefinition | undefined;
+      const queries = storyQueryMode(parameters.convexQueries);
       if (!database) {
-        return <Story />;
+        return (
+          <InertConvexProvider>
+            <Story />
+          </InertConvexProvider>
+        );
       }
       const identity =
         parameters.identity === undefined ? storybookViewer : (parameters.identity as WorkerIdentity | null);
@@ -283,7 +303,12 @@ const preview = definePreview({
         throw new Error('Storybook database setup did not finish before rendering.');
       }
       return (
-        <StorybookDatabaseProvider key={prepared.key} identity={identity ?? undefined} prepared={prepared}>
+        <StorybookDatabaseProvider
+          key={prepared.key}
+          identity={identity ?? undefined}
+          queries={queries}
+          prepared={prepared}
+        >
           <Story />
         </StorybookDatabaseProvider>
       );

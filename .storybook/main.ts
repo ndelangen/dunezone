@@ -4,6 +4,7 @@ import path from 'node:path';
 import { defineMain } from '@storybook/tanstack-react/node';
 
 import { storySort } from './storySort';
+import { isolateConvexClientUrls } from './worker-async-transform';
 
 /*
  * `storybook dev` brings the generated art (public/m, image, vector, obj) up to date first, however it was started, so a fresh worktree shows no blank icon (Norbert, 2026-12-09).
@@ -209,8 +210,9 @@ export default defineMain({
    * STORYBOOK_LIVE_PUBLISHED=1 passes those requests on to dune.zone for a by-hand look at the real art; tests never set it, so they stay offline.
    * It is set here because the builder replaces the vite config's own server block with its dev server settings.
    */
-  viteFinal: (config) =>
-    process.env.STORYBOOK_LIVE_PUBLISHED === '1'
+  viteFinal: (input) => {
+    const config = { ...input, plugins: [...(input.plugins ?? []), isolateConvexClientUrls()] };
+    return process.env.STORYBOOK_LIVE_PUBLISHED === '1'
       ? {
           ...config,
           server: {
@@ -218,5 +220,6 @@ export default defineMain({
             proxy: { ...config.server?.proxy, '/published': { target: 'https://dune.zone', changeOrigin: true } },
           },
         }
-      : config,
+      : config;
+  },
 });
