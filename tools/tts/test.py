@@ -13,23 +13,10 @@ if here not in sys.path:
     sys.path.insert(0, here)
 
 from compiled_table import fresh_save, static_url
-from smoke_payments import bid_option_button, check_auction, check_auction_setup, check_charity, check_payments, check_transfers
-from smoke_phases import check_phases, check_revival, check_sudden_death_result, check_weather
-from smoke_setup import check_opening, check_pieces, check_prediction, check_seat_changes, offer_trade, start_play
-from smoke_table import (
-    PHASES, check_control, choose_prediction, click_control, finish_setup, pick_factions, prediction_buttons,
-    reach_placement, responses, start_draft, start_trade, to_python,
-)
-
-# Keep the same entry point for the individual scenarios and external table checks.
-__all__ = [
-    "PHASES", "TABLE", "bid_option_button", "check_auction", "check_auction_setup", "check_charity",
-    "check_control", "check_opening", "check_payments", "check_phases", "check_pieces", "check_prediction",
-    "check_revival", "check_seat_changes", "check_sudden_death_result", "check_transfers", "check_weather",
-    "choose_prediction", "click_control", "finish_setup", "offer_trade", "pick_factions", "plan_battle",
-    "prediction_buttons", "reach_placement", "responses", "start_draft", "start_play", "start_trade",
-    "test_save", "to_python",
-]
+from smoke_payments import check_payments, check_transfers
+from smoke_phases import check_phases, check_sudden_death_result
+from smoke_setup import check_opening, check_seat_changes, offer_trade, start_play
+from smoke_table import PHASES, responses, to_python
 
 
 TABLE = """
