@@ -5,11 +5,16 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import {
   createNilLiteral,
+  createReturnStatement,
+  isReturnStatement,
   LuaLibImportKind,
   LuaPrinter,
   LuaTarget,
   Transpiler,
   type CompilerOptions,
+  type FunctionDefinition,
+  type FunctionExpression,
+  type ReturnStatement,
   type VariableDeclarationStatement,
 } from 'typescript-to-lua';
 
@@ -25,6 +30,38 @@ class TablePrinter extends LuaPrinter {
       statement.right ? statement : { ...statement, right: statement.left.map(() => createNilLiteral()) }
     );
   }
+
+  /*
+   * TTS's Lua stores "no value" in a local that takes the result of a function that returned nothing.
+   * type() on that local raised an error and stopped table setup.
+   * Every return in the mod carries a value, and every function ends with one.
+   */
+  override printReturnStatement(statement: ReturnStatement) {
+    return super.printReturnStatement(
+      statement.expressions.length ? statement : { ...statement, expressions: [createNilLiteral()] }
+    );
+  }
+
+  override printFunctionExpression(expression: FunctionExpression) {
+    return super.printFunctionExpression(endsWithReturn(expression));
+  }
+
+  override printFunctionDefinition(statement: FunctionDefinition) {
+    const [expression] = statement.right;
+    return super.printFunctionDefinition({ ...statement, right: [endsWithReturn(expression)] });
+  }
+}
+
+function endsWithReturn(expression: FunctionExpression): FunctionExpression {
+  const { statements } = expression.body;
+  const last = statements.at(-1);
+  if (last && isReturnStatement(last)) {
+    return expression;
+  }
+  return {
+    ...expression,
+    body: { ...expression.body, statements: [...statements, createReturnStatement([createNilLiteral()])] },
+  };
 }
 
 export function runtimeLua() {
