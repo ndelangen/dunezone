@@ -67,18 +67,18 @@ for i=1,7 do
     assert(points == expected, "Countdown point count changed between samples")
     times[i], allocations[i] = ms, kb
 end
-return expected, times, allocations
+return {points=expected, times=times, allocations=allocations}
 """
 
 
 def countdown(table):
     lua = LuaRuntime()
     require = compiled_modules(lua, table)
-    points, times, allocations = lua.execute(DRAW, require("tools.tts.runtime.moveDial"))
+    samples = lua.execute(DRAW, require("tools.tts.runtime.moveDial"))
     return {
-        "points": points,
-        "median_ms": round(median(times.values()), 2),
-        "median_KiB": round(median(allocations.values()), 1),
+        "points": samples.points,
+        "median_ms": round(median(samples.times.values()), 2),
+        "median_KiB": round(median(samples.allocations.values()), 1),
     }
 
 
