@@ -669,12 +669,18 @@ export function halt(piece: { setVelocity?: (v: number[]) => void; setAngularVel
 export function still(piece: { setVelocity?: (v: number[]) => void; setAngularVelocity?: (v: number[]) => void }) {
   piece.setVelocity?.([0, 0, 0]);
   piece['setAngularVelocity']?.([0, 0, 0]);
+  piece[\`setVelocity\`]?.([0, 0, 0]);
 }
 `;
   const reports = (output: string) => output.split('local(velocity-through-halt)').length - 1;
 
-  test('reports each velocity set outside halt in the TTS runtime', async () => {
-    expect(reports(await lintDiagnostics('probe.ts', setters, RUNTIME))).toBe(2);
+  /* The probe's own `halt` is not motion.ts's, so its two writes count too. */
+  test('reports each velocity set outside motion.ts halt in the TTS runtime', async () => {
+    expect(reports(await lintDiagnostics('probe.ts', setters, RUNTIME))).toBe(5);
+  });
+
+  test('leaves the writes inside motion.ts halt alone', async () => {
+    expect(reports(await lintDiagnostics('motion.ts', setters, RUNTIME))).toBe(3);
   });
 
   test('leaves runtime tests alone', async () => {

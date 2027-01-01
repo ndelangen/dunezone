@@ -1092,7 +1092,12 @@ const velocityThroughHaltRule: Rule = {
     },
   },
   create(context) {
+    /* Only the one `halt` in motion.ts checks for a kinematic body; a local function of that name elsewhere does not. */
+    const motion = context.filename.replaceAll('\\', '/').endsWith('tools/tts/runtime/motion.ts');
     const insideHalt = (node: LintNode) => {
+      if (!motion) {
+        return false;
+      }
       for (let scope: LintNode | null = node.parent; scope; scope = scope.parent) {
         if (scope.type === 'FunctionDeclaration' && scope.id?.name === 'halt') {
           return true;
@@ -1107,7 +1112,9 @@ const velocityThroughHaltRule: Rule = {
             ? node.property.name
             : node.property.type === 'Literal'
               ? String(node.property.value)
-              : undefined;
+              : node.property.type === 'TemplateLiteral' && node.property.expressions.length === 0
+                ? (node.property.quasis[0]?.value.cooked ?? undefined)
+                : undefined;
         if (name !== undefined && VELOCITY_SETTERS.has(name) && !insideHalt(node)) {
           context.report({ node, messageId: 'velocityThroughHalt' });
         }

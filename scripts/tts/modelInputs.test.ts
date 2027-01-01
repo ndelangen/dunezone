@@ -8,6 +8,10 @@ import { globToRegExp } from '../lib/hosted-play-closure';
 import { importedFiles } from '../lib/import-graph';
 import { MODEL_CODE, MODEL_FILES, MODEL_INPUTS } from './modelInputs';
 
+/*
+ * A tree property no type can say (ADR-0001's narrow exception): which repository files the model build reads.
+ * The import graph and the paths its code opens decide that, and a local stamp or CI key that misses one reuses a stale build.
+ */
 const root = resolve(import.meta.dirname, '../..');
 const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
 const trackedFiles = new Set(tracked);
@@ -18,8 +22,12 @@ const inputs = MODEL_INPUTS.map(globToRegExp);
  * A path the code builds from parts, such as a font chosen by name, is not seen here: a directory entry covers it.
  */
 function namedFiles(file: string): string[] {
-  const text = readFileSync(resolve(root, file), 'utf8');
-  const literals = [...text.matchAll(/'([^'\\\n]+)'|"([^"\\\n]+)"/gu)].map((match) => match[1] ?? match[2]);
+  /* Comments name files in code spans that the code never opens. */
+  const text = readFileSync(resolve(root, file), 'utf8').replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, '');
+  /* Quoted strings, and template literals without a placeholder. */
+  const literals = [...text.matchAll(/'([^'\\\n]+)'|"([^"\\\n]+)"|`([^`\\$\n]+)`/gu)].map(
+    (match) => match[1] ?? match[2] ?? match[3]
+  );
   return literals.flatMap((literal) =>
     [resolve(root, dirname(file), literal), resolve(root, literal)]
       .map((candidate) => relative(root, candidate))
@@ -43,7 +51,9 @@ describe('the model build inputs', () => {
   }, 60_000);
 
   test('cover every repository file the build code names', () => {
-    const named = [...new Set(MODEL_CODE.flatMap(namedFiles))].sort();
+    /* The list itself names every input, so reading it would prove nothing. */
+    const code = MODEL_CODE.filter((file) => file !== 'scripts/tts/modelInputs.ts');
+    const named = [...new Set(code.flatMap(namedFiles))].sort();
     expect(named).toContain('public/web/logo.svg');
     expect(named.filter((path) => !inputs.some((input) => input.test(path)))).toEqual([]);
   });
