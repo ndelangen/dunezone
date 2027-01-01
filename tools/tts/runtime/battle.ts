@@ -77,6 +77,7 @@ export function createBattle(services: Services) {
     if (tablePlayer(color)?.seated) {
       return seatOf(seats(), color);
     }
+    return undefined;
   }
 
   function owner(side: Side) {
@@ -136,10 +137,10 @@ export function createBattle(services: Services) {
     const color = owner(side);
     const current = occupant(color);
     if (!side.ready) {
-      return;
+      return undefined;
     }
     if (color !== departing && occupants[color] === current) {
-      return;
+      return undefined;
     }
     wheel.ready(play, color, false);
     side.ready = false;
@@ -152,7 +153,7 @@ export function createBattle(services: Services) {
   function check(play: Play, departing?: PlayerColor) {
     const battle = play.battle;
     if (!battle || !acceptsReadiness(battle)) {
-      return;
+      return undefined;
     }
     let changed: true | undefined;
     for (const side of Object.values(battle.sides)) {
@@ -171,7 +172,8 @@ export function createBattle(services: Services) {
     clock = undefined;
     const { center, sides } = battle;
     if (!clear(play, center)) {
-      return recover(play, battle, 'Clear space in front of the battle crests, then click your wheel when ready.');
+      recover(play, battle, 'Clear space in front of the battle crests, then click your wheel when ready.');
+      return;
     }
     const started = wheel.launch(
       play,
@@ -182,7 +184,8 @@ export function createBattle(services: Services) {
       rail.turnBacks
     );
     if (!started) {
-      return recover(play, battle, 'A plan changed. Check your plan, then click your wheel when ready.');
+      recover(play, battle, 'A plan changed. Check your plan, then click your wheel when ready.');
+      return;
     }
     battle.stage = 'opening';
     rail.show(play);
@@ -216,7 +219,6 @@ export function createBattle(services: Services) {
     if (tableFree && payments.inBattle(play)) {
       beacon.show(play, (point) => {
         terrain.battleHighlight(play, terrain.battleAt(play, point)?.index);
-        return undefined;
       });
     } else {
       beacon.hide();
@@ -227,7 +229,8 @@ export function createBattle(services: Services) {
   function start(play: Play, restoring?: boolean) {
     const battle = play.battle;
     if (!battle) {
-      return idle(play);
+      idle(play);
+      return;
     }
     battle.above ??= battle.center.z > battle.point.z;
     beacon.mark(battle.point);
@@ -244,11 +247,13 @@ export function createBattle(services: Services) {
 
   function mark(play: Play, point: Point, color: PlayerColor) {
     if (!table.participating(color)) {
-      return idle(play);
+      idle(play);
+      return;
     }
     if (point.x ** 2 + point.z ** 2 > 15 ** 2) {
       table.notify('Drop the battle marker on the board.', color);
-      return idle(play);
+      idle(play);
+      return;
     }
     let above = point.z <= 0;
     let center = choose(play, point, above);
@@ -258,7 +263,8 @@ export function createBattle(services: Services) {
     }
     if (!center) {
       table.notify('Make room for both wheels across the board from the battle.', color);
-      return idle(play);
+      idle(play);
+      return;
     }
     const target = terrain.battleAt(play, point);
     play.battleSerial = (play.battleSerial ?? 0) + 1;
@@ -295,10 +301,12 @@ export function createBattle(services: Services) {
       return;
     }
     if (seat === undefined) {
-      return table.notify('Drop a faction token here to claim this side.', color);
+      table.notify('Drop a faction token here to claim this side.', color);
+      return;
     }
     if (claimedSide(battle, seat)) {
-      return table.notify('Turn the claimed crest to leave that side first.', color);
+      table.notify('Turn the claimed crest to leave that side first.', color);
+      return;
     }
     battle.sides[key] = { seat, ready: false };
     plan.refreshClaims();
@@ -308,13 +316,15 @@ export function createBattle(services: Services) {
   function toggle(play: Play, battle: Battle, side: Side, requester: PlayerColor) {
     const color = owner(side);
     if (!wheel.ready(play, color, !side.ready)) {
-      return table.notify("Check that the faction's wheel is face up in its hidden area.", requester);
+      table.notify("Check that the faction's wheel is face up in its hidden area.", requester);
+      return;
     }
     side.ready = !side.ready;
     occupants[color] = side.ready ? occupant(color) : undefined;
     if (battle.sides.left?.ready && battle.sides.right?.ready) {
       plan.refreshClaims();
-      return countdown(play, battle);
+      countdown(play, battle);
+      return;
     }
     clock = undefined;
     battle.stage = 'preparing';
@@ -324,11 +334,11 @@ export function createBattle(services: Services) {
 
   function privateSide(battle: Battle, object: GObject, color: PlayerColor) {
     if (tagOwner(object.getGMNotes(), 'dz:wheel:') !== color) {
-      return;
+      return undefined;
     }
     const seat = actor(color);
     if (seat === undefined || !table.privateZone(object)) {
-      return;
+      return undefined;
     }
     return claimedSide(battle, seat);
   }
@@ -337,11 +347,11 @@ export function createBattle(services: Services) {
   function flipPrivate(play: Play, object: GObject, color?: PlayerColor) {
     const battle = play.battle;
     if (!color || battle?.stage !== 'preparing') {
-      return;
+      return undefined;
     }
     const side = privateSide(battle, object, color);
     if (!side || side.ready) {
-      return;
+      return undefined;
     }
     toggle(play, battle, side, color);
     if (side.ready) {
@@ -354,7 +364,8 @@ export function createBattle(services: Services) {
   function visit(play: Play, battle: Battle, color: PlayerColor) {
     const side = claimedSide(battle, actor(color));
     if (!side) {
-      return table.notify('Claim a side to visit your private wheel.', color);
+      table.notify('Claim a side to visit your private wheel.', color);
+      return;
     }
     const point = wheel.visit(color);
     if (point) {
@@ -373,7 +384,8 @@ export function createBattle(services: Services) {
       delete battle.tableChoice;
       side.choice = key;
       if (battle.sides.left?.choice === battle.sides.right?.choice) {
-        return finish(play, battle, key);
+        finish(play, battle, key);
+        return;
       }
     } else {
       /* A helper speaks for the table. Resolve must confirm that call. */
@@ -384,14 +396,17 @@ export function createBattle(services: Services) {
 
   function control(play: Play, battle: Battle, { color, flipped, delta }: Gesture) {
     if (!flipped) {
-      return rail.shift(play, delta < 0, color);
+      rail.shift(play, delta < 0, color);
+      return;
     }
     if (battle.stage === 'preparing') {
-      return finish(play, battle);
+      finish(play, battle);
+      return;
     }
     if (battle.stage === 'revealed') {
       const { left, right } = battle.sides;
-      return finish(play, battle, battle.tableChoice ?? resolveCalls(left?.choice, right?.choice));
+      finish(play, battle, battle.tableChoice ?? resolveCalls(left?.choice, right?.choice));
+      return;
     }
   }
 
@@ -416,13 +431,16 @@ export function createBattle(services: Services) {
       return;
     }
     if (key === 'control') {
-      return control(play, battle, gesture);
+      control(play, battle, gesture);
+      return;
     }
     if (key === 'plan') {
-      return visit(play, battle, gesture.color);
+      visit(play, battle, gesture.color);
+      return;
     }
     if (battle.stage === 'revealed') {
-      return vote(play, battle, key, gesture.color);
+      vote(play, battle, key, gesture.color);
+      return;
     }
     if (isSide(key)) {
       turnSide(play, battle, key, gesture);
@@ -450,11 +468,11 @@ export function createBattle(services: Services) {
   function press(play: Play, object: GObject, color: PlayerColor) {
     const battle = play.battle;
     if (!battle) {
-      return;
+      return undefined;
     }
     const key = rail.key(object);
     if (!key) {
-      return;
+      return undefined;
     }
     const available = object.interactable && !busy(object);
     if (!available || !table.participating(color)) {
@@ -480,7 +498,7 @@ export function createBattle(services: Services) {
   ) {
     const key = rail.key(object);
     if (!key || !play.battle) {
-      return;
+      return undefined;
     }
     const delta = shortestTurn(oldSpin, spin);
     if (table.participating(color)) {
@@ -501,7 +519,7 @@ export function createBattle(services: Services) {
         mark(play, point, color);
         return true;
       }
-      return;
+      return undefined;
     }
     const key = rail.key(object);
     if (key) {
@@ -510,7 +528,7 @@ export function createBattle(services: Services) {
     }
     const seat = payments.battleSeat(object, color);
     if (seat === undefined) {
-      return;
+      return undefined;
     }
     const target = rail.hit(battle, object.getPosition());
     if (target) {
@@ -518,6 +536,7 @@ export function createBattle(services: Services) {
       payments.home(object, play, seat);
       return true;
     }
+    return undefined;
   }
 
   function destroy(object: GObject, play: Play) {

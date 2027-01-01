@@ -29,7 +29,7 @@ export function LeaderSkillCard({
   const artworkDecals = [...decals.filter((decal) => decal.muted), ...decals.filter((decal) => !decal.muted)];
   useEffect(() => {
     if (!onOverflow || !body.current) {
-      return;
+      return undefined;
     }
     const element = body.current;
     let active = true;

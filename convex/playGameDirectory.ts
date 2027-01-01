@@ -93,4 +93,5 @@ async function gameAccess(
       };
     }
   }
+  throw new Error('Unreachable');
 }

@@ -83,6 +83,7 @@ function sameSource(left: RulebookSourceReference | undefined, right: RulebookSo
     case 'faction-member':
       return right.kind === 'faction-member' && left.factionId === right.factionId && left.memberId === right.memberId;
   }
+  throw new Error('Unreachable');
 }
 
 /*
@@ -249,6 +250,7 @@ export function rulebookAnnotationUnavailableText(status: RulebookAnnotationEntr
     case 'geometry-unavailable':
       return 'Named parts are not published yet';
   }
+  throw new Error('Unreachable');
 }
 
 type SvgAttributes = Readonly<Record<string, string | number>>;

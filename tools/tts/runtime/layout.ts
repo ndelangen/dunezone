@@ -92,6 +92,7 @@ export function reserveTag(tag = '') {
   if (slotTag(tag, planet) || slotTag(tag, 'dz:reserve:') || taggedSeat(tag, 'dz:reserves:') !== undefined) {
     return tag;
   }
+  return undefined;
 }
 
 function station(tag = '') {
@@ -104,6 +105,7 @@ function station(tag = '') {
   if (scenery.some((prefix) => taggedSeat(tag, prefix) !== undefined)) {
     return 'scenery';
   }
+  return undefined;
 }
 
 function isTerrain(tag?: string) {
@@ -368,7 +370,8 @@ export function createLayout(services: Services) {
     }
     decks.setup(play, false, () => {
       if (!docking) {
-        return placed();
+        placed();
+        return;
       }
       tanks.reveal(play, () => {
         sharedCase.dock(false, true, () => {

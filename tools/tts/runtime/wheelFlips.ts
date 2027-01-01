@@ -138,11 +138,11 @@ export function createWheelFlips(
   function sealedWheel(play: WheelPlay, waiting: Waiting, requested: Flip) {
     const { seal } = waiting;
     if (seal.wheel !== requested.other || seal.other !== requested.wheel || !validSeal(play, waiting)) {
-      return;
+      return undefined;
     }
     const sealed = getObjectFromGUID(seal.wheel);
     if (!sealed || hasHolder(sealed.held_by_color)) {
-      return;
+      return undefined;
     }
     return sealed;
   }
@@ -152,17 +152,21 @@ export function createWheelFlips(
     if (waiting) {
       const sealed = sealedWheel(play, waiting, requested);
       if (!sealed) {
-        return cancel(object);
+        cancel(object);
+        return;
       }
       commit(sealed, waiting.first, waiting.dial, play, object);
-      return commit(object, owner, dial, play, sealed);
+      commit(object, owner, dial, play, sealed);
+      return;
     }
     const { other, ambiguous } = neighbor(object, owner, play);
     if (ambiguous || requested.other !== other?.getGUID()) {
-      return cancel(object);
+      cancel(object);
+      return;
     }
     if (!other) {
-      return commit(object, owner, dial, play);
+      commit(object, owner, dial, play);
+      return;
     }
     planPieces.lock(play, owner, true);
     const opponent = identify(other)!.owner;
@@ -186,7 +190,7 @@ export function createWheelFlips(
       !room(object) ||
       requested.inventory !== planPieces.signature(play, owner)
     ) {
-      return;
+      return undefined;
     }
     return requested;
   }
@@ -204,16 +208,19 @@ export function createWheelFlips(
     if (dial.revealed) {
       dial.revealed = false;
       play.wheels[owner] = undefined;
-      return paint(object, owner);
+      paint(object, owner);
+      return;
     }
     if (dial.seal) {
-      return withdraw(play, owner, dial, false);
+      withdraw(play, owner, dial, false);
+      return;
     }
     const requested = consumeRequest(object, owner, play);
     if (!requested) {
-      return cancel(object);
+      cancel(object);
+      return;
     }
-    return openOrSeal(object, owner, play, dial, requested);
+    openOrSeal(object, owner, play, dial, requested);
   }
 
   return { request, rotate, together, withdraw };

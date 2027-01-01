@@ -69,4 +69,5 @@ export function movementElapsed() {
     const seat = play.order[play.turns.sequence[0] - 1].seat;
     return play.turns.elapsed[String(seat)];
   }
+  return undefined;
 }

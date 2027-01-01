@@ -67,6 +67,7 @@ function reduce(state: State, event: Event): State {
     case 'reset':
       return { ...state, draft: state.initial };
   }
+  throw new Error('Unreachable');
 }
 
 function ConversionSession({ asset, initialDraft, access }: AssetEditSessionProps<{ name: string; about: string }>) {

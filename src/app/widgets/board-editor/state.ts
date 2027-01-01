@@ -90,6 +90,7 @@ export function boardEditorReducer(state: BoardEditorState, event: BoardEditorEv
     case 'history.redo':
       return restoredState(state, false);
   }
+  throw new Error('Unreachable');
 }
 
 export function initialBoardEditorState(board: Board): BoardEditorState {

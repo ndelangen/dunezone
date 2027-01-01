@@ -374,7 +374,7 @@ export class CatalogueCapture {
 
 function isStormDeck({ contents }: SlotCapture) {
   if (!contents) {
-    return;
+    return undefined;
   }
   const types = new Map(contents.definitions.map((definition) => [definition.id, definition.type]));
   return stormCards(contents.members, (member) => types.get(member.assetId));

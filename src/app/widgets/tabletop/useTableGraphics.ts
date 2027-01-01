@@ -53,7 +53,7 @@ export function useTableGraphics(): TableGraphics {
   });
   useEffect(() => {
     if (graphics !== 'checking') {
-      return;
+      return undefined;
     }
     let current = true;
     void hasWebGPUAdapter().then((adapter) => {

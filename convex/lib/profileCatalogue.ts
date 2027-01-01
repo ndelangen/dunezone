@@ -16,6 +16,7 @@ export function profileCatalogueOrderOf(sort: ProfileCatalogueSort | undefined):
     case undefined:
       return { sort: 'name', direction: 'asc' };
   }
+  throw new Error('Unreachable');
 }
 
 /** The name a profile lists and sorts under; a profile that never chose a username goes by its slug, as its page does. */

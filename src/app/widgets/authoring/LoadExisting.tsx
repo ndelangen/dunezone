@@ -332,7 +332,7 @@ function RawLoadInput<Draft>({
   );
   useEffect(() => {
     if (!state.text.trim()) {
-      return;
+      return undefined;
     }
     const ticket = ++generation.current;
     patch({ busy: true, error: null, choice: null });

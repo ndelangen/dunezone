@@ -697,7 +697,7 @@ function usePointerReach() {
   }
   useEffect(() => {
     if (!run.motion) {
-      return;
+      return undefined;
     }
     const start = performance.now() + 140;
     let frame = 0;

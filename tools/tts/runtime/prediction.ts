@@ -48,6 +48,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
         return play.predictions?.rows[index - 1];
       }
     }
+    return undefined;
   }
 
   function spawn(index: number, row: Row, rows: Row[]) {
@@ -115,7 +116,8 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
   function show(play: Play, row: Row, redraw?: boolean) {
     const player = seating.occupant(row.owner);
     if (!player || !play.predictions) {
-      return close();
+      close();
+      return;
     }
     if (dialog?.row !== row || dialog.player !== player) {
       const { owner, front, choice, turn } = row;
@@ -130,7 +132,8 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
   function phase(play: Play, redraw?: boolean) {
     const p = play.predictions;
     if (!p || play.queue) {
-      return close();
+      close();
+      return;
     }
     const active = current(play);
     if (active && !active.sealed) {
@@ -297,7 +300,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
   function drop(object: GObject, play: Play) {
     const row = lookup(object, play);
     if (!row) {
-      return;
+      return undefined;
     }
     if (!row.revealed) {
       if (peeks.delete(row)) {

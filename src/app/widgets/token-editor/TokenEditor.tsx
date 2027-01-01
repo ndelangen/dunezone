@@ -374,6 +374,7 @@ function backForMode(
       /* The pick survives the flip too: the display never stopped showing it, so the save must not disagree. */
       return { mode: 'reference', asset_id: rememberedTarget };
   }
+  throw new Error('Unreachable');
 }
 
 /**

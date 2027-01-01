@@ -101,7 +101,8 @@ export function createPlanFan({ table, plan, fan }: FanServices) {
       piece.setPosition(pos);
     }
     if (dx * dx + dy * dy + dz * dz < 0.00001 && Math.abs(turn) < 0.1) {
-      return finish();
+      finish();
+      return;
     }
     sliding.set(item, finish);
     run(
@@ -118,6 +119,7 @@ export function createPlanFan({ table, plan, fan }: FanServices) {
         const lift = (added ? 0.14 : 0.025) * 4 * t * (1 - t);
         piece.setRotation(vector(0, yaw + turn * t, 0));
         piece.setPosition(vector(p.x + dx * t, p.y + dy * t + lift, p.z + dz * t));
+        return undefined;
       },
       finish
     );

@@ -178,7 +178,7 @@ function OverflowMenu({ runs }: { runs: ClusterRun[] }) {
   const target = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!opened) {
-      return;
+      return undefined;
     }
     const close = (event: PointerEvent) => {
       const node = event.target instanceof Element ? event.target : null;
@@ -250,7 +250,7 @@ function useFolding(rootRef: RefObject<HTMLDivElement | null>, foldable: number,
   useEffect(() => {
     const node = rootRef.current;
     if (!node || typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     let frame = 0;
     /* The width the current fold was measured at; the observer's first report is that same width and must not unfold anything. */

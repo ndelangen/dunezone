@@ -96,7 +96,7 @@ function isolateConvexTestStorageUrls(): Plugin {
     enforce: 'pre',
     transform(code, id) {
       if (!id.includes('/convex-test/dist/index.js')) {
-        return;
+        return undefined;
       }
       return code
         .replaceAll('https://some-deployment.convex.cloud', 'https://storybook.invalid')
@@ -116,10 +116,10 @@ export function isolateConvexClientUrls(): Plugin {
     apply: 'build',
     transform(code, id) {
       if (!/[/\\]node_modules[/\\]convex[/\\]dist[/\\]/.test(id)) {
-        return;
+        return undefined;
       }
       if (!code.includes('.convex.cloud') && !code.includes('.convex.site')) {
-        return;
+        return undefined;
       }
       return code
         .replaceAll('.convex.cloud', '.convex-cloud.invalid')
@@ -148,7 +148,7 @@ function lowerConvexWorkerAsync({
         filename.endsWith('/src/app/db/storybook/convexStorybook.worker.ts') ||
         WORKER_PACKAGE_PATHS.some((packagePath) => filename.includes(packagePath));
       if (!belongsToWorkerClosure || !SCRIPT_FILE.test(filename)) {
-        return;
+        return undefined;
       }
       const result = await transformWithOxc(code, filename, { target: 'es2016' });
       assertNoNativeAsync(result.code, filename);

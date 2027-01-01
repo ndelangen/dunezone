@@ -144,7 +144,7 @@ function useConnectedTabsGeometry({
     const activeTab = root?.querySelector<HTMLElement>('[data-connected-tab][data-state="active"]');
     if (!root || !panel || !activeTab) {
       setGeometry(null);
-      return;
+      return undefined;
     }
 
     let animationFrame = 0;
@@ -181,7 +181,7 @@ function useConnectedTabsGeometry({
 
     measure();
     if (typeof ResizeObserver === 'undefined') {
-      return;
+      return undefined;
     }
     if (stickyRail) {
       window.addEventListener('scroll', scheduleMeasure, { passive: true, capture: true });

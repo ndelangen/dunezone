@@ -18,7 +18,7 @@ export function useActiveStep(rootRef: RefObject<HTMLElement | null>): Readonly<
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     const steps = [...root.querySelectorAll<HTMLElement>('[data-step]')];
     const read = () => {

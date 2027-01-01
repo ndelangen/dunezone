@@ -204,6 +204,7 @@ export function createBidJournal({ participating }: Services) {
     if (participant(color)) {
       return Player[color].steam_id ?? true;
     }
+    return undefined;
   }
 
   function addHistories(ids: string[], panels: Panels) {
@@ -271,13 +272,14 @@ export function createBidJournal({ participating }: Services) {
   function takeOption(play: JournalPlay, color: PlayerColor, id: string) {
     const view = settings[color];
     if (!view?.actions[id]) {
-      return;
+      return undefined;
     }
     delete settings[color];
     draw();
     if (active === play && view.valid(play)) {
       return view.actions[id];
     }
+    return undefined;
   }
 
   function update(play: JournalPlay, stations?: object | false, picker?: Payment) {

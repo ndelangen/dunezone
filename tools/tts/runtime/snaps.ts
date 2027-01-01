@@ -142,17 +142,20 @@ export function createSnaps({ seats, snap, identity, leaders }: Services) {
     const notes = piece.getGMNotes() ?? '';
     const index = taggedSeat(notes);
     if (index !== undefined && active.play.ring?.[index - 1] !== undefined) {
-      return attach(piece, crest);
+      attach(piece, crest);
+      return;
     }
     if (piece.type !== 'Stack' && !notes.startsWith('dz:troop:') && !notes.startsWith('dz:leader:')) {
       return;
     }
     const [seat, kind] = identity(piece);
     if (seat === undefined || !seats()[seat - 1]) {
-      return attach(piece);
+      attach(piece);
+      return;
     }
     if (kind === 'leader') {
-      return attach(piece, leaderTag(piece, active.leaders, initial));
+      attach(piece, leaderTag(piece, active.leaders, initial));
+      return;
     }
     attach(piece, active.troops[seat]?.[kind]);
   }

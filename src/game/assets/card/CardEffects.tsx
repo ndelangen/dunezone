@@ -18,7 +18,7 @@ export function CardEffects({
   useLayoutEffect(() => {
     const element = region.current;
     if (!element) {
-      return;
+      return undefined;
     }
     let active = true;
     const fit = () => {

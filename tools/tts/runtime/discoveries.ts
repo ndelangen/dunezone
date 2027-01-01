@@ -94,6 +94,7 @@ function roleOf(container: GObject) {
   if (tag.startsWith(prefix) && tag.length > prefix.length) {
     return tag.slice(prefix.length);
   }
+  return undefined;
 }
 
 function orient(object: GObject, role: string) {

@@ -205,6 +205,7 @@ export function peekCommand(snapshot: StoredSnapshot, factionId: string, action:
     case 'peek-pull':
       return pull(peeker, action);
   }
+  throw new Error('Unreachable');
 }
 
 /**

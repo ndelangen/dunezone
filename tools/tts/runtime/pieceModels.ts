@@ -173,6 +173,7 @@ export function createModels(files: Files) {
       piece.setPosition(vector(p.x - dx, p.y + height, p.z - dz));
       piece.setRotation(vector(0, 180 + yaw, 0));
       base.addAttachment(piece);
+      return undefined;
     }
     if (!keepAttachments) {
       pending[id] = fit;

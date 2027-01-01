@@ -181,7 +181,7 @@ function refocus(element: HTMLOListElement | null, place: number | null) {
 /* Focus leaving for somewhere else lets the place go; a card the room re-keys blurs to nowhere, and keeps it. */
 function forgetOnLeave(element: HTMLOListElement | null, place: { current: number | null }) {
   if (!element) {
-    return;
+    return undefined;
   }
   const leave = (event: FocusEvent) => {
     if (event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) {
@@ -370,7 +370,7 @@ function useEscapeCloses(dialog: RefObject<HTMLDivElement | null>, shown: TableP
   useEffect(() => {
     const element = dialog.current;
     if (!shown || !element) {
-      return;
+      return undefined;
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {

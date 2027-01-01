@@ -61,7 +61,7 @@ export function textureId(url = '') {
     const start = at + marker.length;
     const end = url.indexOf('.png', start);
     if (end < 0) {
-      return;
+      return undefined;
     }
     const id = url.slice(start, end);
     if (containsOnly(id, idChars)) {
@@ -69,6 +69,7 @@ export function textureId(url = '') {
     }
     at = url.indexOf(marker, start - 1);
   }
+  return undefined;
 }
 
 function restoreShield(piece: GObject) {
@@ -93,7 +94,7 @@ function updateShield(
   toggle: Toggle
 ) {
   if (!shield || shield.isDestroyed()) {
-    return;
+    return undefined;
   }
   /* Lower only the shield. The faction sheet drop target stays in place. */
   const p = shield.getPosition();
@@ -201,21 +202,21 @@ export function createShield({ api, seats, table, sheets, resolve }: Services) {
 
   function read(play: Play, seat: number, token: GObject, color: PlayerColor) {
     if (!play.order) {
-      return;
+      return undefined;
     }
     const scale = table.scale(play.count);
     const p = token.getPosition();
     const center = table.station(play.count, seat, 0, 5.15);
     if ((p.x - center.x) ** 2 + (p.z - center.z) ** 2 > (2.05 * scale) ** 2) {
-      return;
+      return undefined;
     }
     const row = play.order.find((entry) => entry.seat === seat);
     if (!row) {
-      return;
+      return undefined;
     }
     const piece = getObjects().find((candidate) => candidate.getGMNotes() === prefix + seat);
     if (!piece) {
-      return;
+      return undefined;
     }
     if (!row.id) {
       const mesh: { DiffuseURL?: string } | undefined = piece.getData().CustomMesh;

@@ -22,7 +22,7 @@ export function useViewingConversation(peerId: string, end: RefObject<HTMLElemen
   useEffect(() => {
     const target = end.current;
     if (!target || typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     /* A viewport-root observer accounts for both a scrolled-back history and the panel itself being off screen. */
     const observer = new IntersectionObserver(

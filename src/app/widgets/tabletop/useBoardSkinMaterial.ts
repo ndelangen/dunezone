@@ -257,7 +257,7 @@ export function useBoardSkinPaint({
 
   useEffect(() => {
     if (!prepare) {
-      return;
+      return undefined;
     }
     const controller = new AbortController();
     const paint = { geometry, board, map, vertexColors, polygonOffset };

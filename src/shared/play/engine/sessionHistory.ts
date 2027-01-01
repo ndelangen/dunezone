@@ -156,7 +156,7 @@ export class SessionHistory {
 
   entry(message: CommitMessage, before: StoredSnapshot, next: StoredSnapshot): HistoryRow | undefined {
     if (next.revision === before.revision || message.type !== 'command') {
-      return;
+      return undefined;
     }
     const moment = momentOf(message.action, before, next);
     if (requiresCheckpoint(message.action, before, next)) {
@@ -165,6 +165,7 @@ export class SessionHistory {
     if (isPlaybackStep(message.action, before)) {
       return this.patch(next, moment);
     }
+    return undefined;
   }
 
   /** A playback step stored as its change from the last recorded step; restore replays it onto the checkpoint before it. */

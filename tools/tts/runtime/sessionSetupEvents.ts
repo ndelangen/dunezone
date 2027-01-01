@@ -33,7 +33,7 @@ export function searchTerm(text: string) {
   let start = find.length;
   let end = text.length;
   if (!text.startsWith(find) || (start < end && !spaces.includes(text[start]))) {
-    return;
+    return undefined;
   }
   while (start < end && spaces.includes(text[start])) {
     start++;
@@ -56,6 +56,7 @@ export function catalogueSlug(text: string, collection: 'factions' | 'rulesets')
       return slug;
     }
   }
+  return undefined;
 }
 
 export type SetupEvents = ReturnType<typeof createSetupEvents>;
@@ -80,13 +81,16 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
         return;
       }
       if (draft.held()) {
-        return draft.message('Set all crests down first.');
+        draft.message('Set all crests down first.');
+        return;
       }
       if (key === 'random') {
-        return draft.draw(state);
+        draft.draw(state);
+        return;
       }
       if (key === 'scope') {
-        return draft.toggleScope(state);
+        draft.toggleScope(state);
+        return;
       }
       turn(key);
     } else if (state.stage === 'welcome' && welcome.toggle(state, object, color)) {
@@ -103,6 +107,7 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
       }
       return true;
     }
+    return undefined;
   }
 
   function number(object: GObject, color: PlayerColor, count: number) {
@@ -113,6 +118,7 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
       }
       return true;
     }
+    return undefined;
   }
 
   function drop(color: PlayerColor, object: GObject) {
@@ -141,7 +147,8 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
     if (swapping(state)) {
       const key = swap.rotate(state, object, spin, flip, color, oldSpin, oldFlip);
       if (key === 'ready') {
-        return swap.whenReady(state, () => protect(() => turn('start')));
+        swap.whenReady(state, () => protect(() => turn('start')));
+        return;
       }
       if (key) {
         protect(() => turn(key, undefined));
@@ -151,7 +158,8 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
     if (state.stage === 'welcome') {
       const [key, step] = welcome.rotate(state, object, spin, flip, color, oldSpin, oldFlip);
       if (key === 'read') {
-        return rulebooks.preview(object, step, color, get);
+        rulebooks.preview(object, step, color, get);
+        return;
       }
       if (key !== undefined) {
         protect(() => turn(key, undefined));
@@ -162,12 +170,13 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
   function searchFactions(object: GObject, color: PlayerColor, value: string, editing: boolean) {
     const { state } = session;
     if (!drafting(state) || !draft.isControl(object, 'search')) {
-      return;
+      return undefined;
     }
     if (!kit.table.participating(color) || state.busy || draft.held()) {
       return object.editInput({ index: 0, value: state.search });
     }
     protect(() => draft.search(state, value, editing));
+    return undefined;
   }
 
   function draftChat(state: EventState & Draft, text: string, sender: Player): false | undefined {
@@ -180,6 +189,7 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
     if (slug !== undefined && !draft.add(state, slug)) {
       printToColor('That variant is unavailable.', sender.color);
     }
+    return undefined;
   }
 
   function onChat(text: string, sender: Player) {
@@ -188,17 +198,17 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
     }
     const { state } = session;
     if (state.play || state.busy || stages[state.stage!].held() || !(sender.host || sender.seated)) {
-      return;
+      return undefined;
     }
     if (drafting(state)) {
       return draftChat(state, text, sender);
     }
     if (state.stage !== 'welcome' || !state.catalogue) {
-      return;
+      return undefined;
     }
     const slug = catalogueSlug(text, 'rulesets');
     if (slug === undefined) {
-      return;
+      return undefined;
     }
     const index = indexFor(state.catalogue.rulesets, slug);
     if (index !== undefined) {
@@ -206,6 +216,7 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
     } else {
       message('That ruleset is unavailable.');
     }
+    return undefined;
   }
 
   function onObjectStateChange(object: GObject, previous: string) {

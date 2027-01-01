@@ -20,7 +20,8 @@ export function createDeckQueue(
     const { auction } = play;
     auction.split = undefined;
     if (!publicDraw(deck) || (split && !publicDraw(rest))) {
-      return stop();
+      stop();
+      return;
     }
     if (rest && split) {
       /* The cut halves can land in either order. The original top belongs in waiting. */
@@ -33,7 +34,8 @@ export function createDeckQueue(
         !inOrder(rest, cards, count) ||
         (rest.type === 'Card' && deck.getGUID() !== split.guid)
       ) {
-        return stop();
+        stop();
+        return;
       }
     }
     const waiting = deck;
@@ -47,7 +49,8 @@ export function createDeckQueue(
       const flight = auction.flight;
       auction.flight = undefined;
       if (!checkPiles(flight, piles())) {
-        return stop();
+        stop();
+        return;
       }
       offer(play, waiting);
     });
@@ -61,15 +64,18 @@ export function createDeckQueue(
     play.auction.order = undefined;
     play.auction.flight = undefined;
     if (inHandOrHidden(draw)) {
-      return stop();
+      stop();
+      return;
     }
     const count = Math.min(requested, quantity);
     if (count === 1) {
-      return offer(play, draw);
+      offer(play, draw);
+      return;
     }
     moving(240);
     if (count === quantity) {
-      return queue(play, undefined, draw);
+      queue(play, undefined, draw);
+      return;
     }
     const split = { ...recordPile(draw), step: play.phaseStep, count };
     play.auction.split = split;
@@ -113,10 +119,12 @@ export function createDeckQueue(
         if (slots.conflicts.treachery && draw) {
           const other = piles(draw.getGUID());
           if (!other.conflicts.treachery && other.treachery && !draw.spawning && !other.treachery.spawning) {
-            return queue(play, split, draw, other.treachery);
+            queue(play, split, draw, other.treachery);
+            return;
           }
         } else if (frames >= 8 && draw && !draw.spawning && matches(draw, split)) {
-          return open(play, draw, split.count);
+          open(play, draw, split.count);
+          return;
         }
         if (frames < 30) {
           Wait.frames(reconcile, 2);
@@ -158,19 +166,23 @@ export function createDeckQueue(
         slots.current ||
         slots.waiting
       ) {
-        return abandon();
+        abandon();
+        return;
       }
       const { treachery: draw, spent, conflicts } = slots;
       if (unsettled(draw) || unsettled(spent)) {
-        return retry();
+        retry();
+        return;
       }
       if (refill.order) {
         if (!spent && !conflicts.treachery && publicDraw(draw) && inOrder(draw, refill.order)) {
           auction.refill = undefined;
           transfer.finish();
-          return open(play, draw, refill.count);
+          open(play, draw, refill.count);
+          return;
         }
-        return retry();
+        retry();
+        return;
       }
       if (
         conflicts.spent ||
@@ -180,7 +192,8 @@ export function createDeckQueue(
         spent.getGUID() !== refill.spent.guid ||
         !sameCards(cardsIn(spent), refill.spent.cards)
       ) {
-        return abandon();
+        abandon();
+        return;
       }
       refill.order = [...cardsIn(draw), ...cardsIn(spent)];
       /* TTS uses height to decide which cards go on top. */
@@ -191,9 +204,11 @@ export function createDeckQueue(
       }
       spent.setPosition(position('treachery'));
       if (draw && !merge(draw, spent)) {
-        return abandon();
+        abandon();
+        return;
       }
       Wait.frames(check, 4);
+      return undefined;
     }
     Wait.frames(check, 6);
   }
@@ -203,7 +218,7 @@ export function createDeckQueue(
     const { conflicts, treachery: draw, spent } = slots;
     const [count] = update(play);
     if (count === 0) {
-      return;
+      return undefined;
     }
     if ((draw && !publicDraw(draw)) || (!draw && !spent)) {
       return printToAll('Place the treachery deck face down in its slot, then click Lay out cards.');
@@ -223,18 +238,20 @@ export function createDeckQueue(
       if (spent.type === 'Deck') {
         spent.shuffle();
       }
-      return resumeRefill(play, auction.refill);
+      resumeRefill(play, auction.refill);
+      return undefined;
     }
     if (draw) {
       open(play, draw, count);
     }
+    return undefined;
   }
 
   /* Only an explicit click starts a fresh deal. */
   function deal(play: DeckPlay) {
     const { auction } = play;
     if (transfer.busy() || play.queue || !automated(play) || auction.preparedLot) {
-      return;
+      return undefined;
     }
     const slots = piles();
     const { conflicts, current, waiting } = slots;
@@ -248,7 +265,7 @@ export function createDeckQueue(
         auction.preparedLot = current.getGUID();
       }
       update(play);
-      return;
+      return undefined;
     }
     if (waiting) {
       if (!publicDraw(waiting)) {
@@ -256,7 +273,8 @@ export function createDeckQueue(
       }
       auction.closed = undefined;
       auction.prepared = play.phaseStep;
-      return offer(play, waiting);
+      offer(play, waiting);
+      return undefined;
     }
     return drawCards(play, slots);
   }

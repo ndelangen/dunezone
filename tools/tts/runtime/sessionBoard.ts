@@ -40,7 +40,8 @@ export function checkSkins(state: SetupState, map: { skinFingerprint?: string })
 export function createBoardPreview({ draft, kit }: SessionModules, session: SetupSession, get: Get) {
   function loadModel(state: ActiveDraft, sample: Sample) {
     if (sample.model) {
-      return checkSkins(state, sample.model);
+      checkSkins(state, sample.model);
+      return;
     }
     if (sample.loading) {
       return;
@@ -89,7 +90,8 @@ export function createBoardPreview({ draft, kit }: SessionModules, session: Setu
     const board = state.board;
     if (!board) {
       state.preview = undefined;
-      return draft.skin(state);
+      draft.skin(state);
+      return;
     }
     const sample: Sample = state.preview?.source === board ? state.preview : { source: board, ready: new LuaMap() };
     state.preview = sample;

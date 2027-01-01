@@ -97,7 +97,7 @@ function useRounds(playing: boolean, active: boolean) {
   const paused = useRef(false);
   useEffect(() => {
     if (!playing || !active) {
-      return;
+      return undefined;
     }
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
@@ -118,7 +118,7 @@ function usePhase(playing: boolean, round: number) {
   const [phase, setPhase] = useState(-1);
   useEffect(() => {
     if (!playing) {
-      return;
+      return undefined;
     }
     const timers = PHASES.map(([at, next]) => setTimeout(() => setPhase(next), at * CYCLE_MS));
     return () => timers.forEach((timer) => clearTimeout(timer));

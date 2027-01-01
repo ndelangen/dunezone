@@ -26,6 +26,7 @@ export function createPiles(placed: () => boolean) {
     if (placed()) {
       return wellKeys.find((key) => Math.abs(p.x - wells[key].x) <= 1 && Math.abs(p.z - wells[key].z) <= 1.44);
     }
+    return undefined;
   }
 
   function piles(except?: string) {
@@ -95,6 +96,7 @@ function savedKey(entry: Card) {
   if (entry.id !== undefined) {
     return ':' + entry.id;
   }
+  return undefined;
 }
 
 function savedCounts(before: Card[]) {
@@ -102,7 +104,7 @@ function savedCounts(before: Card[]) {
   for (const entry of before) {
     const id = savedKey(entry);
     if (id === undefined) {
-      return;
+      return undefined;
     }
     seen[id] = (seen[id] ?? 0) + 1;
   }

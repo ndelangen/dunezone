@@ -23,18 +23,18 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
   function current(play: DeckPlay, action?: Action) {
     const { auction, bidder } = play;
     if (transfer.busy()) {
-      return;
+      return undefined;
     }
     if (closed(play)) {
       auction.current = undefined;
-      return;
+      return undefined;
     }
     keepPreparedLot(play);
     if (auction.current && inspected(getObjectFromGUID(auction.current))) {
       if (action !== 'opener' && action !== 'moderate' && bidder?.turn && bidder.lot === auction.current) {
         return { ready: true };
       }
-      return;
+      return undefined;
     }
     const { current: lot, conflicts, waiting } = piles();
     const guid = !conflicts.current && lot?.type === 'Card' && canDraw(lot) ? lot.getGUID() : undefined;
@@ -44,7 +44,7 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
     const ready = guid !== undefined && guid === auction.current && lot?.resting !== false && bidder?.lot === guid;
     const queued = waiting && !conflicts.waiting && canDraw(waiting);
     if (ready && action === 'opener' && !bidder?.turn && !queued) {
-      return;
+      return undefined;
     }
     return { ready, waiting: queued };
   }
@@ -63,10 +63,10 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
         !inOrder(piece, cards, 0, 1) ||
         !inOrder(now[source], cards, 1)
       ) {
-        return;
+        return undefined;
       }
       if (source === 'waiting' ? !matches(now.treachery, draw) : !!now.waiting) {
-        return;
+        return undefined;
       }
       return {
         step: play.phaseStep,
@@ -101,7 +101,8 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
         !isCardOrDeck(piece) ||
         !counts(piece.getGMNotes())
       ) {
-        return stop();
+        stop();
+        return;
       }
       /* TTS updates is_face_down after takeObject returns. Turn the card before moving it. */
       piece.setRotation(vector(0, 180, 180));
@@ -117,7 +118,8 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
           now.conflicts.waiting ||
           now.conflicts.treachery
         ) {
-          return stop();
+          stop();
+          return;
         }
         auction.order = orderAt(piece, now);
         landed = true;
@@ -136,20 +138,24 @@ export function createOffer({ automated, piles, wellAt, transfer, update }: Tabl
     const slots = piles();
     const previous = auction.order;
     if (slots.current || slots.conflicts.waiting || slots.conflicts.treachery || inHandOrHidden(pile)) {
-      return stop();
+      stop();
+      return;
     }
     if (previous && previous.step === play.phaseStep && !checkPiles(previous, slots, 'current')) {
-      return stop();
+      stop();
+      return;
     }
     const location = wellAt(pile.getPosition());
     const cards = cardsIn(pile);
     if (location !== 'waiting' && location !== 'treachery') {
-      return stop();
+      stop();
+      return;
     }
     const draw = location === 'waiting' ? recordPile(slots.treachery) : undefined;
     const deliver = createDelivery(play, location, cards, draw);
     if (pile.type === 'Card') {
-      return deliver(pile);
+      deliver(pile);
+      return;
     }
     const p = pile.getPosition();
     pile.takeObject({

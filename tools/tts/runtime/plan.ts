@@ -51,17 +51,18 @@ export function wheelTag(tag: string, prefix = 'dz:wheel:') {
       return { owner, mode };
     }
   }
+  return undefined;
 }
 
 function zoneOf(object?: GObject) {
   if (!object || object.isDestroyed() || hasHolder(object.held_by_color)) {
-    return;
+    return undefined;
   }
   let shield: GObject | undefined;
   for (const zone of object.getZones()) {
     if (zone.getGMNotes() === 'dz:private') {
       if (shield || zone.isDestroyed()) {
-        return;
+        return undefined;
       }
       shield = zone;
     }
@@ -173,16 +174,17 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     const { battle } = play;
     const { owner, wheel, actor } = row;
     if (battle?.stage !== 'preparing' || row.public || row.paused || !actor || actor !== occupantOf(owner)) {
-      return;
+      return undefined;
     }
     if (!wheel || frozen(play.wheels?.[owner]) || !privateWheel(wheel, owner)) {
-      return;
+      return undefined;
     }
     for (const side of Object.values(battle.sides)) {
       if (seats()[side.seat - 1] === owner && !side.ready) {
         return side;
       }
     }
+    return undefined;
   }
 
   function render(row: Row) {
@@ -264,7 +266,8 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
   function hide(object: GObject) {
     const tag = object.getGMNotes() ?? '';
     if (tag === 'dz:private') {
-      return hideAll();
+      hideAll();
+      return;
     }
     const owner = wheelTag(tag)?.owner;
     const row = owner && rows[owner];
@@ -305,11 +308,13 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     const row = rowFor(owner);
     if (color) {
       if (color !== owner || row.public) {
-        return stop(row);
+        stop(row);
+        return;
       }
       const actor = occupantOf(owner);
       if (!actor) {
-        return stop(row);
+        stop(row);
+        return;
       }
       const changed = row.actor !== actor || row.wheel !== wheel;
       row.actor = actor;
@@ -317,7 +322,8 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
       row.wheel = wheel;
       if (row.paused || changed) {
         row.paused = undefined;
-        return render(row);
+        render(row);
+        return;
       }
     }
     if (row.wheel === wheel && row.side !== claim(row)) {
@@ -333,15 +339,15 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
       wheelTag(wheel.getGMNotes() ?? '')?.owner !== color ||
       busy(wheel)
     ) {
-      return;
+      return undefined;
     }
     const row = rowFor(color);
     if (row.wheel && row.wheel !== wheel) {
-      return;
+      return undefined;
     }
     if (row.paused) {
       change(wheel, color);
-      return;
+      return undefined;
     }
     if (!row.actor) {
       change(wheel, color);
@@ -354,6 +360,7 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     if (id && row?.lockId === id && row.side && row.wheel && press(row.wheel, owner)) {
       return row.wheel;
     }
+    return undefined;
   }
 
   return {

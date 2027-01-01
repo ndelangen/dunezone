@@ -72,7 +72,8 @@ export function createRack(crest: Crest) {
     parked.set(family, object);
     /* A zero delay starts the shrink animation immediately. */
     if (delay === undefined || delay === false) {
-      return motion.park(object);
+      motion.park(object);
+      return;
     }
     motion.cancel(object);
     object.setLock(true);
@@ -89,6 +90,7 @@ export function createRack(crest: Crest) {
         }
         const r = radius * (1 - 0.94 * t);
         object.setScale(vector(r, 1, r));
+        return undefined;
       },
       () => {
         leaving.delete(family);
@@ -102,12 +104,12 @@ export function createRack(crest: Crest) {
     parked.delete(family);
     leaving.delete(family);
     if (!object || object.isDestroyed()) {
-      return;
+      return undefined;
     }
     if (family.rows.length > 1 && object.getStateId() !== family.index) {
       object = object.setState(family.index);
       if (!object) {
-        return;
+        return undefined;
       }
     }
     const t = data.Transform;

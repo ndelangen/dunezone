@@ -4,7 +4,7 @@ export function stormCards<Member extends object>(
   cardType: (this: void, member: Member) => string | undefined
 ) {
   if (!members?.[0]) {
-    return;
+    return undefined;
   }
   return members.every((member) => cardType(member) === 'card-storm');
 }

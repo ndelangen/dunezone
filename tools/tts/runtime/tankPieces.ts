@@ -142,12 +142,13 @@ function pieceTag(piece: GObject) {
   }
   const members = (piece.getObjects() ?? []) as ObjectData[];
   if (members.length === 0) {
-    return;
+    return undefined;
   }
   const tag = notes === '' ? (members[0].gm_notes ?? '') : notes;
   if (members.every((item) => item.gm_notes === tag)) {
     return tag;
   }
+  return undefined;
 }
 
 export function identity(piece: GObject): LuaMultiReturn<[] | [number, string]> {
@@ -222,7 +223,7 @@ function nextKind(kinds: string[], current: string, change: number) {
    Only a turn of the medal or an explicit pick changes the saved choice. */
 export function selectTroop(row: Row, { kinds, troops }: Group, change: number) {
   if (kinds.length === 0) {
-    return;
+    return undefined;
   }
   row.selected ??= kinds[0];
   if (change !== 0) {

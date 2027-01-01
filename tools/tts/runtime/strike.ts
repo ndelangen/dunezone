@@ -38,7 +38,7 @@ export function pointerPose(x: number, z: number, tip: Position, reach: number) 
   const vz = c.z - foot[2];
   const height = Math.sqrt(vx * vx + vy * vy + vz * vz);
   if (height < 0.00001) {
-    return;
+    return undefined;
   }
   /* Unity applies rotations in Z, X, Y order. Local Z points from the foot to the opposite corner. */
   const yaw = Math.atan2(vx, vz);
@@ -119,6 +119,7 @@ export function createStrike(pieces: Pieces) {
         return false;
       }
       draw(scene, between(root.x, scene.x, scene.tip.x, t), between(root.z, scene.z, scene.tip.z, t), 1);
+      return undefined;
     });
   }
 
@@ -128,7 +129,8 @@ export function createStrike(pieces: Pieces) {
     }
     for (const face of scene.faces) {
       if (face.isDestroyed()) {
-        return clear();
+        clear();
+        return;
       }
       if (face.spawning || face.loading_custom) {
         Wait.frames(() => rise(scene), 2);
@@ -141,6 +143,7 @@ export function createStrike(pieces: Pieces) {
         return false;
       }
       draw(scene, scene.x, scene.z, 1 - (1 - t) ** 3);
+      return undefined;
     });
   }
 
@@ -155,7 +158,7 @@ export function createStrike(pieces: Pieces) {
     }
     const root = scene.root;
     current = { x, z, tip, root, faces: scene.faces };
-    return move(current, root);
+    move(current, root);
   }
 
   function show({ point, center, above = center.z > point.z }: Pick<Battle, 'point' | 'center' | 'above'>) {
@@ -163,7 +166,8 @@ export function createStrike(pieces: Pieces) {
     const z = center.z + (above ? -3.576 : 2.688);
     const tip = { x: point.x, z: point.z };
     if (pointingAt(current, tip)) {
-      return reposition(current, x, z, tip);
+      reposition(current, x, z, tip);
+      return;
     }
     clear();
     const scene: Scene = { x, z, tip, faces: [surface(pieces, 'left'), surface(pieces, 'right')] };

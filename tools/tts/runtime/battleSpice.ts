@@ -30,6 +30,7 @@ function unheld(object?: GObject) {
   if (object && !hasHolder(object.held_by_color)) {
     return object;
   }
+  return undefined;
 }
 
 function readyCoin(coin: GObject) {
@@ -267,10 +268,10 @@ export function createBattleSpice(
   function lowerSpend(play: Play, owner: string, dial: Dial) {
     const binding = play.dials?.[owner];
     if (!binding) {
-      return;
+      return undefined;
     }
     if (binding.mode !== 'advanced' && binding.mode !== 'gf92') {
-      return;
+      return undefined;
     }
     const [changed] = edit(play, owner, { binding, old: dial, index: 0, amount: dial.spice });
     if (changed) {
@@ -298,6 +299,7 @@ export function createBattleSpice(
     }
     adjust(owner, 0);
     notify(owner, 'Reset your battle plan. Your case could not cover its cost.');
+    return undefined;
   }
 
   function valid(play: Play, owner: string, dial: Dial) {

@@ -127,7 +127,7 @@ export function createBidder(services: Services) {
     const opened = action === 'start';
     if (!lot) {
       if (!bid) {
-        return;
+        return undefined;
       }
       clearLot(bid);
       return { bid, opened };
@@ -150,20 +150,21 @@ export function createBidder(services: Services) {
       if (color) {
         printToColor('Bidding is paused.', color);
       }
-      return;
+      return undefined;
     }
     if (action === 'finish' && won && bid.high) {
       cancel();
       return seats()[bid.high - 1];
     }
     if (!bid.turn) {
-      return;
+      return undefined;
     }
     if (action === 'finish' || action === 'timeout') {
       turn.event = advance(play, bid, eligible, action);
     } else if (typeof value === 'number') {
       change(bid, action === 'type' ? value : (bid.amount ?? 0) + value);
     }
+    return undefined;
   }
 
   function applyAction(play: BidTable, eligible: Eligible, turn: Turn, request: BidRequest) {
@@ -173,7 +174,7 @@ export function createBidder(services: Services) {
       if (!turn.opened && typeof value === 'number') {
         chooseOpener(play, bid, value, eligible);
       }
-      return;
+      return undefined;
     }
     if (action === 'moderate') {
       if (!paid && !bid.unsold && typeof value === 'string' && color) {
@@ -183,11 +184,11 @@ export function createBidder(services: Services) {
         turn.opened = !!result.opened;
         cancel();
       }
-      return;
+      return undefined;
     }
     if (action === 'pay' && won && !paid && color && stations) {
       select(play, bid, color, value, stations, update);
-      return;
+      return undefined;
     }
     return applyBid(play, eligible, turn, request);
   }
@@ -259,7 +260,7 @@ export function createBidder(services: Services) {
     const { auction } = play;
     if (!eligible || !play.tanks) {
       reset(play);
-      return;
+      return undefined;
     }
     if (auction.nextOpener && auction.nextOpener.step !== play.phaseStep) {
       auction.nextOpener = undefined;
@@ -268,13 +269,13 @@ export function createBidder(services: Services) {
     const bid = play.bidder;
     if (lot && auction.prepared !== undefined) {
       preview(play, lot, eligible, action === 'opener' && typeof value === 'number' ? value : undefined);
-      return;
+      return undefined;
     }
     const previous = bid?.turn;
     const { paid, won } = checkPayment(play, lot, action);
     const turn = currentTurn(play, eligible, lot, paid, action);
     if (!turn) {
-      return;
+      return undefined;
     }
     /* A hand can fill on the same frame as a click. Never give that click to the next seat. */
     let winner: PlayerSeatColor | undefined;

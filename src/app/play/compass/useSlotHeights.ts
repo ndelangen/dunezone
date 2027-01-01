@@ -91,7 +91,7 @@ export function useSlotHeights(
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) {
-      return;
+      return undefined;
     }
     const measure = () => {
       placeCamera(root);

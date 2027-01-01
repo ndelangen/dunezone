@@ -21,6 +21,7 @@ function supply(tag?: string) {
   if (slot === 'treachery' || slot === 'spice' || slot === 'storm') {
     return wells[slot];
   }
+  return undefined;
 }
 
 function atDraw(piece: GObject) {
@@ -122,7 +123,7 @@ export function createSupplyBays<T extends SupplyPlay>(services: SupplyServices<
   function stageSupply(piece: GObject, opening?: SupplyOpening, animate?: boolean) {
     const well = supply(piece.getGMNotes());
     if (!well || hasHolder(piece.held_by_color)) {
-      return;
+      return undefined;
     }
     const { x, z } = piece.getPosition();
     if (!visible(well)) {
@@ -130,21 +131,22 @@ export function createSupplyBays<T extends SupplyPlay>(services: SupplyServices<
       if (stowed(piece) || near(x, z, well.x, well.z)) {
         stow(piece);
       }
-      return;
+      return undefined;
     }
     if (well !== wells.treachery || !opening) {
       revealDeck(piece, animate);
-      return;
+      return undefined;
     }
     const spot = centerSpot(opening);
     if (shown() === 'treachery') {
       centerDraw(piece, spot);
-      return;
+      return undefined;
     }
     unstow(piece, true);
     if (opening.centerDeal && near(x, z, spot[0], spot[2]) && !piece.getLock()) {
       return piece;
     }
+    return undefined;
   }
 
   /* Preserve the GUID and order of each deck already on the table. */

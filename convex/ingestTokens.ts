@@ -290,5 +290,6 @@ export const consume = mutation({
         return { ok: true as const };
       }
     }
+    throw new Error('Unreachable');
   },
 });

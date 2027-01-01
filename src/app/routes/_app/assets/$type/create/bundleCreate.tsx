@@ -60,6 +60,7 @@ function reduce(state: BundleState, event: BundleEvent): BundleState {
     case 'saved':
       return { ...state, baseline: event.data };
   }
+  throw new Error('Unreachable');
 }
 
 /**

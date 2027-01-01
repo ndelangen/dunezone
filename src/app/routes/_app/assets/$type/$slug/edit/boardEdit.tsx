@@ -53,6 +53,7 @@ function reduce(state: State, event: Event): State {
       };
     }
   }
+  throw new Error('Unreachable');
 }
 
 export function BoardEditPage({ slug, loaderData }: { slug: string; loaderData: AssetPublicPage }) {

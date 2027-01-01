@@ -102,7 +102,7 @@ function useAnnounceImmersive(layoutRef: RefObject<HTMLDivElement | null>, immer
   useLayoutEffect(() => {
     const frame = immersive ? layoutRef.current?.closest<HTMLElement>('[data-app-frame]') : null;
     if (!frame) {
-      return;
+      return undefined;
     }
     frame.dispatchEvent(new Event(IMMERSIVE_ENTER_EVENT));
     return () => {

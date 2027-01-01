@@ -84,6 +84,7 @@ function PredictionCards({ name, token, turn }: PredictedWinner) {
       image.addEventListener('error', onError);
       return () => image.removeEventListener('error', onError);
     }
+    return undefined;
   }
   return (
     <svg width="300" height="190" viewBox="0 0 300 190" role="img" aria-label={`${name}, turn ${turn}`}>

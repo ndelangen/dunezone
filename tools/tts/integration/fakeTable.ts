@@ -487,6 +487,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
           return callback({ response_code: 200, text: JSON.stringify(books) });
         }
         callback({ response_code: 200, text: JSON.stringify(fetch(key)) });
+        return undefined;
       });
       return undefined;
     },

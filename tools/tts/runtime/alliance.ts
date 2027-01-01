@@ -289,12 +289,12 @@ export function createAlliance(kit: Kit, ringTop: number) {
 
   function offer(play: Active, from: number, to: number) {
     if (!validPair(from, to)) {
-      return;
+      return undefined;
     }
     const state = play.alliances;
     const dock = docks[from];
     if (alreadyAt(dock, to)) {
-      return;
+      return undefined;
     }
     const incoming = state.offers.find((pair) => pair.from === to && pair.to === from);
     if (incoming) {
@@ -313,7 +313,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
 
   function join(play: Active, from: number, to: number, offerOnly = false) {
     if (!validPair(from, to)) {
-      return;
+      return undefined;
     }
     const state = play.alliances;
     const pair = state.offers.find((entry) => between(entry, from, to));
@@ -321,7 +321,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
       return accept(play, pair);
     }
     if (offerOnly) {
-      return;
+      return undefined;
     }
     if (state.pairs.some((entry) => between(entry, from, to))) {
       arrange(play, from);
@@ -332,13 +332,14 @@ export function createAlliance(kit: Kit, ringTop: number) {
 
   function meet(play: Active, piece: GObject, other: GObject) {
     if (!available(other) || !bothPublic(table, other, piece)) {
-      return;
+      return undefined;
     }
     const from = standSeat(piece);
     const to = standSeat(other);
     if (from !== undefined && to !== undefined) {
       return join(play, from, to);
     }
+    return undefined;
   }
 
   function contact(play: Play, piece: GObject, other?: GObject) {
@@ -374,7 +375,7 @@ export function createAlliance(kit: Kit, ringTop: number) {
   /* Even when a visitor stands on the plate, an offer for its owner takes priority. */
   function joinAtPlate(play: Active, { from, plate, contact, p, scale }: StandDrop) {
     if (plate === undefined || plate === from) {
-      return;
+      return undefined;
     }
     const raised = contact && p.y > contact.getPosition().y + 0.9 * scale;
     return join(play, from, plate, raised);
@@ -406,10 +407,10 @@ export function createAlliance(kit: Kit, ringTop: number) {
   function drop(object: GObject, play: Play, color: PlayerColor) {
     const from = standSeat(object);
     if (from === undefined) {
-      return;
+      return undefined;
     }
     if (!table.participating(color) || !active(play)) {
-      return;
+      return undefined;
     }
     const dock = docks[from];
     if (dock?.hover) {

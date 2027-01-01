@@ -11,7 +11,7 @@ export function useSeen(rootRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') {
-      return;
+      return undefined;
     }
     setState({ armed: true, seen: false });
     const observer = new IntersectionObserver(

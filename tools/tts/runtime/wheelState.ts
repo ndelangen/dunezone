@@ -119,4 +119,5 @@ export function pending(play: WheelPlay, owner: string) {
       }
     }
   }
+  return undefined;
 }

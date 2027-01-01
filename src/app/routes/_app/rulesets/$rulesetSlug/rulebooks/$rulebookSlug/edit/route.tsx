@@ -344,6 +344,7 @@ function reduceWorkspaceDragState(state: WorkspaceDragState, event: WorkspaceDra
     case 'finish':
       return idleWorkspaceDragState;
   }
+  throw new Error('Unreachable');
 }
 
 function activeRailDrag(state: WorkspaceDragState): ActiveRailDrag | null {
@@ -558,7 +559,7 @@ const ClippingMeasurementPage = memo(
     useLayoutEffect(() => {
       const root = rootRef.current;
       if (!root || !enabled) {
-        return;
+        return undefined;
       }
       let frame = 0;
       const measure = () => {
@@ -938,6 +939,7 @@ function createBlock(kind: RulebookBlockKind, id: string, boardId: string): Rule
     case 'text':
       return { id, kind, text: '' };
   }
+  throw new Error('Unreachable');
 }
 
 /* Hash changes remain native, so the editor's hashchange listener receives the selected destination. */
@@ -1520,7 +1522,7 @@ function useFilmstripViewport(pageOrderKey: string, activePageId: string) {
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) {
-      return;
+      return undefined;
     }
     /* The browser viewport also excludes a strip that has scrolled vertically out of view. */
     const observer = new IntersectionObserver(
@@ -1661,7 +1663,7 @@ function RulebookSelectionPreview({ children, activeBlockId }: { children: React
     const root = rootRef.current;
     const marker = markerRef.current;
     if (!root || !marker) {
-      return;
+      return undefined;
     }
     const page = root.querySelector<HTMLElement>('[data-rulebook-page]');
     const target = activeBlockId
@@ -2874,6 +2876,7 @@ function editorViewReducer(view: EditorView, action: EditorViewAction): EditorVi
     case 'rename':
       return { ...view, renaming: action.open };
   }
+  throw new Error('Unreachable');
 }
 
 type ArtifactStatus = EditablePageData['currentEdition']['html']['status'];
@@ -2893,6 +2896,7 @@ function artifactStatus(kind: RulebookEditionArtifactKind, status: ArtifactStatu
         label: `The ${name} is still being prepared.`,
       };
   }
+  throw new Error('Unreachable');
 }
 
 function saveResponseEvent(kind: 'saved' | 'stale', saved: Parameters<typeof createRulebookEditorStateManager>[0]) {

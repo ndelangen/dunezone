@@ -96,6 +96,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
     if (Math.abs(across) <= 8 && depth >= 6.4 && depth <= 8.7) {
       return vector(p.x - 1.4 * scale * c, 1, p.z - 1.4 * scale * s);
     }
+    return undefined;
   }
 
   /* An empty spot returns undefined.
@@ -183,12 +184,12 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
       const tag = piece.getGMNotes();
       if (piece !== except && tag !== plate && !slotTag(tag, planet) && onPlate(piece, troop.home, troop.width)) {
         if (held(piece) || !matching(piece, seat, kind) || table.inHandOrHidden(piece)) {
-          return;
+          return undefined;
         }
         if (motion.busy(piece)) {
           result.incoming = true;
         } else if (piece.getLock()) {
-          return;
+          return undefined;
         } else {
           result.piles.push(piece);
         }
@@ -237,7 +238,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
           }
         }
         if (candidates.length === 0) {
-          return;
+          return undefined;
         }
       }
     }
@@ -375,7 +376,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
       }
     }
     if (!crest || unavailable(crest) || (bag && unavailable(bag))) {
-      return;
+      return undefined;
     }
     return { crest, bag };
   }
@@ -386,6 +387,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
         return false;
       }
       prepare(tile, play, seat);
+      return undefined;
     });
     bag.highlightOn(gold, 1);
   }
@@ -404,21 +406,21 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
      Casualties next to a reserve stay put. */
   function returnTroops(piece: GObject, play: Play, color: PlayerColor, seat: number, kind: string) {
     if (!canReturn(piece, color, seat)) {
-      return;
+      return undefined;
     }
     const { troop } = troopType(play, seat, kind);
     if (!troop) {
-      return;
+      return undefined;
     }
     const targets = returnTargets(seat, kind);
     if (!targets) {
-      return;
+      return undefined;
     }
     const { crest, bag } = targets;
     const p = piece.getPosition();
     const q = crest.getPosition();
     if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 > crest.getScale().x ** 2 || !matching(piece, seat, kind)) {
-      return;
+      return undefined;
     }
     if (hasPlate(troop)) {
       toPlate(piece, play, seat, kind, troop, color);
@@ -429,7 +431,7 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
       motion.home(piece, troop.home);
     } else {
       table.notify('Take the reserve bag out first, or move these troops by hand.', color);
-      return;
+      return undefined;
     }
     return true;
   }

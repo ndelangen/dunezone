@@ -93,6 +93,7 @@ function reduceSignIn(state: SignInState, event: SignInEvent): SignInState {
     case 'passwordChanged':
       return { ...state, password: event.value };
   }
+  throw new Error('Unreachable');
 }
 
 function SignInPanel({
