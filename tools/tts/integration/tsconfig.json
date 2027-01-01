@@ -1,0 +1,10 @@
+{
+  "extends": "../runtime/tsconfig.json",
+  "compilerOptions": {
+    "types": ["tts-types", "node", "bun"],
+    "lib": ["ES2023", "DOM"],
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.ts"]
+}
