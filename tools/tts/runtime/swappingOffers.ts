@@ -46,23 +46,38 @@ export function bySeat({ picks, offers }: SwapState) {
 }
 
 /*
- * Two offers can nearly fill the mat.
- * At sixteen seats, all fifteen fit in three rows.
+ * Offers fan out in arcs just outside the receiving token, facing its player.
+ * Each arc holds two more offers than the one inside it; fifteen fit in three arcs.
  */
 function offerDiameter(count: number) {
-  if (count <= 2) {
-    return 3.08;
+  if (count <= 3) {
+    return 1.36;
   }
-  return count <= 4 ? 2.32 : 1.72;
+  return count <= 7 ? 1.12 : 0.94;
 }
 
 export function offerSlot(index: number, count: number) {
   const diameter = offerDiameter(count);
-  const pitch = diameter + 0.4;
-  const row = Math.floor(index / 5);
-  const columns = Math.min(count - row * 5, 5);
-  const side = ((index % 5) - (columns - 1) / 2) * pitch;
-  return { side, depth: 7.92 + diameter / 2 + row * pitch, diameter };
+  let row = 0;
+  let first = 0;
+  while (index >= first + 5 + 2 * row) {
+    first += 5 + 2 * row;
+    row++;
+  }
+  const columns = Math.min(count - first, 5 + 2 * row);
+  const radius = 2.02 + diameter / 2 + row * (diameter + 0.22);
+  const angle = (index - first - (columns - 1) / 2) * ((diameter + 0.18) / radius);
+  return { side: radius * Math.sin(angle), depth: radius * Math.cos(angle), diameter };
+}
+
+/*
+ * Seats nobody sits in never hold up setup. Setup starts by itself once every seated player is ready.
+ * Start works earlier, once at most one seat could still trade.
+ */
+export function settled(state: SwapState, seated: (this: void, seat: number) => boolean) {
+  const open = waiting(state);
+  const missing = open.filter((seat) => seated(seat));
+  return { missing, done: missing.length === 0, startable: missing.length === 0 || open.length <= 1 };
 }
 
 function collapseSpaces(plain: string) {

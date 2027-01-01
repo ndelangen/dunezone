@@ -1,7 +1,7 @@
-import { held, ring } from './swappingBoard';
+import { held } from './swappingBoard';
 import type { Board, Services } from './swappingBoard';
-import { offerSlot, proposal } from './swappingOffers';
-import type { bySeat, Offer, SwapState } from './swappingOffers';
+import { proposal } from './swappingOffers';
+import type { Offer, SwapState } from './swappingOffers';
 import { tablePlayer } from './tablePlayer';
 import { vector } from './vector';
 
@@ -20,15 +20,6 @@ type Ruler = {
 };
 type Rulers = Record<number, Ruler>;
 
-/* Stop the brass lines before the nearest offer or caption. */
-function routeDepth(count: number) {
-  if (count === 0) {
-    return 5.57;
-  }
-  const slot = offerSlot(count - 1, count);
-  return slot.depth + slot.diameter / 2 + 0.36;
-}
-
 function mutualOffer(state: SwapState, batch: Rulers, now: number) {
   for (const ruler of Object.values(batch)) {
     const { seat, target } = ruler;
@@ -43,12 +34,13 @@ function mutualOffer(state: SwapState, batch: Rulers, now: number) {
 }
 
 export function createTradeLines(
-  { seats, table, seating }: Services,
+  { seating }: Services,
   board: Board,
   check: (this: void, state: SwapState) => void,
-  accept: (this: void, state: SwapState, offer: Offer) => void
+  accept: (this: void, state: SwapState, offer: Offer) => void,
+  may: (this: void, seat: number, color: PlayerColor) => boolean
 ) {
-  const { stage, position, droppedOn, locate } = board;
+  const { stage, droppedOn, locate } = board;
   let rulers: Rulers = {};
 
   function draw() {
@@ -56,7 +48,7 @@ export function createTradeLines(
     if (!layer || layer.object.isDestroyed()) {
       return;
     }
-    const lines = layer.routes?.slice() ?? [];
+    const lines: VectorLineParameter[] = [];
     for (const ruler of Object.values(rulers)) {
       if (ruler.path) {
         lines.push(ruler.path);
@@ -78,36 +70,6 @@ export function createTradeLines(
     if (a === undefined || Object.keys(rulers).length === 0) {
       rulers = {};
     }
-    draw();
-  }
-
-  function routes(rows?: ReturnType<typeof bySeat>) {
-    const lines: VectorLineParameter[] = [];
-    const colors = seats();
-    const scale = table.scale(colors.length);
-    function addRoute(seat: number) {
-      const row = rows?.[seat - 1];
-      const count = row?.incoming.length ?? 0;
-      const depth = routeDepth(count);
-      function stroke(side: number, thickness: number, color: ColorTuple) {
-        const a = position(seat, ring + 2.75, 1.024, side);
-        const b = position(seat, table.radius(colors.length) - depth * scale, 1.024, side);
-        lines.push({ points: [a, b], color, thickness });
-      }
-      if (count > 0 || (row && row.outgoing.length > 0)) {
-        const tint = stringColorToRGB(colors[seat - 1]);
-        stroke(0, 0.22, [0.13 + tint.r * 0.58, 0.13 + tint.g * 0.58, 0.13 + tint.b * 0.58]);
-      }
-      for (const side of [-0.16, 0.16]) {
-        stroke(side, 0.06, [0.47, 0.38, 0.24]);
-      }
-    }
-    for (let seat = 1; seat <= colors.length; seat++) {
-      if (stage.objects['rim:' + seat].revealed) {
-        addRoute(seat);
-      }
-    }
-    stage.objects.lines.routes = lines;
     draw();
   }
 
@@ -210,12 +172,12 @@ export function createTradeLines(
     }
     check(state);
     const hit = droppedOn(p, true);
-    if (!hit || rulers[hit.seat] || !canMeasure(state, hit.seat)) {
+    if (!hit || rulers[hit.seat] || !canMeasure(state, hit.seat) || !may(hit.seat, color)) {
       return;
     }
     const seat = hit.seat;
     const key = hovered && locate(hovered)?.key;
-    if (key && !['crest:', 'target:', 'rim:', 'base:'].some((prefix) => key === prefix + seat)) {
+    if (key && !['crest:', 'rim:'].some((prefix) => key === prefix + seat)) {
       return;
     }
     const start = Object.keys(rulers).length === 0;
@@ -240,5 +202,5 @@ export function createTradeLines(
     }
   }
 
-  return { cancel, bind, routes };
+  return { cancel, bind };
 }

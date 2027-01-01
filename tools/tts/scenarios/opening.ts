@@ -43,7 +43,8 @@ export function draft(game: Table, players: readonly [Player, ...Player[]], seat
   game.expect('JSON.decode(onSave()).stage', 'swap');
   function confirm() {
     game.step('Confirm every seat');
-    for (const [i, player] of drafters.entries()) {
+    /* Empty seats never hold up setup, so the host confirms its own seat last. */
+    for (const [i, player] of [...drafters.entries()].reverse()) {
       player.flip(piece('swap:crest:' + (i + 1)));
       game.settle();
     }

@@ -38,7 +38,7 @@ export const test_pending_faction_trade = upgrade((game) => {
   game.settle();
   piece('hand').expectCount(seats);
   assert.deepEqual(assignments(), before);
-  host.flip(piece('swap:offer:1:2'));
+  host.rotate(piece('swap:offer:1:2'), 15);
   game.settle();
   piece('swap:offer:1:2').expectAbsent();
   assert.deepEqual(assignments(), [before[1], before[0], ...before.slice(2)]);

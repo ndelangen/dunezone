@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { bySeat, note, offerSlot, proposal, short, valid, waiting } from './swappingOffers';
+import { bySeat, note, offerSlot, proposal, settled, short, valid, waiting } from './swappingOffers';
 import type { SwapState } from './swappingOffers';
 
 function deal(): SwapState {
@@ -44,13 +44,29 @@ test('readiness and offer notes follow seat order and preserve the order of offe
   expect(note(state, seats, bySeat(state)[1])).toBe('Purple offers Fremen');
 });
 
-test('offer rows centre an incomplete row and shrink to fit every other seat', () => {
-  expect(offerSlot(0, 1)).toMatchObject({ side: 0, diameter: 3.08 });
-  expect(offerSlot(0, 2).side).toBe(-offerSlot(1, 2).side);
-  expect(offerSlot(3, 4).diameter).toBe(2.32);
-  expect(offerSlot(5, 6)).toMatchObject({ side: 0, diameter: 1.72 });
-  expect(offerSlot(14, 15).side).toBe(-offerSlot(0, 15).side);
-  expect(offerSlot(14, 15).depth - offerSlot(0, 15).depth).toBeCloseTo(4.24);
+test('offer arcs centre an incomplete arc and shrink to fit every other seat', () => {
+  expect(offerSlot(0, 1)).toMatchObject({ side: 0, diameter: 1.36 });
+  expect(offerSlot(0, 2).side).toBeCloseTo(-offerSlot(1, 2).side, 10);
+  expect(offerSlot(3, 4).diameter).toBe(1.12);
+  expect(offerSlot(5, 8).diameter).toBe(0.94);
+  /* Five fit in the first arc, seven in the second, the rest in the third. */
+  const reach = Array.from({ length: 15 }, (_, i) => Math.hypot(offerSlot(i, 15).side, offerSlot(i, 15).depth));
+  expect(new Set(reach.map((r) => r.toFixed(6))).size).toBe(3);
+  expect(reach[4]).toBeLessThan(reach[5]);
+  expect(reach[11]).toBeLessThan(reach[12]);
+  expect(offerSlot(13, 15).side).toBeCloseTo(0, 10);
+});
+
+test('setup starts once every seated player is ready, and Start works with one seat open', () => {
+  const picks: SwapState['picks'] = [1, 2, 3, 4].map((seat) => ({ id: String(seat), name: String(seat) }));
+  picks[0].ready = true;
+  const state: SwapState = { picks, offers: [] };
+  expect(settled(state, () => true)).toEqual({ missing: [2, 3, 4], done: false, startable: false });
+  expect(settled(state, (seat) => seat === 1)).toEqual({ missing: [], done: true, startable: true });
+  expect(settled(state, (seat) => seat <= 2)).toEqual({ missing: [2], done: false, startable: false });
+  picks[1].ready = true;
+  picks[2].ready = true;
+  expect(settled(state, () => true)).toEqual({ missing: [4], done: false, startable: true });
 });
 
 test('labels collapse whitespace, strip TTS markup and avoid a trailing UTF-8 byte fragment', () => {

@@ -50,6 +50,9 @@ function table(preferences: (Data | string)[], seated?: number, delay = 0) {
   const fixtures = responses();
   const rows = fixtures['rulesets/r'].factions as Data[];
   setPreferences(rows, preferences);
+  for (const row of rows) {
+    fixtures['factions/' + row.id] ??= { ...fixtures['factions/' + rows[0].id], id: row.id };
+  }
   s = createTestSession(fixtures, {
     fetch: (key: string) => {
       if (!(key in fixtures)) {
@@ -211,7 +214,7 @@ function trade(finish = true) {
   const [source, recipient] = seats();
   s.dropOn(s.find('dz:swap:crest:1'), s.find('dz:swap:crest:2'), source);
   const offer = s.find('dz:swap:offer:1:2');
-  s.rotate(offer, 0, true, recipient, finish ? undefined : 0);
+  s.rotate(offer, 15, false, recipient, finish ? undefined : 0);
   expect(offer.isDestroyed()).toBe(true);
 }
 
@@ -316,14 +319,14 @@ test('too few seats for the players and the cards leaves the draft intact', () =
   expect(hand('Orange')!.cards![0].getGUID()).toBe(card.getGUID());
 });
 
-test.each(['White', 'Red', 'Orange'])('a flip by %s accepts the offer whatever the active color', (actor) => {
+test.each(['White', 'Red', 'Orange'])('a turn by the recipient accepts the offer while %s is active', (actor) => {
   deal([{}, {}, {}]);
   const game = g();
   game.Turns = { enable: true, turn_color: actor };
   const [source, recipient] = [s.find('dz:swap:crest:1'), s.find('dz:swap:crest:2')];
   s.dropOn(source, recipient, 'White');
   const offer = s.find('dz:swap:offer:1:2');
-  s.rotate(offer, 0, true, actor);
+  s.rotate(offer, 15, false, 'Red');
   expect(offer.isDestroyed()).toBe(true);
   expect(Object.keys(state().offers ?? {})).toHaveLength(0);
   expect(s.find('dz:swap:crest:2').getGUID()).toBe(source.getGUID());
@@ -335,29 +338,51 @@ test.each(['White', 'Red', 'Orange'])('a flip by %s accepts the offer whatever t
 test.each([
   ['White', 'Red'],
   ['Red', 'White'],
-])('one player (%s) can ready both occupied crests and either (%s) can start', (helper, starter) => {
+])('a player (%s) readies only their own crest and either (%s) can start', (helper, starter) => {
   deal([{}, {}]);
   g().Turns = { enable: true, turn_color: helper };
-  for (const seat of [1, 2]) {
-    s.rotate(s.find(`dz:swap:crest:${seat}`), 0, true, helper, 24);
+  const own = helper === 'White' ? 1 : 2;
+  for (const seat of [own, 3 - own]) {
+    s.rotate(s.find(`dz:swap:crest:${seat}`), 0, true, helper, 0);
   }
-  expect((state().picks as Data[]).every((p) => p.ready)).toBe(true);
+  expect(readySeats()).toEqual(new Set([own]));
+  expect(text('status')).toBe(`Only ${starter} can do that.`);
   startTrade(starter);
   expect(state()).toHaveProperty('map');
   expect(s.objects().filter((o) => o.getGMNotes() === 'dz:map')).toHaveLength(1);
 });
 
-test('start names the last unready seat and keeps the count', () => {
-  deal([{}, {}]);
+test('start names the first unready seat and keeps the count', () => {
+  deal([{}, {}, {}]);
   s.flip(s.find('dz:swap:crest:1'));
   startTrade('Red');
   expect(state().stage).toBe('swap');
   expect(text('status')).toContain('Red');
-  expect(text('help')).toContain('1 of 2 ready');
+  expect(text('status')).toContain('+1');
+  expect(text('help')).toContain('1 of 3 ready');
+});
+
+test('the last open seat does not hold up setup', () => {
+  deal([{}, {}, {}]);
+  s.flip(s.find('dz:swap:crest:1'));
+  expect(text('status')).toBe('1 of 3 ready');
+  s.rotate(s.find('dz:swap:crest:2'), 0, true, 'Red');
+  expect(state().stage).toBe('swap');
+  expect(text('help')).toBe('Click Start to begin.');
+  expect(text('status')).toContain('(Orange)');
+  startTrade('Orange');
+  expect(state()).toHaveProperty('map');
+});
+
+test('empty seats do not hold up setup', () => {
+  deal([{}, {}, {}], { seated: 1 });
+  s.flip(s.find('dz:swap:crest:1'));
+  s.flush();
+  expect(state()).toHaveProperty('map');
 });
 
 test('hotseat focus preserves the ready crests of anonymous occupants', () => {
-  deal([{}, {}]);
+  deal([{}, {}, {}, {}]);
   const game = g();
   (['White', 'Red'] as const).forEach((color, i) => {
     game.Player[color].steam_id = undefined;
@@ -366,18 +391,22 @@ test('hotseat focus preserves the ready crests of anonymous occupants', () => {
     game.onPlayerChangeColor(color);
     s.flush(12);
   });
-  expect((state().picks as Data[]).every((p) => p.ready)).toBe(true);
+  expect(readySeats()).toEqual(new Set([1, 2]));
   game.Player.Red.seated = false;
   game.onPlayerChangeColor('Grey');
   s.flush();
   expect(readySeats()).toEqual(new Set([1]));
 });
 
-test('another player can offer or cancel for two occupied seats', () => {
+test('another player cannot offer or decline for two occupied seats', () => {
   deal([{}, {}, {}]);
   s.dropOn(s.find('dz:swap:crest:1'), s.find('dz:swap:crest:2'), 'Orange');
+  expect(Object.keys(state().offers ?? {})).toHaveLength(0);
+  expect(text('status')).toBe('Only White can do that.');
+  s.dropOn(s.find('dz:swap:crest:1'), s.find('dz:swap:crest:2'), 'White');
+  s.rotate(s.find('dz:swap:offer:1:2'), 0, true, 'Orange');
   expect(state().offers).toHaveLength(1);
-  s.turn(s.find('dz:swap:offer:1:2'), 15, 'Orange');
+  s.rotate(s.find('dz:swap:offer:1:2'), 0, true, 'White');
   expect(Object.keys(state().offers ?? {})).toHaveLength(0);
 });
 
@@ -449,7 +478,7 @@ describe('a color change that lands late', () => {
     expect(expectPlayers()).toEqual([destination, 'Red']);
     expect(text('seat:1')).toBe(destination);
     expect(attempts).toHaveLength(1);
-    s.rotate(s.find('dz:swap:crest:1'), 0, true, destination);
+    s.rotate(s.find('dz:swap:crest:1'), 0, true, destination, 0);
     expect(readySeats()).toEqual(new Set([1]));
   });
 
@@ -667,9 +696,9 @@ describe('a color change that lands late', () => {
   });
 });
 
-test.each(['rim', 'base', 'state'])('seat changes during a %s repair clear consent before the refresh', (part) => {
+test.each(['rim', 'state'])('seat changes during a %s repair clear consent before the refresh', (part) => {
   deal([{}, {}]);
-  s.flip(s.find('dz:swap:crest:1'));
+  s.flip(s.find('dz:swap:crest:1'), 0);
   s.find(`dz:swap:${part}:1`).destruct();
   g().Player.White.seated = false;
   g().onPlayerChangeColor('Grey');
@@ -779,7 +808,7 @@ test('an unseated host keeps proxy rights without being moved', () => {
   g().onPlayerChangeColor('Grey');
   s.flush();
   expect(expectPlayers()).toEqual(expect.arrayContaining(['Plum', 'Sky']));
-  s.rotate(s.find('dz:swap:crest:1'), 0, true, 'Grey');
+  s.rotate(s.find('dz:swap:crest:1'), 0, true, 'Grey', 0);
   expect(readySeats()).toEqual(new Set([1]));
   expect(attempts).toHaveLength(0);
 });

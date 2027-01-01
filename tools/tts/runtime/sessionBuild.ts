@@ -25,7 +25,7 @@ export type BuildState = SupplyState & {
   skin?: NonNullable<Plan[4]>;
   skinFingerprint?: string;
   catalogue: { phases: PhaseEntry[] };
-  picks: ((Kit['variant'] & { id: string; ready?: boolean }) | undefined)[];
+  picks: ((Kit['variant'] & { id: string }) | undefined)[];
   rules: { ruleset: { name: string }; battleDialing?: NonNullable<Plan[5]> };
   lookup?: NonNullable<Parameters<SessionModules['order']['prepare']>[1]>;
   library?: Library;
@@ -183,11 +183,8 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
     const requests: BuildRequest[] = [{ path: 'boards/' + board.slug, name: board.name }];
     for (let i = 0; i < session.seats.length; i++) {
       const item = picks[i];
+      // The trade step decides when setup may start; the last open seat needs no confirmation.
       if (item) {
-        if (!item.ready) {
-          fail('Flip each seated crest to confirm.');
-          return undefined;
-        }
         requests.push({ path: 'factions/' + item.id, name: item.name });
       }
     }

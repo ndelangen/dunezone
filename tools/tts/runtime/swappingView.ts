@@ -1,8 +1,7 @@
 import * as motion from './motion';
 import { home, ring } from './swappingBoard';
 import type { Board, Draw, Progress, Services } from './swappingBoard';
-import type { createTradeLines } from './swappingLines';
-import { bySeat, note, offerSlot, short, waiting } from './swappingOffers';
+import { bySeat, note, offerSlot, settled, short, waiting } from './swappingOffers';
 import type { Faction, Offer, SwapState } from './swappingOffers';
 import { vector } from './vector';
 
@@ -18,8 +17,8 @@ export function offerKey(origin: number, target: number) {
 export function createSwapView(
   { seats, table, pieces, medal, flat, lettering, inlay, sheets }: Services,
   board: Board,
-  lines: ReturnType<typeof createTradeLines>,
-  progress: Progress
+  progress: Progress,
+  seated: (this: void, seat: number) => boolean
 ) {
   const { stage, position, yaw, put, remove, label, write, message } = board;
   const { instruction, status, heading } = lettering;
@@ -43,33 +42,23 @@ export function createSwapView(
     const variant = pick.variantName ?? 'Original';
     const name = pick.name + ' / ' + variant;
     inlay.set(seat, pick);
-    stage.objects['rim:' + seat].revealed = true;
-    if (stage.dealing) {
-      lines.routes();
-    }
     stage.objects['crest:' + seat].object.setName(name);
-    stage.objects['target:' + seat].object.setName(name);
     write('name:' + seat, short(pick.name, 18) + '   /   ' + short(variant, 14));
     write('targetName:' + seat, short(pick.name, seats().length > 11 ? 10 : 15));
   }
 
+  // The token on the ring is the faction's only piece: drag it to offer a swap, turn it to read, flip it when ready.
   function showCrest(pick: Faction, seat: number, claim?: Draw['claim']) {
-    const crest = medal.crest(pick, 4.1, false);
-    const target = medal.crest(pick, 3.12, false);
+    const crest = medal.crest(pick, 3.12, false);
     crest.Description =
-      'Drop your crest on another crest to offer a trade, or on an incoming offer to accept. Turn to read your sheet. Flip when ready.' +
+      'Drag your crest onto another crest to offer a swap. Turn it (Q or E) to read your sheet. Flip it (F) when ready; that declines its offers.' +
       '\nFor a direct swap, bind Trade line to Tab in Game Keys. Start on opposite crests and hold Tab over the other crest for 0.6 seconds.';
     const concealed = stage.dealing;
     if (concealed) {
       crest.Nickname = '';
-      target.Nickname = '';
     }
     const angle = 180 + yaw(seat);
-    const p = position(seat, table.radius(seats().length), 0.75);
-    put('crest:' + seat, crest, p, angle, { concealed, claim, id: pick.id }).seat = seat;
-    target.Locked = true;
-    target.Tooltip = false;
-    put('target:' + seat, target, position(seat, ring, 0.73), angle, { concealed });
+    put('crest:' + seat, crest, position(seat, ring, 0.73), angle, { concealed, claim, id: pick.id }).seat = seat;
     if (concealed) {
       const seal = medal.control(sun, 3.12, '#142732', gold);
       put('seal:' + seat, { ...seal, Nickname: '', Locked: true, Tooltip: false }, motion.below, angle);
@@ -96,29 +85,20 @@ export function createSwapView(
     label('help', '', vector(0, 0.55, -3.27), instruction.size, instruction.ink);
     label('status', '', vector(0, 0.55, -4.55), status.size, status.ink);
     const count = seats().length;
-    const radius = table.radius(count);
     const scale = table.scale(count);
-    // The crest keeps its full diameter even at the narrowest seat.
-    const title = Math.max(2.99, 3.32 * scale);
+    // Each seat reads top to bottom: its crest on the ring, incoming offers, then these labels.
+    const row = (line: number) => ring + (6.2 + 1.1 * line) * scale;
     for (let seat = 1; seat <= count; seat++) {
       const angle = yaw(seat);
-      disc('base:' + seat, stage.dealing ? '#233C45' : gold, 4.56, position(seat, radius, 0.55));
       disc('rim:' + seat, stage.dealing ? '#302921' : gold, 3.45, position(seat, ring, 0.55));
       label('targetName:' + seat, '', position(seat, 9.18, 0.81), count > 11 ? 27 : 35, pale, angle);
-      label('seat:' + seat, '', position(seat, 13.66, 0.94), 35, gold, angle);
-      label('name:' + seat, '', position(seat, radius - title, 0.56), Math.floor(38 * scale), pale, angle);
-      label(
-        'state:' + seat,
-        '',
-        position(seat, radius - 4.76 * scale, 0.56),
-        Math.floor(status.size * scale),
-        status.ink,
-        angle
-      );
+      label('name:' + seat, '', position(seat, row(0), 0.56), Math.floor(38 * scale), pale, angle);
+      label('seat:' + seat, '', position(seat, row(1), 0.56), Math.floor(35 * scale), gold, angle);
+      label('state:' + seat, '', position(seat, row(2), 0.56), Math.floor(status.size * scale), status.ink, angle);
       label(
         'read:' + seat,
         '',
-        position(seat, radius - 6.12 * scale, 0.56),
+        position(seat, row(3), 0.56),
         Math.floor(instruction.size * scale),
         instruction.ink,
         angle
@@ -153,7 +133,8 @@ export function createSwapView(
     const other = comparisons[seat];
     const item = stage.objects['state:' + seat];
     let text = item.note ?? '';
-    let hint = item.incoming ? 'Drop your crest on an offer to accept' : '';
+    // Incoming offers carry their own key hint below the labels.
+    let hint = '';
     if (other && sheets.reading(prefix + ':other')) {
       const pick = state.picks[other.origin - 1];
       text =
@@ -193,14 +174,13 @@ export function createSwapView(
   function showOffers(state: SwapState, target: number, incoming: Offer[]) {
     const hint = 'reply:' + target;
     const scale = table.scale(seats().length);
-    const radius = table.radius(seats().length);
     if (incoming.length === 0) {
       remove(hint);
     } else if (!stage.objects[hint]) {
       label(
         hint,
-        'F to accept   /   Q or E to decline',
-        position(target, radius - 7.16 * scale, 0.56),
+        'Q or E to accept   /   F to decline',
+        position(target, ring + 10.6 * scale, 0.56),
         Math.floor(instruction.size * scale),
         instruction.ink,
         yaw(target)
@@ -210,7 +190,7 @@ export function createSwapView(
       const offer = incoming[i];
       const key = offerKey(offer.origin, target);
       const { side, depth, diameter } = offerSlot(i, incoming.length);
-      const p = position(target, radius - depth * scale, 0.65, side * scale);
+      const p = position(target, ring + depth * scale, 0.65, side * scale);
       const width = diameter * scale;
       const pick = state.picks[offer.origin - 1];
       const name = seats()[offer.origin - 1] + ' offers ' + pick.name + ' / ' + (pick.variantName ?? 'Original');
@@ -229,7 +209,7 @@ export function createSwapView(
         const tile = medal.crest(pick, width, false);
         tile.Nickname = name;
         tile.Description =
-          'Press F or drop the receiving crest here to accept. Drop this offer on the crest to compare sheets. Turn to decline or withdraw.';
+          'Turn this offer (Q or E) to accept the swap. Flip it (F) to decline or withdraw it. Drop it on the crest to compare both sheets.';
         const item = put(key, tile, p, 180 + yaw(target), { from: position(offer.origin, ring, 2.8) });
         item.offer = offer;
         item.width = width;
@@ -237,10 +217,13 @@ export function createSwapView(
     }
   }
 
+  function waitingName(state: SwapState, seat: number) {
+    return short(state.picks[seat - 1].name, 16) + ' (' + seats()[seat - 1] + ')';
+  }
+
   function showWaiting(state: SwapState, missing: number[]) {
-    const first = missing[0] - 1;
-    const name = short(state.picks[first].name, 16) + ' (' + seats()[first] + ')';
-    write('help', `${seats().length - missing.length} of ${seats().length} ready`);
+    const name = waitingName(state, missing[0]);
+    write('help', `${seats().length - waiting(state).length} of ${seats().length} ready`);
     message('Waiting for ' + name + (missing.length > 1 ? '  +' + (missing.length - 1) : ''));
   }
 
@@ -299,11 +282,9 @@ export function createSwapView(
     showOffers(state, seat, row.incoming);
     const accent = seatAccent(pick, incoming);
     stage.objects['rim:' + seat].object.setColorTint(pieces.tint(accent));
-    stage.objects['base:' + seat].object.setColorTint(pieces.tint(accent));
     write('seat:' + seat, colors[seat - 1] + (pick.ready ? '   /   Ready' : ''));
     const item = stage.objects['state:' + seat];
     item.note = pick.ready ? 'Ready' : note(state, colors, row);
-    item.incoming = incoming;
     readingHint(state, seat);
   }
 
@@ -314,25 +295,30 @@ export function createSwapView(
     for (let seat = 1; seat <= colors.length; seat++) {
       refreshSeat(state, colors, seat, rows[seat - 1]);
     }
-    lines.routes(rows);
-    const missing = waiting(state);
-    if (missing.length === 0) {
+    const { missing, done, startable } = settled(state, seated);
+    if (done) {
       write('how', '');
       write('reply', '');
       write('help', 'Flip your crest to reopen trades.');
       message('All factions ready');
       return true;
     }
-    write('how', 'Drop your crest on another to offer a trade.');
+    write('how', 'Drag your crest onto another crest to offer a swap.');
     write(
       'reply',
-      state.offers.length > 0 ? 'Flip an offer to accept. Turn to decline.' : 'Turn your crest to read your sheet.'
+      state.offers.length > 0
+        ? 'Turn an offer to accept it. Flip it to decline.'
+        : 'Turn your crest to read your sheet.'
     );
-    if (missing.length === 1) {
+    if (startable) {
+      // The last open seat has nobody left to trade with.
+      write('help', 'Click Start to begin.');
+      message(missing.length > 0 ? 'Waiting for ' + waitingName(state, missing[0]) : 'All factions ready');
+    } else if (missing.length === 1) {
       showWaiting(state, missing);
     } else {
-      write('help', 'Flip a crest when ready.');
-      message(`${colors.length - missing.length} of ${colors.length} ready`);
+      write('help', 'Flip your crest when ready.');
+      message(`${colors.length - waiting(state).length} of ${colors.length} ready`);
     }
     return false;
   }

@@ -180,12 +180,12 @@ def _replace_guest(game, restore):
     game.onPlayerChangeColor("Red")
     assert offer.isDestroyed()
 
-    # A replacement can precede the color event. Flipping an old offer must do nothing.
+    # A replacement can precede the color event. Accepting an old offer must do nothing.
     game.dropOn(_crest(game, 2), _crest(game, 1), "Red")
     stale = game.find("dz:swap:offer:2:1")
     name = _crest(game, 1).data.Nickname
     red.steam_id = "guest-two"
-    game.flip(stale)
+    game.rotate(stale, 15, False, "White")
     assert stale.isDestroyed()
     assert _crest(game, 1).data.Nickname == name
     game.dropOn(_crest(game, 1), _crest(game, 2))
@@ -200,7 +200,10 @@ def _replace_guest(game, restore):
 def _swap_host_and_guest(game, restore):
     white, red = game.Player.White, game.Player.Red
     game.flip(_crest(game, 1))
+    # Only Red can ready Red's seat.
     _flip_ready(game, 2, "White")
+    assert _ready(game) == {1}
+    _flip_ready(game, 2)
     assert _ready(game) == {1, 2}
     game.rotate(_crest(game, 2), 0, True, "Red")
     assert _ready(game) == {1}
@@ -218,7 +221,8 @@ def _swap_host_and_guest(game, restore):
     _flip_ready(game, 2)
     game.onPlayerChangeColor("Grey")
     red.seated = False
-    game.flush()
+    # Check before the empty seat lets setup start.
+    game.flush(1)
     assert game.find("dz:swap:state:2").data.Text.Text == "Open to trade"
     restore(saved)
     assert _ready(game) == {1}
@@ -237,8 +241,7 @@ def _rejoin_solo_table(game, restore, pending):
     white.seated, game.Player.Grey = True, None
     restore(solo)
     red.seated, red.steam_id = True, None
-    start_trade(game)
-    assert "boards/plain" in pending
+    game.onPlayerChangeColor("Red")
     assert _ready(game) == {1}
     _flip_ready(game, 2)
     game.onPlayerChangeColor("Red")  # Focus changed, but the same seat is still occupied.
@@ -294,13 +297,12 @@ def check_seat_changes(game, load, pending):
 
 
 def start_play(game, names, pending):
-    game.flip(game.find("dz:swap:offer:1:2"))
+    # Turning an offer accepts it.
+    game.rotate(game.find("dz:swap:offer:1:2"), 15, False, "White")
     assert _crest(game, 1).data.Nickname == names[1]
     assert _crest(game, 2).data.Nickname == names[0]
+    # Nobody sits at seat 2, so White's ready crest starts setup.
     game.flip(_crest(game, 1))
-    start_trade(game)
-    assert "boards/plain" in pending
-    game.flip(_crest(game, 2))
     assert not pending
     assert sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()) == 1
 

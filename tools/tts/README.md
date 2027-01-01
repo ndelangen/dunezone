@@ -59,15 +59,15 @@ appear. You only need to choose once.
    **E** to go forward or **F** to follow the arrow. You can also paste a faction link
    such as <https://dune.zone/factions/iduali-dreamrules> in chat. Once the pool has enough
    factions, click **Start** to deal one at random to each seat.
-7. Turn a large faction crest to read its sheet. Drop it on another crest to offer
-   a swap. Drop the small offer on the receiving faction's crest to see both
-   sheets. The receiving faction is on the left. Turn its crest to close them.
-8. To accept, press **F** on the small offer or drop the receiving faction's large crest
-   on the offer or the sender's crest. Turn the offer to cancel it.
-9. Anyone can flip a large crest to mark that faction ready or flip it again to reopen
-   trading. Setup starts automatically once all factions are ready. If only one
-   faction still needs to confirm, its name and seat color appear below the controls.
-   Click **Redraft** twice to undo the deal.
+7. Each faction has one crest, on the brass ring. Turn your crest (**Q** or **E**) to read its
+   sheet. Drag it onto another crest to offer a swap. Offers appear as small crests in an arc
+   on your side of the crest they are for. Drop an offer on that crest to compare both sheets.
+8. To accept an offer, turn it (**Q** or **E**). Flip it (**F**) to decline it, or to withdraw
+   an offer you sent.
+9. Flip your crest (**F**) when you are ready. That declines every offer to or from it. Flip it
+   again to reopen trading. Setup starts by itself once every seated player is ready; seats
+   nobody sits in never hold it up. Once at most one seat can still trade, anyone can click
+   **Start**. Click **Redraft** twice to undo the deal.
 
 For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
 Start on opposite crests. Each player holds **Tab** and points at the other crest.
@@ -83,7 +83,7 @@ If TTS is still switching colors when someone clicks **Start**, wait for the swi
 or follow the prompt to keep the current seats. If TTS completes the switch later,
 return to the color shown in the prompt to recover your hand.
 
-Anyone can trade and confirm for another player or an empty seat. If a seat
+You can trade and confirm only for your own seat, or for a seat nobody sits in. If a seat
 changes hands, its offers and ready status clear, even while the board loads.
 Guests confirm again and renew any offers after a reload.
 

@@ -46,9 +46,7 @@ test('a deal and a reload keep the native settings and the phase order', () => {
   s.game.Turns = structuredClone(settings);
   const picks = ['a', 'b'].map((letter, i) => ({ id: letter.repeat(32), seat: i + 1, ready: false }));
   s.load(JSON.stringify({ stage: 'swap', count: 2, rule: 'kiss', picks }));
-  for (const key of ['crest:1', 'crest:2']) {
-    s.flip(s.find('dz:swap:' + key));
-  }
+  s.flip(s.find('dz:swap:crest:1'));
   const saved = s.save();
   expect(JSON.parse(saved)).toHaveProperty('map');
   s.load(saved);
