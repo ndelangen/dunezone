@@ -188,7 +188,11 @@ function ListEnd({
     );
   }
   if (status !== 'done') {
-    return <LoadMoreButton loading={status === 'loading-more'} onLoadMore={() => onMore?.()} />;
+    return (
+      <div className={styles.more}>
+        <LoadMoreButton loading={status === 'loading-more'} onLoadMore={() => onMore?.()} />
+      </div>
+    );
   }
   return bare ? (
     <Text role="status" size="sm" c="dimmed" className={styles.line}>

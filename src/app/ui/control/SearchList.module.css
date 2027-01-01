@@ -19,6 +19,14 @@
   margin-top: calc(-1 * var(--space-sm));
 }
 
+/* A list that ends its pane runs down to the edge, so a row cut by the scroll meets the frame and not the air above it. */
+:not(:global(.mantine-Stack-root)) > .search:last-child {
+  margin-bottom: calc(-1 * var(--space-sm));
+  overflow: hidden;
+  border-end-start-radius: var(--mantine-radius-md);
+  border-end-end-radius: var(--mantine-radius-md);
+}
+
 /* The field is a line to type on rather than a box: one hairline, brighter while typed in. */
 .field {
   display: flex;
@@ -113,4 +121,8 @@
 
 .line {
   padding: var(--space-sm) var(--list-inset);
+}
+
+.more {
+  padding-bottom: var(--space-sm);
 }
