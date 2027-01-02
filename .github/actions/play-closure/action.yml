@@ -14,19 +14,14 @@ outputs:
 runs:
   using: composite
   steps:
-    # The script is a file beside this one so the lint job's ShellCheck step can check it: actionlint checks
-    # the run: scripts of workflows, not those of actions. It needs Bun on the PATH, which the setup action installs.
     - name: Decide from the changed files
       id: decide
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
         EVENT: ${{ github.event_name }}
-        REPO: ${{ github.repository }}
         BASE: ${{ github.event.pull_request.base.sha }}
         HEAD: ${{ github.event.pull_request.head.sha }}
-        SHA: ${{ github.sha }}
         FORCE: ${{ github.event.inputs.force }}
-        WORKFLOW_REF: ${{ github.workflow_ref }}
         MERGED_PULL_REQUEST_COUNTS: ${{ inputs.merged-pull-request-counts }}
-      run: bash "$GITHUB_ACTION_PATH/decide.sh"
+      run: bun --no-install scripts/hosted-play-closure.ts

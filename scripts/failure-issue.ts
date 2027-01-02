@@ -19,7 +19,7 @@ type Kind = {
   recovered?: (run: string) => string;
 };
 
-export const failureIssues = {
+const failureIssues = {
   'release-train': {
     title: 'A scheduled production release failed',
     description: 'A scheduled production release failed',

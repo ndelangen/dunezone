@@ -174,7 +174,8 @@ describe('the verify jobs a pull request run can reuse', () => {
     '%s reads every file its entry points import',
     async (job) => {
       /* Absolute urls name files under public/ the pages load at run time. */
-      const files = await importedFiles(root, ENTRY_POINTS[job](), /^\//, 'test-results/ci-job-inputs');
+      const entries = [...ENTRY_POINTS[job](), 'scripts/prior-pass.ts', 'scripts/record-pass.ts'];
+      const files = await importedFiles(root, entries, /^\//, 'test-results/ci-job-inputs');
       expect(files.length).toBeGreaterThan(10);
       const unread = files.filter((file) => !jobReads(job, file));
       expect(unread, `files ${job} imports that scripts/lib/ci-job-inputs.ts leaves out`).toEqual([]);

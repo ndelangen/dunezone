@@ -1,6 +1,6 @@
 /*
  * Prints the key of a verify job's inputs (see `scripts/lib/ci-job-inputs.ts`) from the tree listing on standard input, and writes it to the step's outputs as `key`.
- * `.github/actions/prior-pass` runs it before any dependency is installed, so it imports nothing from node_modules.
+ * The visual review decision compares two trees with it before any dependency is installed, so it imports nothing from node_modules.
  * Run: `git ls-tree -r -z HEAD | bun scripts/ci-job-key.ts <job>`
  */
 import { appendFileSync, readFileSync } from 'node:fs';
