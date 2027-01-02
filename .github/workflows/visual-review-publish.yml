@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
+      contents: read
       actions: read
       pull-requests: read
     outputs:
@@ -33,31 +34,24 @@ jobs:
       results: ${{ steps.find.outputs.results }}
       storybook: ${{ steps.find.outputs.storybook }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /scripts/
+            /package.json
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - name: Find the pull request and the run's visual review artifacts
         id: find
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           PR: ${{ github.event.workflow_run.pull_requests[0].number }}
-        run: |
-          set -euo pipefail
-          if [ -z "$PR" ]; then
-            echo "The run names no pull request, so there is nothing to publish."
-            exit 0
-          fi
-          # A run for a commit the pull request has moved past, or a closed pull request, publishes nothing.
-          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')"
-          if [ "$current" != "$HEAD_SHA" ]; then
-            echo "Pull request #$PR is closed or has moved past $HEAD_SHA."
-            exit 0
-          fi
-          names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
-          {
-            echo "pr=$PR"
-            echo "results=$(grep -qx 'visual-results-[0-9]*' <<<"$names" && echo true || echo false)"
-            echo "storybook=$(grep -qx 'storybook-head' <<<"$names" && echo true || echo false)"
-          } >> "$GITHUB_OUTPUT"
+        run: bun scripts/storybook-preview.ts find
 
   storybook_preview:
     needs: find
@@ -116,30 +110,10 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_NAME: pr-${{ needs.find.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           PR: ${{ needs.find.outputs.pr }}
-        run: |
-          set -euo pipefail
-          # Checked again here, after the install: the pull request may have closed or moved on meanwhile.
-          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')"
-          if [ "$current" != "$HEAD_SHA" ]; then
-            echo "::notice::Pull request #$PR is closed or has moved past $HEAD_SHA; no Preview deployed."
-            exit 0
-          fi
-          ./node_modules/.bin/wrangler preview \
-            --config workers/storybook/wrangler.jsonc \
-            --name "$PREVIEW_NAME" \
-            --tag "$HEAD_SHA" \
-            --message "Pull request Storybook $HEAD_SHA" | tee preview.log
-          url="$(grep -oE "https://${PREVIEW_NAME}-dune-zone-storybook\.[a-z0-9-]+\.workers\.dev" preview.log | head -n 1 || true)"
-          if [ -z "$url" ]; then
-            echo "::error::wrangler preview printed no Preview URL for $PREVIEW_NAME."
-            exit 1
-          fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Storybook for this branch: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bun scripts/storybook-preview.ts deploy
 
   report:
     needs: [find, storybook_preview]

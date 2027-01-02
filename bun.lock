@@ -55,6 +55,7 @@
         "@codecov/bundler-plugin-core": "^2.0.1",
         "@edge-runtime/vm": "^5.0.0",
         "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+        "@octokit/types": "17.0.0",
         "@playwright/test": "1.66.1",
         "@rolldown/plugin-babel": "0.3.2",
         "@sinonjs/fake-timers": "15.5.0",

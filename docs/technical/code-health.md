@@ -33,7 +33,7 @@ Findings leave the job green. A red job means a scan failed to run or finish.
 To update zizmor, copy the version and SHA-256 digest of the x86-64 Linux wheel from
 [PyPI](https://pypi.org/project/zizmor/#files) into [zizmor.txt](../../.github/requirements/zizmor.txt).
 Check that a new workflow finding still shows its filename and line number. The report
-reads the scanner's JSON fields directly. Bun locks dependency-cruiser and Stylelint with the
+([advisory-review.ts](../../scripts/advisory-review.ts)) reads the scanner's JSON fields directly. Bun locks dependency-cruiser and Stylelint with the
 other development tools. When updating Lychee, pin the Linux x86-64 archive and its SHA-256
 digest from the [release](https://github.com/lycheeverse/lychee/releases) together in the workflow.
 

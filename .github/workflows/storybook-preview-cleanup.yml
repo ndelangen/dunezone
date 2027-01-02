@@ -17,22 +17,27 @@ jobs:
   closed:
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       pull-requests: read
     timeout-minutes: 5
     outputs:
       numbers: ${{ steps.list.outputs.numbers }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /scripts/
+            /package.json
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - name: List pull requests closed in the last day
         id: list
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          since="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
-          numbers="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
-            --jq "[.[] | select(.closed_at >= \"$since\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | join(\" \")")"
-          echo "Closed since $since: ${numbers:-none}"
-          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/storybook-preview.ts closed
 
   delete:
     needs: closed
@@ -68,28 +73,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           NUMBERS: ${{ needs.closed.outputs.numbers }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -uo pipefail
-          # The config names the build's directory, which wrangler wants to exist even to delete.
-          mkdir -p storybook-static
-          failed=0
-          for number in $NUMBERS; do
-            name="pr-$number"
-            # A pull request reopened since the listing keeps its Preview.
-            if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)" != "closed" ]; then
-              echo "Pull request #$number is open again; keeping $name."
-              continue
-            fi
-            if ./node_modules/.bin/wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$name" --skip-confirmation >delete.log 2>&1; then
-              echo "Deleted Storybook Preview $name."
-            # A draft, a pull request that changed no story input, or one an earlier sweep cleared has no Preview.
-            elif grep -qiE 'not (be )?found|does not exist' delete.log; then
-              echo "No Storybook Preview $name."
-            else
-              cat delete.log
-              echo "::error::Could not delete Storybook Preview $name."
-              failed=1
-            fi
-          done
-          exit "$failed"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/storybook-preview.ts delete
