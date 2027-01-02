@@ -21,7 +21,9 @@ const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+
 
 /** Fiber's root entry, which renders with WebGPU, forwards Canvas and createRoot to its hashed shared module. */
 export function fiberWebGpuCore(): URL {
-  const entry = new URL(import.meta.resolve('@react-three/fiber'));
+  /* Vite rewrites a direct import.meta.resolve call to a virtual module when Bun loads the dev config. */
+  const meta = import.meta;
+  const entry = new URL(meta.resolve('@react-three/fiber'));
   const source = readFileSync(entry, 'utf8');
   const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
   if (!shared) {

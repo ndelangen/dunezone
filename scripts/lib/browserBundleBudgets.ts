@@ -23,9 +23,11 @@ export const THREE_BUILD = /\/node_modules\/three\/build\/three\.(core|webgpu|no
 /** sql.js's asm.js build with a growing heap, SQLite as plain JavaScript for a page's own game session; `vite.config.ts` gives it a chunk of its own. */
 export const SQLITE_BUILD = /\/node_modules\/sql\.js\/dist\/sql-asm-memory-growth\.js$/u;
 const digest = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex');
+/* Vite rewrites a direct import.meta.resolve call to a virtual module when Bun loads the dev config. */
+const meta = import.meta;
 const dracoDigests = new Set(
   ['draco_decoder.js', 'gltf/draco_decoder.js'].map((name) =>
-    digest(readFileSync(fileURLToPath(import.meta.resolve(`three/examples/jsm/libs/draco/${name}`))))
+    digest(readFileSync(fileURLToPath(meta.resolve(`three/examples/jsm/libs/draco/${name}`))))
   )
 );
 
