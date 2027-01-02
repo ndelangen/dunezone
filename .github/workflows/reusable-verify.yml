@@ -18,6 +18,12 @@ on:
         description: Codecov upload token; omitted on fork PRs (tokenless fallback)
         required: false
     outputs:
+      webgpu_result:
+        description: Actual macOS shard outcome for the Linux comparison
+        value: ${{ jobs.hosted_play_webgpu.outputs.result }}
+      webgpu_runtime:
+        description: macOS image, toolchain and Chromium identity for the render check
+        value: ${{ jobs.hosted_play_webgpu.outputs.runtime }}
       stories_changed:
         description: "true when the pull request changes a file the story suite reads, so a visual review can show something main's Storybook has not"
         value: ${{ jobs.visual_review_decision.outputs.stories_changed }}
@@ -216,6 +222,9 @@ jobs:
     # A passing job took 249 to 276 s when this was measured (#1322).
     timeout-minutes: 18
     if: ${{ !inputs.draft && needs.hosted_play_webgpu_decision.result == 'success' && needs.hosted_play_webgpu_decision.outputs.run == 'true' }}
+    outputs:
+      result: ${{ job.status }}
+      runtime: ${{ steps.runtime.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -234,6 +243,11 @@ jobs:
           test -x "$chromium_path"
           "$chromium_path" --version
           echo "CHROMIUM=$chromium_path" >> "$GITHUB_ENV"
+      - name: Record the WebGPU environment for the trial
+        id: runtime
+        if: github.event_name == 'pull_request' && !inputs.hosted_only
+        continue-on-error: true
+        run: bun --no-env-file scripts/webgpu-runtime.ts
       - name: Cache the pinned Convex backend
         # As in hosted_play.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

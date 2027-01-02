@@ -83,6 +83,40 @@ const comparison = 'GET /compare/base...head';
 const dailyRuns = 'GET /actions/workflows/hosted-play-daily.yml/runs';
 const files = (filename: string) => ({ files: [{ filename }], merge_base_commit: { sha: 'base' } });
 
+describe('WebGPU output trial', () => {
+  const pr = parse(readFileSync(join(root, '.github/workflows/ci-pr.yml'), 'utf8')) as typeof workflow;
+  const trial = pr.jobs.webgpu_comparison!;
+
+  test('the comparison cannot block the required job or change the Mac decision', () => {
+    expect(trial['runs-on']).toMatch(/^ubuntu-/u);
+    expect(trial['continue-on-error']).toBe(true);
+    expect(trial.needs).toBe('verify');
+    expect(pr.jobs.ci_ok?.needs).toBe('verify');
+    expect(webgpuJob.needs).toBe('hosted_play_webgpu_decision');
+    expect(webgpuJob.outputs?.result).toBe('${{ job.status }}');
+    expect(trial.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth']).toBe(2);
+  });
+
+  test.each([
+    ['success', false, true, 'true'],
+    ['failure', false, true, 'true'],
+    ['skipped', false, true, 'false'],
+    ['success', true, true, 'false'],
+    ['success', false, false, 'false'],
+  ] as const)('Mac %s, draft %s, same repository %s', (result, draft, same, expected) => {
+    const repository = 'owner/repo';
+    const github = {
+      event_name: 'pull_request',
+      repository,
+      event: {
+        pull_request: { draft, head: { repo: { full_name: same ? repository : 'fork/repo' } } },
+      },
+    };
+    const needs = { verify: { outputs: { webgpu_result: result } } };
+    expect(render(trial.if.replace('!cancelled()', 'true'), { github, needs })).toBe(expected);
+  });
+});
+
 describe('WebGPU scheduling', () => {
   test.each([
     ['.github/workflows/reusable-verify.yml', 'true'],
