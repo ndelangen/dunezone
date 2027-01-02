@@ -87,8 +87,17 @@ describe('the Faction a Nexus card’s link leads to (#2921)', () => {
     expect(await t.query(api.factionFamilies.nexusLink, { id: variant.id })).toEqual(linked);
     /* The token is a variant's own publication: the default variant's for a Faction, the named one's for an older link. */
     const tokenOf = async (id: string) => (await t.query(api.factionFamilies.nexusLink, { id }))?.token;
-    expect(await tokenOf(familyId)).toMatch(new RegExp(`^${publishedHref('faction-token', root._id)}\\?v=`));
-    expect(await tokenOf(variant.id)).toMatch(new RegExp(`^${publishedHref('faction-token', variant.id)}\\?v=`));
+    expect(await tokenOf(familyId)).toBe(publishedHref('faction-token', root._id));
+    expect(await tokenOf(variant.id)).toBe(publishedHref('faction-token', variant.id));
+    /* Once captured, the address carries that capture's cache token, so a newer capture is never hidden behind an old one. */
+    await t.run(async (ctx) => {
+      const card = await ctx.db
+        .query('faction_cards')
+        .withIndex('by_faction', (q) => q.eq('faction_id', root._id))
+        .unique();
+      await ctx.db.patch(card!._id, { picture_tokens: { faction: 'capture-1', members: {} } });
+    });
+    expect(await tokenOf(familyId)).toBe(publishedHref('faction-token', root._id, 'capture-1'));
   });
 
   test('a deleted variant, a Faction with no live variant and an unknown id lead nowhere', async () => {

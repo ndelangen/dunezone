@@ -428,6 +428,7 @@ describe('collaborative access public projections', () => {
   test('the Group page is the same answer for every viewer', async () => {
     const { t, ids } = await groupAccessFixture();
     const anonymous = await t.query(api.groups.detailPage, { slug: 'dune-designers' });
+    expect(Object.keys(anonymous.faction_tokens)).toEqual(anonymous.factions.map((faction) => faction._id));
     for (const userId of [ids.ownerId, ids.activeId, ids.pendingId, ids.removedId, ids.assetOwnerId]) {
       const page = await t.withIdentity({ subject: userId }).query(api.groups.detailPage, { slug: 'dune-designers' });
       expect(page).toEqual(anonymous);

@@ -1,5 +1,4 @@
 import { Box, Group, Stack, Text } from '@mantine/core';
-import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { createFileRoute, notFound, Link } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { FormError } from '@ui/block/FormError';
@@ -150,7 +149,7 @@ function GroupDetailPage({ page }: { page: GroupDetailPageData }) {
    * Undefined while the viewer or their invitations are on their way, so the toolbar offers nothing the answer may take back.
    */
   const viewerInvitation = invitationFor(page, membershipStatus, viewerInvitationRead);
-  const factions = page.factions;
+  const { factions, factionTokens } = page;
   const rulesets = page.rulesets;
   const roster = page.roster;
 
@@ -343,7 +342,7 @@ function GroupDetailPage({ page }: { page: GroupDetailPageData }) {
                 ) : undefined
               }
             >
-              <FactionList factions={factions} />
+              <FactionList factions={factions} tokens={factionTokens} />
             </Section>
             <Section
               icon={<BookOpen size={18} aria-hidden />}
@@ -796,18 +795,13 @@ function PendingRequestsPanel({
   );
 }
 
-function FactionList({ factions }: { factions: FactionEntry[] }) {
+function FactionList({ factions, tokens }: { factions: FactionEntry[]; tokens: Record<string, string> }) {
   return factions.length === 0 ? (
     <EmptyNote>No factions in this group yet.</EmptyNote>
   ) : (
     <Stack gap="xs" align="flex-start">
       {factions.map((faction) => (
-        <FactionLink
-          key={faction._id}
-          slug={faction.slug}
-          name={faction.data.name}
-          image={publishedHref('faction-token', faction._id, faction.updated_at)}
-        />
+        <FactionLink key={faction._id} slug={faction.slug} name={faction.data.name} image={tokens[faction._id]} />
       ))}
     </Stack>
   );

@@ -30,6 +30,8 @@ export type GroupEntry = GroupRow & { id: GroupRow['_id'] };
 export type GroupPublicPage = {
   group: GroupEntry;
   factions: FactionEntry[];
+  /** The address of each faction's published token, by faction id. */
+  factionTokens: Record<string, string>;
   rulesets: RulesetEntry[];
   owner: ProfileSummary | null;
   roster: GroupRosterMember[];
@@ -74,6 +76,7 @@ function normalizeGroupDetailFromConvex(raw: GroupDetailPageRaw): GroupPublicPag
   return {
     group: toGroupEntry(raw.group),
     factions: factionRowsToEntries(raw.factions),
+    factionTokens: raw.faction_tokens,
     rulesets: rulesetRowsToEntries(raw.rulesets),
     owner: raw.owner,
     roster: raw.roster,

@@ -2,7 +2,6 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import type { PaginationOptions } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
-import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { NAMED_VIDEO_FACTIONS } from '../src/shared/videos/videos';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, publicQuery, viewerQuery } from './functions';
@@ -12,6 +11,7 @@ import { ALL_PARTITION } from './lib/catalogueOrder';
 import { paginateCatalogueEntries } from './lib/cataloguePickerOptions';
 import { liveGroupOrNull, requireFactionFamily } from './lib/collaborativeAccess';
 import { familyAt } from './lib/factionAddresses';
+import { factionTokenHref } from './lib/factionCatalogue';
 import { factionSharedValidator } from './lib/factionData';
 import { loadEmptyFactionsOf, makeDefaultVariant, VARIANT_LISTING_LIMIT, variantsOf } from './lib/factionFamilies';
 import { nexusLinkTarget } from './lib/nexusFaction';
@@ -258,7 +258,7 @@ export const nexusLink = publicQuery({
     return {
       id: family._id,
       slug: family.slug,
-      token: publishedHref('faction-token', target.variant._id, target.variant.updated_at),
+      token: await factionTokenHref(ctx, target.variant._id),
       variantCount: entry?.variant_count ?? 1,
     };
   },

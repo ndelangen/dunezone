@@ -324,6 +324,8 @@ export const rulesetPublicDetailPageValidator = v.union(
 export const groupPageValidator = v.object({
   group: groupValidator,
   factions: v.array(factionValidator),
+  /** The address of each faction's published token, by faction id. */
+  faction_tokens: v.record(v.id('factions'), v.string()),
   rulesets: v.array(rulesetValidator),
   owner: v.union(profileSummaryValidator, v.null()),
   roster: v.array(rosterMemberValidator),
