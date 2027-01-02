@@ -600,6 +600,16 @@ test('a changed occupant cannot inherit ready', () => {
   expectRevoked('left', b.white);
 });
 
+test('a late vacancy revokes Ready before the other faction commits', () => {
+  b.claim();
+  b.flip('left');
+  b.g.onPlayerChangeColor('Grey');
+  b.s.runTable();
+  b.g.Player.White.seated = false;
+  b.s.runTable();
+  expectRevoked('left', b.white);
+});
+
 test('a disconnect stops the countdown', () => {
   b.prepare();
   b.g.onPlayerDisconnect(b.g.Player.Red);

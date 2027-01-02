@@ -61,7 +61,7 @@ function changedSeats(player?: Player, previous?: Player) {
 
 /* Seat events can arrive before TTS updates the roster. Retire old buttons immediately,
  * redraw after two frames, then catch late changes without rewriting healthy panels. */
-function createSeatRecovery({ firstStorm, prediction }: SessionModules, session: EventSession) {
+function createSeatRecovery({ firstStorm, prediction, battle }: SessionModules, session: EventSession) {
   let elapsed = 0;
 
   function prompts(play: EventPlay, hotseat: boolean) {
@@ -100,6 +100,7 @@ function createSeatRecovery({ firstStorm, prediction }: SessionModules, session:
     if (play.opening !== undefined) {
       prompts(play, false);
     }
+    battle.reconcile(play);
   }
 
   return { changed, tick };
@@ -143,6 +144,8 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     reconnect.connect(player);
     const { play } = session.state;
     if (play) {
+      plan.connection(player, true);
+      battle.reconcile(play, player.seated && player.color !== 'Grey' ? player.color : undefined);
       recovery.changed(play, player.color);
     }
   }
@@ -153,18 +156,13 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     crestMenu.changed(color);
     const { play } = session.state;
     if (play) {
-      battle.check(play, color);
-      if (color === 'Grey') {
-        plan.hideAll();
-      }
-      plan.seatChange(color);
+      battle.reconcile(play, color);
       recovery.changed(play, color, true);
       payments.cancel();
       decks.cancelPayment(play);
       Wait.frames(() => {
-        if (session.state.play) {
-          battle.check(session.state.play);
-          plan.seatChange();
+        if (session.state.play === play) {
+          battle.reconcile(play);
         }
       }, 1);
     }
@@ -187,8 +185,8 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     }
     const { play } = session.state;
     if (play) {
-      battle.check(play, player.color);
-      plan.seatChange(player.color);
+      plan.connection(player, false);
+      battle.reconcile(play, player.color);
       recovery.changed(play, player.color);
       payments.cancel();
       decks.cancelPayment(play);
