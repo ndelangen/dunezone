@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 
 import type { Plugin, Rolldown } from 'vite-plus';
 
@@ -23,10 +22,9 @@ export const THREE_BUILD = /\/node_modules\/three\/build\/three\.(core|webgpu|no
 /** sql.js's asm.js build with a growing heap, SQLite as plain JavaScript for a page's own game session; `vite.config.ts` gives it a chunk of its own. */
 export const SQLITE_BUILD = /\/node_modules\/sql\.js\/dist\/sql-asm-memory-growth\.js$/u;
 const digest = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex');
-const require = createRequire(import.meta.url);
 const dracoDigests = new Set(
   ['draco_decoder.js', 'gltf/draco_decoder.js'].map((name) =>
-    digest(readFileSync(require.resolve(`three/examples/jsm/libs/draco/${name}`)))
+    digest(readFileSync(new URL(import.meta.resolve(`three/examples/jsm/libs/draco/${name}`))))
   )
 );
 

@@ -1133,11 +1133,84 @@ const velocityThroughHaltRule: Rule = {
   },
 };
 
+const esmOnlyRule: Rule = {
+  meta: {
+    name: 'esm-only',
+    messages: {
+      extension: 'Use .js, .ts, .mjs or .mts for ES modules.',
+      assignment: 'Use a named or default export instead of export =.',
+      loader: 'Use import or import.meta.resolve() instead of a CommonJS loader.',
+    },
+  },
+  create(context) {
+    const modules = new Set<string>();
+    function isModule(node: LintNode | null) {
+      if (node?.type === 'Identifier') {
+        return modules.has(node.name);
+      }
+      const entry = node?.type === 'AwaitExpression' ? node.argument : node;
+      return (
+        entry?.type === 'ImportExpression' &&
+        entry.source.type === 'Literal' &&
+        (entry.source.value === 'node:module' || entry.source.value === 'module')
+      );
+    }
+    return {
+      Program(node) {
+        if (/\.c[jt]s$/iu.test(context.filename)) {
+          context.report({ node, messageId: 'extension' });
+        }
+      },
+      TSExportAssignment(node) {
+        context.report({ node, messageId: 'assignment' });
+      },
+      ImportDeclaration(node) {
+        if (node.source.value !== 'node:module' && node.source.value !== 'module') {
+          return;
+        }
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier') {
+            const name = specifier.imported.type === 'Identifier' ? specifier.imported.name : specifier.imported.value;
+            if (name === 'createRequire') {
+              context.report({ node: specifier, messageId: 'loader' });
+            }
+          } else {
+            modules.add(specifier.local.name);
+          }
+        }
+      },
+      Property(node) {
+        if (
+          node.parent.type === 'ObjectPattern' &&
+          node.key.type === 'Identifier' &&
+          node.key.name === 'createRequire' &&
+          node.parent.parent.type === 'VariableDeclarator' &&
+          isModule(node.parent.parent.init)
+        ) {
+          context.report({ node, messageId: 'loader' });
+        }
+      },
+      MemberExpression(node) {
+        const key = node.property;
+        const name =
+          key.type === 'Literal' ? key.value : !node.computed && key.type === 'Identifier' ? key.name : undefined;
+        if (
+          (name === 'createRequire' && isModule(node.object)) ||
+          (name === 'require' && node.object.type === 'MetaProperty')
+        ) {
+          context.report({ node, messageId: 'loader' });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: {
     name: 'local',
   },
   rules: {
+    'esm-only': esmOnlyRule,
     [RULE_NAME]: preferBlockCommentsRule,
     [AI_TELLS_RULE_NAME]: noAiTellsRule,
     [STORY_DESCRIPTION_RULE_NAME]: noAiTellsInStoryDescriptionsRule,

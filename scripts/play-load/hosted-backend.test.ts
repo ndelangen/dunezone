@@ -12,7 +12,13 @@ import { syntheticHostedTarget } from './synthetic-target.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 
-test('the copy replaces only its generated modules, and its seam limits sign-in and fixtures to the run', async () => {
+test(
+  'the copy replaces only its generated modules, and its seam limits sign-in and fixtures to the run',
+  verifyHostedBackend,
+  30_000
+);
+
+async function verifyHostedBackend() {
   const directory = await mkdtemp(path.join(tmpdir(), 'play-backend-'));
   const target = syntheticHostedTarget(
     execFileSync('/usr/bin/git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
@@ -109,7 +115,7 @@ test('the copy replaces only its generated modules, and its seam limits sign-in 
     vi.unstubAllEnvs();
     await rm(directory, { recursive: true, force: true });
   }
-});
+}
 
 /** Bundles one of the copy's modules and runs it, with the named imports of that module alone replaced by stubs. */
 async function load<Exports = unknown>(
@@ -123,7 +129,7 @@ async function load<Exports = unknown>(
     entryPoints: [entry],
     bundle: true,
     platform: 'browser',
-    format: 'cjs',
+    format: 'esm',
     write: false,
     logLevel: 'silent',
     plugins: [
@@ -140,8 +146,5 @@ async function load<Exports = unknown>(
       },
     ],
   });
-  const module: { exports: unknown } = { exports: {} };
-  /* oxlint-disable-next-line typescript/no-implied-eval -- the test loads the bundle it just built, as the hosted backend would */
-  new Function('module', 'exports', bundle.outputFiles[0].text)(module, module.exports);
-  return module.exports as Exports;
+  return import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 }

@@ -106,6 +106,43 @@ const argTypeDescription = (prose: string) => `
 export default { argTypes: { children: { description: ${JSON.stringify(prose)} } } };
 `;
 
+describe('ES modules', { timeout: TEST_BUDGET_MS }, () => {
+  test.each(['probe.cjs', 'probe.cts'])(
+    'rejects a CommonJS filename even without a require call in %s',
+    async (file) => {
+      expect(await lintDiagnostics(file, 'const name = "example";')).toContain('esm-only');
+    }
+  );
+
+  test('rejects CommonJS in an ordinary TypeScript file', async () => {
+    const output = await lintDiagnostics(
+      'probe.ts',
+      `
+      import { createRequire as load } from 'node:module';
+      import path = require('node:path');
+      module.exports = require('node:fs');
+      import.meta.require('node:url');
+      const { createRequire } = await import('node:module');
+      exports.path = path;
+      export = path;
+    `
+    );
+    expect(output).toContain('no-restricted-globals');
+    expect(output).toContain('no-require-imports');
+    expect(output.split('CommonJS loader')).toHaveLength(4);
+    expect(output).toContain('export =');
+  });
+
+  test('allows ESM and locally named exports', async () => {
+    const output = await lintDiagnostics(
+      'probe.mts',
+      'export const exports = new Map(); export const url = import.meta.url;'
+    );
+    expect(output).not.toContain('esm-only');
+    expect(output).not.toContain('no-restricted-globals');
+  });
+});
+
 describe('no-ai-tells-in-story-descriptions', { timeout: TEST_BUDGET_MS }, () => {
   test('reports a tell in a story description', async () => {
     const output = await lintDiagnostics(
