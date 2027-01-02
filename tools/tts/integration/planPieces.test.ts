@@ -525,11 +525,10 @@ test('a reload preserves the identity and the scale to restore on pickup', () =>
   expect(ids()).toEqual([leader.getGUID()]);
 });
 
-test("redirecting an opponent's piece cannot change a plan", () => {
+test("dropping a card on an opponent's private wheel leaves the plan alone", () => {
   start();
   const card = deck.takeObject();
   place(card, { color: 'Red' });
-  place(leader, { color: 'Red', wheel: t.red });
   expect(entries()).toHaveLength(0);
   expect(entries('Red')).toHaveLength(0);
   place(card, { color: 'Red', wheel: t.red });
@@ -537,6 +536,55 @@ test("redirecting an opponent's piece cannot change a plan", () => {
   expect(entries()).toHaveLength(0);
   pick(card, 'Red');
   expect(announced).toHaveLength(0);
+});
+
+test('Harkonnen can plan with a captured leader and return the same portrait after a reload', () => {
+  start('kiss');
+  const guid = leader.getGUID();
+  const home = vector(leader.getPosition());
+  const original = vector(leader.getScale());
+  place(leader, { color: 'Red', wheel: t.red });
+  expect(ids('Red')).toEqual([guid]);
+  expect(entries()).toHaveLength(0);
+  t.s.discardCallbacks();
+  t.load(t.state());
+  expect(ids('Red')).toEqual([guid]);
+  expect(hidersOf(leader, 'dz:battle-plan')).toContain('White');
+  expect(hidersOf(leader, 'dz:battle-plan')).not.toContain('Red');
+  const pose = vector(leader.getPosition());
+  t.g.onObjectPickUp('White', leader);
+  t.g.onObjectDrop('White', leader);
+  t.s.flush();
+  expect(ids('Red')).toEqual([guid]);
+  expect(vector(leader.getPosition())).toEqual(pose);
+  pick(leader, 'Red');
+  expect(leader.getGMNotes()).toBe('dz:leader:1');
+  expect(vector(leader.getScale())).toEqual(original);
+  leader.zones = [t.private];
+  t.s.dropOn(leader, t.private, 'Red');
+  expect(leader.getPosition().x).toBeCloseTo(home.x, 7);
+  expect(leader.getPosition().z).toBeCloseTo(home.z, 7);
+});
+
+test("the captured leader reveals with its captor, but the public wheel ignores other factions' drops", () => {
+  const b = stage(true);
+  b.claim();
+  const captured = b.s.find('First');
+  captured.zones = b.red.zones;
+  b.s.dropOn(captured, b.red, 'Red');
+  b.plan(2);
+  b.flip('left');
+  b.flip('right', 'Red');
+  expect(b.state().battle.stage).toBe('revealed');
+  const display = b.s.find('dz:reveal:Red:advanced');
+  expect(captured.getGMNotes()).toBe('dz:leader:1');
+  expect(captured.hiders?.['dz:battle-plan']).toBeUndefined();
+  expect(Math.abs(captured.getPosition().z - display.getPosition().z)).toBeLessThan(4);
+  const other = b.s.find('Second');
+  other.zones = [];
+  b.s.dropOn(other, display, 'Red');
+  expect(other.getPosition().x).toBe(display.getPosition().x);
+  expect(other.getPosition().z).toBe(display.getPosition().z);
 });
 
 test('owner-only pickup and visibility survive a reload and the countdown', () => {

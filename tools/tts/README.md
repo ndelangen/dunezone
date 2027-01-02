@@ -157,10 +157,17 @@ Type a number over a faction's spice symbol on the right to draw a stack
 behind that faction's shield. Only the owner sees the stack and any messages
 about the draw. Drop the stack back on the symbol to put it away.
 
-Hold a leader over their slot to preview the landing. Drop them behind your shield to return them there. Dropping
-them on the wheel puts them in your battle plan instead. Leaders face you in
-their slots. Troops face you on their own planet or reserve well. Everywhere
-else, both face north.
+Leaders fit in one row behind each shield. Pick one up to see the portrait
+at full size. Hold it over its slot to preview the landing, or drop it anywhere
+behind its original shield to put it back.
+
+If Harkonnen captures a leader, drop the portrait behind the Harkonnen shield.
+It sits below the other leaders, facing the player. Drop it on the battle
+wheel to use it in a plan. The original slot stays open until you return it.
+Players decide when the capture ends.
+
+Troops face you on their own planet or reserve well. On the board, troops
+and leaders face north.
 
 The strip in front of the shield is public. Looking from the board toward the shield,
 you'll see the payment area on the left, reserves in the middle and the alliance

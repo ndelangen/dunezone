@@ -159,6 +159,7 @@ export function createSessionGestures(
         return;
       }
       fan.pick(object);
+      equipment.leaders.pick(object, play);
       if (beacon.pick(object, color)) {
         return;
       }

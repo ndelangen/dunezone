@@ -1,6 +1,6 @@
 import { usesOnly } from '../../../src/shared/ascii';
 import { api, barePath } from './files';
-import { hasHolder, tagOwner } from './hands';
+import { hasHolder, isFog, tagOwner } from './hands';
 import { busy } from './motion';
 import { taggedSeat } from './ring';
 import type { Occupant } from './seatPlan';
@@ -75,7 +75,7 @@ export function overlapsFog(savedZone: string, p: Vector, covers: Kit['table']['
   for (const other of getObjects()) {
     if (
       other.getGUID() !== savedZone &&
-      (other.getGMNotes() === 'dz:private' || other.type === 'FogOfWarTrigger' || other.type === 'FogOfWar') &&
+      isFog(other) &&
       Math.abs(p.y - other.getPosition().y) <= other.getScale().y / 2 &&
       covers(other, p, 0)
     ) {

@@ -78,6 +78,11 @@ export const RELEASES: Release[] = [
         area: 'Tools',
         text: 'In Tabletop Simulator, rulesets and crests move into place as they load, and the draft opens sooner.',
       },
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'Leaders grow to full size when you pick them up, and Harkonnen can use a captured leader on the battle wheel.',
+      },
     ],
   },
   {
