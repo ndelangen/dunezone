@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import type { Data } from './fakeTable';
 import { staticUrl } from './session';
+import { openSetupOptions } from './setupOptions';
 import { CARD_IMAGES, CASE, createSuppliesTable } from './supplies';
 import type { SuppliesTable } from './supplies';
 
@@ -222,7 +223,7 @@ test('a missing card in a core deck blocks the deal', () => {
   for (let i = 0; i < 2; i += 1) {
     t.s.flip(t.s.find('dz:swap:redraft'));
   }
-  expect(t.s.find('dz:draft:supply').getName()).toBe('Borrow Treachery deck');
+  expect(openSetupOptions(t.s, 'draft').textContent).toContain('Borrow Treachery deck');
 });
 
 test('a missing supplied faction card blocks the deal', () => {

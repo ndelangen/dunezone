@@ -1,3 +1,4 @@
+import type { createFlat } from './flat';
 import type { Opening } from './openingState';
 import { setup, setupHeading, setupLabel, view } from './phaseTrack';
 import type { PhasePlay } from './phaseTrack';
@@ -8,6 +9,7 @@ import type { createTabletop } from './tabletop';
 import { vector } from './vector';
 
 export type CoinServices = {
+  flat: Pick<ReturnType<typeof createFlat>, 'shape' | 'enable' | 'y'>;
   pieces: Pick<ReturnType<typeof createPieces>, 'tint' | 'relief'>;
   table: Pick<ReturnType<typeof createTabletop>, 'phaseHeadingZ' | 'onlyFor' | 'notify' | 'participating'>;
   bankSpot: (this: void, play: PhasePlay, position: VectorTuple) => void;
@@ -47,12 +49,14 @@ export function home(coin: GObject, target: VectorTuple) {
 }
 
 export function position(slot: number, count: number, lift = 0) {
-  const step = Math.min(6.05, 53.2 / Math.max(1, count - 1));
-  const angle = (slot - (count + 1) / 2) * step * (Math.PI / 180);
+  const middle = (count + 1) / 2;
+  // Keep the bank at slot -1 within 37° so drawn spice clears the weather coin at 45°.
+  const step = Math.min(6.05, 37 / (middle + 1));
+  const angle = (slot - middle) * step * (Math.PI / 180);
   return vector(Math.sin(angle) * 18.82, 0.551 + lift, Math.cos(angle) * 18.82);
 }
 
-export function createCoins({ pieces, table, bankSpot }: CoinServices) {
+export function createCoins({ pieces, table, bankSpot, flat }: CoinServices) {
   const gold = pieces.tint('#EABA71');
   const ivory = pieces.tint('#FFFCC7');
   const ink = pieces.tint('#0B0B09');
@@ -112,11 +116,9 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
     for (const piece of getObjects()) {
       const key = keyOf(piece);
       if (key !== undefined) {
-        if (
-          key === 'title' ||
-          key === 'rail' ||
-          (key.trim() !== '' && !key.endsWith('Infinity') && Number(key) <= count)
-        ) {
+        const slot = digits(key);
+        const numbered = slot !== undefined && slot >= 1 && slot <= count && String(slot) === key;
+        if (!page.parts[key] && (numbered || key === 'info' || key === 'title' || key === 'rail')) {
           page.parts[key] = piece;
         } else {
           piece.destruct();
@@ -171,12 +173,41 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
     face(coin, entry);
   }
 
+  function isInfo(piece: GObject) {
+    return keyOf(piece) === 'info' && page.parts.info?.getGUID() === piece.getGUID();
+  }
+
+  // Keep the glyph on the same pickable tile, even when a shorter phase page moves the bank.
+  function placeInfo() {
+    const [x, , z] = position(0, page.count);
+    const shape = flat.shape(x, z, 1.2);
+    const tile = (page.parts.info ??= spawnObjectData({
+      data: { ...shape, GMNotes: prefix + 'info', Nickname: 'Options', Tooltip: true },
+    }));
+    home(tile, vector(x, flat.y, z));
+    tile.setColorTint(shape.ColorDiffuse);
+    const { scaleX, scaleZ } = shape.Transform;
+    const point = (u: number, v: number) => vector(u / scaleX, 0.075, v / scaleZ);
+    const rim: VectorTuple[] = [];
+    for (let i = 0; i <= 48; i++) {
+      const a = (i * Math.PI) / 24;
+      rim.push(point(0.45 * Math.cos(a), 0.45 * Math.sin(a)));
+    }
+    tile.setVectorLines([
+      { points: rim, color: gold, thickness: 0.045 },
+      { points: [point(0, 0.21), point(0, 0.22)], color: gold, thickness: 0.14 },
+      { points: [point(-0.09, 0.05), point(0, 0.05), point(0, -0.22), point(0.1, -0.22)], color: gold, thickness: 0.1 },
+    ]);
+    flat.enable(tile);
+  }
+
   function start(play: PhasePlay) {
     const { first, count, current } = view(play);
-    bankSpot(play, position(0, count));
+    bankSpot(play, position(-1, count));
     const opening = setup(play);
     page = { first, count, steps: opening?.ordered, parts: {} };
     restore(count);
+    placeInfo();
     const line = part('rail', 'BlockSquare', clear, vector(0, -0.5, 0));
     line.setColorTint(clear);
     line.setVectorLines(rail(count));
@@ -239,5 +270,19 @@ export function createCoins({ pieces, table, bankSpot }: CoinServices) {
     return key !== undefined && page.parts[key] === piece;
   }
 
-  return { at, currentSpot, setupSpot, style, start, showSetup, gold, ivory, indexOf, owns, page: () => page };
+  return {
+    at,
+    currentSpot,
+    setupSpot,
+    style,
+    start,
+    showSetup,
+    gold,
+    ivory,
+    indexOf,
+    isInfo,
+    placeInfo,
+    owns,
+    page: () => page,
+  };
 }

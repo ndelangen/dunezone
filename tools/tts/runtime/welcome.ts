@@ -47,9 +47,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   let active: WelcomeState | undefined;
   let sign: GObject | undefined;
   let heading: GObject | undefined;
-  type Control = { piece: GObject; caption: GObject; x: number; z: number };
-  let panel: Control[] = [];
-  let expanded = false;
+  let button: { piece: GObject; caption: GObject; z: number } | undefined;
   const transition = createWelcomeTransition(table.onlyFor);
   let gathering: number | undefined;
   let bannerZ = 6.9;
@@ -207,18 +205,16 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         item.object.interactable = enabled;
       }
     }
-    for (const { piece } of panel) {
-      if (!piece.isDestroyed()) {
-        piece.interactable = enabled;
-      }
+    if (button && !button.piece.isDestroyed()) {
+      button.piece.interactable = enabled;
     }
   }
 
   function gather(index: number) {
     gathering = index;
-    for (const { piece, caption } of panel) {
-      transition.conceal(piece);
-      transition.conceal(caption);
+    if (button) {
+      transition.conceal(button.piece);
+      transition.conceal(button.caption);
     }
     for (const item of Object.values(entries)) {
       if (item && 'index' in item) {
@@ -242,8 +238,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       }
     }
     transition.clear(true);
-    if (active && panel.some(({ piece, caption }) => piece.isDestroyed() || caption.isDestroyed())) {
-      options(active);
+    if (active && button && (button.piece.isDestroyed() || button.caption.isDestroyed())) {
+      options();
     }
   }
 
@@ -268,39 +264,22 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     message('');
   }
 
-  function sheetCaption(state: WelcomeState) {
-    return 'Show faction sheets   ' + (state.showFactionSheets ? 'On' : 'Off');
-  }
-
-  function options(state: WelcomeState) {
-    const previous = panel;
-    panel = [];
-    for (const { piece, caption } of previous) {
-      if (!piece.isDestroyed()) {
-        piece.destruct();
-      }
-      if (!caption.isDestroyed()) {
-        caption.destruct();
+  function options() {
+    const previous = button;
+    button = undefined;
+    if (previous) {
+      for (const part of [previous.piece, previous.caption]) {
+        if (!part.isDestroyed()) {
+          part.destruct();
+        }
       }
     }
     const z = -bannerZ - 2.5;
-    function control(key: string, label: string, x: number, width: number) {
-      const piece = put(flat.shape(x, z, width));
-      piece.setGMNotes(prefix + key);
-      const caption = put(flat.caption(label, x, z));
-      panel.push({ piece, caption, x, z });
-      flat.enable(piece);
-    }
-    if (!expanded) {
-      control('options', 'Options', 0, 5);
-      return;
-    }
-    const filter = state.catalogue?.rulesets.some((rule) => rule.ready !== true);
-    control('sheets', sheetCaption(state), filter ? -6.35 : -2.05, 9.8);
-    if (filter) {
-      control('scope', 'Show all rulesets   ' + (state.allRulesets ? 'On' : 'Off'), 3.2, 8.5);
-    }
-    control('options', 'Done', filter ? 9.55 : 4.95, 3.4);
+    const piece = put(flat.shape(0, z, 5.2));
+    piece.setGMNotes(prefix + 'options');
+    const caption = put(flat.caption('Options', 0, z));
+    button = { piece, caption, z };
+    flat.enable(piece);
   }
 
   function held(except?: Entry) {
@@ -309,38 +288,10 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     );
   }
 
-  function toggle(state: WelcomeState, object: GObject, color: PlayerColor) {
-    if (!panel.some(({ piece }) => piece === object) || state !== active || state.busy || !table.participating(color)) {
-      return undefined;
-    }
-    if (held()) {
-      message('Set down the tokens first.');
-      return undefined;
-    }
-    const key = object.getGMNotes();
-    if (key === prefix + 'options') {
-      expanded = !expanded;
-      options(state);
-      return false;
-    }
-    if (key === prefix + 'sheets') {
-      state.showFactionSheets = !state.showFactionSheets;
-      const { caption } = panel[0];
-      if (!caption.isDestroyed()) {
-        caption.TextTool?.setValue(sheetCaption(state));
-      }
-      return false;
-    }
-    state.page = 1;
-    state.allRulesets = state.allRulesets ? undefined : true;
-    return true;
-  }
-
   function clear() {
     transition.clear();
     gathering = undefined;
-    panel = [];
-    expanded = false;
+    button = undefined;
     entries = {};
     status = undefined;
     active = undefined;
@@ -351,9 +302,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
   }
 
-  function create(state: WelcomeState, keepOptions = false) {
+  function create(state: WelcomeState) {
     clear();
-    expanded = keepOptions;
     active = state;
     const layout = catalogueLayout(state);
     const { covers, page } = layout;
@@ -365,7 +315,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
     cloth();
     if (state.catalogue) {
-      options(state);
+      options();
     }
     if (covers.length === 0) {
       if (state.busy) {
@@ -441,11 +391,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       return undefined;
     }
     const previous = entries;
-    const currentPanel = panel;
-    if (panel.some(({ piece, caption }) => piece === object || caption === object)) {
+    const previousButton = button;
+    if (button && (button.piece === object || button.caption === object)) {
       return Wait.frames(() => {
-        if (active === state && currentPanel === panel && !gathering) {
-          options(state);
+        if (active === state && previousButton === button && !gathering) {
+          options();
         }
       }, 1);
     }
@@ -511,9 +461,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       }
       return undefined;
     }
-    const button = panel.find(({ piece }) => piece === object);
-    if (button) {
-      home(object, [button.x, flat.y, button.z], [0, 0, 0]);
+    if (button && button.piece === object) {
+      home(object, [0, flat.y, button.z], [0, 0, 0]);
       return undefined;
     }
     const item = locate(object)?.item;
@@ -536,7 +485,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     landed,
     loading,
     downloading,
-    toggle,
+    isOptions: (object: GObject) => button?.piece === object,
     clear,
     create,
     held,

@@ -110,7 +110,7 @@ test('dropping an off-page pick on a lower result removes it', () => {
 test('a resize preserves the field but a reload invalidates it', () => {
   t.loadAll();
   const old = t.find(SEARCH_FIELD);
-  t.g.onObjectNumberTyped(t.find('dz:draft:count'), 'White', 3);
+  t.g.onObjectNumberTyped(t.find('dz:draft:options'), 'White', 3);
   t.s.flush();
   expect(old.getGUID()).toBe(t.find(SEARCH_FIELD).getGUID());
   expect(t.state().count).toBe(3);

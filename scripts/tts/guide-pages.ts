@@ -6,7 +6,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Pick a ruleset',
-        body: 'Flip a ruleset token to start. Its books open on the right. Turn Seats to change the player count. Turn the map to change skins. Hold Alt over it to zoom in.',
+        body: 'Flip a ruleset token to start. Open Options to change seats, faction sheets or the map skin. Click the map preview to zoom in.',
       },
       {
         title: 'Find a faction',

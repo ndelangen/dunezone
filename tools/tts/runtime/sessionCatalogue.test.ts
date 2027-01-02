@@ -54,14 +54,12 @@ test('a borrowed map supplies the selected skin only when the main ruleset has n
   boardChoice(state, skin.id);
   expect(state.board).toBe(asset);
   expect(state.skin).toBe(skin);
-  expect(state.skinIndex).toBe(1);
 
   const other = { ...asset, id: 'other' };
   state.rules = { ruleset, factions: rows, slots: [], board: { asset: other } };
   boardChoice(state, skin.id);
   expect(state.board).toBe(other);
   expect(state.skin).toBeUndefined();
-  expect(state.skinIndex).toBe(0);
 });
 
 test('a Classic save stays untextured even when the board offers skins', () => {
@@ -69,20 +67,18 @@ test('a Classic save stays untextured even when the board offers skins', () => {
   boardChoice(state);
   expect(state.skin).toBeUndefined();
   expect(state.skins).toEqual([skin]);
-  expect(state.skinIndex).toBe(0);
 });
 
 test('legacy publications match each other and warn once when a new board replaces them', () => {
   const warn = vi.fn();
   vi.stubGlobal('printToAll', warn);
-  const state: SetupState = { skin, skins: [skin], skinIndex: 1 };
+  const state: SetupState = { skin, skins: [skin] };
   checkSkins(state, {});
   expect(state.skin).toBe(skin);
   expect(warn).not.toHaveBeenCalled();
   checkSkins(state, { skinFingerprint: 'changed' });
   checkSkins(state, { skinFingerprint: 'changed' });
   expect(state.skin).toBeUndefined();
-  expect(state.skinIndex).toBe(0);
   expect(state.skins).toEqual([]);
   expect(warn).toHaveBeenCalledExactlyOnceWith('The skin may not fit this board. Using Classic.');
 });

@@ -35,17 +35,23 @@ appear. You only need to choose once.
 1. The welcome table shows rulesets ready to play. Anyone at the table can
    open **Options**. **Show all rulesets** includes those that need a map or decks.
    **Show faction sheets** opens a private sheet at each seat after trades.
-   Changes take effect for everyone as soon as you click. Turn a square token to lay out all its
+   Everyone sees the same choices. **Confirm** applies them for the whole
+   table. **Cancel** discards them. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
    such as <https://dune.zone/rulesets/kiss> in chat.
-2. The table starts with six seats. Turn **Seats** at the top left or
-   type a number from 2 to 16. Reducing the count removes empty seats first.
-   Players keep their colors and hands.
-3. Turn the miniature map to try each skin. Hold **Alt** over it for a closer look.
-   If a map, Spice deck or Treachery deck is missing, turn the symbol at the
-   top right to borrow it from another ruleset. If that ruleset fails to load,
-   press **F** on the symbol to retry or **Q** or **E** to try another.
+2. Open **Options** on either the ruleset picker or the draft to change the number
+   of seats. The table starts with six. During the draft you can also point at
+   **Options** and type a number from 2 to 16 or press **Q** or **E**.
+   The table removes empty seats first. Players keep their colors and hands.
+3. Choose a map skin in **Options** during the draft.
+   Click the map preview for a closer look. To try a published Dune Zone skin,
+   use the map skin arrows to select **Custom**, paste its link and click
+   **Load**. Everyone can see the preview before you confirm. During play,
+   click the **i** beside the spice bank to change the map skin or toggle
+   faction sheets. If a map, Spice deck or Treachery deck is missing,
+   use the arrows in **Options** to borrow it from another
+   ruleset. If that ruleset fails to load, click **Retry** or choose another.
 4. The draft starts empty. Click or flip a crest to add it to the top row or remove it.
    You can also drag a crest up to add it or down to remove it.
    Your picks stay on top while you browse or search.

@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
-import { clickControl } from './controls';
 import type { Data } from './fakeTable';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
+import { chooseSetupOption, openSetupOptions } from './setupOptions';
 
 let s: TestSession;
 let data: Data;
@@ -62,7 +62,6 @@ describe('catalogue startup', () => {
   const CATALOGUE = 'https://dune.zone/api/tts/v1/catalogue.json';
   const RETRY = 'dz:welcome:coin:0';
   const OPTIONS = 'dz:welcome:options';
-  const SHEETS = 'dz:welcome:sheets';
   let requests: [string, Data, (request: Data) => void][];
 
   beforeEach(() => {
@@ -286,8 +285,10 @@ describe('catalogue startup', () => {
       expect(book.getLock()).toBe(false);
       expect(book.interactable).toBe(true);
     }
-    clickControl(s, OPTIONS, 'Red');
-    expect(s.find(SHEETS).interactable).toBe(true);
+    openSetupOptions(s, 'welcome', 'Red');
+    chooseSetupOption(s, 'sheets', 'Red');
+    chooseSetupOption(s, 'confirm', 'Red');
+    expect(s.state().showFactionSheets).toBe(false);
   });
 
   test.each(['', JSON.stringify({ stage: 'draft', rule: 'missing', showFactionSheets: true })])(
@@ -297,8 +298,9 @@ describe('catalogue startup', () => {
       s.flush(2);
       data.catalogue.rulesets[0].ready = false;
       complete();
-      clickControl(s, OPTIONS, 'Red');
-      clickControl(s, SHEETS, 'Red');
+      openSetupOptions(s, 'welcome', 'Red');
+      chooseSetupOption(s, 'sheets', 'Red');
+      chooseSetupOption(s, 'confirm', 'Red');
       expect(s.state().showFactionSheets).toBe(false);
       s.flip(s.find(RETRY));
       s.flush(2);
@@ -314,15 +316,20 @@ describe('catalogue startup', () => {
     data.catalogue.rulesets[0].ready = false;
     s.load(JSON.stringify(saved));
     complete();
-    clickControl(s, OPTIONS, 'Red');
-    clickControl(s, 'dz:welcome:scope', 'Red');
+    const options = openSetupOptions(s, 'welcome', 'Red');
+    expect(options.querySelector('[id^="setupOption_more_"]')).toBeNull();
+    expect(options.querySelector('[id^="setupOption_fewer_"]')).toBeNull();
+    chooseSetupOption(s, 'scope', 'Red');
+    expect(s.state()).toEqual(saved);
+    chooseSetupOption(s, 'confirm', 'Red');
     expect(s.state()).toEqual({ ...saved, allRulesets: true });
 
     s.load(s.save());
     complete();
     expectBook(1);
-    clickControl(s, OPTIONS);
-    clickControl(s, 'dz:welcome:scope');
+    openSetupOptions(s, 'welcome');
+    chooseSetupOption(s, 'scope');
+    chooseSetupOption(s, 'confirm');
     expect(s.state()).toEqual(saved);
   });
 
@@ -540,7 +547,9 @@ describe('setup progress', () => {
   test('a late page cannot reopen a discarded draft', () => {
     const [finish, page] = splitRuleset();
     s.game.onChat('!find Jade', s.game.Player.Red);
-    s.flip(s.find('dz:draft:rule'));
+    openSetupOptions(s, 'draft');
+    chooseSetupOption(s, 'rulesets');
+    chooseSetupOption(s, 'confirm');
     finish(page);
     s.flush();
     expect(s.state().stage).toBe('welcome');

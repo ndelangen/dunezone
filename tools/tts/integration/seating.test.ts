@@ -233,7 +233,7 @@ describe('the starting seats', () => {
     expect(game.Hands.getHands()).toHaveLength(6);
     const hands = Object.fromEntries(['Green', 'Teal'].map((color) => [color, hand(color)!.getGUID()]));
     s.rotate(s.find('KISS'), 0, true, 'Green');
-    game.onObjectNumberTyped(s.find('dz:draft:count'), 'Teal', 2);
+    game.onObjectNumberTyped(s.find('dz:draft:options'), 'Teal', 2);
     s.flush();
     expect(seats()).toEqual(['Green', 'Teal']);
     for (const [color, guid] of Object.entries(hands)) {
@@ -282,11 +282,11 @@ test.each(['Q', 'type'])('turning or typing two (%s) keeps Green and Blue and th
   const hands = Object.fromEntries(['Green', 'Blue'].map((color) => [color, hand(color)!.getGUID()]));
   if (action === 'Q') {
     for (const count of [4, 3, 2]) {
-      s.turn(s.find('dz:draft:count'), -15, 'Blue');
+      s.turn(s.find('dz:draft:options'), -15, 'Blue');
       expect(state().count).toBe(count);
     }
   } else {
-    game.onObjectNumberTyped(s.find('dz:draft:count'), 'Green', 2);
+    game.onObjectNumberTyped(s.find('dz:draft:options'), 'Green', 2);
     s.flush();
   }
   expect(seats()).toEqual(['Green', 'Blue']);
@@ -295,7 +295,7 @@ test.each(['Q', 'type'])('turning or typing two (%s) keeps Green and Blue and th
     expect(game.Player[color].seated).toBe(true);
     expect(hand(color)!.getGUID()).toBe(guid);
   }
-  s.turn(s.find('dz:draft:count'), 15, 'Blue');
+  s.turn(s.find('dz:draft:options'), 15, 'Blue');
   const after = seats();
   expect(after.slice(0, 2)).toEqual(['Green', 'Blue']);
   expect(new Set(after).size).toBe(3);
@@ -309,11 +309,11 @@ test('too few seats for the players and the cards leaves the draft intact', () =
   const card = s.spawnObjectData({ data: { Name: 'CardCustom', Transform: {} } }) as FakeObject;
   hand('Orange')!.cards = [card];
   const before = state();
-  game.onObjectNumberTyped(s.find('dz:draft:count'), 'Blue', 2);
+  game.onObjectNumberTyped(s.find('dz:draft:options'), 'Blue', 2);
   s.flush();
   expect(state()).toEqual(before);
   expect(game.Hands.getHands()).toHaveLength(5);
-  game.onObjectNumberTyped(s.find('dz:draft:count'), 'Blue', 3);
+  game.onObjectNumberTyped(s.find('dz:draft:options'), 'Blue', 3);
   s.flush();
   expect(seats()).toEqual(['Orange', 'Green', 'Blue']);
   expect(hand('Orange')!.cards![0].getGUID()).toBe(card.getGUID());

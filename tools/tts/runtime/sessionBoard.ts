@@ -1,20 +1,27 @@
 import type { ActiveDraft, Get, Sample, SetupSession, SetupState } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
+import { selectSkinLink, validSavedLink } from './skinLink';
+import type { SavedSkinLink } from './skinLink';
+import type { Skin } from './terrain';
 
-export function boardChoice(state: SetupState, skinId?: string) {
+export function boardChoice(state: SetupState, skinId?: string, custom = state.customSkin) {
   const source = state.rules?.board ?? state.supplement?.board;
   state.board = source?.asset;
   state.skinFingerprint = source?.skinFingerprint;
   state.skins = source?.skins ?? [];
   state.skin = undefined;
-  state.skinIndex = 0;
-  for (let i = 0; i < state.skins.length; i++) {
-    const skin = state.skins[i];
-    if (skin.id === skinId) {
-      state.skin = skin;
-      state.skinIndex = i + 1;
+  state.customSkin = undefined;
+  if (validSavedLink(custom) && custom.skin.id === skinId) {
+    const saved: SavedSkinLink = { skin: custom.skin, slug: custom.slug, skinFingerprint: custom.skinFingerprint };
+    if (!source && state.failedExtra?.restore) {
+      state.customSkin = saved;
+      return;
+    }
+    if (selectSkinLink(state, saved)) {
+      return;
     }
   }
+  state.skin = state.skins.find((skin) => skin.id === skinId);
 }
 
 /*
@@ -30,14 +37,30 @@ export function checkSkins(state: SetupState, map: { skinFingerprint?: string })
   }
   state.skins = [];
   state.skin = undefined;
-  state.skinIndex = 0;
+  state.customSkin = undefined;
+}
+
+// Each request updates only its originating sample. Dropping a failed entry allows a later retry.
+export function loadSkinPreview(pieces: Pick<SessionModules['kit']['pieces'], 'skin'>, sample: Sample, skin?: Skin) {
+  if (!skin || sample.ready.has(skin)) {
+    return;
+  }
+  const url = pieces.skin(skin);
+  sample.ready.set(skin, false);
+  WebRequest.head(url, (request) => {
+    if (!request.is_error && request.response_code === 200) {
+      sample.ready.set(skin, url);
+    } else {
+      sample.ready.delete(skin);
+    }
+  });
 }
 
 /*
  * A preview never blocks the deal.
  * Begin checks the board and skin again.
  */
-export function createBoardPreview({ draft, kit }: SessionModules, session: SetupSession, get: Get) {
+export function createBoardPreview({ kit }: SessionModules, session: SetupSession, get: Get) {
   function loadModel(state: ActiveDraft, sample: Sample) {
     if (sample.model) {
       checkSkins(state, sample.model);
@@ -48,7 +71,7 @@ export function createBoardPreview({ draft, kit }: SessionModules, session: Setu
     }
     const board = sample.source;
     sample.loading = true;
-    get<NonNullable<Sample['model']>>('boards/' + board.slug, (data) => {
+    get<{ id: string; front?: string; skinFingerprint?: string }>('boards/' + board.slug, (data) => {
       sample.loading = undefined;
       if (state !== session.state || state.stage !== 'draft' || state.preview !== sample) {
         return;
@@ -57,31 +80,7 @@ export function createBoardPreview({ draft, kit }: SessionModules, session: Setu
         return;
       }
       checkSkins(state, data);
-      sample.model = data;
-      draft.skin(state);
-    });
-  }
-
-  function loadSkin(state: ActiveDraft, sample: Sample) {
-    const skin = state.skin;
-    if (!skin || sample.ready.has(skin)) {
-      return;
-    }
-    /*
-     * False means pending.
-     * Removing a failed request allows a retry on reselection.
-     */
-    sample.ready.set(skin, false);
-    WebRequest.head(kit.pieces.skin(skin), (request) => {
-      if (session.state !== state || state.preview !== sample) {
-        return;
-      }
-      if (!request.is_error && request.response_code === 200) {
-        sample.ready.set(skin, true);
-      } else {
-        sample.ready.delete(skin);
-      }
-      draft.skin(state);
+      sample.model = { skinFingerprint: data.skinFingerprint, image: kit.pieces.boardPreview(data.front) };
     });
   }
 
@@ -90,13 +89,11 @@ export function createBoardPreview({ draft, kit }: SessionModules, session: Setu
     const board = state.board;
     if (!board) {
       state.preview = undefined;
-      draft.skin(state);
       return;
     }
     const sample: Sample = state.preview?.source === board ? state.preview : { source: board, ready: new LuaMap() };
     state.preview = sample;
     loadModel(state, sample);
-    loadSkin(state, sample);
-    draft.skin(state);
+    loadSkinPreview(kit.pieces, sample, state.skin);
   };
 }

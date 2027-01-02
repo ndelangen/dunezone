@@ -55,6 +55,32 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2027-01-02',
+    title: 'Shared setup options in Tabletop Simulator',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'Players can preview changes to seats, faction sheets and map skins together before anyone clicks Confirm.',
+      },
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'If you disconnect and rejoin the same Tabletop Simulator game, you get your seat back automatically if it is free.',
+      },
+      {
+        kind: 'new',
+        area: 'Tools',
+        text: 'Paste a Dune Zone skin link in Options to try it on the map during the draft or in play.',
+      },
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'In Tabletop Simulator, rulesets and crests move into place as they load, and the draft opens sooner.',
+      },
+    ],
+  },
+  {
     date: '2027-01-01',
     title: 'Video channels, players and new TTS colors',
     changes: [

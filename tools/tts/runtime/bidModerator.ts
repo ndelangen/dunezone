@@ -1,8 +1,9 @@
 import type { BidPlay } from './bidHistory';
 import type { BidJournal, BidOption, JournalPlay } from './bidJournal';
-import { finish, frame, heading } from './bidPanel';
+import { frame } from './bidPanel';
 import type { BidTable, Round } from './bidRound';
 import { receipt } from './bidSettlement';
+import { modal, modalHeader, modalRule } from './modal';
 
 type BidSettings = BidTable['auction'];
 type CurrentBid = Partial<Round>;
@@ -67,11 +68,11 @@ function hint({ standalone, count, fewer }: BidSettings) {
 }
 
 function panel(color: PlayerColor, auction: BidSettings, controls: Control[][], duration: number, serial: number) {
-  const offset = auction.standalone ? 54 : 0;
-  const height = 308 - offset + (controls.length > 0 ? 46 + controls.length * 50 : 0);
+  const offset = auction.standalone ? 52 : 0;
+  const height = 286 - offset + (controls.length > 0 ? 46 + controls.length * 50 : 0);
   const top = height / 2;
   const id = `bidOptions_${color}`;
-  const xml = frame(id, color, 572, height);
+  const xml = [modalHeader(516, top, 'Bidding options')];
   const actions: Record<string, BidOption> = {};
 
   function text(
@@ -80,7 +81,7 @@ function panel(color: PlayerColor, auction: BidSettings, controls: Control[][], 
     width: number,
     size: number,
     value: string,
-    ink = '#F6CF8D',
+    ink = modal.ink,
     align = 'MiddleCenter'
   ) {
     xml.push(`            <Text position="${x} ${top - y} 0" width="${width}" height="36" fontSize="${size}" alignment="${align}"
@@ -90,39 +91,37 @@ function panel(color: PlayerColor, auction: BidSettings, controls: Control[][], 
   function button(x: number, y: number, width: number, label: string, command: BidOption, selected?: boolean) {
     const key = `bidOption${serial}_${command}`;
     actions[key] = command;
-    let colors = selected ? '#E0B97B|#F0CB8A|#C9A063|#DCB475' : '#403529|#765536|#322720|#332923';
-    if (command === 'dismiss') {
-      colors = '#191716|#403529|#322720|#332923';
-    }
-    xml.push(`            <Button id="${key}" onClick="bidChoice" position="${x} ${top - y} 0" width="${width}" height="42"
-                colors="${colors}" textColor="${selected ? '#211C18' : '#FFE9BE'}" fontSize="18">${label}</Button>
+    const close = command === 'dismiss';
+    const colors = close ? modal.accent : selected ? modal.selected : modal.grey;
+    xml.push(`            <Button id="${key}" onClick="bidChoice" position="${x} ${top - y} 0" width="${width}" height="36"
+                colors="${colors}" textColor="${close ? modal.background : modal.ink}" fontSize="17">${label}</Button>
 `);
   }
 
-  heading(xml, 572, top - 42, 'Bidding options', 26);
-  text(-196, 94, 124, 19, 'Bid timer', undefined, 'MiddleLeft');
-  button(-30, 94, 184, `${duration} seconds`, 'timed', !auction.untimed);
-  button(164, 94, 184, 'Unlimited', 'untimed', auction.untimed);
+  text(-196, 86, 124, 18, 'Bid timer', undefined, 'MiddleLeft');
+  button(-30, 86, 184, `${duration} seconds`, 'timed', !auction.untimed);
+  button(164, 86, 184, 'Unlimited', 'untimed', auction.untimed);
   if (!auction.standalone) {
-    text(-196, 148, 124, 19, 'Deal', undefined, 'MiddleLeft');
-    button(-62, 148, 120, 'Auto', 'auto', auction.count === undefined && !auction.fewer);
-    button(67, 148, 120, 'One fewer', 'fewer', auction.fewer);
-    button(196, 148, 120, 'Manual', 'manual', auction.count === 0);
+    text(-196, 138, 124, 18, 'Deal', undefined, 'MiddleLeft');
+    button(-62, 138, 120, 'Auto', 'auto', auction.count === undefined && !auction.fewer);
+    button(67, 138, 120, 'One fewer', 'fewer', auction.fewer);
+    button(196, 138, 120, 'Manual', 'manual', auction.count === 0);
   }
-  text(0, 198 - offset, 528, 17, hint(auction), '#D9C6AA');
+  text(0, 181 - offset, 516, 16, hint(auction), modal.muted);
   if (controls.length > 0) {
-    heading(xml, 572, top - 244 + offset, 'Current lot', 21);
+    text(0, 223 - offset, 516, 20, 'Current lot', modal.gold);
   }
   for (let i = 0; i < controls.length; i++) {
     const row = controls[i];
     const pitch = 528 / row.length;
     for (let j = 0; j < row.length; j++) {
       const [label, command] = row[j];
-      button((j - (row.length - 1) / 2) * pitch, 242 - offset + (i + 1) * 50, pitch - 10, label, command);
+      button((j - (row.length - 1) / 2) * pitch, 268 - offset + i * 50, pitch - 10, label, command);
     }
   }
-  button(0, height - 46, 154, 'Close', 'dismiss');
-  return { id, xml: finish(xml), actions };
+  xml.push(modalRule(516, 66 - top));
+  button(199, height - 32, 118, 'Close', 'dismiss');
+  return { id, xml: frame(id, color, 572, height, xml.join('')), actions };
 }
 
 /* Timeouts, payments and hand changes can advance the lot behind the panel. */

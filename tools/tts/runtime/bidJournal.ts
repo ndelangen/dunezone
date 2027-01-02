@@ -1,5 +1,6 @@
 import type { Auction, Bid, BidEvent, BidPlay } from './bidHistory';
-import { finish, frame, xmlLabel } from './bidPanel';
+import { frame } from './bidPanel';
+import { modal, modalHeader, modalRule, xmlLabel } from './modal';
 import * as prompt from './prompt';
 
 export type JournalPlay = BidPlay & { bidder?: Bid };
@@ -52,13 +53,13 @@ function appendLot(rows: Row[], lot: Lot, names: Names) {
   let peek = 0;
   function peeksAfter(count: number) {
     while (lot.peeks?.[peek] !== undefined && (lot.peekAfter?.[peek] ?? 0) <= count) {
-      add(lot.peeks[peek], 'Peeked', '#C5B8A0');
+      add(lot.peeks[peek], 'Peeked', modal.muted);
       peek++;
     }
   }
 
   if (lot.opener !== undefined) {
-    add(lot.opener, 'Opened', '#F6CF8D');
+    add(lot.opener, 'Opened', modal.gold);
   }
   peeksAfter(0);
   for (let i = 0; i < lot.events.length; i++) {
@@ -67,7 +68,7 @@ function appendLot(rows: Row[], lot: Lot, names: Names) {
     peeksAfter(i + 1);
   }
   if (lot.winner !== undefined) {
-    add(lot.winner, `Won for ${lot.amount}`, '#F6CF8D');
+    add(lot.winner, `Won for ${lot.amount}`, modal.gold);
   } else if (lot.unsold) {
     add(undefined, 'No sale');
   }
@@ -113,35 +114,32 @@ function history(play: JournalPlay) {
 function panel(color: PlayerColor, view: Viewer, { rows, summary }: ReturnType<typeof history>) {
   const last = Math.min(view.last ?? rows.length, rows.length);
   const first = Math.max(0, last - pageSize);
-  const xml = frame(`bidJournal_${color}`, color, 458, 484, true);
-  xml.push(`        <Panel position="0 157 0" width="402" height="1" color="#9B7849" />
-        <Panel position="0 -166 0" width="402" height="1" color="#9B7849" />
-`);
+  const xml = [modalHeader(210, 242, 'Bid history'), modalRule(402, 157), modalRule(402, -166)];
 
-  function text(x: number, y: number, w: number, size: number, value: string, ink = '#FFF0D3', align = 'MiddleLeft') {
+  function text(x: number, y: number, w: number, size: number, value: string, ink = modal.ink, align = 'MiddleLeft') {
     xml.push(`        <Text position="${x} ${y} 0" width="${w}" height="32" fontSize="${size}" color="${ink}" alignment="${align}"
             resizeTextForBestFit="true" resizeTextMinSize="10" resizeTextMaxSize="${size}" raycastTarget="false">${value}</Text>
 `);
   }
   function button(action: string, label: string, x: number, y: number) {
-    xml.push(`        <Button id="journal_${color}_${action}" onClick="bidHistory" position="${x} ${y} 0" width="90" height="34"
-            colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="17">${label}</Button>
+    const close = action === 'close';
+    xml.push(`        <Button id="journal_${color}_${action}" onClick="bidHistory" position="${x} ${y} 0" width="90" height="36"
+            colors="${close ? modal.accent : modal.grey}" textColor="${close ? modal.background : modal.ink}" fontSize="17">${label}</Button>
 `);
   }
   function line(y: number, lot: string, faction: string, action: string, ink?: string, heading?: boolean) {
-    text(-178, y, 42, 16, lot, '#C5B8A0', 'MiddleCenter');
+    text(-178, y, 42, 16, lot, modal.muted, 'MiddleCenter');
     text(-47, y, 188, 17, faction, heading ? ink : undefined);
     text(126, y, 144, 17, action, ink, 'MiddleRight');
   }
 
-  text(-74, 202, 254, 24, 'Bid history', '#F6CF8D');
-  button('close', 'Close', 156, 200);
-  text(0, 174, 402, 16, summary);
-  line(137, 'Lot', 'Faction', 'Action', '#C5B8A0', true);
+  button('close', 'Close', 156, 207);
+  text(0, 175, 402, 16, summary, modal.muted, 'MiddleCenter');
+  line(137, 'Lot', 'Faction', 'Action', modal.muted, true);
   for (let i = first; i < last; i++) {
     const y = 105 - 31 * (i - first);
     if ((i - first) % 2 === 0) {
-      xml.push(`<Panel position="0 ${y} 0" width="402" height="31" color="#181512" />`);
+      xml.push(`<Panel position="0 ${y} 0" width="402" height="31" color="#FFFFFF09" raycastTarget="false"/>`);
     }
     const row = rows[i];
     line(y, String(row.lot), row.faction, row.action, row.ink);
@@ -155,9 +153,9 @@ function panel(color: PlayerColor, view: Viewer, { rows, summary }: ReturnType<t
     button('newer', 'Newer', 156, -196);
   }
   if (last > 0) {
-    text(0, -196, 194, 16, `${first + 1} - ${last} of ${rows.length}`, '#DDC9A9', 'MiddleCenter');
+    text(0, -196, 194, 16, `${first + 1} - ${last} of ${rows.length}`, modal.muted, 'MiddleCenter');
   }
-  return finish(xml);
+  return frame(`bidJournal_${color}`, color, 458, 484, xml.join(''), true);
 }
 
 type Panels = Record<string, string>;

@@ -6,16 +6,14 @@ import * as motion from './motion';
 import { position } from './stationModel';
 import type { Unplaced } from './stationModel';
 import type { createTableKit } from './tableKit';
-import type { Skin } from './terrain';
 import { vector } from './vector';
 
 export type Kit = Pick<
   ReturnType<typeof createTableKit>,
-  'pieces' | 'table' | 'seats' | 'rack' | 'medal' | 'flat' | 'terrain' | 'sheets' | 'lettering'
+  'pieces' | 'table' | 'seats' | 'rack' | 'medal' | 'flat' | 'sheets' | 'lettering'
 >;
 export type Layout = ReturnType<typeof createDraftLayout>;
 export type Random = (this: void, count: number) => number;
-export type Model = Parameters<Kit['terrain']['sample']>[0];
 type CrestData = Parameters<Kit['rack']['take']>[1];
 type Origin = { p: VectorTuple; radius: number; dealt?: boolean };
 type Draw = {
@@ -28,8 +26,6 @@ export type Draft = Selection & {
   busy?: boolean | object;
   supplement?: Source;
   board?: object;
-  skin?: Skin;
-  preview?: { source: object; model?: Model; ready: ReadonlyLuaMap<Skin, boolean> };
   borrowDecks?: boolean;
   failedDecks?: Record<string, boolean>;
   failedExtra?: object;
@@ -51,8 +47,6 @@ export type Item = {
   small?: boolean;
   diameter?: number;
   press?: { color: PlayerColor; x: number; z: number; at: number };
-  model?: Model;
-  skin?: Skin;
 };
 export type Table = ReturnType<typeof createDraftTable>;
 export const brass = '#CEAF72';
@@ -64,7 +58,6 @@ export function held(item: Item) {
 
 export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: Random) {
   const objects: Record<string, Item> = {};
-  const samples: Item[] = [];
   let active: Draft | undefined;
 
   function locate(object?: GObject) {
@@ -253,7 +246,6 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
     for (const key of Object.keys(objects)) {
       delete objects[key];
     }
-    samples.length = 0;
     rack.clear();
     sheets.clear();
     for (const object of getObjects()) {
@@ -273,7 +265,6 @@ export function createDraftTable({ pieces, rack, sheets, seats }: Kit, random: R
     landed: () => !Object.values(objects).some((item) => item.arriving && !item.object.isDestroyed()),
     held: () => Object.values(objects).some((item) => !item.parked && held(item)),
     objects,
-    samples,
     locate,
     home,
     remove,

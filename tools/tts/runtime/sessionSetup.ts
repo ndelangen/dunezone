@@ -1,17 +1,10 @@
 import { seatColors } from '../seatColors';
 import { boardChoice, checkSkins, createBoardPreview } from './sessionBoard';
 import { indexFor, restorePicks } from './sessionCatalogue';
-import type {
-  ActiveDraft,
-  Catalogue,
-  Get,
-  Rules,
-  SavedSetup,
-  SetupSession,
-  SetupState,
-  Source,
-} from './sessionCatalogue';
+import type { ActiveDraft, Catalogue, Get, Rules, SavedSetup, SetupState, Source } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
+import type { Session } from './sessionSave';
+import { createSetupOptions } from './setupOptions';
 import type { Draw } from './swappingBoard';
 import type { SwapState } from './swappingOffers';
 import { vector } from './vector';
@@ -26,21 +19,21 @@ type Actions = {
   get: Get;
 };
 
-const borrowRetry = 'Source unavailable. Flip to retry or turn to choose another.';
+const borrowRetry = 'Source unavailable. Open Options to retry or choose another.';
 
 /*
- * Only rotating controls call cycle.
- * Flipping a failed source sends step zero to retry.
+ * A step of zero retries the failed source.
  */
 function cycle(current: number, step: number | undefined, count: number) {
   return (current + step! + count) % count;
 }
 
-export function createSessionSetup(modules: SessionModules, session: SetupSession, actions: Actions) {
+export function createSessionSetup(modules: SessionModules, session: Session, actions: Actions) {
   const { welcome, draft, swapping, rulebooks, setupProgress, kit } = modules;
   const { table, seating } = kit;
   const { fail, protect, message, get, build } = actions;
   const preview = createBoardPreview(modules, session, get);
+  const options = createSetupOptions(modules, session, { turn, resize, protect, get });
 
   function frameSetup(stage: NonNullable<SetupState['stage']>, gathering?: boolean) {
     rulebooks.start(stage, session.state.library, undefined, get);
@@ -87,7 +80,9 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       return;
     }
     setSeats(count, false, kept);
-    draft.show(session.state as ActiveDraft);
+    if (session.state.stage === 'draft') {
+      draft.show(session.state as ActiveDraft);
+    }
   }
 
   function restoreSwap(state: SetupState, saved?: SavedSetup) {
@@ -122,12 +117,12 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     if (session.state.failedExtra) {
       message(borrowRetry);
     } else if (saved?.extra && !session.state.supplement) {
-      message('The extra ruleset is unavailable. Turn the top right symbol to choose another.');
+      message('The extra ruleset is unavailable. Open Options to choose another.');
     } else if (saved?.stage === 'swap') {
       message(
         session.state.board
           ? 'A faction changed. Check the pool and deal again.'
-          : 'The board is unavailable. Flip Rulesets to choose another.'
+          : 'The board is unavailable. Open Options to change rulesets.'
       );
     }
   }
@@ -182,20 +177,20 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
   }
 
   function showBoard(state: SetupState, selected?: string, supplement?: boolean, saved?: SavedSetup) {
-    boardChoice(state, selected);
+    boardChoice(state, selected, saved?.customSkin);
     /*
      * A saved Classic board has no skin ID.
      * Only a new table gets the first skin.
      */
     if (!saved && !supplement && state.skins?.[0]) {
       state.skin = state.skins[0];
-      state.skinIndex = 1;
     }
     state.busy = false;
     if (supplement && !saved) {
       setupProgress.clear();
       draft.show(state as ActiveDraft);
       preview();
+      options.open();
       return;
     }
     welcome.clear();
@@ -230,6 +225,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     if (opening.stage === 'welcome') {
       rulebooks.closePreview();
     }
+    options.close();
     opening.busy = true;
     setupProgress.stage(supplement ? 'Loading borrowed pieces' : 'Loading factions');
     if (opening.stage === 'welcome') {
@@ -258,6 +254,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
           state.failedExtra = { index, restore };
           if (!saved) {
             fail(borrowRetry);
+            options.open();
             return;
           }
         } else if (supplement) {
@@ -293,6 +290,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       showFactionSheets: settings?.showFactionSheets ?? !saved,
       allRulesets: settings?.allRulesets || undefined,
     };
+    options.close();
     session.state = opening;
     welcome.create(opening);
     frameSetup('welcome');
@@ -354,13 +352,14 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
 
   function startSwap(active: ActiveDraft) {
     if (!active.board) {
-      fail('Turn the top right symbol to borrow a map.');
+      fail('Open Options to borrow a map.');
       return;
     }
     const draw = draft.deal(active);
     if (!draw) {
       return;
     }
+    options.close();
     active.stage = 'swap';
     frameSetup('swap', true);
     /* Swapping calls claim only after it has set the crest notes and tint. */
@@ -381,11 +380,16 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     boardChoice(active, active.skin?.id);
     preview();
     draft.show(active);
+    options.open();
   }
 
   function turn(key?: string | number, step?: number) {
     const state = session.state;
     if (key === undefined || state.busy) {
+      return;
+    }
+    if (key === 'count') {
+      resize(2 + cycle(session.seats.length - 2, step, seatColors.length - 1));
       return;
     }
     if (state.stage === 'welcome') {
@@ -423,23 +427,9 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       turnSupply(active, step);
       return;
     }
-    if (key === 'count') {
-      resize(2 + cycle(session.seats.length - 2, step, seatColors.length - 1));
-      return;
-    }
-    if (key === 'skin') {
-      if (active.skins.length === 0) {
-        draft.message('This ruleset offers only the classic board.');
-        return;
-      }
-      active.skinIndex = cycle(active.skinIndex, step, active.skins.length + 1);
-      active.skin = active.skins[active.skinIndex - 1];
-      preview();
-      return;
-    }
     active.page = cycle(active.page - 1, step, active.pages.length) + 1;
     draft.show(active, undefined, step);
   }
 
-  return { setSeats, resize, turn, rules, indexFor, checkSkins, refresh };
+  return { options, setSeats, resize, turn, rules, indexFor, checkSkins, refresh };
 }

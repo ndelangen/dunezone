@@ -1,5 +1,6 @@
 import { BATTLE_DIALING } from '../../../src/shared/rulesets/battleDialingModes';
 import { isFileDigest } from '../../../src/shared/tableFilePath';
+import { validSkinLookup } from './skinLink';
 
 type Row = Record<string, unknown>;
 
@@ -140,6 +141,9 @@ function validRules(value: Row, supplement: boolean) {
  * Subsequent pages contain artwork only.
  */
 export function validSetupResponse(path: string, value: Row, supplement = false) {
+  if (path.startsWith('custom-skins/')) {
+    return validSkinLookup(value);
+  }
   if (path === 'catalogue') {
     return readList(value, 'rulesets', rule, 1) && readList(value, 'phases', phase);
   }

@@ -10,6 +10,7 @@ import { createSessionGestures } from './sessionGestures';
 import type { SessionModules } from './sessionModules';
 import { createSessionObjects } from './sessionObjects';
 import { createSetupEvents, swapping } from './sessionSetupEvents';
+import type { createSetupOptions } from './setupOptions';
 import type { SwapState } from './swappingOffers';
 import type { Play as TankPlay } from './tankPieces';
 import type { WelcomeState } from './welcomeLayout';
@@ -40,6 +41,7 @@ export type EventState = WelcomeState & {
 };
 export type EventSession = { state: EventState; seats: PlayerSeatColor[] };
 export type EventActions = {
+  options: ReturnType<typeof createSetupOptions>;
   get: FetchBooks;
   protect: (this: void, callback: (this: void) => void) => void;
   turn: (this: void, key: string | number, step?: number) => void;
@@ -150,6 +152,12 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     }
   }
 
+  function setupOption(player: Player, button: string, id: string) {
+    if (clicked(button)) {
+      actions.options.choose(player, id);
+    }
+  }
+
   function bidChoice(player: Player, button: string, id: string) {
     const { play } = session.state;
     if (!play || !clicked(button)) {
@@ -211,6 +219,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
 
   function onUpdate() {
     setupProgress.tick();
+    actions.options.tick();
     if (session.state.stage === 'welcome') {
       modules.welcome.tick();
     }
@@ -252,6 +261,9 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     onPlayerConnect,
     onPlayerChangeColor,
     onPlayerDisconnect,
+    setupOption,
+    setupSkinInput: actions.options.input,
+    submitSkinLink: actions.options.submit,
     bidChoice,
     bidHistory,
     lockBattlePlan,
@@ -265,7 +277,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     onChat: setup.onChat,
     onObjectStateChange: setup.onObjectStateChange,
     ...createSessionObjects(modules, session, setup),
-    ...createSessionGestures(modules, session, setup),
+    ...createSessionGestures(modules, session, setup, () => actions.protect(actions.options.open)),
   };
   return events satisfies Required<
     Pick<

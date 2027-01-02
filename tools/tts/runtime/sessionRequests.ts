@@ -105,7 +105,10 @@ export function createPageReader(
         return;
       }
       first ??= value as Page & T;
-      files.include(value.files);
+      // Play saves every registered file. Keep a custom preview private to Options until Confirm succeeds.
+      if (!path.startsWith('custom-skins/')) {
+        files.include(value.files);
+      }
       const more = nextPage(page, value.nextFilePage);
       if (more !== undefined) {
         if (page === 1 && mode === 'draft' && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {

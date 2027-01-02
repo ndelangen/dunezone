@@ -186,9 +186,20 @@ export function tableObj(count: number, collider = false) {
   return [...vertices, ...uv, ...normals.lines(), ...faces, ''].join('\n');
 }
 
+// TTS tints the white corners to match the dialog. Cover the thin border outside the printed map.
+async function mapMask(root: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 1000 1000">
+    <path fill="white" fill-rule="evenodd" d="M0 0H1000V1000H0Z M3 500a497 497 0 1 1 994 0a497 497 0 1 1 -994 0Z"/>
+  </svg>`;
+  await sharp(Buffer.from(svg))
+    .png({ palette: true, colours: 16, dither: 0, compressionLevel: 9 })
+    .toFile(join(root, 'map-mask.png'));
+}
+
 export async function generateTables(objRoot: string) {
   const root = join(objRoot, 'table');
   mkdirSync(root, { recursive: true });
+  await mapMask(root);
   /* Sample the middle of each 16-pixel swatch to keep the fine bands distinct. */
   await sharp(Buffer.from(Object.values(palette).flat()), { raw: { width: finishes.length, height: 1, channels: 3 } })
     .resize(16 * finishes.length, 16, { kernel: 'nearest' })
@@ -198,5 +209,5 @@ export async function generateTables(objRoot: string) {
     writeFileSync(join(root, `${count}.obj`), tableObj(count));
     writeFileSync(join(root, `${count}-collider.obj`), tableObj(count, true));
   }
-  return 31;
+  return 32;
 }

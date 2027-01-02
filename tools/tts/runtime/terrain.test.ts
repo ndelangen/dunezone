@@ -89,31 +89,6 @@ test('older covered saves recover both parking depths and the custom skin colour
   ]);
 });
 
-test('the preview disc uses convex colliders and reverses the printed sector axis', () => {
-  const disc = terrain([[0, 0]]).sample({
-    name: 'Basin',
-    details: [face()],
-    territories: [{ type: 'sand', x: 0, z: 0, name: 'Basin', model: 'boards/abc/basin.obj' }],
-    sectors: [
-      [
-        [0, 0],
-        [1, 1],
-      ],
-    ],
-  });
-  expect(disc.Nickname).toBe('Basin   /   Classic');
-  expect(disc.ChildObjects[0].GMNotes).toBeUndefined();
-  expect(disc.ChildObjects[0].CustomMesh).toEqual({
-    ColliderURL: '/obj/cases/collider.obj',
-    Convex: true,
-    TypeIndex: 0,
-  });
-  expect(disc.AttachedVectorLines[1].points3).toEqual([
-    { x: -0.4325, y: 0.129, z: 0.4325 },
-    { x: 0.4325, y: 0.129, z: -0.4325 },
-  ]);
-});
-
 test('the inset limits the rotated footprint, even where an ink dash has a gap', () => {
   const detail = face();
   detail.band = {

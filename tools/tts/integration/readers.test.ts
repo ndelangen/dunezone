@@ -5,6 +5,7 @@ import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
+import { chooseSetupOption } from './setupOptions';
 
 const OWN = 'dz:sheet:swap:1:own';
 const OTHER = 'dz:sheet:swap:1:other';
@@ -209,6 +210,30 @@ test('a new deal ignores a pending sheet', () => {
   s.flush();
   expectSheets();
   expect(state()).toEqual(before);
+});
+
+test('players can open and close every private sheet together from the phase track', () => {
+  play();
+  // The prediction prompt belongs to White. A guest opening Options must leave it intact.
+  expect(s.ui.xml).toContain('predictionPad');
+  clickControl(s, 'dz:phase:info', 'Red');
+  expect(s.ui.xml).toContain('predictionPad');
+  s.turn(s.find('dz:setup:coin'), 15);
+  const toggle = () => {
+    clickControl(s, 'dz:phase:info', 'Red');
+    chooseSetupOption(s, 'sheets', 'Red');
+  };
+  toggle();
+  expectSheets();
+  chooseSetupOption(s, 'confirm');
+  expectSheets([SHIELD, 'c'], [RED_SHIELD, 'b']);
+  reload(s.save());
+  toggle();
+  chooseSetupOption(s, 'cancel', 'Red');
+  expectSheets([SHIELD, 'c'], [RED_SHIELD, 'b']);
+  toggle();
+  chooseSetupOption(s, 'confirm', 'Red');
+  expectSheets();
 });
 
 test("a crest on its shield toggles only the reader's private copy", () => {

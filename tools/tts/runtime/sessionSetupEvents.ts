@@ -7,8 +7,7 @@ import type { SwapState } from './swappingOffers';
 
 const controls: Partial<Record<string, string>> = {
   'dz:welcome:options': 'options',
-  'dz:welcome:sheets': 'sheets',
-  'dz:welcome:scope': 'scope',
+  'dz:draft:options': 'options',
   'dz:draft:scope': 'scope',
   'dz:draft:start': 'start',
   'dz:draft:random': 'random',
@@ -86,6 +85,10 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
         draft.message('Set all crests down first.');
         return;
       }
+      if (key === 'options') {
+        actions.options.open();
+        return;
+      }
       if (key === 'random') {
         draft.draw(state);
         return;
@@ -95,9 +98,12 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
         return;
       }
       turn(key);
-    } else if (state.stage === 'welcome' && welcome.toggle(state, object, color)) {
-      rulebooks.start('welcome');
-      welcome.create(state, true);
+    } else if (state.stage === 'welcome' && welcome.isOptions(object) && kit.table.participating(color)) {
+      if (welcome.held()) {
+        welcome.message('Set down the tokens first.');
+        return;
+      }
+      actions.options.open();
     }
   }
 
@@ -114,7 +120,7 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
 
   function number(object: GObject, color: PlayerColor, count: number) {
     const { state } = session;
-    if (state.stage === 'draft' && object.getGMNotes() === 'dz:draft:count') {
+    if (state.stage === 'draft' && draft.isControl(object, 'options')) {
       if (!state.busy && kit.table.participating(color) && !draft.held()) {
         protect(() => resize(count));
       }

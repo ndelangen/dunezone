@@ -102,9 +102,9 @@ export function createRulebookTable() {
     draft() {
       s.flip(s.find(WELCOME));
       expect(state().stage).toBe('draft');
-      const count = s.find('dz:draft:count');
-      expect(count.getLock()).toBeFalsy();
-      expect(g.onObjectNumberTyped(count, 'White', 2)).toBeTruthy();
+      const options = s.find('dz:draft:options');
+      expect(options.getLock()).toBeFalsy();
+      expect(g.onObjectNumberTyped(options, 'White', 2)).toBeTruthy();
       s.flush();
       for (let i = 1; i <= 2; i += 1) {
         s.flip(s.find(`dz:draft:crest:${i}`));

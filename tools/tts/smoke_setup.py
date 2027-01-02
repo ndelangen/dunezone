@@ -20,13 +20,235 @@ from smoke_table import (
 
 AMBER_GOLD = "Amber / Gold"
 DRAFT_PREFIX = "dz:draft:"
+DRAFT_OPTIONS = DRAFT_PREFIX + "options"
+WELCOME_OPTIONS = "dz:welcome:options"
 WEATHER_DECKS = ("dz:supply:storm", "dz:supply:spice")
+BOARD_FRONT = "/published/boards/b/board.jpg?v=one"
+CUSTOM_SKIN = "x/skin.png?v=one"
+FINGERPRINT = "a" * 64
+PLAY_OPTIONS = "dz:phase:info"
+
+
+def setup_responses():
+    pending = responses()
+    rule = {"id": "m", "slug": "mapless", "name": "Mapless", "ready": False}
+    pending["catalogue"]["rulesets"].append(rule)
+    pending["rulesets/m"] = {"ruleset": rule, "slots": [], "factions": pending["rulesets/r"]["factions"]}
+    pending["boards/plain"]["front"] = BOARD_FRONT
+    pending["boards/plain"]["skinFingerprint"] = FINGERPRINT
+    pending["rulesets/r"]["board"]["skinFingerprint"] = FINGERPRINT
+    pending["rulesets/r"]["board"]["skins"][0]["name"] = "Café & dunes"
+    return pending
+
+
+def _options(game):
+    root = ElementTree.fromstring(f"<root>{game.stormXml or ''}</root>")
+    for node in root.iterfind('.//*[@id]'):
+        key = node.get("id")
+        if game.uiValues[key] is not None:
+            node.text = game.uiValues[key]
+        changes = game.uiAttributes[key]
+        if changes:
+            node.attrib.update(changes.items())
+    return root.find('.//Panel[@id="setupOptions"]')
+
+
+def _option_buttons(game):
+    panel = _options(game)
+    assert panel is not None
+    assert panel.get("visibility") is None
+    buttons = {}
+    generations = set()
+    for button in panel.iter("Button"):
+        key = button.get("id")
+        prefix, action, generation = key.split("_")
+        assert prefix == "setupOption" and generation.isdecimal(), key
+        assert action != "custom", key
+        assert button.get("onClick") == "setupOption", key
+        generations.add(generation)
+        if button.get("active") != "false" and button.get("interactable") != "false":
+            assert action not in buttons, key
+            buttons[action] = key
+    assert len(generations) == 1
+    return buttons
+
+
+def _choose_option(game, action, color="White", frames=None):
+    before = json.loads(game.onSave())
+    hands = len(game.Hands.getHands())
+    game.setupOption(game.Player[color], "-1", _option_buttons(game)[action])
+    game.flush(frames)
+    after = json.loads(game.onSave())
+    if action != "confirm":
+        assert after == before, action
+        assert len(game.Hands.getHands()) == hands, action
+    return after
+
+
+def _stage(game, action, field, value, color="White", frames=None):
+    _choose_option(game, action, color, frames)
+    panel = _options(game)
+    actual = panel.findtext(f'.//Text[@id="setup{field}"]')
+    assert actual == str(value), (action, field, value, actual)
+    if field == "Skin":
+        link = panel.find('.//InputField[@onValueChanged="setupSkinInput"]')
+        assert (link is not None) == (value == "Custom")
+        assert ("load" in _option_buttons(game)) == (value == "Custom")
+
+
+def _check_stale_click(game, old_button):
+    current = _option_buttons(game)
+    assert old_button not in current.values()
+    saved = json.loads(game.onSave())
+    game.setupOption(game.Player.White, "-1", old_button)
+    game.flush()
+    assert _option_buttons(game) == current
+    assert json.loads(game.onSave()) == saved
+
+
+def _check_controls(game, tag):
+    removed = {
+        WELCOME_OPTIONS: ("scope", "sheets", "done"),
+        DRAFT_OPTIONS: (
+            "settings", "rule", "ruleValue", "count", "countValue", "supply", "supplyValue",
+            "skin", "skinValue", "storedMap",
+        ),
+    }
+    prefix = tag.removesuffix("options")
+    tags = [o.getGMNotes() for o in game.getObjects().values()]
+    assert tags.count(tag) == 1
+    assert not {prefix + key for key in removed[tag]}.intersection(tags)
+    tile = game.find(tag).data
+    assert tile.CustomMesh.MeshURL == static_url("/obj/battle/choice.obj")
+    rgb = (tile.ColorDiffuse.r, tile.ColorDiffuse.g, tile.ColorDiffuse.b)
+    assert max(rgb) - min(rgb) < 0.15
+
+
+def _check_no_skins(game):
+    assert not {"skinPrev", "skinNext"}.intersection(_option_buttons(game))
+
+
+def _preview(game, skin=None, front=BOARD_FRONT):
+    panel = _options(game)
+    board, = panel.findall('.//Image[@id="setupMap"]')
+    assert board.get("active") != "false"
+    assert board.get("image") == "setupMapBase"
+    assets = {asset.name: asset.url for asset in game.uiAssets.values()}
+    assert assets["setupMapBase"] == "https://dune.zone" + front
+    mask, = panel.findall('.//Image[@image="setupMapMask"]')
+    assert assets["setupMapMask"] == static_url("/obj/table/map-mask.png")
+    for key in ("position", "width", "height"):
+        assert mask.get(key) == board.get(key)
+    textures = panel.findall('.//Image[@id="setupMapTexture"]')
+    if skin is None:
+        assert not textures
+        assert "setupMapFinish" not in assets
+    else:
+        texture, = textures
+        assert texture.get("active") != "false"
+        assert texture.get("image") == "setupMapFinish"
+        assert float(texture.get("width")) > 0 and float(texture.get("height")) > 0
+        assert assets["setupMapFinish"].endswith("/images/custom-board-skins/" + skin)
+    return int(board.get("width"))
+
+
+def _borrow_map(game):
+    game.flip(game.find("Mapless"))
+    assert json.loads(game.onSave())["rule"] == "mapless"
+    assert _options(game) is None
+    _check_controls(game, DRAFT_OPTIONS)
+    click_control(game, DRAFT_OPTIONS)
+    _check_no_skins(game)
+
+    # The first response is incomplete. Retry must fetch the same source again.
+    original = game.fetch
+    replies = {"rulesets/r": {}}
+    game.fetch = lambda key: json.dumps(replies.pop(key))
+    _stage(game, "sourceNext", "Source", "KISS")
+    assert "rulesets/r" in replies
+    assert not _choose_option(game, "confirm").get("extra")
+    assert not replies
+    assert _options(game) is not None
+    valid = setup_responses()
+    # This board was republished after the skin list. Only Classic still fits.
+    valid["boards/plain"]["skinFingerprint"] = "b" * 64
+    borrowed = {key: valid[key] for key in ("rulesets/r", "boards/plain")}
+    replies.update(borrowed)
+    _choose_option(game, "retry")
+    assert "rulesets/r" in replies
+    assert _choose_option(game, "confirm")["extra"] == "kiss"
+    assert not replies
+    game.onUpdate()
+    _preview(game)
+    _check_no_skins(game)
+    assert _options(game).find('.//Text[@id="setupSource"]').text == "KISS"
+    _stage(game, "sourcePrev", "Source", "None")
+    assert not _choose_option(game, "confirm").get("extra")
+    assert _options(game).find('.//Image[@id="setupMap"]') is None
+
+    # A compatible board can offer Custom even if its ruleset lists no skins.
+    borrowed["boards/plain"]["skinFingerprint"] = FINGERPRINT
+    borrowed["rulesets/r"]["board"]["skins"] = []
+    for front in (BOARD_FRONT, None, "https://example.invalid/board.jpg"):
+        borrowed["boards/plain"]["front"] = front
+        replies.update(borrowed)
+        _stage(game, "sourceNext", "Source", "KISS")
+        assert _choose_option(game, "confirm")["extra"] == "kiss"
+        assert not replies
+        game.onUpdate()
+        if front == BOARD_FRONT:
+            _preview(game)
+            _stage(game, "skinNext", "Skin", "Custom")
+            _stage(game, "skinNext", "Skin", "Classic")
+        else:
+            # A missing or invalid front must not reuse the previous map or its zoom target.
+            assert _options(game).find('.//Image[@id="setupMap"]') is None
+            assert "zoom" not in _option_buttons(game)
+            assert not len(game.uiAssets)
+        _stage(game, "sourcePrev", "Source", "None")
+        assert not _choose_option(game, "confirm").get("extra")
+    game.fetch = original
+    _choose_option(game, "rulesets")
+    assert _choose_option(game, "confirm")["stage"] == "welcome"
+    assert _options(game) is None
+
+
+def _welcome_options(game):
+    assert len(game.views) == 1
+    assert not any(o.getName() == "Mapless" for o in game.getObjects().values())
+    click_control(game, WELCOME_OPTIONS, "Red")
+    assert _options(game) is None
+    click_control(game, WELCOME_OPTIONS)
+    _check_no_skins(game)
+    assert _options(game).find('.//Image[@id="setupMap"]') is None
+    _stage(game, "sheets", "Sheets", "On", "Red")
+    _stage(game, "sheets", "Sheets", "Off")
+    _stage(game, "scope", "Scope", "On")
+    assert not any(o.getName() == "Mapless" for o in game.getObjects().values())
+    _check_controls(game, WELCOME_OPTIONS)
+    count = len(game.Hands.getHands())
+    _stage(game, "more", "SeatCount", count + 1)
+    saved = _choose_option(game, "confirm")
+    assert saved["allRulesets"] and not saved["showFactionSheets"]
+    assert saved["count"] == count + 1
+    assert len(game.Hands.getHands()) == count + 1
+    assert _options(game) is None
+    _borrow_map(game)
+    assert len(game.views) == 3
+    assert game.views[1] == game.views[3] < game.views[2]
+    click_control(game, WELCOME_OPTIONS)
+    _stage(game, "scope", "Scope", "Off")
+    _stage(game, "fewer", "SeatCount", count)
+    assert game.find("Mapless")
+    saved = _choose_option(game, "confirm")
+    assert not saved.get("allRulesets") and not saved["showFactionSheets"]
+    assert saved["count"] == len(game.Hands.getHands()) == count
+    assert not any(o.getName() == "Mapless" for o in game.getObjects().values())
 
 
 def _choose_ruleset(game, check_relief):
+    before = len(game.views)
     token = game.find("KISS")
-    assert all(o.getGMNotes() != "dz:welcome:scope" for o in game.getObjects().values())
-    assert len(game.views) == 1
     assert token.data.Name == "Custom_Model"
     assert token.data.CustomMesh.MeshURL == static_url("/obj/ruleset/base.obj")
     assert token.data.CustomMesh.ColliderURL == static_url("/obj/ruleset/collider.obj")
@@ -39,8 +261,8 @@ def _choose_ruleset(game, check_relief):
     game.onChat("https://dune.zone/rulesets/kiss", game.Player.White)
     game.flush()
     game.Player.Red.seated = False
-    assert len(game.views) == 2
-    assert game.views[2] > game.views[1]
+    assert len(game.views) == before + 1
+    assert game.views[before + 1] > game.views[before]
     draft = json.loads(game.onSave())
     assert token.isDestroyed()
     assert draft["stage"] == "draft"
@@ -48,53 +270,84 @@ def _choose_ruleset(game, check_relief):
     assert [row["enabled"] for row in draft["draft"]] == [False, False, False]
     for key in ("prev", "next"):
         check_relief(DRAFT_PREFIX + key, "generic/arrowhead-triangle")
-    tags = {o.getGMNotes() for o in game.getObjects().values()}
-    assert "dz:draft:settings" not in tags
-    assert "dz:draft:supply" not in tags
-    assert "dz:draft:supplyValue" not in tags
-    for key, symbol in (("rule", "tools"), ("count", "hand")):
-        check_relief(DRAFT_PREFIX + key, "icon/" + symbol)
+    _check_controls(game, DRAFT_OPTIONS)
     return draft
 
 
-def _try_map_skins(game, draft, check_relief):
-    skin = "dz:draft:skin"
-    first_skin = game.find(skin)
+def _try_map_skins(game, draft):
     assert draft["skin"] == "custom"
-    game.turn(first_skin, -15)
-    classic = game.find(skin)
-    assert classic.data.ChildObjects[1].CustomMesh.MeshURL.endswith("boards/b/0.obj")
-    assert len(classic.data.AttachedVectorLines) == 3  # Two territories and a sector line.
-    game.rotate(classic, 15, False, "Red")
-    assert not classic.isDestroyed()
-    game.turn(classic, 15)
-    sample = game.find(skin)
-    assert sample.getGUID() == first_skin.getGUID()
-    assert not sample.getLock()
-    assert sample.interactable
-    assert classic.getLock()
-    assert not classic.interactable
-    assert classic.getPosition().y < 0
-    mesh = sample.data.ChildObjects[1].CustomMesh
-    assert mesh.MeshURL.endswith("boards/b/0-skin.obj")
-    assert mesh.DiffuseURL.endswith("images/custom-board-skins/x/skin.png?v=one")
-    assert json.loads(game.onSave())["skin"] == "custom"
-    game.flip(sample)
-    check_relief(skin, "icon/landscape")
-    game.flip(game.find(skin))
-    assert game.find(skin).data.ChildObjects[1].CustomMesh.DiffuseURL is None
-    game.rotate(game.find(skin), -15, False, "White", 0)
-    loading = game.find(skin)
-    loading.held_by_color = "White"
+    click_control(game, DRAFT_OPTIONS)
+    # The compiled XML must preserve UTF-8 names and escape the ampersand.
+    assert _options(game).findtext('.//Text[@id="setupSkin"]') == "Café & dunes"
+    width = _preview(game, CUSTOM_SKIN)
+    zoom = _option_buttons(game)["zoom"]
+    assert _choose_option(game, "zoom") == draft
+    _check_stale_click(game, zoom)
+    assert _preview(game, CUSTOM_SKIN) > width
+    assert _choose_option(game, "zoom") == draft
+    assert _preview(game, CUSTOM_SKIN) == width
+    _stage(game, "skinPrev", "Skin", "Café & dunes", "Red")
+    _stage(game, "skinPrev", "Skin", "Classic")
+    _preview(game)
+    _stage(game, "skinNext", "Skin", "Café & dunes")
+    _preview(game, CUSTOM_SKIN)
+
+    # The second skin returns 404 once. Reselecting it starts a fresh request.
+    _stage(game, "skinNext", "Skin", "Other")
+    assert game.retry
+    game.onUpdate()
+    _preview(game)
+    _stage(game, "skinNext", "Skin", "Custom")
+    _stage(game, "skinPrev", "Skin", "Other", frames=0)
+    _preview(game)
+    cancel = _option_buttons(game)["cancel"]
+    game.UI.loading = True
     game.flush()
-    assert not loading.isDestroyed()
-    loading.held_by_color = None
-    game.dropOn(loading, game.find("dz:draft:start"))
-    assert loading.getLock()
-    assert not loading.interactable
-    assert loading.getPosition().y < 0
-    assert game.find(skin).data.ChildObjects[1].CustomMesh.DiffuseURL.endswith("/y/skin.png")
-    game.flip(game.find(skin))
+    game.onUpdate()
+    _preview(game)
+    game.UI.loading = False
+    game.onUpdate()
+    _preview(game, "y/skin.png")
+    _check_stale_click(game, cancel)
+    _stage(game, "skinNext", "Skin", "Custom")
+    _stage(game, "skinNext", "Skin", "Classic")
+    assert not _choose_option(game, "confirm").get("skin")
+    assert _options(game) is None
+    _check_controls(game, DRAFT_OPTIONS)
+
+
+def _custom_skin(game):
+    digest = "b" * 64
+    skin = {"id": "m" * 32, "name": "Moonrise", "front": f"/published/custom-board-skins/{digest}/skin.jpg"}
+    image = "/published/files/" + "c" * 64 + ".png"
+    files = {f"/api/tts/v1/images/custom-board-skins/{digest}/skin.png": image}
+    lookup = "custom-skins/plain/moonrise"
+    replies = {lookup: {"skinFingerprint": FINGERPRINT, "skin": skin, "files": files}}
+    original = game.fetch
+    game.fetch = lambda key: json.dumps(replies.pop(key))
+    click_control(game, DRAFT_OPTIONS)
+    _stage(game, "skinPrev", "Skin", "Custom")
+    field, = _options(game).findall('.//InputField[@onValueChanged="setupSkinInput"]')
+    game.setupSkinInput(game.Player.White, "https://dune.zone/assets/skin/moonrise?from=draft", field.get("id"))
+    assert lookup in replies
+    _stage(game, "load", "Skin", skin["name"])
+    assert not replies
+    game.fetch = original
+    # A loaded link follows Custom until the player confirms it.
+    _stage(game, "skinPrev", "Skin", "Custom")
+    _stage(game, "skinNext", "Skin", skin["name"])
+    _stage(game, "skinNext", "Skin", "Classic")
+    _stage(game, "skinPrev", "Skin", skin["name"])
+    assert any(asset.url == "https://dune.zone" + image for asset in game.uiAssets.values())
+    saved = _choose_option(game, "confirm")
+    assert saved["skin"] == skin["id"] and saved["files"] == files
+    click_control(game, DRAFT_OPTIONS)
+    # Now Moonrise sits with the linked skins, with no second copy after Custom.
+    _stage(game, "skinPrev", "Skin", "Other")
+    _stage(game, "skinNext", "Skin", skin["name"])
+    _stage(game, "skinNext", "Skin", "Custom")
+    _stage(game, "skinNext", "Skin", "Classic")
+    assert not _choose_option(game, "confirm").get("skin")
 
 
 def _filter_draft(game):
@@ -123,15 +376,51 @@ def _filter_draft(game):
     assert game.find(AMBER_GOLD)
 
 
-def offer_trade(game, check_relief):
-    draft = _choose_ruleset(game, check_relief)
-    _try_map_skins(game, draft, check_relief)
-    _filter_draft(game)
-    assert game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 16)
+def _draft_options(game):
+    assert game.onObjectNumberTyped(game.find(DRAFT_OPTIONS), "White", 16)
     game.flush()
     assert len(game.Hands.getHands()) == 16
-    game.flip(game.find("dz:draft:count"))
+    game.turn(game.find(DRAFT_OPTIONS), 15)
     assert len(game.Hands.getHands()) == 2
+    game.turn(game.find(DRAFT_OPTIONS), -15)
+    assert len(game.Hands.getHands()) == 16
+    game.flip(game.find(DRAFT_OPTIONS))
+    assert len(game.Hands.getHands()) == 16
+    _stage(game, "fewer", "SeatCount", 15)
+    _stage(game, "sheets", "Sheets", "On")
+    _stage(game, "skinNext", "Skin", "Café & dunes")
+    _preview(game, CUSTOM_SKIN)
+    confirm = _option_buttons(game)["confirm"]
+    _choose_option(game, "cancel")
+    assert _options(game) is None
+    game.setupOption(game.Player.White, "-1", confirm)
+    game.flush()
+    assert len(game.Hands.getHands()) == 16
+    click_control(game, DRAFT_OPTIONS)
+    panel = _options(game)
+    assert panel.findtext('.//Text[@id="setupSeatCount"]') == "16"
+    assert panel.findtext('.//Text[@id="setupSheets"]') == "Off"
+    assert panel.findtext('.//Text[@id="setupSkin"]') == "Classic"
+    _stage(game, "fewer", "SeatCount", 15)
+    _stage(game, "sheets", "Sheets", "On")
+    _check_stale_click(game, confirm)
+    saved = _choose_option(game, "confirm")
+    assert saved["showFactionSheets"] and not saved.get("skin")
+    assert saved["count"] == len(game.Hands.getHands()) == 15
+    assert _options(game) is None
+    assert game.onObjectNumberTyped(game.find(DRAFT_OPTIONS), "White", 2)
+    game.flush()
+    assert len(game.Hands.getHands()) == 2
+
+
+def offer_trade(game, check_relief):
+    _welcome_options(game)
+    draft = _choose_ruleset(game, check_relief)
+    before = len(game.views)
+    _try_map_skins(game, draft)
+    _custom_skin(game)
+    _filter_draft(game)
+    _draft_options(game)
     game.flip(game.find(AMBER_GOLD))
     start_draft(game)
     assert json.loads(game.onSave())["stage"] == "draft"
@@ -139,8 +428,8 @@ def offer_trade(game, check_relief):
     start_draft(game)
     swap = json.loads(game.onSave())
     assert swap["stage"] == "swap"
-    assert len(game.views) == 3
-    assert game.views[3] > game.views[2]
+    assert len(game.views) == before + 1
+    assert game.views[before + 1] > game.views[before]
     assert {pick["id"] for pick in swap["picks"]} == {"a" * 32, "b" * 32}
 
     crest1, crest2 = _crest(game, 1), _crest(game, 2)
@@ -382,6 +671,35 @@ def _ready_for_storm(game, setup, heading):
     game.flip(game.find(SECOND_ORDER))
 
 
+def _play_skin(game):
+    original = game.find("dz:terrain:1")
+    position = to_python(original.getPosition())
+    assert original.data.CustomMesh.MeshURL.endswith("boards/b/0.obj")
+    for action in ("cancel", "confirm"):
+        click_control(game, PLAY_OPTIONS)
+        assert not {"more", "fewer", "rulesets"}.intersection(_option_buttons(game))
+        # This save predates fingerprints. Classic wraps straight to the last linked skin.
+        _stage(game, "skinPrev", "Skin", "Other")
+        _stage(game, "skinNext", "Skin", "Classic")
+        _stage(game, "skinNext", "Skin", "Test")
+        # Refresh the loaded texture without advancing the turn clock.
+        game.Time = {"time": 0, "delta_time": 0}
+        game.onUpdate()
+        game.Time = None
+        _preview(game, CUSTOM_SKIN, "/published/boards/b/board.jpg")
+        assert not original.isDestroyed()
+        saved = _choose_option(game, action)
+        assert _options(game) is None
+        if action == "cancel":
+            assert not original.isDestroyed() and not saved.get("skin")
+        else:
+            assert original.isDestroyed() and saved["skin"]["id"] == "custom"
+    painted = game.find("dz:terrain:1")
+    assert to_python(painted.getPosition()) == position
+    assert painted.data.CustomMesh.MeshURL.endswith("boards/b/0-skin.obj")
+    assert painted.data.CustomMesh.DiffuseURL.endswith("/" + CUSTOM_SKIN)
+
+
 def check_opening(game):
     setup = game.find("dz:setup:coin")
     heading = game.find("dz:phase:title").data.Text
@@ -418,6 +736,7 @@ def check_opening(game):
     assert game.find("dz:alliance:1").data.ColorDiffuse.r == 0x77 / 255
     assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
     assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find(FIRST_FACTION).data.CustomImage.ImageURL
+    _play_skin(game)
 
 
 def _check_reserves(game):

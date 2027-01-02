@@ -3,6 +3,7 @@ import type { Kit as OpeningKit } from './openingSteps';
 import type { PhaseEntry } from './phaseTrack';
 import type { Kit as PredictionKit } from './predictionState';
 import type { Library } from './rulebooksEditions';
+import type { SetupState } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
 import type { Session } from './sessionSave';
 import { loadSupplies } from './sessionSupplies';
@@ -17,13 +18,19 @@ type Kit = Plan[1][number] &
   PredictionKit &
   PhaseKit &
   SupplyKit;
-export type BuildBoard = Plan[0] & { id: string; skinFingerprint?: string; labels: (Label & { key: string })[] };
+export type BuildBoard = Plan[0] & {
+  id: string;
+  front?: string;
+  skinFingerprint?: string;
+  labels: (Label & { key: string })[];
+};
 export type BuildState = SupplyState & {
   showFactionSheets?: boolean;
   busy?: boolean | object;
   play?: undefined;
   board?: { id: string; slug: string; name: string };
-  skin?: NonNullable<Plan[4]>;
+  skin?: SetupState['skin'];
+  skins?: SetupState['skins'];
   skinFingerprint?: string;
   catalogue: { phases: PhaseEntry[] };
   picks: ((Kit['variant'] & { id: string }) | undefined)[];
@@ -106,6 +113,8 @@ function prepareTable(
     previews: stations.plan.prepare(plan),
     details: board.details,
     skin: state.skin,
+    territories: board.territories,
+    mapOptions: { board: state.board, front: board.front, skinFingerprint: board.skinFingerprint, skins: state.skins },
     library: state.library,
     discoveryCases,
     title: state.rules.ruleset.name + ' / ' + board.name,
@@ -235,7 +244,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
   function build() {
     const { board, picks } = current();
     if (!board) {
-      fail('No board. Flip Rulesets to choose another.');
+      fail('No board. Open Options to change rulesets.');
       return;
     }
     const requests = buildRequests(board, picks);

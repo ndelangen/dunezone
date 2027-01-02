@@ -102,7 +102,7 @@ const HOST: GuidePart = {
     SHARE,
     {
       title: 'Choose a ruleset and deal',
-      body: 'Flip a ruleset to play it. Turn Seats at the top left to your number of players. Click at least that many crests for the draw, then press Start to deal one faction to each seat.',
+      body: 'Flip a ruleset to play it. In Options, set the number of seats and click Confirm. Pick at least one crest per seat, then click Start to deal the factions.',
     },
   ],
 };

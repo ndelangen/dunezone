@@ -12,6 +12,7 @@ import { createBidJournal } from './bidJournal';
 import { createBidPowers } from './bidPowers';
 import { createBidType } from './bidType';
 import { api, createFiles } from './files';
+import { modal as style } from './modal';
 import { createPieces } from './pieces';
 import { transform } from './prints';
 import { clear } from './prompt';
@@ -234,12 +235,14 @@ test.each(sizes)('the payment panel fits every other faction at a table of %i', 
   const { payees, action } = sale(count);
   const modal = payees();
   expect(modal.getAttribute('visibility')).toBe('White');
-  expect(modal.getAttribute('color')).toBe('#00000000');
+  expect(modal.getAttribute('color')).toBe(style.backdrop);
   const panel = modal.querySelector('Panel');
+  expect(panel.getAttribute('color')).toBe(style.background);
   const buttons = panel.querySelectorAll('Panel > Button[tooltip]');
   const seats: number[] = [];
   const boxes = buttons.map((button) => {
     const row = button.parentNode;
+    expect(button.getAttribute('colors')).toBe(style.grey);
     const command = action(button.id);
     expect.assert(command && typeof command === 'object' && 'payee' in command && typeof command.payee === 'number');
     seats.push(command.payee);

@@ -1,12 +1,14 @@
 import * as motion from './motion';
+import type { PlayOptions } from './playOptions';
 import type { SavedSetup, SetupState } from './sessionCatalogue';
 import type { createSessionDeal, DealPlay } from './sessionDeal';
 import type { EventPlay } from './sessionEvents';
 import type { SessionModules } from './sessionModules';
 import type { createSessionSetup } from './sessionSetup';
 import { swapping } from './sessionSetupEvents';
+import { savedSkinLink } from './skinLink';
 
-export type Play = DealPlay & EventPlay & { map: string; later?: GObjectData[] };
+export type Play = DealPlay & EventPlay & PlayOptions & { map: string; later?: GObjectData[] };
 export type Session = {
   state: SetupState & { play?: Play; restoring?: boolean };
   seats: PlayerSeatColor[];
@@ -79,6 +81,7 @@ export function createSessionSave(
   }
 
   function onLoad(saved: string) {
+    setup.options.reset();
     /*
      * Saved meshes regain native colliders.
      * Retire the old callout before restoring any motion.
@@ -153,6 +156,7 @@ export function createSessionSave(
       }
     }
     const restore = state.failedExtra?.restore;
+    const skin = state.board ? state.skin?.id : restore?.skin;
     const snapshot: SavedSetup = {
       count: seats.length,
       seats,
@@ -166,7 +170,8 @@ export function createSessionSave(
       browsePage: state.browsePage,
       showFactionSheets: state.showFactionSheets,
       allRulesets: state.allRulesets,
-      skin: state.board ? state.skin?.id : restore?.skin,
+      skin,
+      ...savedSkinLink(state.customSkin, skin, files.dynamic),
       rule: state.rules?.ruleset.slug,
       extra: state.supplement?.ruleset.slug ?? restore?.extra,
     };
