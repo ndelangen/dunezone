@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import type { Plugin, Rolldown } from 'vite-plus';
 
@@ -24,7 +25,7 @@ export const SQLITE_BUILD = /\/node_modules\/sql\.js\/dist\/sql-asm-memory-growt
 const digest = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex');
 const dracoDigests = new Set(
   ['draco_decoder.js', 'gltf/draco_decoder.js'].map((name) =>
-    digest(readFileSync(new URL(import.meta.resolve(`three/examples/jsm/libs/draco/${name}`))))
+    digest(readFileSync(fileURLToPath(import.meta.resolve(`three/examples/jsm/libs/draco/${name}`))))
   )
 );
 

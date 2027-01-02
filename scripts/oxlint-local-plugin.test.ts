@@ -123,13 +123,15 @@ describe('ES modules', { timeout: TEST_BUDGET_MS }, () => {
       module.exports = require('node:fs');
       import.meta.require('node:url');
       const { createRequire } = await import('node:module');
+      const loaders = await import('node:module');
+      loaders.createRequire(import.meta.url);
       exports.path = path;
       export = path;
     `
     );
     expect(output).toContain('no-restricted-globals');
     expect(output).toContain('no-require-imports');
-    expect(output.split('CommonJS loader')).toHaveLength(4);
+    expect(output.split('CommonJS loader')).toHaveLength(5);
     expect(output).toContain('export =');
   });
 

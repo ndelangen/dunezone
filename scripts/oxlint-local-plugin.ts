@@ -1179,6 +1179,11 @@ const esmOnlyRule: Rule = {
           }
         }
       },
+      VariableDeclarator(node) {
+        if (node.id.type === 'Identifier' && isModule(node.init)) {
+          modules.add(node.id.name);
+        }
+      },
       Property(node) {
         if (
           node.parent.type === 'ObjectPattern' &&
