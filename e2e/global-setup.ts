@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { FullConfig } from '@playwright/test';
 import { chromium } from '@playwright/test';
@@ -218,7 +218,7 @@ export default async function globalSetup(config: FullConfig) {
     })
   );
 
-  const convexPackagePath = createRequire(import.meta.url).resolve('convex/package.json');
+  const convexPackagePath = fileURLToPath(import.meta.resolve('convex/package.json'));
   const convexCliPath = resolve(dirname(convexPackagePath), 'bin/main.js');
   execFileSync(
     process.execPath,

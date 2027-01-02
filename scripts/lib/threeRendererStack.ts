@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { basename } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
+import { resolve as resolveModule } from 'import-meta-resolve';
 import { parseAst } from 'vite-plus';
 import type { Alias, Plugin } from 'vite-plus';
 
@@ -22,16 +22,7 @@ const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+
 
 /** Fiber's root entry, which renders with WebGPU, forwards Canvas and createRoot to its hashed shared module. */
 export function fiberWebGpuCore(): URL {
-  /* Vite's bundled dev config rewrites import.meta.resolve to a virtual module. */
-  const manifest = createRequire(import.meta.url).resolve('@react-three/fiber/package.json');
-  const packageJson = JSON.parse(readFileSync(manifest, 'utf8')) as {
-    exports?: { '.'?: { import?: string } };
-  };
-  const rootExport = packageJson.exports?.['.']?.import;
-  if (!rootExport) {
-    throw new Error('Fiber no longer exposes an ESM root entry.');
-  }
-  const entry = new URL(rootExport, pathToFileURL(manifest));
+  const entry = new URL(resolveModule('@react-three/fiber', import.meta.url));
   const source = readFileSync(entry, 'utf8');
   const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
   if (!shared) {

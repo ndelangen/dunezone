@@ -77,9 +77,10 @@ services:
       - CONVEX_SITE_PORT=${CONVEX_SITE_PORT:-3211}
     entrypoint:
       - /usr/bin/node
+      - --input-type=module
       - -e
       - |
-        const net = require('node:net');
+        import * as net from 'node:net';
         const forwards = [
           [Number(process.env.CONVEX_BACKEND_PORT), 3210],
           [Number(process.env.CONVEX_SITE_PORT), 3211],

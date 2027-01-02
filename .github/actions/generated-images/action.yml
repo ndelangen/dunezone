@@ -21,7 +21,7 @@ runs:
       id: image_key
       run: |
         set -euo pipefail
-        encoder="$(bun -e 'console.log(JSON.stringify(require("sharp").versions))' | sha256sum | cut -c1-16)"
+        encoder="$(bun -e 'import sharp from "sharp"; console.log(JSON.stringify(sharp.versions))' | sha256sum | cut -c1-16)"
         echo "prefix=media-variants-${encoder}-" >> "$GITHUB_OUTPUT"
       shell: bash
     - name: Restore the variant store

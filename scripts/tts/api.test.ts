@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 import { expect, test } from 'vite-plus/test';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ test('the offline catalogue follows Play’s phase order and uses its symbols', 
 });
 
 test('the TTS declarations match the starter seats and observed player action codes', () => {
-  const checker = createRequire(import.meta.url).resolve('tts-types/scripts/check-api.cjs');
+  const checker = fileURLToPath(import.meta.resolve('tts-types/scripts/check-api.cjs'));
   const output = execFileSync(process.execPath, [checker, '--types'], { encoding: 'utf8' });
   const api = z
     .object({

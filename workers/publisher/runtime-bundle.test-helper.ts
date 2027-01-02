@@ -1,5 +1,4 @@
 import { mkdtemp, readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -16,7 +15,6 @@ export async function bundleRuntimeWorker(
   prefix: string
 ): Promise<{ directory: string; modules: RuntimeModule[] }> {
   const directory = await mkdtemp(path.join(tmpdir(), prefix));
-  const require = createRequire(import.meta.url);
   const binaryModules: RuntimeModule[] = [];
   const output = await build({
     stdin: { contents, resolveDir: import.meta.dirname, sourcefile: `${prefix}entry.ts` },
@@ -36,7 +34,17 @@ export async function bundleRuntimeWorker(
         name: 'worker-binary-modules',
         setup(builder) {
           builder.onResolve({ filter: /\.(wasm|woff)$/ }, async (args) => {
-            const source = require.resolve(args.path, { paths: [args.resolveDir] });
+            if (args.pluginData?.binary) {
+              return undefined;
+            }
+            const { path: source, errors } = await builder.resolve(args.path, {
+              resolveDir: args.resolveDir,
+              kind: args.kind,
+              pluginData: { binary: true },
+            });
+            if (errors.length > 0) {
+              return { errors };
+            }
             const name = path.basename(source);
             binaryModules.push({
               type: source.endsWith('.wasm') ? 'CompiledWasm' : 'Data',
