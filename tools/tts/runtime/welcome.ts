@@ -242,6 +242,9 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       }
     }
     transition.clear(true);
+    if (active && panel.some(({ piece, caption }) => piece.isDestroyed() || caption.isDestroyed())) {
+      options(active);
+    }
   }
 
   function loading(label?: string, index?: number) {
@@ -322,7 +325,10 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
     if (key === prefix + 'sheets') {
       state.showFactionSheets = !state.showFactionSheets;
-      panel[0].caption.TextTool?.setValue(sheetCaption(state));
+      const { caption } = panel[0];
+      if (!caption.isDestroyed()) {
+        caption.TextTool?.setValue(sheetCaption(state));
+      }
       return false;
     }
     state.page = 1;

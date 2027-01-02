@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { parseXml } from './auction';
+import { clickControl } from './controls';
 import type { Data } from './fakeTable';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
@@ -60,6 +61,8 @@ afterEach(() => {
 describe('catalogue startup', () => {
   const CATALOGUE = 'https://dune.zone/api/tts/v1/catalogue.json';
   const RETRY = 'dz:welcome:coin:0';
+  const OPTIONS = 'dz:welcome:options';
+  const SHEETS = 'dz:welcome:sheets';
   let requests: [string, Data, (request: Data) => void][];
 
   beforeEach(() => {
@@ -262,6 +265,7 @@ describe('catalogue startup', () => {
     const last = s.find('dz:welcome:book:8');
     expect(chosen.getLock()).toBe(false);
     s.flip(chosen, 0);
+    s.find(OPTIONS).destruct();
     step(15);
     expect(chosen.getPosition().y).toBeGreaterThan(origin.y);
     expect(other.getScale().x).toBeLessThan(1);
@@ -282,7 +286,28 @@ describe('catalogue startup', () => {
       expect(book.getLock()).toBe(false);
       expect(book.interactable).toBe(true);
     }
+    clickControl(s, OPTIONS, 'Red');
+    expect(s.find(SHEETS).interactable).toBe(true);
   });
+
+  test.each(['', JSON.stringify({ stage: 'draft', rule: 'missing', showFactionSheets: true })])(
+    'a catalogue retry keeps the guest choice for faction sheets with save %s',
+    (saved) => {
+      s.game.onLoad(saved);
+      s.flush(2);
+      data.catalogue.rulesets[0].ready = false;
+      complete();
+      clickControl(s, OPTIONS, 'Red');
+      clickControl(s, SHEETS, 'Red');
+      expect(s.state().showFactionSheets).toBe(false);
+      s.flip(s.find(RETRY));
+      s.flush(2);
+      data.catalogue.rulesets[0].ready = true;
+      complete();
+      expectBook(1);
+      expect(s.state().showFactionSheets).toBe(false);
+    }
+  );
 
   test('an empty catalogue offers a retry instead of an empty table', () => {
     s.game.onLoad('');

@@ -281,14 +281,17 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     return undefined;
   }
 
-  function refresh(saved?: SavedSetup) {
+  function refresh(
+    saved?: SavedSetup,
+    settings: Pick<SetupState, 'showFactionSheets' | 'allRulesets'> | undefined = saved
+  ) {
     const opening: SetupState = {
       stage: 'welcome',
       busy: true,
       pending: saved,
       page: saved?.page ?? 1,
-      showFactionSheets: saved?.showFactionSheets ?? !saved,
-      allRulesets: saved?.allRulesets || undefined,
+      showFactionSheets: settings?.showFactionSheets ?? !saved,
+      allRulesets: settings?.allRulesets || undefined,
     };
     session.state = opening;
     welcome.create(opening);
@@ -387,7 +390,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     }
     if (state.stage === 'welcome') {
       if (key === 'retry') {
-        refresh(state.pending);
+        refresh(state.pending, state);
       } else {
         rules(key as number);
       }
