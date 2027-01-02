@@ -35,8 +35,12 @@ function needsPlanPreview(data: Catalogue, path: string) {
   return path === data.prediction || path === data.token || path.startsWith('/published/faction-troops/');
 }
 
+export function ttsPngPath(path: string) {
+  return path.replace('/published/', '/api/tts/v1/images/').replace(/\.jpg(?=\?|$)/, '.png');
+}
+
 function publishedImages(data: Catalogue, path: string) {
-  const png = path.replace('/published/', '/api/tts/v1/images/').replace(/\.jpg(?=\?|$)/, '.png');
+  const png = ttsPngPath(path);
   const skin = /^\/published\/(?:custom-)?board-skins\//.test(path);
   const images = [skin ? png : path];
   if (needsPlanPreview(data, path)) {
