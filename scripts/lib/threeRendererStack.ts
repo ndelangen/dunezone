@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { resolve as resolveModule } from 'import-meta-resolve';
 import { parseAst } from 'vite-plus';
 import type { Alias, Plugin } from 'vite-plus';
 
@@ -21,9 +22,7 @@ const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+
 
 /** Fiber's root entry, which renders with WebGPU, forwards Canvas and createRoot to its hashed shared module. */
 export function fiberWebGpuCore(): URL {
-  /* Vite rewrites a direct import.meta.resolve call to a virtual module when Bun loads the dev config. */
-  const meta = import.meta;
-  const entry = new URL(meta.resolve('@react-three/fiber'));
+  const entry = new URL(resolveModule('@react-three/fiber', import.meta.url));
   const source = readFileSync(entry, 'utf8');
   const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
   if (!shared) {
