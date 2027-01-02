@@ -1,6 +1,7 @@
 /* Ported from test-bid-moderator.py: each player's private options through the central bidder. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { modal as style } from '../runtime/modal';
 import { bidOptionButton, createAuctionTable, parseXml } from './auction';
 import type { AuctionTable } from './auction';
 import { createOrderTable } from './auctionOrder';
@@ -29,7 +30,7 @@ function menu(player = 'White') {
   expect(t.bidClick('Options', player)).toBe(true);
   const panel = modal(player);
   expect(panel.getAttribute('rectAlignment')).toBe('MiddleCenter');
-  expect(panel.getAttribute('color')).toBe('#00000000');
+  expect(panel.getAttribute('color')).toBe(style.backdrop);
   const choices: Record<string, (color: string) => void> = {};
   for (const button of panel.querySelectorAll('Button')) {
     if (button.getAttribute('onClick') === 'bidChoice') {

@@ -1,7 +1,8 @@
 import type { TtsBoardSkin, TtsCatalogue, TtsRules } from '../../../src/shared/play/ttsDraft';
 import type { Faction, Family, Selection } from './draftSearch';
-import type { Draft, Model } from './draftTable';
+import type { Draft } from './draftTable';
 import type { SessionModules } from './sessionModules';
+import type { SavedSkinLink } from './skinLink';
 import type { Offer } from './swappingOffers';
 import type { Skin } from './terrain';
 import type { Ruleset } from './welcomeLayout';
@@ -20,10 +21,13 @@ export type SavedSetup = NonNullable<Parameters<SessionModules['draft']['prepare
   count?: number;
   seats?: PlayerSeatColor[];
   stage?: Stage;
+  showFactionSheets?: boolean;
   allRulesets?: boolean;
   rule?: string;
   extra?: string;
   skin?: string;
+  customSkin?: SavedSkinLink;
+  files?: Record<string, string>;
   picks?: SavedPick[];
   offers?: Offer[];
 };
@@ -41,8 +45,8 @@ export type Catalogue = { rulesets: (TtsCatalogue['rulesets'][number] & Ruleset)
 export type Sample = {
   source: Board;
   loading?: boolean;
-  model?: Model & Fingerprint & { id: string };
-  ready: LuaMap<Skin, boolean>;
+  model?: Fingerprint & { image?: string };
+  ready: LuaMap<Skin, string | false>;
 };
 
 /* The welcome screen already owns this object when the rules and draft arrive. */
@@ -51,6 +55,7 @@ export type SetupState = Partial<Selection> &
     stage?: Stage;
     busy?: boolean | object;
     pending?: SavedSetup;
+    showFactionSheets?: boolean;
     allRulesets?: boolean;
     catalogue?: Catalogue;
     rules?: Rules;
@@ -64,8 +69,8 @@ export type SetupState = Partial<Selection> &
     waitingForCrests?: boolean;
     board?: Board;
     skins?: Finish[];
-    skinIndex?: number;
     skin?: Finish;
+    customSkin?: SavedSkinLink;
     preview?: Sample;
     picks?: (Faction & { ready?: boolean })[];
     offers?: Offer[];
@@ -73,7 +78,7 @@ export type SetupState = Partial<Selection> &
 
 export type ActiveDraft = SetupState &
   Draft &
-  Required<Pick<SetupState, 'catalogue' | 'rules' | 'skins' | 'skinIndex' | 'extraIndex'>>;
+  Required<Pick<SetupState, 'catalogue' | 'rules' | 'skins' | 'extraIndex'>>;
 export type SetupSession = { state: SetupState; seats: PlayerSeatColor[] };
 
 export function indexFor(list: readonly { slug: string }[], slug: string) {

@@ -3,6 +3,7 @@ import { seatOf } from './hands';
 import type { PlanServices } from './layoutPlan';
 import type { Row } from './orderRows';
 import { taggedSeat } from './ring';
+import { sheetSpace } from './sheets';
 import type { createSheets } from './sheets';
 import { containsOnly, factionId, idChars } from './sheetUrls';
 import type { ResolveFile } from './sheetUrls';
@@ -37,7 +38,9 @@ type Bind = (
 type Services = {
   api: string;
   seats: PlanServices['seats'];
-  table: Pick<PlanServices['table'], 'scale' | 'station'> & {
+  table: Pick<PlanServices['table'], 'scale' | 'station' | 'radius'> & {
+    privateWidth: (this: void, count: number) => number;
+    handEdge: number;
     participating: (this: void, color: PlayerColor) => boolean;
     notify: (this: void, message: string, color: PlayerColor) => void;
   };
@@ -190,14 +193,23 @@ export function createShield({ api, seats, table, sheets, resolve }: Services) {
   }
 
   function sheetPose({ count }: Play, seat: number) {
-    const scale = table.scale(count);
-    const at = table.station(count, seat, 2.35, 4.12);
+    const space = sheetSpace(table, count);
+    const at = table.station(count, seat, space.across, space.depth);
     return {
-      at: vector(at.x, 0.51 + 1.99 * scale, at.z),
-      scale: 0.925 * scale,
+      at: vector(at.x, 0.51, at.z),
+      scale: space.scale * table.scale(count),
       yaw: 180 - ((seat - 1) * 360) / count,
-      pitch: 76,
     };
+  }
+
+  function openSheets(play: Play, pending: { seat: number; id?: string }[]) {
+    for (const { seat, id } of pending) {
+      const color = seats()[seat - 1];
+      const row = play.order?.find((entry) => entry.id === id);
+      if (color && row && id) {
+        sheets.show('shield:' + seat, row, color, sheetPose(play, seat));
+      }
+    }
   }
 
   function read(play: Play, seat: number, token: GObject, color: PlayerColor) {
@@ -235,5 +247,5 @@ export function createShield({ api, seats, table, sheets, resolve }: Services) {
     return true;
   }
 
-  return { plan, start, sheetPose, read };
+  return { plan, start, sheetPose, openSheets, read };
 }

@@ -48,20 +48,20 @@ export function hasHolder(color: PlayerColor | '' | undefined): color is PlayerC
   return color !== undefined && color !== '';
 }
 
-export function isHandOrHidden(zone: GObject) {
+export function isFog(zone: GObject) {
   switch (zone.type) {
-    case 'Hand':
-    case 'HandTrigger':
     case 'Fog':
     case 'FogOfWar':
     case 'FogOfWarTrigger':
     case 'FogOfWarZone':
       return true;
-    default: {
-      const tag = zone.getGMNotes();
-      return tag === 'dz:private' || tag === 'dz:hand';
-    }
+    default:
+      return zone.getGMNotes() === 'dz:private';
   }
+}
+
+export function isHandOrHidden(zone: GObject) {
+  return zone.type === 'Hand' || zone.type === 'HandTrigger' || isFog(zone) || zone.getGMNotes() === 'dz:hand';
 }
 
 export function inHandOrHidden(piece: GObject) {

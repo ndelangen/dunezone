@@ -1,6 +1,6 @@
 import type { DeckPlay } from './deckState';
 import { tagOwner } from './hands';
-import { createLayoutPlan } from './layoutPlan';
+import { boardRadius, createLayoutPlan } from './layoutPlan';
 import type { Place, PlanServices } from './layoutPlan';
 import type { Label } from './letterFit';
 import * as motion from './motion';
@@ -289,6 +289,10 @@ export function createLayout(services: Services) {
       }
       // Hide the solid brown support until every territory covers it.
       terrain.finish(play);
+      const scale = map.getScale();
+      if (scale.x < 0.1) {
+        map.setScale(vector(boardRadius, scale.y, boardRadius));
+      }
       uncover(map);
       storm.start(map, play);
       if (duration === undefined || play.hideNames || names.length === 0) {

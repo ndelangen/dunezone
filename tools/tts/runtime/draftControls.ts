@@ -1,10 +1,9 @@
 import type { Plan } from './draftLayout';
 import { variant } from './draftSearch';
 import type { Family } from './draftSearch';
-import { brass, held } from './draftTable';
-import type { Draft, Item, Kit, Layout, Model, Table } from './draftTable';
+import { brass } from './draftTable';
+import type { Draft, Item, Kit, Layout, Table } from './draftTable';
 import * as motion from './motion';
-import type { Skin } from './terrain';
 import { vector } from './vector';
 
 function parkArrow(item: Item) {
@@ -14,8 +13,6 @@ function parkArrow(item: Item) {
   }
 }
 
-const skinX = -10.8;
-const skinZ = 13.48;
 const arrowYaw: Partial<Record<keyof typeof controls, number>> = { prev: -90, next: 90 };
 const arrow = {
   symbol: 'generic/arrowhead-triangle',
@@ -24,10 +21,6 @@ const arrow = {
 export const controls = {
   prev: arrow,
   next: arrow,
-  rule: { symbol: 'icon/tools', hint: 'Flip to return to the rulesets.' },
-  skin: { symbol: 'icon/landscape', hint: 'Turn left or right to browse. Flip to advance.' },
-  supply: { symbol: 'icon/treachery', hint: 'Press Q or E to choose a ruleset to borrow from.' },
-  count: { symbol: 'icon/hand', hint: 'Type a seat count from 2 to 16, or press Q or E.' },
 };
 
 // Keep the selector available while borrowing. Only the original ruleset determines what is missing.
@@ -55,12 +48,12 @@ export function missing({ rules, failedDecks, borrowDecks }: Pick<Draft, 'rules'
 }
 
 export function createDraftControls(
-  { lettering, medal, flat, terrain, seats }: Kit,
+  { lettering, medal, flat, seats }: Kit,
   layout: Layout,
   table: Table,
   short: (name: string, limit: number) => string
 ) {
-  const { objects, samples, put, label, write } = table;
+  const { objects, put, label, write } = table;
   const { status, instruction } = lettering;
 
   function line(key: string, text: string, style: typeof status, x: number, z: number) {
@@ -110,7 +103,7 @@ export function createDraftControls(
   }
 
   function place(s: Draft) {
-    const { searchX, searchZ, sideX } = layout;
+    const { searchX, searchZ } = layout;
     action('start', 'startTitle', 'Start', 12.35, 13.64, 5.2);
     action('random', 'randomTitle', 'Add random', 12.35, 12.02, 5.2);
     control('prev', 'Previous factions', -16.25, searchZ);
@@ -120,77 +113,8 @@ export function createDraftControls(
     const input = put('search', lettering.support(searchX, searchZ), searchX, -0.65, searchZ);
     layout.field(input.object, s.search);
     action('scope', 'toggle', 'Show all factions', layout.switchX, searchZ, 7.55);
-    control('rule', 'Change ruleset', -sideX, skinZ);
-    line('ruleValue', 'Rulesets', status, -sideX, 11.49);
-    control('count', 'Seats', -16.35, skinZ);
-    line('countValue', '', status, -16.35, 11.49);
-    line('skinValue', '', status, skinX, 11.49);
-    const request = missing(s);
-    if (request) {
-      control('supply', request, sideX, skinZ);
-      line('supplyValue', '', status, sideX, 11.49);
-    }
-  }
-
-  function reuseSample(model?: Model, finish?: Skin) {
-    for (let i = 0; i < samples.length; i++) {
-      const sample = samples[i];
-      if (sample.model === model && (!model || sample.skin === finish) && !sample.object.isDestroyed()) {
-        const o = sample.object;
-        samples.splice(i, 1);
-        objects.skin = sample;
-        o.setGMNotes('dz:draft:skin');
-        motion.unpark(o, sample.p, vector(0, sample.yaw, 0));
-        o.setLock(false);
-        o.interactable = true;
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /* Keep the last few finishes and the loading coin because each miniature has dozens of meshes. */
-  function swapSample(old: Item | undefined, model?: Model, finish?: Skin) {
-    if (old && !old.object.isDestroyed()) {
-      delete objects.skin;
-      old.object.setGMNotes('dz:draft:storedMap');
-      motion.park(old.object);
-      samples.push(old);
-    }
-    if (reuseSample(model, finish)) {
-      return;
-    }
-    if (samples.length > 4) {
-      const retired = samples.shift();
-      if (retired && !retired.object.isDestroyed()) {
-        retired.object.destruct();
-      }
-    }
-    if (model) {
-      const data = terrain.sample(model, finish);
-      put('skin', { ...data, Transform: { ...data.Transform, rotY: 0 } }, skinX, layout.controlY, skinZ);
-    } else {
-      control('skin', 'Flip to change map skin', skinX, skinZ);
-    }
-    objects.skin.model = model;
-    objects.skin.skin = finish;
-  }
-
-  function skin(s: Draft) {
-    const old = objects.skin;
-    if (!table.active(s) || (old && held(old))) {
-      return;
-    }
-    const preview = s.preview;
-    let model: Model | undefined;
-    if (preview && preview.source === s.board && (!s.skin || preview.ready.get(s.skin))) {
-      model = preview.model;
-    }
-    write('skinValue', s.board ? short(s.skin?.name ?? 'Classic', 15) : 'No map');
-    if (old && !old.object.isDestroyed() && old.model === model && (!model || old.skin === s.skin)) {
-      return;
-    }
-    swapSample(old, model, s.skin);
+    action('options', 'optionsTitle', 'Options', -12.35, 13.64, 5.2);
+    line('seatHint', 'Q / E to change seats', status, -12.35, 12.02);
   }
 
   function placeArrow(item: Item, x: number, z: number) {
@@ -268,17 +192,11 @@ export function createDraftControls(
     arrows(plan, single);
     pageLabels(s, searching);
     title(s, single);
-    skin(s);
-    if (objects.supply !== undefined) {
-      const source = s.supplement?.ruleset.name;
-      write('supplyValue', source !== undefined ? 'From ' + short(source, 15) : objects.supply.object.getName());
-    }
     write('empty', count === 0 ? 'Your picks appear here' : '');
     const players = seats().length + ' seats';
-    write('countValue', players);
     write('status', `${count} in the draw   ·   ${players}` + (count > shown ? `   ·   ${shown} shown` : ''));
     detail(single);
   }
 
-  return { prepareTable, controls: place, skin, update };
+  return { prepareTable, controls: place, update };
 }

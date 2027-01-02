@@ -23,7 +23,12 @@ type GestureModules = SessionModules & {
   };
 };
 
-export function createSessionGestures(modules: GestureModules, session: EventSession, setup: SetupEvents) {
+export function createSessionGestures(
+  modules: GestureModules,
+  session: EventSession,
+  setup: SetupEvents,
+  openOptions: (this: void) => void
+) {
   const {
     battle,
     beacon,
@@ -54,13 +59,30 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
       return true;
     }
     const [key] = openingRail.action(object);
-    if (key || phase.isCoin(object) || revival.isTile(object) || (play.battle && battle.rail.key(object))) {
+    if (
+      key ||
+      phase.isCoin(object) ||
+      phase.isInfo(object) ||
+      revival.isTile(object) ||
+      (play.battle && battle.rail.key(object))
+    ) {
       return true;
     }
     return stepOf(play.opening) && object.getGMNotes() === 'dz:setup:coin';
   }
 
+  function pressInfo(object: GObject, player: Player) {
+    if ((player.seated || player.host) && !session.state.restoring && !object.getLock()) {
+      modules.kit.flat.flash(object);
+      openOptions();
+    }
+  }
+
   function pressControl(play: EventPlay, object: GObject, player: Player) {
+    if (phase.isInfo(object)) {
+      pressInfo(object, player);
+      return true;
+    }
     const [key, seat] = openingRail.action(object);
     if (key && seat === undefined) {
       opening.press(play, object, player.color);
@@ -141,6 +163,7 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
         return;
       }
       fan.pick(object);
+      equipment.leaders.pick(object, play);
       if (beacon.pick(object, color)) {
         return;
       }
@@ -183,6 +206,9 @@ export function createSessionGestures(modules: GestureModules, session: EventSes
     }
     const { play } = session.state;
     if (!play) {
+      if (flip === oldFlip && object.getGMNotes() === 'dz:draft:options') {
+        return true;
+      }
       return !setup.control(object, color, flip !== oldFlip);
     }
     if (play.queue && object.getGMNotes().startsWith('dz:')) {

@@ -1,5 +1,6 @@
 import type { Files } from './files';
 import { meshGroup } from './meshPaths';
+import { modal, modalFrame, modalHeader, modalRule } from './modal';
 import type { createPieces } from './pieces';
 import type { Draft, Faction } from './predictionState';
 import * as prompt from './prompt';
@@ -56,41 +57,36 @@ export function panel(roster: Faction[], row: Draft, prefix: string) {
   const cols = roster.length <= 6 ? 3 : 4;
   const rows = Math.ceil(roster.length / cols);
   const pitch = rows > 3 ? 46 : 56;
-  const height = Math.max(340, 224 + rows * pitch);
   const buttons = roster.map((faction, i) => {
     const line = Math.floor(i / cols);
     const length = Math.min(cols, roster.length - line * cols);
     const x = ((i % cols) - (length - 1) / 2) * (cols === 3 ? 70 : 56);
     const y = 52 + ((rows - 1) / 2 - line) * pitch;
     const size = pitch - (row.choice === i + 1 ? 0 : 7);
-    const color = row.choice !== undefined && row.choice !== i + 1 ? '#A59989' : '#FFFFFF';
+    const color = row.choice !== undefined && row.choice !== i + 1 ? modal.muted : '#FFFFFF';
     return `        <Button id="${prefix}pick${i + 1}" onClick="choosePrediction" position="${x} ${y} 0" width="${size}" height="${size}"
-            image="token${i + 1}" type="Simple" colors="${color}|#FFFFFF|#DBBB87|#746B59" tooltip="${name(faction)}"/>`;
+            image="token${i + 1}" type="Simple" colors="${color}|#FFFFFF|${modal.gold}|${modal.line}" tooltip="${name(faction)}"/>`;
   });
   const label = row.choice === undefined ? 'Choose a faction' : name(roster[row.choice - 1]);
-  return `<Panel id="predictionPad" visibility="${row.owner}" width="516" height="${height}" color="#B99157" raycastTarget="true">
-    <Panel width="512" height="${height - 4}" color="#211C18">
-        <Panel position="-132 0 0" width="204" height="286" raycastTarget="false">${face(row, 204 / 900)}</Panel>
-        <Panel position="114 0 0" width="232" height="${height - 4}">
-            <Panel position="0 ${height / 2 - 39} 0" width="232" height="1" color="#9B7849" raycastTarget="false"/>
-            <Panel position="0 ${height / 2 - 39} 0" width="186" height="34" color="#211C18">
-                <Text width="184" height="34" fontSize="22" fontStyle="Bold" color="#F6CF8D">Winning faction</Text>
-            </Panel>
-            ${buttons.join('')}
-            <Text position="0 ${151 - height / 2} 0" width="232" height="30" fontSize="18" resizeTextForBestFit="true"
-                resizeTextMinSize="10" resizeTextMaxSize="18" color="#FFF0C9">${label}</Text>
-            <Panel position="0 ${99 - height / 2} 0" width="232" height="54" color="#161412">
-                <Button id="${prefix}minus" onClick="choosePrediction" position="-89 0 0" width="44" height="44"
-                    colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="29">−</Button>
-                <Text width="136" height="52" fontSize="24" fontStyle="Bold" color="#FFF0C9">Turn ${row.turn}</Text>
-                <Button id="${prefix}plus" onClick="choosePrediction" position="89 0 0" width="44" height="44"
-                    colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="29">+</Button>
-            </Panel>
-            <Button id="${prefix}confirm" onClick="choosePrediction" position="0 ${46 - height / 2} 0" width="232" height="46"
-                interactable="${row.choice !== undefined}" colors="#EDBF73|#FFE3A6|#C69753|#8A7562" textColor="#241A11" fontSize="21" fontStyle="Bold">Lock prediction</Button>
-        </Panel>
+  const content = `${modalHeader(468, 230, 'Your prediction', 'Choose the winning faction and turn.')}
+    <Panel position="-132 -10 0" width="204" height="286" raycastTarget="false">${face(row, 204 / 900)}</Panel>
+    <Panel position="118 -16 0" width="232" height="288">
+        ${buttons.join('')}
+        <Text position="0 -63 0" width="232" height="30" fontSize="18" resizeTextForBestFit="true"
+            resizeTextMinSize="10" resizeTextMaxSize="18" color="${row.choice === undefined ? modal.muted : modal.gold}" raycastTarget="false">${label}</Text>
+        <Button id="${prefix}minus" onClick="choosePrediction" position="-96 -111 0" width="40" height="38"
+            colors="${modal.grey}" textColor="${modal.ink}" fontSize="24">−</Button>
+        <Text position="0 -111 0" width="144" height="42" fontSize="20" resizeTextForBestFit="true"
+            resizeTextMinSize="12" resizeTextMaxSize="20" color="${modal.ink}" raycastTarget="false">Turn ${row.turn}</Text>
+        <Button id="${prefix}plus" onClick="choosePrediction" position="96 -111 0" width="40" height="38"
+            colors="${modal.grey}" textColor="${modal.ink}" fontSize="24">+</Button>
     </Panel>
-</Panel>`;
+    ${modalRule(468, -164)}
+    <Button id="${prefix}confirm" onClick="choosePrediction" position="118 -198 0" width="232" height="36"
+        interactable="${row.choice !== undefined}" colors="${modal.accent}"
+        textColor="${row.choice === undefined ? modal.ink : modal.background}" fontSize="17">Lock prediction</Button>`;
+  return `<Panel id="predictionPad" visibility="${row.owner}" width="100%" height="100%" color="${modal.backdrop}" raycastTarget="false">
+    ${modalFrame(524, 460, content)}</Panel>`;
 }
 
 type Services = { files: Pick<Files, 'url'>; pieces: Pick<ReturnType<typeof createPieces>, 'rounded' | 'printUrl'> };

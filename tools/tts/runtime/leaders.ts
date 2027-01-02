@@ -1,4 +1,5 @@
-import { wrap } from './animation';
+import { shortestTurn, wrap } from './animation';
+import { isFog, zoneSeat } from './hands';
 import type { Definition } from './kit';
 import type { PlanServices } from './layoutPlan';
 import * as motion from './motion';
@@ -8,7 +9,8 @@ import type { Unplaced } from './stationModel';
 import { vector } from './vector';
 
 type Point = { x: number; z: number };
-export type Slot = Point & { radius: number; owner: PlayerSeatColor; index: number; yaw: number; previous?: Point };
+type Target = Point & { radius: number; owner: PlayerSeatColor; yaw: number };
+export type Slot = Target & { index: number; previous?: Point };
 type Roster = Partial<Record<number, Record<string, Slot>>>;
 type Well = { slot: Slot; key: string };
 type Rank = { index: number; value: number };
@@ -19,6 +21,7 @@ type Services = {
   seats: PlanServices['seats'];
   table: Pick<PlanServices['table'], 'leaderRail' | 'scale' | 'station'> & {
     onlyFor: (this: void, piece: GObject, owner: PlayerSeatColor) => void;
+    shieldDeal: (this: void, piece: GObject, owner: PlayerSeatColor, landed?: boolean) => void;
   };
   pieces: Pick<PlanServices['pieces'], 'model'> & { tileFront: (this: void, data: GObjectData) => string | undefined };
   plan: {
@@ -59,6 +62,7 @@ function distanceSquared(a: Point, b: Point) {
 
 export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
   let roster: Roster = {};
+  let visitors: Partial<Record<string, Target[]>> = {};
 
   function ranks(play: Play, row: Row) {
     const prints = play.previews?.leaders?.[seats()[row.seat - 1]] ?? [];
@@ -119,13 +123,36 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     return undefined;
   }
 
-  function atHome(piece: GObject) {
+  /**
+   * TTS skips non-interactable pieces in fog.
+   * Keep a second hider until the glide ends.
+   */
+  function move(piece: GObject, yaw: number, owner?: PlayerSeatColor, point?: Point) {
+    const position: VectorTuple | undefined = point ? [point.x, 0.64, point.z] : undefined;
+    const rotation: VectorTuple = [0, yaw, piece.is_face_down ? 180 : 0];
+    if (owner) {
+      table.shieldDeal(piece, owner);
+      motion.home(piece, position, rotation, () => table.shieldDeal(piece, owner, true));
+    } else {
+      motion.home(piece, position, rotation);
+    }
+  }
+
+  function orient(piece: GObject) {
     const target = slotFor(piece);
-    return target !== undefined && distanceSquared(piece.getPosition(), target) < (0.25 * target.radius) ** 2;
+    const position = piece.getPosition();
+    const near = (spot: Target) => distanceSquared(position, spot) < (0.25 * spot.radius) ** 2;
+    const zone = plan.zoneOf(piece);
+    const owner = zone && zoneSeat(zone);
+    const spot = target && near(target) ? target : owner && visitors[owner]?.find((place) => near(place));
+    const yaw = spot?.yaw ?? 180;
+    if (Math.abs(shortestTurn(yaw, piece.getRotation().y)) > 0.1) {
+      move(piece, yaw, owner);
+    }
   }
 
   // A native snap may run before the drop handler. Check the same hidden area for both.
-  function covered(target: Slot, zone?: GObject, zones?: GObject[]) {
+  function covered(target: Target, zone?: GObject, zones?: GObject[]) {
     if (!zone || zone.isDestroyed()) {
       return false;
     }
@@ -139,41 +166,81 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
       return false;
     }
     for (const other of zones ?? getObjects()) {
-      if (
-        other.getGMNotes() === 'dz:private' &&
-        other.getGUID() !== zone.getGUID() &&
-        plan.covers(other, target, -target.radius)
-      ) {
+      if (isFog(other) && other.getGUID() !== zone.getGUID() && plan.covers(other, target, -target.radius)) {
         return false;
       }
     }
     return true;
   }
 
-  function canReturn(piece: GObject, target: Slot, restoring?: boolean) {
-    if (motion.busy(piece) || piece.getLock()) {
-      return false;
+  /**
+   * Captives keep their printed faction and well.
+   * Only their physical location changes.
+   */
+  function available(piece: GObject, zone: GObject) {
+    const owner = zoneSeat(zone);
+    const spots = owner && visitors[owner];
+    if (!spots?.length) {
+      return undefined;
     }
-    if (restoring && (!target.previous || distanceSquared(piece.getPosition(), target.previous) > 0.05 ** 2)) {
-      return false;
+    const zones: GObject[] = [];
+    const occupied: Point[] = [];
+    const guid = piece.getGUID();
+    for (const other of getObjects()) {
+      if (isFog(other)) {
+        zones.push(other);
+      } else if (other.getGMNotes()?.startsWith('dz:leader:') && other.getGUID() !== guid) {
+        occupied.push(motion.landingPoint(other));
+      }
+    }
+    return spots.find(
+      (spot) => !occupied.some((p) => distanceSquared(spot, p) < (2 * spot.radius) ** 2) && covered(spot, zone, zones)
+    );
+  }
+
+  function destination(piece: GObject, home: Slot, restoring?: boolean) {
+    if (motion.busy(piece) || piece.getLock()) {
+      return undefined;
+    }
+    const position = piece.getPosition();
+    if (restoring && (!home.previous || distanceSquared(position, home.previous) > 0.05 ** 2)) {
+      return undefined;
     }
     const zone = plan.zoneOf(piece);
-    return zone && covered(target, zone) && plan.covers(zone, piece.getPosition(), 0);
+    if (!zone || !plan.covers(zone, position, 0)) {
+      return undefined;
+    }
+    if (zone.getData().FogColor === home.owner) {
+      return covered(home, zone) ? home : undefined;
+    }
+    return restoring ? undefined : available(piece, zone);
+  }
+
+  function resize(piece: GObject, radius: number) {
+    const scale = piece.getScale();
+    if (Math.abs(scale.x - radius) > 0.001) {
+      piece.setScale(vector(radius, scale.y, radius));
+    }
+  }
+
+  /* Compact rows only shrink portraits while they are in their own wells. */
+  function pick(piece: GObject, play: Play) {
+    if (!play.queue && slotFor(piece) && !piece.getLock()) {
+      resize(piece, 0.9 * table.scale(play.count));
+    }
   }
 
   function drop(piece: GObject, play: Play, restoring?: boolean) {
     if (piece.isDestroyed() || play.queue) {
       return undefined;
     }
-    const target = slotFor(piece);
-    if (!target || !canReturn(piece, target, restoring)) {
+    const home = slotFor(piece);
+    const target = home && destination(piece, home, restoring);
+    if (!target) {
       return undefined;
     }
-    const scale = piece.getScale();
-    if (Math.abs(scale.x - target.radius) > 0.001) {
-      piece.setScale(vector(target.radius, scale.y, target.radius));
-    }
-    motion.home(piece, [target.x, 0.64, target.z], [0, target.yaw, piece.is_face_down ? 180 : 0]);
+    resize(piece, target.radius);
+    move(piece, target.yaw, target.owner, target);
     return true;
   }
 
@@ -228,6 +295,7 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
 
   function start(play: Play) {
     roster = {};
+    visitors = {};
     const prints = play.previews?.leaders;
     if (!prints) {
       return;
@@ -249,6 +317,17 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     seats().forEach((owner, seatIndex) => {
       const seat = seatIndex + 1;
       const row = prints[owner] ?? [];
+      const yaw = wrap(180 - (seatIndex * 360) / play.count);
+      /**
+       * The first captive sits under the middle portrait.
+       * No permanent wells or extra snap tags.
+       */
+      visitors[owner] = [0, -2, 2, -4, 4].map((x) => ({
+        ...table.station(play.count, seat, x, table.leaderRail - 2),
+        radius: 0.9 * scale,
+        owner,
+        yaw,
+      }));
       const byUrl: Record<string, Slot> = {};
       roster[seat] = byUrl;
       row.forEach((url, i) => {
@@ -257,7 +336,7 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
         const point: Slot = {
           ...table.station(play.count, seat, x, z),
           radius: radius * scale,
-          yaw: wrap(180 - (seatIndex * 360) / play.count),
+          yaw,
           owner,
           index,
         };
@@ -281,5 +360,5 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     spawnWells(roster, missing, 0);
   }
 
-  return { strengths, ranks, sort, slot, slots, slotFor, atHome, covered, drop, start };
+  return { strengths, ranks, sort, slot, slots, slotFor, orient, covered, pick, drop, start };
 }

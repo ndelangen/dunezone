@@ -188,9 +188,6 @@ export function createDraftSearch({ characters, short }: Letters, pageSize: numb
       page: 1,
     });
     selection.browsePage = saved?.browsePage;
-    for (const family of selection.families) {
-      searchIndex(family);
-    }
     paginate(selection, saved?.search ?? '', saved?.page);
   }
 

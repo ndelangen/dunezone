@@ -1,9 +1,11 @@
 /* Ported from test-scenery.py: which pieces players can use after a deal or a saved game. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { clickControl } from './controls';
 import type { Data } from './fakeTable';
 import { createSceneryTable, forceSteps, hiddenColors, matching, TANK_HEIGHTS } from './scenery';
 import type { SceneryTable } from './scenery';
+import { setupOptionId } from './setupOptions';
 
 let t: SceneryTable;
 
@@ -17,6 +19,36 @@ afterEach(() => {
 
 const find = (tag: string) => t.s.find(tag);
 const lines = (tag: string) => Object.keys(find(tag).getVectorLines());
+
+test('only a single click on the info tile opens Options and it never turns the phase', () => {
+  t.s.flush();
+  const tile = find('dz:phase:info');
+  const home = tile.getPosition();
+  const before = t.s.state().opening.index;
+  expect(t.s.press(tile, 'White', find('dz:setup:coin'))).toBe(false);
+  t.s.flip(tile);
+  t.s.turn(tile, 30);
+  t.s.dropOn(tile, find('dz:phase:1'));
+  expect(tile.getPosition()).toEqual(home);
+  expect(tile.getRotation()).toMatchObject({ y: 0, z: 0 });
+  expect(t.s.ui.xml ?? '').not.toContain('setupOptions');
+  t.g.Player.Red.seated = true;
+  clickControl(t.s, 'dz:phase:info', 'Red');
+  setupOptionId(t.s, 'sheets');
+  expect(t.s.state().opening.index).toBe(before);
+});
+
+test('a saved rail regains one usable info tile even if the old table had none', () => {
+  t.s.flush();
+  find('dz:phase:info').destruct();
+  t.reload();
+  const tile = find('dz:phase:info');
+  t.s.spawnObjectData({ data: structuredClone(tile.getData()) });
+  t.reload();
+  expect(matching(t.s.objects(), 'dz:phase:info')).toEqual([tile]);
+  expect(tile.getLock()).toBe(false);
+  expect(tile.interactable).toBe(true);
+});
 
 test('the setup track spawns in its loading state', () => {
   const seen: Data = {};
@@ -168,6 +200,7 @@ test('a save during the Tanks arrival settles without a second flight', () => {
   }
   expect(first.getPosition().y).toBe(0.604);
   expect(last.getPosition().y).toBe(0.6);
+  expect(find('dz:map').getScale().x).toBeCloseTo(15.23);
   expect(find('dz:letters:1')).toBeTruthy();
   expect(find('dz:troop:1:1').getQuantity()).toBe(4);
   expect(find('dz:troop:1:1').getLock()).toBeFalsy();
@@ -211,6 +244,7 @@ test('names appear after the last territory and early tiles stop moving', () => 
   waitForRise('dz:terrain:1', 0.7, 200);
   t.s.flush(310);
   expect(find('dz:map').getPosition().y).toBeLessThan(0);
+  expect(find('dz:map').getScale().x).toBeLessThan(0.1);
   expect(hiddenColors(find('dz:map')).has('Grey')).toBe(true);
   const [first, last] = [find('dz:terrain:1'), find('dz:terrain:2')];
   expect(first.getPosition().y).toBe(0.604);
@@ -219,6 +253,7 @@ test('names appear after the last territory and early tiles stop moving', () => 
   t.s.flush(70);
   expect(first.getPosition().y).toBe(0.604);
   expect(last.getPosition().y).toBe(0.6);
+  expect(find('dz:map').getScale().x).toBeCloseTo(15.23);
   const name = find('dz:letters:1');
   expect(name.getLock()).toBe(true);
   expect(name.getPosition().y).toBeGreaterThan(-0.5);

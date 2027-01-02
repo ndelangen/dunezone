@@ -244,11 +244,6 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     if (unavailable(item, object)) {
       return;
     }
-    if (item.key === 'skin') {
-      panel.skin(s);
-      home(item);
-      return;
-    }
     const p = object.getPosition();
     if (!canDropCrest(s, item, color)) {
       home(item);
@@ -350,8 +345,8 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     }
     const key = item.key;
     const step = rotationStep(key, flipped, spin, oldSpin);
-    if (key === 'supply' && flipped && s.failedExtra) {
-      return $multi(key, 0);
+    if (key === 'options' && !flipped) {
+      return $multi('count', step);
     }
     return rotateTarget(s, item, flipped, step);
   }
@@ -363,7 +358,6 @@ export function createDraft(kit: Kit, layout: Layout, random: Random) {
     artworkLoaded,
     prepareTable: panel.prepareTable,
     controls: panel.controls,
-    skin: panel.skin,
     message,
     landed: table.landed,
     held: table.held,

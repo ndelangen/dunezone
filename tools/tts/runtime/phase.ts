@@ -262,6 +262,10 @@ export function createPhase(services: Services) {
   }
 
   function drop(piece: GObject, play: PhasePlay) {
+    if (coins.isInfo(piece)) {
+      coins.placeInfo();
+      return;
+    }
     const source = coins.indexOf(piece);
     if (source === undefined || spinning === piece) {
       return;
@@ -281,6 +285,9 @@ export function createPhase(services: Services) {
     oldSpin: number,
     oldFlip: number
   ) {
+    if (coins.isInfo(piece)) {
+      return true;
+    }
     if (!isCoin(piece)) {
       return false;
     }
@@ -371,6 +378,7 @@ export function createPhase(services: Services) {
     prepareFirstTurn: track.prepareFirstTurn,
     resume: track.resume,
     isCoin,
+    isInfo: coins.isInfo,
     destroy,
     drop,
     turn,

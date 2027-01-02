@@ -68,5 +68,10 @@ export function terrainTypeGrid(
 ): Int8Array {
   const labels = territoryLabels(territories, size);
   const typeOfLabel = Int8Array.from([-1, ...territories.map(({ type }) => TERRAIN_TYPES.indexOf(type))]);
-  return Int8Array.from(labels, (label) => typeOfLabel[label]);
+  /* TypedArray.from with a callback materialises all four million labels as JS values on V8. */
+  const types = new Int8Array(labels.length);
+  for (let i = 0; i < labels.length; i++) {
+    types[i] = typeOfLabel[labels[i]];
+  }
+  return types;
 }

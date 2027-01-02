@@ -292,8 +292,11 @@ test('a long phase arc, a bank draw and the turns clear the board crests', () =>
     tracks(count);
     take(bank, 1, 'White');
     const [tile] = stack(1);
+    const info = s.find('dz:phase:info');
+    const size = info.getBoundsNormalized().size;
     const fixed: [FakeObject, number][] = [
       [bank, bank.getScale().x],
+      [info, Math.hypot(size.x, size.z) / 2],
       [tile, 0.4],
       [s.find('dz:setup:coin'), 0.75],
       ...Array.from({ length: 11 }, (_, i): [FakeObject, number] => [s.find(`dz:phase:${i + 1}`), 0.75]),
@@ -323,9 +326,13 @@ test('the bank matches the phase medallions without resizing the purse', () => {
 
 function expectBankOnArc(count: number) {
   const p = bank.getPosition();
+  const info = s.find('dz:phase:info').getPosition();
   const first = s.find('dz:phase:1').getPosition();
-  const step = Math.min(6.05, 53.2 / Math.max(1, count - 1));
-  expect(Math.atan2(first.x, first.z) - Math.atan2(p.x, p.z)).toBeCloseTo((step * Math.PI) / 180, 7);
+  const step = Math.min(6.05, 74 / (count + 3));
+  const angle = Math.atan2(info.x, info.z);
+  expect(angle - Math.atan2(p.x, p.z)).toBeCloseTo((step * Math.PI) / 180, 7);
+  expect(Math.atan2(first.x, first.z) - angle).toBeCloseTo((step * Math.PI) / 180, 7);
+  expect(Math.hypot(info.x, info.z)).toBeCloseTo(18.82, 7);
   expect(Math.hypot(p.x, p.z)).toBeCloseTo(18.82, 7);
   expect(p.y).toBeCloseTo(0.551, 7);
   expect(bank.getLock()).toBeTruthy();
@@ -342,6 +349,7 @@ describe('the bank follows setup, play and sudden death without replacing the ba
   });
 
   test('through every page in turn', () => {
+    const info = s.find('dz:phase:info');
     for (const [kind, length, index, visible] of [
       ['setup', 4, 1, 4],
       ['play', 14, 1, 11],
@@ -353,9 +361,13 @@ describe('the bank follows setup, play and sudden death without replacing the ba
       page(kind, length, index);
       expectBankOnArc(visible);
       expect(s.find('dz:bank').getGUID()).toBe(guid);
+      expect(s.objects().filter((piece) => piece.getGMNotes() === 'dz:phase:info')).toEqual([info]);
       take(bank, 1, 'White');
       const [tile] = stack(1);
       expectBankDraw(tile);
+      const coin = s.find('dz:setup:coin').getPosition();
+      const draw = tile.getPosition();
+      expect(Math.hypot(draw.x - coin.x, draw.z - coin.z)).toBeGreaterThan(0.75 + 0.4);
       bank.putObject(tile);
     }
   });

@@ -1,5 +1,6 @@
 import { TABLE_SECTOR_COUNT } from '../../../src/shared/play/tableSettings';
 import { wrap } from './animation';
+import { isFog } from './hands';
 import { beforeForces, slotTag } from './layout';
 import type { OpeningLayout } from './layout';
 import type { createLeaders, Slot } from './leaders';
@@ -38,9 +39,9 @@ function privateZones(objects: GObject[]) {
   const zones: GObject[] = [];
   const shields: Partial<Record<string, GObject>> = {};
   for (const piece of objects) {
-    if (piece.getGMNotes() === 'dz:private') {
+    if (isFog(piece)) {
       zones.push(piece);
-      const owner = piece.getData().FogColor;
+      const owner = piece.getGMNotes() === 'dz:private' ? piece.getData().FogColor : undefined;
       if (owner) {
         shields[owner] = piece;
       }

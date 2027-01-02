@@ -71,8 +71,11 @@ export function createReserves({ table, seats, planPieces, leaders, pieces }: Se
         Wait.frames(() => settle(left - 1), 3);
         return;
       }
-      const home = kind === 'leader' ? leaders.atHome(piece) : atHome(play, piece, seat);
-      const yaw = home ? rotation(play, seat)[1] : 180;
+      if (kind === 'leader') {
+        leaders.orient(piece);
+        return;
+      }
+      const yaw = atHome(play, piece, seat) ? rotation(play, seat)[1] : 180;
       if (Math.abs(shortestTurn(yaw, piece.getRotation().y)) > 0.1) {
         motion.home(piece, undefined, [0, yaw, piece.is_face_down ? 180 : 0]);
       }

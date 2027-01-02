@@ -9,6 +9,7 @@ import type { createTableKit } from './tableKit';
 import { vector } from './vector';
 import { catalogueLayout, coverUrl } from './welcomeLayout';
 import type { Ruleset, WelcomeState } from './welcomeLayout';
+import { createWelcomeTransition } from './welcomeTransition';
 
 type Services = Pick<ReturnType<typeof createTableKit>, 'pieces' | 'table' | 'files' | 'flat' | 'lettering'>;
 type Book = { rule: Ruleset; index: number; label: GObject; arriving?: boolean };
@@ -46,7 +47,9 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   let active: WelcomeState | undefined;
   let sign: GObject | undefined;
   let heading: GObject | undefined;
-  let scope: GObject | undefined;
+  let button: { piece: GObject; caption: GObject; z: number } | undefined;
+  const transition = createWelcomeTransition(table.onlyFor);
+  let gathering: number | undefined;
   let bannerZ = 6.9;
   let pages = 1;
 
@@ -151,7 +154,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       delay,
       0.48,
       (t) => {
-        if (entries[prefix + tag] !== item || object.isDestroyed()) {
+        if (!item.arriving || entries[prefix + tag] !== item || object.isDestroyed()) {
           return false;
         }
         object.setPosition(vector(x, y + (1 - t) * 2.1, z + (1 - t) * 1.25));
@@ -202,12 +205,56 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         item.object.interactable = enabled;
       }
     }
-    if (scope && !scope.isDestroyed()) {
-      scope.interactable = enabled;
+    if (button && !button.piece.isDestroyed()) {
+      button.piece.interactable = enabled;
     }
   }
 
-  function loading(label?: string) {
+  function gatherEntry(item: Entry, index: number) {
+    if ('index' in item) {
+      item.arriving = false;
+      transition.conceal(item.label);
+      transition.gather(item.object, item.index === index);
+    } else {
+      transition.conceal(item.object);
+    }
+  }
+
+  function gather(index: number) {
+    gathering = index;
+    if (button) {
+      transition.conceal(button.piece);
+      transition.conceal(button.caption);
+    }
+    for (const item of Object.values(entries)) {
+      if (item) {
+        gatherEntry(item, index);
+      }
+    }
+  }
+
+  function resetBooks() {
+    gathering = undefined;
+    for (const item of Object.values(entries)) {
+      if (item && 'index' in item && !item.object.isDestroyed() && !hasHolder(item.object.held_by_color)) {
+        item.object.setScale(vector(1, 1, 1));
+        item.object.setPosition(vector(item.x, item.y, item.z));
+        item.object.setRotation(vector(0, 0, 0));
+        item.object.setLock(false);
+      }
+    }
+    transition.clear(true);
+    if (active && button && (button.piece.isDestroyed() || button.caption.isDestroyed())) {
+      options();
+    }
+  }
+
+  function loading(label?: string, index?: number) {
+    if (index !== undefined && !gathering && entries[prefix + 'book:' + index]) {
+      gather(index);
+    } else if (label === undefined && gathering) {
+      resetBooks();
+    }
     if (heading && !heading.isDestroyed()) {
       heading.TextTool?.setValue(label ?? (active?.catalogue ? 'Choose a ruleset' : 'Rulesets unavailable'));
     }
@@ -223,10 +270,22 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     message('');
   }
 
-  function filter(z: number) {
-    scope = put(flat.shape(0, z, 7.6));
-    scope.setGMNotes(prefix + 'scope');
-    flat.enable(scope);
+  function options() {
+    const previous = button;
+    button = undefined;
+    if (previous) {
+      for (const part of [previous.piece, previous.caption]) {
+        if (!part.isDestroyed()) {
+          part.destruct();
+        }
+      }
+    }
+    const z = -bannerZ - 2.5;
+    const piece = put(flat.shape(0, z, 5.2));
+    piece.setGMNotes(prefix + 'options');
+    const caption = put(flat.caption('Options', 0, z));
+    button = { piece, caption, z };
+    flat.enable(piece);
   }
 
   function held(except?: Entry) {
@@ -235,24 +294,13 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     );
   }
 
-  function toggle(state: WelcomeState, object: GObject, color: PlayerColor) {
-    if (!scope || scope !== object || state !== active || state.busy || !table.participating(color)) {
-      return undefined;
-    }
-    if (held()) {
-      message('Set down the tokens first.');
-      return undefined;
-    }
-    state.page = 1;
-    state.allRulesets = state.allRulesets ? undefined : true;
-    return true;
-  }
-
   function clear() {
+    transition.clear();
+    gathering = undefined;
+    button = undefined;
     entries = {};
     status = undefined;
     active = undefined;
-    scope = undefined;
     for (const object of getObjects()) {
       if ((object.getGMNotes() ?? '').startsWith(prefix)) {
         object.destruct();
@@ -264,7 +312,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     clear();
     active = state;
     const layout = catalogueLayout(state);
-    const { covers, canExpand, page } = layout;
+    const { covers, page } = layout;
     pages = layout.pages;
     bannerZ = layout.bannerZ;
     // Keep the saved page while the catalogue is loading.
@@ -272,10 +320,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       state.page = page;
     }
     cloth();
-    if (canExpand) {
-      const z = -bannerZ - 2.5;
-      filter(z);
-      put(flat.caption(state.allRulesets ? 'Show ready rulesets' : 'Show all rulesets', 0, z));
+    if (state.catalogue) {
+      options();
     }
     if (covers.length === 0) {
       if (state.busy) {
@@ -351,11 +397,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       return undefined;
     }
     const previous = entries;
-    if (scope === object) {
-      scope = undefined;
+    const previousButton = button;
+    if (button && (button.piece === object || button.caption === object)) {
       return Wait.frames(() => {
-        if (active === state && entries === previous) {
-          filter(-bannerZ - 2.5);
+        if (active === state && previousButton === button && !gathering) {
+          options();
         }
       }, 1);
     }
@@ -370,6 +416,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         return;
       }
       restore(item);
+      const replacement = entries[key];
+      if (replacement && gathering !== undefined) {
+        replacement.object.interactable = false;
+        gatherEntry(replacement, gathering);
+      }
     }, 1);
     return undefined;
   }
@@ -389,7 +440,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
     const { item, key } = found;
     Wait.frames(() => {
-      if (entries[key] === item && !object.isDestroyed() && !hasHolder(object.held_by_color)) {
+      if (!gathering && entries[key] === item && !object.isDestroyed() && !hasHolder(object.held_by_color)) {
         returnHome(object, item);
       }
     }, 16);
@@ -404,22 +455,31 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   }
 
   function drop(state: WelcomeState, color: PlayerColor, object: GObject) {
-    if (object === scope) {
-      home(object, [0, flat.y, -bannerZ - 2.5], [0, 0, 0]);
+    if (gathering !== undefined) {
+      const item = locate(object)?.item;
+      if (item && 'index' in item && item.index === gathering) {
+        transition.gather(object, true);
+      }
+      return undefined;
+    }
+    if (button && button.piece === object) {
+      home(object, [0, flat.y, button.z], [0, 0, 0]);
       return undefined;
     }
     const item = locate(object)?.item;
-    if (item) {
-      const p = object.getPosition();
-      returnHome(object, item);
-      if ('index' in item && Math.abs(p.x) < 15.1 && Math.abs(p.z - bannerZ) < 3.38) {
-        return choose(state, item, color, 1);
-      }
+    if (!item) {
+      return undefined;
+    }
+    const p = object.getPosition();
+    returnHome(object, item);
+    if ('index' in item && Math.abs(p.x) < 15.1 && Math.abs(p.z - bannerZ) < 3.38) {
+      return choose(state, item, color, 1);
     }
     return undefined;
   }
 
   return {
+    tick: transition.tick,
     permission,
     bannerZ: () => bannerZ,
     message,
@@ -427,7 +487,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     landed,
     loading,
     downloading,
-    toggle,
+    isOptions: (object: GObject) => button?.piece === object,
     clear,
     create,
     held,

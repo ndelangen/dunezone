@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { Triangle, Vector3 } from 'three';
 import type { Mesh } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { expect, test } from 'vite-plus/test';
+import { beforeAll, describe, expect, test } from 'vite-plus/test';
 
 import { generateTables, tableDimensions, tableObj } from './table';
 
@@ -69,10 +69,20 @@ test('the 16-seat table shares normals while the top and underside face opposite
   expect([...alignment]).toEqual([1]);
 });
 
-test('one opaque texture keeps the top charcoal and picks out the recessed bronze bead', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'tts-table-'));
-  try {
-    expect(await generateTables(root)).toBe(31);
+describe('table textures', () => {
+  let root: string;
+  let generated: number;
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'tts-table-'));
+    generated = await generateTables(root);
+    return () => rm(root, { recursive: true, force: true });
+  });
+
+  test('the build count includes the textures alongside the models and colliders', async () => {
+    expect(await readdir(join(root, 'table'))).toHaveLength(generated);
+  });
+
+  test('one opaque texture keeps the top charcoal and picks out the recessed bronze bead', async () => {
     const { data, info } = await sharp(join(root, 'table', 'rail.png'))
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -84,9 +94,31 @@ test('one opaque texture keeps the top charcoal and picks out the recessed bronz
     });
     checkRailColors(colors);
     checkRecessedBead(vertices);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  });
+
+  test('the map mask covers the corners and leaves the board visible up to its circular rim', async () => {
+    const { data, info } = await sharp(join(root, 'table', 'map-mask.png'))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info.width).toBe(info.height);
+    expect(info.channels).toBe(4);
+    const center = info.width / 2;
+    const pixel = (x: number, y: number) => {
+      const start = (info.width * y + x) * info.channels;
+      return [...data.subarray(start, start + info.channels)];
+    };
+    for (const sign of [-1, 1]) {
+      const inner = center + sign * Math.round(center * 0.69);
+      const outer = center + sign * Math.round(center * 0.72);
+      expect(pixel(inner, inner)[3]).toBe(0);
+      expect(pixel(outer, outer)).toEqual([255, 255, 255, 255]);
+    }
+    expect(pixel(center, center)[3]).toBe(0);
+    expect(pixel(0, center)[3]).toBe(255);
+    const rim = Math.floor(info.width * 0.003);
+    expect(pixel(rim, center)[3]).toBeGreaterThan(0);
+    expect(pixel(rim, center)[3]).toBeLessThan(255);
+  });
 });
 
 type Table = ReturnType<typeof readTable>;

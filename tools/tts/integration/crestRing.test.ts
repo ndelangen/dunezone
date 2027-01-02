@@ -275,6 +275,22 @@ test('an older save keeps a crest already on the brass ring', () => {
   }
 });
 
+test('the satin rim and shared back decal survive a reload', () => {
+  const r = deal();
+  r.reload(r.s.save());
+  const crest = r.crest(1).data;
+  expect(crest.CustomImage.ImageSecondaryURL).toBe(crest.CustomImage.ImageURL);
+  expect(crest.AttachedDecals).toHaveLength(1);
+  expect(crest.AttachedDecals[0].CustomDecal.ImageURL).toBe(staticUrl('/obj/rim/sitting-out.png'));
+  expect(crest.AttachedDecals[0].Transform).toMatchObject({ rotX: -90, posY: -0.01 });
+  const parts: Data[] = r.s.find('dz:inlay:rim').data.ChildObjects;
+  const shine = (layer: string) =>
+    parts.find((part) => part.CustomMesh.MeshURL === staticUrl('/obj/rim/station-' + layer + '.obj'))!.CustomMesh
+      .CustomShader.SpecularIntensity;
+  expect(shine('brass')).toBeGreaterThan(shine('bevel'));
+  expect(shine('bevel')).toBeGreaterThan(shine('body'));
+});
+
 test('the old rail and tile depth upgrade only once', () => {
   const r = deal();
   const token = r.crest(1);

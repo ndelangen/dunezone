@@ -2,7 +2,11 @@ import { expect, test, vi } from 'vite-plus/test';
 
 import { arrakisBoardCapture } from '../../src/shared/boards/arrakisPreset';
 import { arrakisBoard, blankBoard } from '../../src/shared/boards/geometry';
+import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/skins/customSkin';
+import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import { boardTerritories } from '../../src/shared/boards/territories';
+import { expandPath, mapBoardPaths } from '../../src/shared/play/ttsBoardPaths';
+import type { BoardPaths } from '../../src/shared/play/ttsBoardPaths';
 import { sha256Hex } from './media-upload';
 import { handleTableFile } from './table-files';
 import type { ResolveTableArt } from './table-resolve';
@@ -37,6 +41,7 @@ function setup(bucket = memoryR2Bucket()) {
   });
   const sources = {
     resolve: vi.fn<ResolveTableArt>(async () => ({})),
+    renderCustomSkin: vi.fn(async () => new Uint8Array([9, 6, 8])),
     shield: vi.fn(),
   };
   const read = (path: string, method = 'GET', release = 'current') =>
@@ -199,6 +204,105 @@ function boardPage(slug: string, revision: number, board = arrakisBoard()) {
     },
   });
 }
+
+const skinRoute = 'custom-skins/arrakis/deep-desert.json';
+const storedTexture = {
+  url: `https://dune.zone/user-images/${'b'.repeat(64)}.jpg`,
+  source_url: 'https://example.org/private-source.png',
+  width: 512,
+  height: 512,
+};
+const textures = { sand: storedTexture, rock: storedTexture, stronghold: storedTexture };
+const look = { name: 'Deep Desert', textures };
+const custom = { type: 'skin', id: 'b'.repeat(32), slug: 'deep-desert', name: look.name, data: look };
+const outline = skinOutline(arrakisBoard());
+const fingerprint = skinFingerprint(outline);
+const pair = customSkinImageId(fingerprint, customSkinLookHash(textures));
+const logical = `/api/tts/v1/images/custom-board-skins/${pair}/skin.png`;
+const skin = { id: custom.id, name: look.name, front: `/published/custom-board-skins/${pair}/skin.jpg` };
+
+function skinPage(overrides = {}) {
+  return Response.json({ status: 'success', value: { asset: { ...custom, ...overrides }, ownerId: 'owner' } });
+}
+
+test('a pasted skin link uses the published image for this board and keeps the response public', async () => {
+  const { read, fetcher, sources } = setup();
+  fetcher.mockResolvedValueOnce(boardPage('arrakis', 1)).mockResolvedValueOnce(skinPage());
+  const files = { [logical]: '/published/files/' + 'a'.repeat(64) + '.png' };
+  sources.resolve.mockResolvedValueOnce(files);
+  const response = await read(skinRoute + '?files=1');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toStrictEqual({ skinFingerprint: fingerprint, skin, files });
+  expect(
+    fetcher.mock.calls.map(([, request]) => JSON.parse(typeof request?.body === 'string' ? request.body : '{}'))
+  ).toEqual([
+    { path: 'assets:page', args: { type: 'board', slug: 'arrakis' }, format: 'json' },
+    { path: 'assets:page', args: { type: 'skin', slug: 'deep-desert' }, format: 'json' },
+  ]);
+  expect(sources.resolve).toHaveBeenCalledExactlyOnceWith([logical], expect.any(AbortSignal));
+  expect(sources.renderCustomSkin).not.toHaveBeenCalled();
+  const head = await read(skinRoute, 'HEAD');
+  expect(head.body).toBeNull();
+  expect(head.headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('an unlinked skin paints the requested board once and serves the exported bytes by content hash', async () => {
+  const { read, fetcher, sources, bucket } = setup();
+  fetcher.mockResolvedValueOnce(boardPage('arrakis', 1)).mockResolvedValueOnce(skinPage());
+  const bytes = new Uint8Array([1, 3, 5, 7]);
+  sources.renderCustomSkin.mockResolvedValueOnce(bytes);
+  const file = '/published/files/' + (await sha256Hex(bytes)) + '.png';
+  const response = await read(skinRoute);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toStrictEqual({ skinFingerprint: fingerprint, skin, files: { [logical]: file } });
+  expect(sources.renderCustomSkin).toHaveBeenCalledExactlyOnceWith(outline, textures, expect.any(AbortSignal));
+  expect((await read(skinRoute + '?files=1')).headers.get('X-Public-Cache')).toBe('hit');
+  expect(sources.renderCustomSkin).toHaveBeenCalledTimes(1);
+  expect(bucket.puts).toBe(1);
+  const image = await handleTableFile(new Request('https://dune.zone' + file), bucket);
+  expect(await image.bytes()).toEqual(bytes);
+});
+
+test('a skin lookup rejects unsupported paths and methods before reading the catalogue', async () => {
+  const { read, fetcher } = setup();
+  for (const slug of ['', 'A', '-a', 'a-', 'a--b', 'a_b', 'a%2Fb', 'a/b', 'a'.repeat(161)]) {
+    expect((await read(`custom-skins/arrakis/${slug}.json`)).status).toBe(404);
+  }
+  expect((await read('custom-skins/arrakis%2Fother/dusk.json')).status).toBe(404);
+  expect((await read(skinRoute, 'POST')).status).toBe(405);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test('missing or malformed skin data never starts a render or poisons a later retry', async () => {
+  const { read, fetcher, sources, storage } = setup();
+  const missing = () => Response.json({ status: 'success', value: null });
+  for (const [board, asset, status] of [
+    [missing(), skinPage(), 404],
+    [boardPage('arrakis', 1), missing(), 404],
+    [boardPage('arrakis', 1), skinPage({ slug: 'different' }), 503],
+    [boardPage('arrakis', 1), skinPage({ type: 'board' }), 503],
+    [boardPage('arrakis', 1), skinPage({ data: { ...look, textures: {} } }), 503],
+    [
+      boardPage('arrakis', 1),
+      skinPage({
+        data: { ...look, textures: { ...textures, rock: { ...storedTexture, url: 'https://dune.zone/other' } } },
+      }),
+      503,
+    ],
+  ] as const) {
+    fetcher.mockResolvedValueOnce(board).mockResolvedValueOnce(asset);
+    expect((await read(skinRoute)).status).toBe(status);
+  }
+  expect(sources.resolve).not.toHaveBeenCalled();
+  expect(sources.renderCustomSkin).not.toHaveBeenCalled();
+  sources.renderCustomSkin.mockRejectedValueOnce(new Error('unavailable'));
+  fetcher.mockResolvedValueOnce(boardPage('arrakis', 1)).mockResolvedValueOnce(skinPage());
+  expect((await read(skinRoute)).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+  fetcher.mockResolvedValueOnce(boardPage('arrakis', 1)).mockResolvedValueOnce(skinPage());
+  expect((await read(skinRoute)).status).toBe(200);
+});
 
 type Manifest = { territories: { model: string }[]; revision: string };
 
@@ -389,6 +493,31 @@ test('a failed terrain export keeps the board playable and retries only the file
   expect(Object.keys(((await retry.json()) as { files: object }).files)).toHaveLength(1 + 2 * board.territories.length);
   expect((await read(url)).headers.get('X-Public-Cache')).toBe('hit');
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('compact board paths preserve every point and share the original board cache with old saves', async () => {
+  const { read, fetcher, sources } = setup();
+  fetcher.mockResolvedValueOnce(boardPage('test', 120, arrakisBoard()));
+  sources.resolve.mockImplementation(async (paths) =>
+    Object.fromEntries(paths.map((path) => [path, '/published/files/' + '1'.repeat(64) + '.jpg']))
+  );
+  const url = 'boards/test.json?files=1';
+  const compact = url + '&paths=csv';
+  const response = await read(compact);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  const packed = await response.text();
+  const board = JSON.parse(packed) as BoardPaths;
+  expect(typeof board.details![0]!.boundaries[0]).toBe('string');
+  const legacy = await read(url);
+  expect(legacy.headers.get('X-Public-Cache')).toBe('hit');
+  const original = await legacy.text();
+  expect(packed.length).toBeLessThan(original.length);
+  mapBoardPaths(board, expandPath);
+  expect(board).toEqual(JSON.parse(original));
+  expect(await (await read(compact)).text()).toBe(packed);
+  expect(await (await read(compact, 'HEAD')).text()).toBe('');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(sources.resolve).toHaveBeenCalledTimes(1);
 });
 
 test('both terrain finishes retain their exact OBJ bytes without the original geometry or current catalogue', async () => {

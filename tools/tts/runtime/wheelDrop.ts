@@ -25,11 +25,16 @@ export function createWheelDrop(
     return !pieceOwner && !containerOwner;
   }
 
-  function kind(object: GObject, owner: string, mode: string): Piece['kind'] | undefined {
+  function kind(object: GObject, mode: string, revealedOwner?: string): Piece['kind'] | undefined {
     const tag = object.getGMNotes() ?? '';
     const seat = taggedSeat(tag, 'dz:leader:');
-    if (seat !== undefined && seats()[seat - 1] === owner) {
-      return 'leader';
+    if (seat !== undefined) {
+      /**
+       * Harkonnen can use a captured leader privately.
+       * Keep the printed faction for public drops and returns.
+       */
+      const printed = seats()[seat - 1];
+      return printed && (!revealedOwner || printed === revealedOwner) ? 'leader' : undefined;
     }
     if (tag === 'dz:spice' && mode !== 'basic') {
       return 'spice';
@@ -76,7 +81,7 @@ export function createWheelDrop(
   }
 
   function dropKind(object: GObject, owner: string, mode: string, dial?: Dial) {
-    const piece = kind(object, owner, mode);
+    const piece = kind(object, mode, dial?.revealed ? owner : undefined);
     if ((dial?.revealed || dial?.opening) && mode !== 'basic' && payments.isSpice(object)) {
       return 'spice';
     }
@@ -139,6 +144,16 @@ export function createWheelDrop(
   }
 
   function drop(object: GObject, play: WheelPlay, color: PlayerColor) {
+    /**
+     * TTS can send a drop after a rejected pickup.
+     * Leave the portrait on its wheel, clear of the reserve layout.
+     */
+    if (play.plans && object.getGMNotes()?.startsWith('dz:leader:')) {
+      const [planned] = planPieces.owner(play, object);
+      if (planned !== undefined) {
+        return true;
+      }
+    }
     const [discOwner] = forces.identify(object);
     if (discOwner) {
       if (color === discOwner) {

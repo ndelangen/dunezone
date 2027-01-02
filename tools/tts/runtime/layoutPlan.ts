@@ -8,6 +8,8 @@ import type { Unplaced } from './stationModel';
 import type { createPlan, Shared } from './supplyLayout';
 import type { Board, Skin } from './terrain';
 
+export const boardRadius = 15.23;
+
 type SupplyPlan = ReturnType<typeof createPlan>;
 export type Place = (this: void, plan: GObjectData[], piece: Unplaced, x: number, z: number, seat?: number) => void;
 type Spice = Parameters<SupplyPlan>[2];
@@ -211,9 +213,9 @@ export function createLayoutPlan({
       CastShadows: false,
       CustomShader: { SpecularIntensity: 0, SpecularSharpness: 2, FresnelStrength: 0 },
     };
-    map.Transform.scaleX = 15.23;
+    map.Transform.scaleX = boardRadius;
     map.Transform.scaleY = 0.624;
-    map.Transform.scaleZ = 15.23;
+    map.Transform.scaleZ = boardRadius;
   }
 
   /* Old boards used a square collider. Keep its GUID valid while the new model spawns. */

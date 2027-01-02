@@ -1,17 +1,15 @@
-/*
- * Real leader tiles dealt at every chair, ported from LeaderTest in test-leaders.py. Each faction
- * has a roster of 3, 5, 6 or 8 leaders, so the wells cover short and long rows.
- */
+/* Deal distinct leader portraits so each tile can find its own well. */
 import { expect } from 'vite-plus/test';
 
 import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
 
-export const SIZES = [3, 5, 6, 8];
+/* The four-seat snap tests use the first four rosters. */
+export const SIZES = [3, 5, 6, 8, 7, 9, 4, 2, 1];
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
-export function roster(count: number) {
+export function roster(count: number, sizes = SIZES) {
   const fixtures = responses();
   const rules = fixtures['rulesets/r'];
   const base = rules.factions[1];
@@ -21,8 +19,8 @@ export function roster(count: number) {
     const letter = LETTERS[seat - 1]!;
     const variant = { ...base, id: letter.repeat(32), name: letter, familyId: letter, slug: letter };
     rules.factions.push(variant);
-    const size = SIZES[(seat - 1) % SIZES.length]!;
-    const values = ['2', 'X', '5', '0', '7', '5', 'E', '10'];
+    const size = sizes[(seat - 1) % sizes.length]!;
+    const values = ['2', 'X', '5', '0', '7', '5', 'E', '10', '4'];
     const members = Array.from({ length: size }, (_, i) => ({
       memberId: String(i + 1),
       name: `Leader ${i + 1}`,
@@ -54,8 +52,8 @@ export type LeaderTable = ReturnType<typeof createLeaderTable>;
 
 export function createLeaderTable(
   count = 4,
-  { pauseAtWells = false } = {},
-  s: TestSession = createTestSession(roster(count))
+  { pauseAtWells = false, sizes = SIZES } = {},
+  s: TestSession = createTestSession(roster(count, sizes))
 ) {
   const g = s.game;
   const objects = () => s.objects();

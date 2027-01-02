@@ -66,6 +66,7 @@ export function createSwapping(kit: Services, progress: Progress) {
   function loading(enabled: boolean) {
     if (stage.active && !stage.repair) {
       if (enabled) {
+        lines.cancel();
         view.pause();
       } else {
         refresh(stage.active);
@@ -528,6 +529,8 @@ export function createSwapping(kit: Services, progress: Progress) {
     held: board.held,
     message,
     loading,
+    preparing: view.preparing,
+    assembled: view.assembled,
     guest,
     check,
     bind: lines.bind,

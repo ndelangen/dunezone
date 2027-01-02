@@ -3,7 +3,7 @@ import { expect } from 'vite-plus/test';
 
 import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
-import { createTestSession, responses } from './session';
+import { createTestSession, responses, staticUrl } from './session';
 
 const HOST = 'White';
 export const DRAFT_PREFIX = 'dz:draft:';
@@ -48,6 +48,19 @@ export function catalogue(count = 72): Data[] {
 }
 
 const distance = (p: Data, q: Data) => Math.hypot(p.x - q.x, p.z - q.z);
+
+function gapToCrest(crest: FakeObject, other: FakeObject) {
+  const p = crest.getPosition();
+  const q = other.getPosition();
+  const scale = other.getScale();
+  if (other.data.CustomMesh?.MeshURL === staticUrl('/obj/battle/choice.obj')) {
+    /* The choice mesh extends 1.272 units horizontally and 0.384 vertically from its centre. */
+    const x = Math.max(0, Math.abs(p.x - q.x) - 1.272 * scale.x);
+    const z = Math.max(0, Math.abs(p.z - q.z) - 0.384 * scale.z);
+    return Math.hypot(x, z) - crest.getScale().x;
+  }
+  return distance(p, q) - crest.getScale().x - scale.x;
+}
 
 export function createDraftTable() {
   const fixtures = responses();
@@ -194,15 +207,14 @@ export function createDraftTable() {
     /* No two crests or controls overlap. */
     expectSpacing() {
       const crests = [...t.pieces(), ...t.pieces('pool')];
-      const keys = ['prev', 'next', 'start', 'random', 'count', 'skin', 'rule', 'eye'];
+      const keys = ['prev', 'next', 'start', 'random', 'options', 'scope', 'eye'];
       const neighbours = [...crests, ...keys.map((key) => s.find(DRAFT_PREFIX + key))];
       crests.forEach((crest, i) => {
         for (const other of neighbours.slice(i + 1)) {
           if (other.getPosition().y < 0) {
             continue;
           }
-          const gap = distance(crest.getPosition(), other.getPosition()) - crest.getScale().x - other.getScale().x;
-          expect(gap, `${crest.data.Nickname} ${other.data.Nickname}`).toBeGreaterThan(0);
+          expect(gapToCrest(crest, other), `${crest.data.Nickname} ${other.getGMNotes()}`).toBeGreaterThan(0);
         }
       });
     },

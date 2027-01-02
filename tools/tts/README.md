@@ -14,6 +14,11 @@ faction, type on its troop stack to move its troops or use its crest to pay
 from its spice case. On the bidding dial, everyone acts for the faction
 whose turn it is. Hands and private choices stay with their owners.
 
+If you lose your connection, rejoin with the same Steam account. The table
+puts you back in your seat if it is free. If someone took it, you get a
+private message and can choose another seat. The table forgets these
+reservations when the host reloads the game or replaces the seating layout.
+
 Right-click empty space and choose **Toggle TTS turns** to switch turns on or
 off without changing the order or settings. Hotseat keeps turns on. Use
 **End Turn** to pass control to the next player. The gold phase icon controls
@@ -27,18 +32,26 @@ count, how many items the host has finished. You can move the camera while
 you wait. On a slow connection, your artwork may take a little longer to
 appear. You only need to choose once.
 
-1. The welcome table shows rulesets ready to play. **Show all rulesets** includes
-   those that need a map or decks. Turn a square token to lay out all its
+1. The welcome table shows rulesets ready to play. Anyone at the table can
+   open **Options**. **Show all rulesets** includes those that need a map or decks.
+   **Show faction sheets** opens a private sheet at each seat after trades.
+   Everyone sees the same choices. **Confirm** applies them for the whole
+   table. **Cancel** discards them. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
    such as <https://dune.zone/rulesets/kiss> in chat.
-2. The table starts with six seats. Turn **Seats** at the top left or
-   type a number from 2 to 16. Reducing the count removes empty seats first.
-   Players keep their colors and hands.
-3. Turn the miniature map to try each skin. Hold **Alt** over it for a closer look.
-   If a map, Spice deck or Treachery deck is missing, turn the symbol at the
-   top right to borrow it from another ruleset. If that ruleset fails to load,
-   press **F** on the symbol to retry or **Q** or **E** to try another.
+2. Open **Options** on either the ruleset picker or the draft to change the number
+   of seats. The table starts with six. During the draft you can also point at
+   **Options** and type a number from 2 to 16 or press **Q** or **E**.
+   The table removes empty seats first. Players keep their colors and hands.
+3. Choose a map skin in **Options** during the draft.
+   Click the map preview for a closer look. To try a published Dune Zone skin,
+   use the map skin arrows to select **Custom**, paste its link and click
+   **Load**. Everyone can see the preview before you confirm. During play,
+   click the **i** beside the spice bank to change the map skin or toggle
+   faction sheets. If a map, Spice deck or Treachery deck is missing,
+   use the arrows in **Options** to borrow it from another
+   ruleset. If that ruleset fails to load, click **Retry** or choose another.
 4. The draft starts empty. Click or flip a crest to add it to the top row or remove it.
    You can also drag a crest up to add it or down to remove it.
    Your picks stay on top while you browse or search.
@@ -105,7 +118,7 @@ Right-click a ring crest for these actions.
 
 | Action | What happens |
 | --- | --- |
-| **Read faction sheet** | Opens that faction's sheet behind your shield. Type a page number on it. |
+| **Read faction sheet** | Opens that faction's sheet at your seat. Type a page number on it. |
 | **Ping player** | Alerts the player and confirms the ping to you. |
 | **Whisper** | Selects the recipient for one private message. |
 | **How to pay and collect** | Shows you how to send spice and collect payments. Only you see the instructions. |
@@ -118,7 +131,7 @@ seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
-The ruleset's books open on the right during drafting. They close when you
+The ruleset's books open in a row below the faction choices. They close when you
 deal factions. After setup, **More decks and tokens** holds a copy of each book.
 
 Once play starts, right-click any faction's Worthless symbol, to the left of
@@ -129,6 +142,9 @@ below your hand. Choose the same option to close it.
 If the ruleset has no published PDF, the table guide opens instead.
 
 ## At your shield
+
+Your faction sheet opens to the left of your hidden zone. At crowded tables it
+opens behind your hand. Drop a crest on its shield to open or close a sheet.
 
 Your hidden zone covers your hand, leaders, spice and battle plan. Other players
 can't count your card backs. The Worthless symbol holds your faction items.
@@ -141,10 +157,17 @@ Type a number over a faction's spice symbol on the right to draw a stack
 behind that faction's shield. Only the owner sees the stack and any messages
 about the draw. Drop the stack back on the symbol to put it away.
 
-Hold a leader over their slot to preview the landing. Drop them behind your shield to return them there. Dropping
-them on the wheel puts them in your battle plan instead. Leaders face you in
-their slots. Troops face you on their own planet or reserve well. Everywhere
-else, both face north.
+Leaders fit in one row behind each shield. Pick one up to see the portrait
+at full size. Hold it over its slot to preview the landing, or drop it anywhere
+behind its original shield to put it back.
+
+If Harkonnen captures a leader, drop the portrait behind the Harkonnen shield.
+It sits below the other leaders, facing the player. Drop it on the battle
+wheel to use it in a plan. The original slot stays open until you return it.
+Players decide when the capture ends.
+
+Troops face you on their own planet or reserve well. On the board, troops
+and leaders face north.
 
 The strip in front of the shield is public. Looking from the board toward the shield,
 you'll see the payment area on the left, reserves in the middle and the alliance

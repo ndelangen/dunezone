@@ -14,7 +14,7 @@ afterEach(() => {
   t = undefined;
 });
 
-function deal(count = 4, options: { pauseAtWells?: boolean } = {}) {
+function deal(count = 4, options: Parameters<typeof createLeaderTable>[1] = {}) {
   t?.s.uninstall();
   t = createLeaderTable(count, options);
   return t;
@@ -22,12 +22,18 @@ function deal(count = 4, options: { pauseAtWells?: boolean } = {}) {
 
 const at = (x: number, y: number, z: number) => ({ x, y, z });
 
-function expectBlankRow(table: LeaderTable, seat: number, owner: string) {
+function behindShield(zone: FakeObject, scale: number, x: number, depth: number): [number, number] {
+  const target = zone.positionToWorld(
+    at((x * scale) / zone.getScale().x, 0, 0.5 - ((5.7 - depth) * scale) / zone.getScale().z)
+  ) as number[];
+  return [target[0]!, target[2]!];
+}
+
+function expectRoster(table: LeaderTable, seat: number, owner: string, size: number) {
   const zone = table.zones[owner]!;
   const scale = table.scale();
   const yaw = zone.getRotation().y;
   const portraits = table.faces[owner]!;
-  const size = SIZES[(seat - 1) % SIZES.length]!;
   expect(portraits).toHaveLength(size);
   const pitch = Math.min(2, 10 / size);
   portraits.forEach((face, index) => {
@@ -42,20 +48,125 @@ function expectBlankRow(table: LeaderTable, seat: number, owner: string) {
     expect(tile.getScale().x).toBeLessThan(well.getScale().x);
     expect(well.getScale().x * 2).toBeLessThan(pitch * scale);
     const x = (i - (size + 1) / 2) * pitch;
-    const target = zone.positionToWorld(
-      at((x * scale) / zone.getScale().x, 0, 0.5 - ((5.7 - 3.48) * scale) / zone.getScale().z)
-    ) as number[];
+    const target = behindShield(zone, scale, x, 3.48);
     for (const part of [tile, well]) {
-      expect(distance(point(part), [target[0]!, target[2]!])).toBeCloseTo(0, 7);
+      expect(distance(point(part), target)).toBeCloseTo(0, 7);
       expect(part.getRotation().y % 360).toBeCloseTo((180 + yaw) % 360, 7);
     }
   });
 }
 
-test.each(Array.from({ length: 15 }, (_, i) => i + 2))('blank wells at every chair with %i seats', (count) => {
+const seatCounts = Array.from({ length: 15 }, (_, i) => i + 2);
+
+test.each(seatCounts)('blank wells at every chair with %i seats', (count) => {
   const table = deal(count);
   expect(table.wells()).toHaveLength(Object.keys(table.tiles).length);
-  table.colors.forEach((owner, i) => expectBlankRow(table, i + 1, owner));
+  table.colors.forEach((owner, i) => expectRoster(table, i + 1, owner, SIZES[i % SIZES.length]!));
+});
+
+test('a leader from a row of nine grows on pickup and stays full size on the board until returned', () => {
+  const table = deal(16, { sizes: [9, 5] });
+  const tile = table.tiles[table.faces.White![4]!]!;
+  const scale = table.scale();
+  const pickup = () => {
+    tile.held_by_color = 'Red';
+    table.g.onObjectPickUp('Red', tile);
+    expect(tile.getScale().x).toBeCloseTo(0.9 * scale, 7);
+    expect(tile.getScale().z).toBeCloseTo(0.9 * scale, 7);
+    tile.held_by_color = undefined;
+  };
+  tile.zones = [table.zones.White];
+  expect(tile.getScale().x).toBeCloseTo(0.5 * scale, 7);
+  pickup();
+  tile.zones = [];
+  tile.setPosition(at(7, 1, 12));
+  table.g.onObjectDrop('Red', tile);
+  table.s.flush();
+  expect(point(tile)).toEqual([7, 12]);
+  expect(tile.getScale().x).toBeCloseTo(0.9 * scale, 7);
+
+  pickup();
+  tile.zones = [table.zones.White];
+  table.s.dropOn(tile, table.zones.White!, 'Red');
+  expectRoster(table, 1, 'White', 9);
+});
+
+test.each(seatCounts)('a stolen leader fits behind nine leaders at a table with %i seats', (count) => {
+  const table = deal(count, { sizes: [9] });
+  const [owner, host] = [table.colors[0]!, table.colors[1]!];
+  const tile = table.tiles[table.faces[owner]![8]!]!;
+  const zone = table.zones[host]!;
+  const scale = table.scale();
+  const target = behindShield(zone, scale, 0, 1.48);
+  function expectCaptured(faceDown: boolean) {
+    expect(tile.getGMNotes()).toBe('dz:leader:1');
+    expect(tile.getLock()).toBe(false);
+    expect(tile.is_face_down).toBe(faceDown);
+    expect(tile.getScale().x).toBeCloseTo(0.9 * scale, 7);
+    expect(tile.getRotation().y).toBeCloseTo(table.well(2, 5).getRotation().y, 7);
+    expect(distance(point(tile), target)).toBeCloseTo(0, 7);
+    expect(table.wells()).toHaveLength(count * 9);
+    expectRoster(table, 2, host, 9);
+  }
+
+  tile.zones = [zone];
+  tile.setRotation(at(0, 71, 180));
+  table.s.dropOn(tile, zone, owner);
+  expectCaptured(true);
+  table.load(table.s.state());
+  expectCaptured(true);
+  table.s.rotate(tile, 45, true, host);
+  expectCaptured(false);
+
+  tile.zones = [table.zones[owner]];
+  table.s.dropOn(tile, table.zones[owner]!, host);
+  expectRoster(table, 1, owner, 9);
+  expectRoster(table, 2, host, 9);
+});
+
+test('a second capture leaves room for a leader still moving into place', () => {
+  const table = deal(4, { sizes: [6, 5] });
+  const first = table.tiles[table.faces.White![0]!]!;
+  const second = table.tiles[table.faces.White![1]!]!;
+  const zone = table.zones.Red!;
+  /* Keep the first tile at the drop point until its landing callback runs. */
+  table.g.Time = { time: 0 };
+  first.isSmoothMoving = () => false;
+  first.setPositionSmooth = () => undefined;
+  for (const tile of [first, second]) {
+    tile.zones = [zone];
+    table.s.dropOn(tile, zone, 'White', 0);
+    const hidden = Object.values(tile.hiders['dz:landing']);
+    expect(hidden).toContain('White');
+    expect(hidden).not.toContain('Red');
+  }
+  table.s.flush();
+  expect(first.hiders['dz:landing']).toBeUndefined();
+  expect(second.hiders['dz:landing']).toBeUndefined();
+  expect(distance(point(first), behindShield(zone, table.scale(), 0, 1.48))).toBeCloseTo(0, 7);
+  expect(distance(point(second), behindShield(zone, table.scale(), -2, 1.48))).toBeCloseTo(0, 7);
+  expect(first.getScale().x).toBeCloseTo(0.9 * table.scale(), 7);
+  expect(distance(point(first), point(second))).toBeGreaterThan(first.getScale().x + second.getScale().x);
+  const position = point(second);
+  first.zones = [table.zones.White];
+  table.s.dropOn(first, table.zones.White!, 'Red');
+  expect(point(second)).toEqual(position);
+  expect(distance(point(first), point(table.well(1, 1)))).toBeCloseTo(0, 7);
+  expect(first.getScale().x).toBeCloseTo(0.75 * table.scale(), 7);
+});
+
+test.each(['dz:private', ''])('a capture avoids overlapping fog with notes "%s"', (notes) => {
+  const table = deal();
+  const zone = table.zones.Red!;
+  const tile = table.tiles[table.faces.White![0]!]!;
+  const overlap = table.zones.Orange!;
+  overlap.setGMNotes(notes);
+  overlap.type = 'FogOfWarTrigger';
+  overlap.setPosition(zone.getPosition());
+  overlap.setRotation(zone.getRotation());
+  tile.zones = [zone];
+  table.s.dropOn(tile, zone, 'Red');
+  expect(point(tile)).toEqual(point(zone));
 });
 
 test('leaders snap and reload between batches of wells', () => {
@@ -79,7 +190,7 @@ test('leaders snap and reload between batches of wells', () => {
   for (const guid of existing) {
     expect(now.has(guid)).toBe(true);
   }
-  table.expectPrivate(table.well(6, 5), owner);
+  table.expectPrivate(table.well(6, table.faces[owner]!.length), owner);
 });
 
 test('casualties read strongest first across rows and after a reload', () => {

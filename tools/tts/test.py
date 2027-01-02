@@ -17,7 +17,7 @@ from compiled_table import fresh_save, static_url
 from measure import observe_load
 from smoke_payments import check_payments, check_transfers
 from smoke_phases import check_phases, check_sudden_death_result
-from smoke_setup import check_opening, check_seat_changes, offer_trade, start_play
+from smoke_setup import check_opening, check_seat_changes, offer_trade, setup_responses, start_play
 from smoke_table import PHASES, responses, to_python
 
 
@@ -45,10 +45,16 @@ Player = setmetatable({}, {__index = {Action = {PickUp=8, FlipOver=5}}})
 for color in ("White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum"):gmatch("%a+") do
     Player[color] = {host=color=="White", seated=color=="White", color=color, setHandTransform=noop}
 end
-UI = {setXml=function(xml, assets)
-    stormXml = xml
+UI, uiAttributes, uiValues = {}, {}, {}
+function UI.setXml(xml, assets)
+    stormXml, uiAttributes, uiValues = xml, {}, {}
     if assets then uiAssets = assets end
-end, setValue=noop}
+end
+function UI.setValue(id, value) uiValues[id] = value end
+function UI.setAttribute(id, key, value)
+    uiAttributes[id] = uiAttributes[id] or {}
+    uiAttributes[id][key] = value
+end
 function answerStorm(second)
     -- Nine each makes a full circuit, keeping the weather fixture at sector index 5.
     for _, player in ipairs({Player.White, second or Player.Red}) do
@@ -88,7 +94,8 @@ WebRequest = {get = function(url, callback)
     if url:find("https://dune.zone/published/files/resolve?", 1, true) == 1 then
         return callback({response_code=404})
     end
-    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json%?files=1$")
+    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(boards/.+)%.json%?files=1&paths=csv$")
+        or url:match("^https://dune%.zone/api/tts/v1/(.+)%.json%?files=1$")
         or url:match("^https://dune%.zone/api/tts/v1/(rulebooks/.+)%.json$"), url)
     Wait.frames(function()
         if key:match("^rulebooks/") then
@@ -231,7 +238,7 @@ function spawnObjectData(p)
         return {t.posX + x*math.cos(a) + z*math.sin(a), t.posY + side*v[2]*(t.scaleY or 1),
                 t.posZ - x*math.sin(a) + z*math.cos(a)}
     end
-    o.setPosition = function(v) t.posX, t.posY, t.posZ = v[1], v[2], v[3] end
+    o.setPosition = function(v) t.posX, t.posY, t.posZ = v[1] or v.x, v[2] or v.y, v[3] or v.z end
     o.setRotation = function(v) t.rotY, t.rotZ, o.is_face_down = v[2], v[3], v[3]==180 end
     o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
     o.setInvisibleTo = function(colors) o.hidden = colors end
@@ -499,6 +506,25 @@ def _restore_plan(game, load, wheel, token):
     assert wheel.getRotation().z == 0
 
 
+def _check_reconnect(game, lua):
+    # TTS may report a connection before the spectator appears in the roster.
+    # Exercise the empty array in Lua, where zero is truthy.
+    moves = []
+    red = game.Player.Red
+    red.steam_id, red.seated = "76561198000000001", True
+    game.onPlayerDisconnect(red)
+    guest = lua.table(color="Grey", steam_id=red.steam_id, changeColor=lambda color: moves.append(color) or True)
+    red.steam_id, red.seated = None, False
+    game.Player.getSpectators = lambda: lua.table()
+    game.onPlayerConnect(guest)
+    game.flush(2)
+    assert moves == []
+    game.Player.getSpectators = lambda: lua.table(guest)
+    game.flush()
+    assert moves == ["Red"], moves
+    game.Player.getSpectators = None
+
+
 def test_save():
     totals = Counter()
     root = Path(__file__).resolve().parents[2]
@@ -506,7 +532,10 @@ def test_save():
     _check_starter(save)
     lua = LuaRuntime()
     game = lua.globals()
-    pending = responses()
+    pending = setup_responses()
+    # Exercise compact outlines in the saved Lua. The reload below still gets legacy pairs.
+    for face in pending["boards/plain"]["details"]:
+        face["boundaries"] = [",".join(str(n) for point in path for n in point) for path in face["boundaries"]]
     game.fetch = lambda key: json.dumps(pending.pop(key))
     game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
     game.encode = lambda value: json.dumps(to_python(value))
@@ -537,6 +566,7 @@ def test_save():
     assert game.onChat("ordinary chat", game.Player.White) is None
     assert game.onChat("!whisper private message", game.Player.White) is False
     assert json.loads(game.onSave())["stage"] == "welcome"
+    _check_reconnect(game, lua)
     names = offer_trade(game, check_relief)
     check_seat_changes(game, load, pending)
 

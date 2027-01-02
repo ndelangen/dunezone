@@ -8,7 +8,12 @@ function responses() {
   const data = smokeCatalogue(6);
   const api = 'https://dune.zone/api/tts/v1/';
   return {
-    ...Object.fromEntries(Object.entries(data).map(([path, body]) => [api + path + '.json?files=1', body])),
+    ...Object.fromEntries(
+      Object.entries(data).map(([path, body]) => [
+        api + path + '.json?files=1' + (path.startsWith('boards/') ? '&paths=csv' : ''),
+        body,
+      ])
+    ),
     [api + 'rulebooks/kiss.json']: { books: [] },
   };
 }
@@ -24,7 +29,9 @@ export function draft(game: Table, players: readonly [Player, ...Player[]], seat
   game.settle();
   game.expect('JSON.decode(onSave()).stage', 'draft');
   if (seats !== players.length) {
-    host.number(piece('draft:count'), seats);
+    /* Upgrade scenarios start with the previous save and its separate seat control. */
+    const control = game.run('return setupOption ~= nil') ? 'draft:options' : 'draft:count';
+    host.number(piece(control), seats);
     game.settle();
   }
   piece('hand').expectCount(seats);

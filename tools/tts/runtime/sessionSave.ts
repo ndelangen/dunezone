@@ -1,12 +1,14 @@
 import * as motion from './motion';
+import type { PlayOptions } from './playOptions';
 import type { SavedSetup, SetupState } from './sessionCatalogue';
 import type { createSessionDeal, DealPlay } from './sessionDeal';
 import type { EventPlay } from './sessionEvents';
 import type { SessionModules } from './sessionModules';
 import type { createSessionSetup } from './sessionSetup';
 import { swapping } from './sessionSetupEvents';
+import { savedSkinLink } from './skinLink';
 
-export type Play = DealPlay & EventPlay & { map: string; later?: GObjectData[] };
+export type Play = DealPlay & EventPlay & PlayOptions & { map: string; later?: GObjectData[] };
 export type Session = {
   state: SetupState & { play?: Play; restoring?: boolean };
   seats: PlayerSeatColor[];
@@ -79,6 +81,7 @@ export function createSessionSave(
   }
 
   function onLoad(saved: string) {
+    setup.options.reset();
     /*
      * Saved meshes regain native colliders.
      * Retire the old callout before restoring any motion.
@@ -117,11 +120,25 @@ export function createSessionSave(
     setup.refresh(data);
   }
 
+  function savedPicks() {
+    const { state, seats } = session;
+    const picks: NonNullable<SavedSetup['picks']> = [];
+    /* Keep seat numbers stable across empty seats during a trade. */
+    for (let i = 0; i < seats.length; i++) {
+      const item = state.picks?.[i];
+      if (item) {
+        picks.push({ seat: i + 1, id: item.id, ready: item.ready, guest: swap.guest(i + 1) });
+      }
+    }
+    return picks;
+  }
+
   function onSave() {
     const { state, seats } = session;
     if (state.play) {
       return JSON.encode({
         ...state.play,
+        openSheetsOnDeal: state.play.openSheetsOnDeal ?? sheets.pendingSeats(),
         seats,
         sheetId: pieces.sheetId(),
         files: Object.keys(files.dynamic).length > 0 ? files.dynamic : undefined,
@@ -129,23 +146,20 @@ export function createSessionSave(
       });
     }
     if (state.pending) {
-      return JSON.encode(state.pending);
+      const saved = { ...state.pending };
+      /* Assign after copying so turning off the filter also clears the key in Lua. */
+      saved.allRulesets = state.allRulesets;
+      if (state.showFactionSheets !== (saved.showFactionSheets ?? false)) {
+        saved.showFactionSheets = state.showFactionSheets;
+      }
+      return JSON.encode(saved);
     }
     if (swapping(state)) {
       swap.check(state);
     }
-    const picks: NonNullable<SavedSetup['picks']> = [];
-    /*
-     * The trade table can temporarily have an empty seat.
-     * Preserve later seat numbers.
-     */
-    for (let i = 0; i < seats.length; i++) {
-      const item = state.picks?.[i];
-      if (item) {
-        picks.push({ seat: i + 1, id: item.id, ready: item.ready, guest: swap.guest(i + 1) });
-      }
-    }
+    const picks = savedPicks();
     const restore = state.failedExtra?.restore;
+    const skin = state.board ? state.skin?.id : restore?.skin;
     const snapshot: SavedSetup = {
       count: seats.length,
       seats,
@@ -157,8 +171,10 @@ export function createSessionSave(
       picks,
       page: state.page,
       browsePage: state.browsePage,
+      showFactionSheets: state.showFactionSheets,
       allRulesets: state.allRulesets,
-      skin: state.board ? state.skin?.id : restore?.skin,
+      skin,
+      ...savedSkinLink(state.customSkin, skin, files.dynamic),
       rule: state.rules?.ruleset.slug,
       extra: state.supplement?.ruleset.slug ?? restore?.extra,
     };

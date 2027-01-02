@@ -4,11 +4,13 @@ import type { DeckPlay } from './deckState';
 import type { PaymentPlay } from './paymentLabel';
 import type { PhasePlay } from './phaseTrack';
 import type { Play as PredictionPlay } from './predictionState';
+import { createReconnect } from './reconnect';
 import type { FetchBooks } from './rulebooksEditions';
 import { createSessionGestures } from './sessionGestures';
 import type { SessionModules } from './sessionModules';
 import { createSessionObjects } from './sessionObjects';
 import { createSetupEvents, swapping } from './sessionSetupEvents';
+import type { createSetupOptions } from './setupOptions';
 import type { SwapState } from './swappingOffers';
 import type { Play as TankPlay } from './tankPieces';
 import type { WelcomeState } from './welcomeLayout';
@@ -39,6 +41,7 @@ export type EventState = WelcomeState & {
 };
 export type EventSession = { state: EventState; seats: PlayerSeatColor[] };
 export type EventActions = {
+  options: ReturnType<typeof createSetupOptions>;
   get: FetchBooks;
   protect: (this: void, callback: (this: void) => void) => void;
   turn: (this: void, key: string | number, step?: number) => void;
@@ -75,6 +78,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   const { payments, plan, wheel, tanks, alliance } = modules.stations;
   const { ring, terrain, discoveries } = modules.kit;
   const setup = createSetupEvents(modules, session, actions);
+  const reconnect = createReconnect(modules.kit);
 
   function onPlayerTurn(player: Player, previous?: Player) {
     bids.journal.changed();
@@ -89,7 +93,8 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     prediction.changed(play);
   }
 
-  function onPlayerConnect() {
+  function onPlayerConnect(player: Player) {
+    reconnect.connect(player);
     const { play } = session.state;
     if (play) {
       firstStorm.changed(play);
@@ -98,6 +103,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   }
 
   function onPlayerChangeColor(color: PlayerColor) {
+    reconnect.changed(color);
     bids.journal.changed(color);
     crestMenu.changed(color);
     const { play } = session.state;
@@ -129,6 +135,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   }
 
   function onPlayerDisconnect(player: Player) {
+    reconnect.disconnect(player);
     bids.journal.changed(player.color);
     crestMenu.changed(player.color);
     if (swapping(session.state)) {
@@ -142,6 +149,12 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
       prediction.changed(play, player.color);
       payments.cancel();
       decks.cancelPayment(play);
+    }
+  }
+
+  function setupOption(player: Player, button: string, id: string) {
+    if (clicked(button)) {
+      actions.options.choose(player, id);
     }
   }
 
@@ -206,6 +219,10 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
 
   function onUpdate() {
     setupProgress.tick();
+    actions.options.tick();
+    if (session.state.stage === 'welcome') {
+      modules.welcome.tick();
+    }
     const { play } = session.state;
     if (!play) {
       return;
@@ -244,6 +261,9 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     onPlayerConnect,
     onPlayerChangeColor,
     onPlayerDisconnect,
+    setupOption,
+    setupSkinInput: actions.options.input,
+    submitSkinLink: actions.options.submit,
     bidChoice,
     bidHistory,
     lockBattlePlan,
@@ -257,7 +277,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     onChat: setup.onChat,
     onObjectStateChange: setup.onObjectStateChange,
     ...createSessionObjects(modules, session, setup),
-    ...createSessionGestures(modules, session, setup),
+    ...createSessionGestures(modules, session, setup, () => actions.protect(actions.options.open)),
   };
   return events satisfies Required<
     Pick<

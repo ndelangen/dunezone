@@ -5,9 +5,10 @@ import { clickControl, expectControl } from './controls';
 import type { DraftTable } from './draft';
 import { DRAFT_PREFIX, HOUSE_60_DAWN, SCOPE_CONTROL, createDraftTable, dawnLabel } from './draft';
 import type { Data } from './fakeTable';
+import { chooseSetupOption, openSetupOptions, setupOptionId, setupPanel } from './setupOptions';
 
 const BROKEN_RULESET = 'rulesets/broken';
-const SUPPLY_CONTROL = 'dz:draft:supply';
+const OPTIONS = 'dz:draft:options';
 
 let t: DraftTable;
 
@@ -21,7 +22,6 @@ afterEach(() => {
 
 const copy = <T>(value: T) => JSON.parse(JSON.stringify(value)) as T;
 const tags = () => new Set(t.s.objects().map((piece) => piece.getGMNotes() as string));
-const supply = () => t.find(SUPPLY_CONTROL);
 
 test('the welcome loads the published cover thumbnail', () => {
   const digest = 'f'.repeat(64);
@@ -46,9 +46,180 @@ test.each(['token', 'link'])('a seated non-host can choose rules by %s', (method
 
 test('a seated non-host can resize the table', () => {
   t.g.Player.Red.seated = true;
-  t.g.onObjectNumberTyped(t.find('dz:draft:count'), 'Red', 3);
+  t.g.onObjectNumberTyped(t.find(OPTIONS), 'Red', 3);
   t.s.flush();
   expect(t.state().count).toBe(3);
+});
+
+test.each([
+  [2, 'fewer', -15, 16],
+  [16, 'more', 15, 2],
+] as const)('the seat buttons stop at %i while Q and E still wrap', (limit, action, step, wrapped) => {
+  t.loadDraft(limit);
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, action);
+  chooseSetupOption(t.s, 'confirm');
+  expect(t.state().count).toBe(limit);
+  t.s.turn(t.find(OPTIONS), step);
+  expect(t.state().count).toBe(wrapped);
+});
+
+test('a guest click from an older panel cannot discard the draft after zooming or reopening Options', () => {
+  t.g.Player.Red.seated = true;
+  t.pickFactions();
+  const before = t.state();
+  function delayedClick(id: string) {
+    const panel = t.s.ui.xml;
+    t.g.setupOption(t.g.Player.Red, '-1', id);
+    t.s.flush();
+    expect(t.state()).toEqual(before);
+    expect(t.s.ui.xml).toBe(panel);
+  }
+  openSetupOptions(t.s, 'draft');
+  const initial = setupOptionId(t.s, 'rulesets');
+  const zoom = chooseSetupOption(t.s, 'zoom');
+  delayedClick(initial);
+  delayedClick(zoom);
+  expect(setupPanel(t.s).querySelector('[id^="setupOption_rulesets_"]')).toBeNull();
+  chooseSetupOption(t.s, 'zoom');
+  const restored = setupOptionId(t.s, 'rulesets');
+  expect(restored).not.toBe(initial);
+  delayedClick(initial);
+  chooseSetupOption(t.s, 'cancel');
+  openSetupOptions(t.s, 'draft');
+  delayedClick(restored);
+  const confirmSettings = setupOptionId(t.s, 'confirm');
+  chooseSetupOption(t.s, 'rulesets', 'Red');
+  delayedClick(confirmSettings);
+  chooseSetupOption(t.s, 'confirm');
+  expect(t.state().stage).toBe('welcome');
+});
+
+test('Cancel keeps the draft intact when another player asks to change rulesets', () => {
+  t.g.Player.Red.seated = true;
+  t.pickFactions();
+  const before = t.state();
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, 'more');
+  chooseSetupOption(t.s, 'rulesets', 'Red');
+  expect(t.state()).toEqual(before);
+  chooseSetupOption(t.s, 'cancel');
+  expect(t.state()).toEqual(before);
+  expect(t.s.ui.xml).toBe('');
+});
+
+test('Confirm applies changes from both players once and keeps the search and selected crests', () => {
+  t.g.Player.Red.seated = true;
+  t.fixtures.catalogue.rulesets.push({ id: 's', name: 'Other', slug: 'other', ready: false });
+  t.load({ stage: 'welcome', count: 3, showFactionSheets: true });
+  const start = t.state();
+  const welcome = openSetupOptions(t.s, 'welcome', 'Red');
+  expect(welcome.querySelector('[id="setupSkin"]')?.textContent).toBe('Choose a ruleset first');
+  expect(welcome.querySelector('[id^="setupOption_skinNext_"]')).toBeNull();
+  expect(welcome.querySelector('[id="setupMap"]')).toBeNull();
+  expect(welcome.querySelector('[id^="setupOption_custom_"]')).toBeNull();
+  chooseSetupOption(t.s, 'fewer', 'Red');
+  chooseSetupOption(t.s, 'sheets');
+  chooseSetupOption(t.s, 'scope', 'Red');
+  expect(t.state()).toEqual(start);
+  chooseSetupOption(t.s, 'confirm');
+  t.s.flip(t.find('KISS'));
+  t.toggleScope();
+  t.pickFactions();
+  t.search('house 71', 'Red');
+  const before = t.state();
+  expect(before).toMatchObject({
+    stage: 'draft',
+    count: 2,
+    allRulesets: true,
+    allFactions: true,
+    showFactionSheets: false,
+    skin: 'custom',
+  });
+  expect(t.selectedIds().size).toBe(2);
+  const crests = t.expectTokenGuids();
+  const changed: Record<string, string> = {};
+  t.g.UI.setValue = (id: string, value: string) => {
+    changed[id] = value;
+  };
+  const repainted: string[] = [];
+  t.g.UI.setAttribute = (id: string, key: string) => {
+    if (key === 'colors') {
+      repainted.push(id);
+    }
+  };
+  t.s.rotate(t.find(OPTIONS), 0, true, 'Red');
+  expect(setupPanel(t.s).querySelector('[id="setupSheets"]')?.textContent).toBe('Off');
+  const scope = chooseSetupOption(t.s, 'scope');
+  const sheets = chooseSetupOption(t.s, 'sheets', 'Red');
+  expect(repainted).toEqual([scope, sheets]);
+  chooseSetupOption(t.s, 'more');
+  chooseSetupOption(t.s, 'skinPrev', 'Red');
+  expect(t.state()).toEqual(before);
+  expect(changed).toMatchObject({ setupScope: 'Off', setupSheets: 'On', setupSeatCount: '3' });
+  const classic = setupPanel(t.s);
+  expect(classic.querySelector('[id="setupSkin"]')?.textContent).toBe('Classic');
+  expect(classic.querySelector('[id="setupMapTexture"]')).toBeNull();
+  const confirm = chooseSetupOption(t.s, 'confirm', 'Red');
+  expect(t.s.ui.xml).toBe('');
+  const saved = t.state();
+  expect(saved).toEqual({
+    ...before,
+    count: 3,
+    seats: ['White', 'Red', 'Orange'],
+    allRulesets: undefined,
+    showFactionSheets: true,
+    skin: undefined,
+  });
+  t.g.setupOption(t.g.Player.White, '-1', confirm);
+  t.s.flush();
+  expect(t.state()).toEqual(saved);
+  expect(t.expectTokenGuids()).toEqual(crests);
+});
+
+test('a guest seat shortcut updates the open panel after the UI loads', () => {
+  t.g.Player.Red.seated = true;
+  openSetupOptions(t.s, 'draft');
+  const changes: Record<string, string> = {};
+  t.g.UI.setValue = (id: string, value: string) => {
+    changes[id] = value;
+  };
+  t.g.UI.loading = true;
+  t.g.onObjectNumberTyped(t.find(OPTIONS), 'Red', 4);
+  t.g.onUpdate();
+  expect(changes).toEqual({});
+  t.g.UI.loading = false;
+  t.g.onUpdate();
+  expect(changes.setupSeatCount).toBe('4');
+});
+
+test('a failed resize keeps all edits pending until there are enough seats', () => {
+  t.loadDraft(3, { showFactionSheets: true });
+  t.g.Player.Red.seated = true;
+  t.g.Player.Orange.seated = true;
+  const before = t.state();
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, 'sheets', 'Red');
+  chooseSetupOption(t.s, 'fewer');
+  chooseSetupOption(t.s, 'confirm');
+  expect(t.state()).toEqual(before);
+  chooseSetupOption(t.s, 'more');
+  chooseSetupOption(t.s, 'confirm', 'Red');
+  expect(t.state()).toEqual({ ...before, showFactionSheets: false });
+});
+
+test('an unseated player cannot open Options or act on a panel the host opened', () => {
+  const before = t.state();
+  clickControl(t.s, OPTIONS, 'Red');
+  expect(t.s.ui.xml ?? '').not.toContain('setupOptions');
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, 'more', 'Red');
+  const id = chooseSetupOption(t.s, 'rulesets', 'Red');
+  expect(t.state()).toEqual(before);
+  chooseSetupOption(t.s, 'confirm');
+  t.g.setupOption(t.g.Player.White, '-1', id);
+  t.s.flush();
+  expect(t.state()).toEqual(before);
 });
 
 test('random and deal require a seat or the host', () => {
@@ -76,6 +247,8 @@ test('draft controls ignore clicks while a crest is held', () => {
   expect(t.state()).toEqual(before);
   t.startDraft();
   expect(t.state()).toEqual(before);
+  clickControl(t.s, OPTIONS);
+  expect(t.s.ui.xml ?? '').not.toContain('setupOptions');
 });
 
 test('a group drag never clicks a control', () => {
@@ -83,7 +256,7 @@ test('a group drag never clicks a control', () => {
   const before = t.state();
   const crest = t.pieces()[0];
   expect(t.s.press(crest, 'White')).toBe(true);
-  for (const key of ['scope', 'random', 'start']) {
+  for (const key of ['scope', 'random', 'start', 'options']) {
     const control = t.find(DRAFT_PREFIX + key);
     for (const [first, last] of [
       [control, crest],
@@ -92,6 +265,7 @@ test('a group drag never clicks a control', () => {
       expect(t.s.press(first, 'White', last)).toBe(false);
       t.s.flush();
       expect(t.state()).toEqual(before);
+      expect(t.s.ui.xml ?? '').not.toContain('setupOptions');
     }
   }
 });
@@ -119,7 +293,7 @@ test('turning a control keeps it under the label and a flip still works', () => 
 
 test('a reloaded draft ignores clicks from old controls', () => {
   t.pickFactions();
-  const old = ['scope', 'random', 'start'].map((key) => t.find(DRAFT_PREFIX + key));
+  const old = ['scope', 'random', 'start', 'options'].map((key) => t.find(DRAFT_PREFIX + key));
   const before = t.state();
   t.load(before);
   for (const piece of old) {
@@ -127,25 +301,24 @@ test('a reloaded draft ignores clicks from old controls', () => {
     t.s.press(piece, 'White');
     t.s.flush();
     expect(t.state()).toEqual(before);
+    expect(t.s.ui.xml ?? '').not.toContain('setupOptions');
   }
 });
 
-test('a reload removes the borrow control and caption when only the storm is missing', () => {
+test('a reload removes borrowing from Options when only the storm is missing', () => {
   const { slots, board } = t.rules as { slots: Data[]; board: Data };
   Object.assign(t.rules, { board: null, slots: slots.filter((slot) => !['spice', 'treachery'].includes(slot.slot)) });
   t.loadDraft();
-  const control = supply();
-  const caption = t.find('dz:draft:supplyValue');
-  expect(control.getPosition().y).toBeGreaterThan(0);
-  expect(control.getName()).toBe('Borrow map and decks');
-  expect(caption.data.Text.Text).toBe(control.getName());
+  const panel = openSetupOptions(t.s, 'draft');
+  expect(panel.textContent).toContain('Borrow map and decks');
+  expect(panel.querySelector('[id^="setupOption_custom_"]')).toBeNull();
+  expect(panel.querySelectorAll('Button[id^="setupOption_source"]')).toHaveLength(2);
 
   Object.assign(t.rules, { board, slots: slots.filter((slot) => slot.slot !== 'storm') });
   t.loadDraft();
-  expect(control.isDestroyed()).toBe(true);
-  expect(caption.isDestroyed()).toBe(true);
-  expect(tags().has(SUPPLY_CONTROL)).toBe(false);
-  expect(tags().has('dz:draft:supplyValue')).toBe(false);
+  const updated = openSetupOptions(t.s, 'draft');
+  expect(updated.textContent).not.toContain('Borrow');
+  expect(updated.querySelectorAll('Button[id^="setupOption_source"]')).toHaveLength(0);
 });
 
 function borrowSources() {
@@ -163,27 +336,81 @@ function borrowSources() {
 
 const status = () => t.find('dz:draft:status').data.Text.Text as string;
 
-test('borrow turns pass a failed source both ways and a flip retries it', () => {
+test('Cancel discards shared edits without fetching the staged source or changing the save', () => {
+  borrowSources();
+  t.g.Player.Red.seated = true;
+  t.loadDraft(2, { extra: 'first', draft: t.linkedPicks(), skin: 'custom' });
+  const saved = t.s.save();
+  const requests = [...t.requests];
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, 'more', 'Red');
+  chooseSetupOption(t.s, 'sheets');
+  chooseSetupOption(t.s, 'scope', 'Red');
+  chooseSetupOption(t.s, 'skinPrev');
+  chooseSetupOption(t.s, 'sourceNext', 'Red');
+  expect(setupPanel(t.s).querySelector('[id="setupSource"]')?.textContent).toBe('Broken');
+  expect(t.s.save()).toBe(saved);
+  chooseSetupOption(t.s, 'cancel');
+  expect(t.s.save()).toBe(saved);
+  expect(t.requests).toEqual(requests);
+  const restored = openSetupOptions(t.s, 'draft', 'Red');
+  expect(restored.querySelector('[id="setupSource"]')?.textContent).toBe('First');
+  expect(restored.querySelector('[id="setupSkin"]')?.textContent).toBe('Test');
+  expect(restored.querySelector('[id="setupSeatCount"]')?.textContent).toBe('2');
+});
+
+test('Confirm fetches just the selected source even if both players click', () => {
+  borrowSources();
+  t.g.Player.Red.seated = true;
+  t.loadDraft(2, { extra: 'first' });
+  t.requests.length = 0;
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, 'sourceNext');
+  chooseSetupOption(t.s, 'sourceNext', 'Red');
+  expect(t.requests).toEqual([]);
+  expect(t.state().extra).toBe('first');
+  const id = chooseSetupOption(t.s, 'confirm');
+  t.g.setupOption(t.g.Player.Red, '-1', id);
+  t.s.flush();
+  expect(t.state().extra).toBe('last');
+  expect(t.requests.filter((key) => key.startsWith('rulesets/'))).toEqual(['rulesets/last']);
+});
+
+function borrow(choice: 'sourceNext' | 'sourcePrev' | 'retry') {
+  if (!t.s.session().modules.prompt.owns('setupOptions')) {
+    openSetupOptions(t.s, 'draft');
+  }
+  const before = t.state();
+  const requests = [...t.requests];
+  chooseSetupOption(t.s, choice);
+  expect(t.state()).toEqual(before);
+  expect(t.requests).toEqual(requests);
+  chooseSetupOption(t.s, 'confirm');
+  setupPanel(t.s);
+}
+
+test('the source buttons can skip a failed source both ways or retry it', () => {
   const recovered = borrowSources();
   t.loadDraft(2, { extra: 'first' });
   for (const [direction, current, target] of [
-    [15, 'first', 'last'],
-    [-15, 'last', 'first'],
+    ['sourceNext', 'first', 'last'],
+    ['sourcePrev', 'last', 'first'],
   ] as const) {
-    t.s.turn(supply(), direction);
+    borrow(direction);
     expect(t.requests.at(-1)).toBe(BROKEN_RULESET);
     expect(t.state().extra).toBe(current);
     expect(status()).toContain('retry');
-    t.s.turn(supply(), direction);
+    borrow(direction);
     expect(t.state().extra).toBe(target);
   }
-  t.s.turn(supply(), 15);
+  borrow('sourceNext');
   t.fixtures[BROKEN_RULESET] = recovered;
-  t.s.flip(supply());
+  borrow('retry');
   expect(t.state().extra).toBe('broken');
-  t.s.flip(supply());
+  expect(setupPanel(t.s).querySelector('[id="setupSource"]')?.textContent).toBe('Broken');
+  borrow('sourceNext');
   expect(t.state().extra).toBe('last');
-  t.s.turn(supply(), 15);
+  borrow('sourceNext');
   expect(t.state()).not.toHaveProperty('extra');
 });
 
@@ -193,7 +420,7 @@ test('borrow reloads by slug and can replace an unavailable saved source', () =>
   expect(t.state().stage).toBe('draft');
   expect(t.state().extra).toBe('broken');
   expect(t.draftRows().filter((row) => row.enabled)).toEqual(t.linkedPicks());
-  t.s.turn(supply(), 15);
+  borrow('sourceNext');
   expect(t.state().extra).toBe('last');
   const saved = t.state();
   t.fixtures[BROKEN_RULESET] = recovered;
@@ -201,7 +428,7 @@ test('borrow reloads by slug and can replace an unavailable saved source', () =>
   rules.splice(1, 0, rules.pop()!);
   t.load(saved);
   expect(t.state().extra).toBe('last');
-  t.s.turn(supply(), 15);
+  borrow('sourceNext');
   expect(t.state().extra).toBe('first');
 });
 
@@ -209,17 +436,17 @@ test('a borrow retry restores the saved skin only on its own board', () => {
   const recovered = borrowSources();
   const saved = { stage: 'draft', count: 2, rule: 'kiss', extra: 'broken', skin: 'custom' };
   t.load(saved);
-  t.s.flip(supply());
+  borrow('retry');
   expect(t.state().skin).toBe('custom');
   t.load(t.state());
   t.fixtures[BROKEN_RULESET] = recovered;
-  t.s.flip(supply());
+  borrow('retry');
   expect(t.state().skin).toBe('custom');
   expect(t.state().extra).toBe('broken');
 
   t.fixtures[BROKEN_RULESET] = null;
   t.load(saved);
-  t.s.turn(supply(), 15);
+  borrow('sourceNext');
   expect(t.state().extra).toBe('last');
   expect(t.state()).not.toHaveProperty('skin');
 });
@@ -229,7 +456,7 @@ test('the draft can replace a source missing from the catalogue', () => {
   t.loadDraft(2, { extra: 'removed', draft: t.linkedPicks() });
   expect(t.state().stage).toBe('draft');
   expect(status()).toContain('choose another');
-  t.s.turn(supply(), -15);
+  borrow('sourcePrev');
   expect(t.state().extra).toBe('last');
   expect(t.draftRows().filter((row) => row.enabled)).toEqual(t.linkedPicks());
 });
@@ -258,38 +485,43 @@ test.each(['detail', 'catalogue'])(
   }
 );
 
-test('the setup controls and small skin are visible without a gear', () => {
+test('the draft keeps the map preview inside Options', () => {
   t.rules.slots = [];
   t.requests.length = 0;
   t.loadDraft();
+  const mapPieces = ['skin', 'skinValue', 'storedMap'];
   for (const tag of ['dz:draft:settings', 'dz:draft:settingsTitle', 'dz:rulebook:public']) {
     expect(tags().has(tag), tag).toBe(false);
   }
-  for (const key of ['skin', 'rule', 'supply', 'count']) {
-    const piece = t.find(DRAFT_PREFIX + key);
-    expect(piece.getLock(), key).toBeFalsy();
-    expect(piece.interactable, key).not.toBe(false);
-    expect(piece.getPosition().y, key).toBeGreaterThan(0);
-    expect(piece.getPosition().z, key).toBeGreaterThan(11);
+  for (const key of ['rule', 'ruleValue', 'supply', 'supplyValue', 'count', 'countValue', ...mapPieces]) {
+    expect(tags().has(DRAFT_PREFIX + key), key).toBe(false);
   }
-  const skin = t.find('dz:draft:skin');
-  for (const key of ['skin', 'rule', 'supply', 'count', 'eye', 'prev', 'next']) {
+  expect(t.find(OPTIONS).getPosition().z).toBeGreaterThan(11);
+  for (const key of ['eye', 'prev', 'next']) {
     const mark = t.find(DRAFT_PREFIX + key);
     expect(mark.data.ColorDiffuse.a, key).toBe(0);
     expect(mark.getScale().y, key).toBeLessThan(0.3);
     expect(mark.data.ChildObjects.length, key).toBeGreaterThan(0);
   }
   for (const [key, title] of [
+    ['options', 'Options'],
     ['random', 'Add random'],
     ['start', 'Start'],
   ]) {
     expectControl(t.find(DRAFT_PREFIX + key), t.find(DRAFT_PREFIX + key + 'Title'), title);
   }
-  expect(skin.getScale().x).toBeLessThan(2.5);
-  expect(skin.data.Description).toContain('Alt');
-  expect(copy(skin.data.AltLookAngle)).toEqual({ x: 0, y: 180, z: 0 });
-  t.s.turn(skin, 15);
+  const panel = openSetupOptions(t.s, 'draft');
+  expect(panel.querySelectorAll('Image[id="setupMap"]')).toHaveLength(1);
+  expect(panel.querySelector('[id="setupMapTexture"]')).toBeNull();
+  chooseSetupOption(t.s, 'skinNext');
+  t.g.onUpdate();
+  expect(setupPanel(t.s).querySelectorAll('Image[id="setupMapTexture"]')).toHaveLength(1);
+  expect(t.state()).not.toHaveProperty('skin');
+  chooseSetupOption(t.s, 'confirm');
   expect(t.state().skin).toBe('custom');
+  for (const key of mapPieces) {
+    expect(tags().has(DRAFT_PREFIX + key), key).toBe(false);
+  }
   expect(t.requests.filter((key) => key === 'boards/plain')).toHaveLength(1);
 });
 

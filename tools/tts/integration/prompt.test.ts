@@ -1,6 +1,7 @@
 /* Ported from test-prompt.py: the table's prompts through delayed UI callbacks. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { modal } from '../runtime/modal';
 import { byText, createStormTable } from './stormPrompt';
 import type { StormTable } from './stormPrompt';
 
@@ -104,6 +105,25 @@ test('external XML survives a pending bid entrance and exit', () => {
   ui().setXml(other);
   t.s.flush(12);
   expect(t.panelXml).toBe(other);
+});
+
+test('only the intended player sees each dialog and can still use the table outside it', () => {
+  function check(pad: Element, owner: string) {
+    expect(pad.getAttribute('visibility')).toBe(owner);
+    expect(pad.getAttribute('color')).toBe(modal.backdrop);
+    expect(pad.getAttribute('raycastTarget')).toBe('false');
+    const frame = pad.firstElementChild!;
+    expect(frame.getAttribute('color')).toBe(modal.background);
+    expect(frame.getAttribute('raycastTarget')).toBe('true');
+    expect(frame.querySelector('Button[id$="_confirm"]')?.getAttribute('colors')).toBe(modal.accent);
+  }
+  t.predict();
+  check(panels().predictionPad!, 'White');
+  t.start();
+  for (const color of ['White', 'Red']) {
+    check(t.pad(color), color);
+    expect(t.pad(color).querySelector('Text[id^="stormValue_"]')?.getAttribute('visibility')).toBe(color);
+  }
 });
 
 test('the prediction waits for its art and fades after the last edit', () => {

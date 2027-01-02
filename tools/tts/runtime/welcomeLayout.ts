@@ -6,6 +6,7 @@ import type { Library } from './rulebooksEditions';
 export type Ruleset = Library & { slug: string; ready?: boolean; cover?: string };
 export type WelcomeState = {
   catalogue?: { rulesets: Ruleset[] };
+  showFactionSheets?: boolean;
   allRulesets?: boolean;
   busy?: boolean | object;
   page?: number;

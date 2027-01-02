@@ -2,10 +2,13 @@ import { z } from 'zod';
 
 import type { Point } from '../../src/shared/boards/schema';
 import { CAPTURE_TYPES } from '../../src/shared/play/captureTypes';
+import { mapBoardPaths } from '../../src/shared/play/ttsBoardPaths';
+import type { BoardPaths } from '../../src/shared/play/ttsBoardPaths';
 import { readBoundedJson, runWithDeadline } from './http';
 import { sha256Hex } from './media-upload';
 import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
+import type { SkinSources } from './tts-custom-skin';
 import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 import type { TtsQuery } from './tts-data';
 import { MAX_TTS_FILE_PAGES, withTtsFiles } from './tts-files';
@@ -21,6 +24,7 @@ const MAX_GEOMETRY_BYTES = 8 * 1024 * 1024;
 type GeometryBucket = Pick<R2Bucket, 'head' | 'get' | 'put'>;
 type GeometryStore = { url: URL; cache: PublicCache; bucket: GeometryBucket };
 type TtsEnv = Pick<Env, 'CONVEX_CLOUD_BASE_URL'> & { ASSET_BUCKET: GeometryBucket };
+type TtsSources = TtsFileSources & SkinSources;
 
 const captures: readonly string[] = CAPTURE_TYPES;
 type Read = { seconds: number; load: (query: TtsQuery) => Promise<unknown> };
@@ -147,14 +151,20 @@ async function modelResponse(store: GeometryStore, model: RegExpExecArray) {
   return new Response(terrainObj(shape, Boolean(skin)), { headers: { ...TTS_HEADERS, 'Content-Type': 'model/obj' } });
 }
 
-type Endpoint = { seconds: number; load: (signal: AbortSignal) => Promise<Response> };
+type Endpoint = { seconds: number; load: (signal: AbortSignal) => Promise<Response>; filesIncluded?: boolean };
 
 async function catalogueResponse(value: Promise<unknown>) {
   const data = await value;
   return data === null ? refusal(404) : Response.json(data, { headers: TTS_HEADERS });
 }
 
-function endpoint(url: URL, env: TtsEnv, cache: PublicCache, fetcher: typeof fetch): Endpoint | null {
+function endpoint(
+  url: URL,
+  env: TtsEnv,
+  cache: PublicCache,
+  fetcher: typeof fetch,
+  sources?: TtsSources
+): Endpoint | null {
   const board = /^\/api\/tts\/v1\/boards\/([a-z0-9-]{1,160})\.json$/.exec(url.pathname);
   const model = /^\/api\/tts\/v1\/boards\/([0-9a-f]{64})\/(0|[1-9]\d{0,2})(-skin)?\.obj$/.exec(url.pathname);
   const store = { url, cache, bucket: env.ASSET_BUCKET };
@@ -166,6 +176,26 @@ function endpoint(url: URL, env: TtsEnv, cache: PublicCache, fetcher: typeof fet
     return {
       seconds: LIST_SECONDS,
       load: (signal) => boardManifest(store, board[1]!, query(signal)),
+    };
+  }
+  const skin = /^\/api\/tts\/v1\/custom-skins\/([a-z0-9-]{1,160})\/([a-z0-9-]{1,160})\.json$/.exec(url.pathname);
+  if (sources && skin && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skin[2])) {
+    return {
+      seconds: LIST_SECONDS,
+      filesIncluded: true,
+      load: async (signal) => {
+        const { lookupSkin } = await import('./tts-custom-skin');
+        return catalogueResponse(
+          lookupSkin({
+            boardSlug: skin[1],
+            skinSlug: skin[2],
+            query: query(signal),
+            bucket: store.bucket,
+            sources,
+            signal,
+          })
+        );
+      },
     };
   }
   const read = route(url.pathname);
@@ -227,16 +257,28 @@ async function filePage(
   );
 }
 
+/* TTS stalls while decoding thousands of point arrays. Compact only the outgoing
+ * copy so old saves use the same cached board and territory files. */
+async function compactBoard(response: Response) {
+  const board = (await response.json()) as BoardPaths;
+  mapBoardPaths(board, (path) => (typeof path === 'string' ? path : path.flat().join(',')));
+  const headers = new Headers(response.headers);
+  for (const key of ['Content-Length', 'Content-Encoding', 'ETag']) {
+    headers.delete(key);
+  }
+  return Response.json(board, { headers });
+}
+
 export async function handleTtsRequest(
   request: Request,
   env: TtsEnv,
   cache: PublicCache,
   fetcher: typeof fetch = fetch,
-  fileSources?: TtsFileSources
+  fileSources?: TtsSources
 ): Promise<Response> {
   const deadline = Date.now() + 15_000;
   const url = new URL(request.url);
-  const target = readTarget(request, endpoint(url, env, cache, fetcher));
+  const target = readTarget(request, endpoint(url, env, cache, fetcher, fileSources));
   if (target instanceof Response) {
     return target;
   }
@@ -251,11 +293,16 @@ export async function handleTtsRequest(
     () => target.seconds
   );
   const page = Number(url.searchParams.get('files'));
-  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : MAX_TTS_FILE_PAGES;
+  const board = url.pathname.startsWith('/api/tts/v1/boards/');
+  const last = board ? 1 : MAX_TTS_FILE_PAGES;
   const include = url.pathname.endsWith('.json') && Number.isInteger(page) && page >= 1 && page <= last;
-  if (fileSources && response.ok && include) {
+  if (fileSources && response.ok && include && !target.filesIncluded) {
     const store = { url, cache, bucket: env.ASSET_BUCKET };
-    return serveRead(request, await filePage(response, store, fileSources, page, target.seconds, deadline));
+    const result = await filePage(response, store, fileSources, page, target.seconds, deadline);
+    if (board && result.ok && url.searchParams.get('paths') === 'csv') {
+      return serveRead(request, await compactBoard(result));
+    }
+    return serveRead(request, result);
   }
   response.headers.delete(GEOMETRY_HEADER);
   return serveRead(request, response);

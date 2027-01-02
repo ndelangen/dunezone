@@ -3,6 +3,7 @@ import { catch as fallback, z } from 'zod';
 import { publicationFaceId, publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
 import { PLANET } from '../../src/shared/assetIds';
 import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/skins/customSkin';
+import type { CustomSkinLook } from '../../src/shared/boards/skins/customSkin';
 import { SKINS } from '../../src/shared/boards/skins/skinBasics';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import { phaseDeclarationSchema } from '../../src/shared/factions/extraPhases';
@@ -87,6 +88,10 @@ export async function ttsRulebooks(query: TtsQuery, rulesetSlug: string) {
   return { books };
 }
 
+export function customSkinFront(fingerprint: string, textures: CustomSkinLook) {
+  return publishedPath('board-custom-skin', customSkinImageId(fingerprint, customSkinLookHash(textures)));
+}
+
 /* Stock skins carry lighting. A custom skin contains the actual colours for the same mesh UVs. */
 const skinNames = { gf9: 'GF9', fancy: 'Fancy', treachery: 'Treachery Online' };
 const board = boardCaptureSchema
@@ -105,7 +110,7 @@ const board = boardCaptureSchema
         ...skins.map(({ id, name, textures }) => ({
           id,
           name,
-          front: publishedPath('board-custom-skin', customSkinImageId(fingerprint, customSkinLookHash(textures))),
+          front: customSkinFront(fingerprint, textures),
         })),
       ],
     };

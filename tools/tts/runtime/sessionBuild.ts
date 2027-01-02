@@ -3,6 +3,7 @@ import type { Kit as OpeningKit } from './openingSteps';
 import type { PhaseEntry } from './phaseTrack';
 import type { Kit as PredictionKit } from './predictionState';
 import type { Library } from './rulebooksEditions';
+import type { SetupState } from './sessionCatalogue';
 import type { SessionModules } from './sessionModules';
 import type { Session } from './sessionSave';
 import { loadSupplies } from './sessionSupplies';
@@ -17,12 +18,19 @@ type Kit = Plan[1][number] &
   PredictionKit &
   PhaseKit &
   SupplyKit;
-export type BuildBoard = Plan[0] & { id: string; skinFingerprint?: string; labels: (Label & { key: string })[] };
+export type BuildBoard = Plan[0] & {
+  id: string;
+  front?: string;
+  skinFingerprint?: string;
+  labels: (Label & { key: string })[];
+};
 export type BuildState = SupplyState & {
+  showFactionSheets?: boolean;
   busy?: boolean | object;
   play?: undefined;
   board?: { id: string; slug: string; name: string };
-  skin?: NonNullable<Plan[4]>;
+  skin?: SetupState['skin'];
+  skins?: SetupState['skins'];
   skinFingerprint?: string;
   catalogue: { phases: PhaseEntry[] };
   picks: ((Kit['variant'] & { id: string }) | undefined)[];
@@ -86,6 +94,7 @@ function prepareTable(
   }
   const play = {
     count: seats.length,
+    openSheetsOnDeal: state.showFactionSheets ? kits.map(({ seat, variant }) => ({ seat, id: variant.id })) : undefined,
     seats,
     inlays: inlay.prepare(kits),
     storm: 5,
@@ -104,6 +113,8 @@ function prepareTable(
     previews: stations.plan.prepare(plan),
     details: board.details,
     skin: state.skin,
+    territories: board.territories,
+    mapOptions: { board: state.board, front: board.front, skinFingerprint: board.skinFingerprint, skins: state.skins },
     library: state.library,
     discoveryCases,
     title: state.rules.ruleset.name + ' / ' + board.name,
@@ -115,7 +126,10 @@ function prepareTable(
   play.queue = queue;
   base.GMNotes = 'dz:map';
   if (layout.beforeForces(play)) {
+    /* A guest can render the spawn before it receives setInvisibleTo. */
     base.Transform.posY -= 5;
+    base.Transform.scaleX = 0.02;
+    base.Transform.scaleZ = 0.02;
   }
   base.Description = play.title + '\n' + roster.join('\n') + '\n' + warnings.join('\n');
   return { play, base, warnings };
@@ -185,7 +199,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       const item = picks[i];
       /* The trade step decides when setup may start; the last open seat needs no confirmation. */
       if (item) {
-        requests.push({ path: 'factions/' + item.id, name: item.name });
+        requests.push({ path: 'factions/' + item.id, name: item.name, seat: i + 1 });
       }
     }
     if (requests.length !== session.seats.length + 1) {
@@ -213,6 +227,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       supplies();
       return;
     }
+    swapping.preparing('Checking board skin');
     setupProgress.stage('Checking board skin');
     WebRequest.head(pieces.skin(skin), (request) => {
       if (!building(attempt)) {
@@ -229,7 +244,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
   function build() {
     const { board, picks } = current();
     if (!board) {
-      fail('No board. Flip Rulesets to choose another.');
+      fail('No board. Open Options to change rulesets.');
       return;
     }
     const requests = buildRequests(board, picks);
@@ -249,6 +264,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       actions.checkSkins(map);
       function supplies() {
         loadSupplies(modules, current, actions, kits, (shared, spice, issues) => {
+          swapping.preparing('Preparing the table');
           setupProgress.stage('Preparing the table');
           spawn(prepareTable(modules, current(), session.seats, map, kits, { shared, spice, issues }), attempt);
         });

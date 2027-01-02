@@ -5,6 +5,7 @@ import { parseXml } from './auction';
 import type { Data } from './fakeTable';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
+import { chooseSetupOption, openSetupOptions } from './setupOptions';
 
 let s: TestSession;
 let data: Data;
@@ -60,6 +61,7 @@ afterEach(() => {
 describe('catalogue startup', () => {
   const CATALOGUE = 'https://dune.zone/api/tts/v1/catalogue.json';
   const RETRY = 'dz:welcome:coin:0';
+  const OPTIONS = 'dz:welcome:options';
   let requests: [string, Data, (request: Data) => void][];
 
   beforeEach(() => {
@@ -234,6 +236,101 @@ describe('catalogue startup', () => {
     expect(counts.length).toBeGreaterThan(1);
     expect(xml()).toBe('');
     expect(mounts).toBe(2);
+  });
+
+  test('choosing an early arrival gathers the covers and a failed request restores the whole page', () => {
+    const g = s.game;
+    data.catalogue.rulesets = Array.from({ length: 8 }, (_, i) => ({
+      id: String(i + 1),
+      slug: `rule-${i + 1}`,
+      name: `Rule ${i + 1}`,
+      ready: true,
+    }));
+    g.onLoad('');
+    s.flush(2);
+    g.Time.time = 0;
+    complete();
+    const step = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        g.Time.time += 1 / 60;
+        s.flush(1);
+        tick(1);
+      }
+    };
+    step(30);
+    const chosen = s.find('dz:welcome:book:1');
+    const origin = chosen.getPosition();
+    const other = s.find('dz:welcome:book:2');
+    const last = s.find('dz:welcome:book:8');
+    expect(chosen.getLock()).toBe(false);
+    s.flip(chosen, 0);
+    s.find(OPTIONS).destruct();
+    step(15);
+    expect(chosen.getPosition().y).toBeGreaterThan(origin.y);
+    expect(other.getScale().x).toBeLessThan(1);
+    expect(last.getPosition().y).toBeLessThan(0);
+    step(45);
+    expect(chosen.getPosition().x).toBeCloseTo(0);
+    expect(other.hidden).toContain('Grey');
+    expect(chosen.interactable).toBe(false);
+    complete(503);
+    expect(urls().at(-1)).toMatch(/rulesets\/1\.json$/);
+    complete(503);
+    step(20);
+    expect(chosen.getPosition()).toEqual(origin);
+    for (const book of [chosen, other, last]) {
+      expect(book.getScale().x).toBe(1);
+      expect(book.getPosition().y).toBeGreaterThan(0);
+      expect(book.hidden ?? []).toHaveLength(0);
+      expect(book.getLock()).toBe(false);
+      expect(book.interactable).toBe(true);
+    }
+    openSetupOptions(s, 'welcome', 'Red');
+    chooseSetupOption(s, 'sheets', 'Red');
+    chooseSetupOption(s, 'confirm', 'Red');
+    expect(s.state().showFactionSheets).toBe(false);
+  });
+
+  test.each(['', JSON.stringify({ stage: 'draft', rule: 'missing', showFactionSheets: true })])(
+    'a catalogue retry keeps the guest choice for faction sheets with save %s',
+    (saved) => {
+      s.game.onLoad(saved);
+      s.flush(2);
+      data.catalogue.rulesets[0].ready = false;
+      complete();
+      openSetupOptions(s, 'welcome', 'Red');
+      chooseSetupOption(s, 'sheets', 'Red');
+      chooseSetupOption(s, 'confirm', 'Red');
+      expect(s.state().showFactionSheets).toBe(false);
+      s.flip(s.find(RETRY));
+      s.flush(2);
+      data.catalogue.rulesets[0].ready = true;
+      complete();
+      expectBook(1);
+      expect(s.state().showFactionSheets).toBe(false);
+    }
+  );
+
+  test('both ruleset filter choices survive a reload while a trade waits for its missing ruleset', () => {
+    const saved = { stage: 'swap', count: 2, rule: 'missing', page: 2, picks: [{ seat: 1, id: 'a'.repeat(32) }] };
+    data.catalogue.rulesets[0].ready = false;
+    s.load(JSON.stringify(saved));
+    complete();
+    const options = openSetupOptions(s, 'welcome', 'Red');
+    expect(options.querySelector('[id^="setupOption_more_"]')).toBeNull();
+    expect(options.querySelector('[id^="setupOption_fewer_"]')).toBeNull();
+    chooseSetupOption(s, 'scope', 'Red');
+    expect(s.state()).toEqual(saved);
+    chooseSetupOption(s, 'confirm', 'Red');
+    expect(s.state()).toEqual({ ...saved, allRulesets: true });
+
+    s.load(s.save());
+    complete();
+    expectBook(1);
+    openSetupOptions(s, 'welcome');
+    chooseSetupOption(s, 'scope');
+    chooseSetupOption(s, 'confirm');
+    expect(s.state()).toEqual(saved);
   });
 
   test('an empty catalogue offers a retry instead of an empty table', () => {
@@ -450,7 +547,9 @@ describe('setup progress', () => {
   test('a late page cannot reopen a discarded draft', () => {
     const [finish, page] = splitRuleset();
     s.game.onChat('!find Jade', s.game.Player.Red);
-    s.flip(s.find('dz:draft:rule'));
+    openSetupOptions(s, 'draft');
+    chooseSetupOption(s, 'rulesets');
+    chooseSetupOption(s, 'confirm');
     finish(page);
     s.flush();
     expect(s.state().stage).toBe('welcome');

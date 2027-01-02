@@ -14,7 +14,7 @@ export function terrainTextures<T>(textures: PerTerrain<T>): readonly T[] {
   return TERRAIN_TYPES.map((terrain) => textures[terrain] ?? textures.sand);
 }
 
-/** One decoded texture: RGBA bytes, row 0 at the image's top, as a canvas's ImageData or a decoder hands them over. */
+/** The canvas and publisher supply RGBA pixels. Row 0 is the top of the image. */
 export type DecodedTexture = Readonly<{ width: number; height: number; pixels: Uint8Array | Uint8ClampedArray }>;
 
 /**
@@ -25,18 +25,27 @@ export type DecodedTexture = Readonly<{ width: number; height: number; pixels: U
  * Pure arithmetic over decoded bytes, so the publisher and the browser can both run it.
  */
 export function bakeCustomSkinPixels(
-  { size, types }: Pick<SkinFields, 'size' | 'types'>,
+  fields: Pick<SkinFields, 'size' | 'types'>,
   textures: PerTerrain<DecodedTexture>
 ): Uint8Array {
-  const byTerrain = terrainTextures(textures);
-  const out = new Uint8Array(size * size * 4);
+  const out = new Uint8Array(fields.size * fields.size * 4);
+  paintCustomSkinPixels(fields, terrainTextures(textures), out);
+  return out;
+}
+
+/** Leave missing terrain layers untouched so a Worker can decode and paint one image at a time. */
+export function paintCustomSkinPixels(
+  { size, types }: Pick<SkinFields, 'size' | 'types'>,
+  byTerrain: readonly (DecodedTexture | undefined)[],
+  out: Uint8Array
+): void {
   const scale = SKIN_IMAGE_SIZE / size;
   for (let row = 0; row < size; row++) {
     const boardRow = Math.floor((row + 0.5) * scale);
     for (let column = 0; column < size; column++) {
       const index = row * size + column;
       const type = types[index];
-      if (type < 0) {
+      if (type < 0 || !byTerrain[type]) {
         continue;
       }
       const { width, height, pixels } = byTerrain[type];
@@ -47,5 +56,4 @@ export function bakeCustomSkinPixels(
       out[index * 4 + 3] = 255;
     }
   }
-  return out;
 }

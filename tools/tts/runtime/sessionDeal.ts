@@ -1,4 +1,5 @@
 import * as motion from './motion';
+import { setup } from './phaseTrack';
 import type { PhasePlay } from './phaseTrack';
 import type { FetchBooks, Library } from './rulebooksEditions';
 import type { SessionModules } from './sessionModules';
@@ -17,7 +18,10 @@ export type DealPlay = PiecePlay &
   Parameters<SessionModules['revival']['phase']>[0] &
   Parameters<Kit['inlay']['start']>[0] &
   Parameters<Kit['storm']['refresh']>[0] &
-  Parameters<Stations['tanks']['start']>[0] & { library?: Library };
+  Parameters<Stations['tanks']['start']>[0] & {
+    library?: Library;
+    openSheetsOnDeal?: Parameters<Kit['shield']['openSheets']>[1];
+  };
 
 /*
  * Each large deck or case gets its own frame.
@@ -146,14 +150,24 @@ export function createSessionDeal(
       ring.start(play);
       /* A queued case can still carry an older table's position. */
       sharedCase.dock(!decks.placed());
+      play.queue = undefined;
+      /* A save during station arrival already shows turn one.
+       * Release its phase coin now that the queue is empty. */
+      if (!setup(play)) {
+        phase.refresh(play);
+      }
     }
-    play.queue = undefined;
     play.assembling = undefined;
     discoveries.start(play, decks.placed());
     layout.stations(play);
     layout.reveal(play);
     storm.refresh(play);
     seatMenus(play);
+    if (play.openSheetsOnDeal) {
+      const pending = play.openSheetsOnDeal;
+      delete play.openSheetsOnDeal;
+      shield.openSheets(play, pending);
+    }
     leaders.start(play);
     snaps.start(play);
     if (resuming) {

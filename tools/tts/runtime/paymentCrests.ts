@@ -1,8 +1,9 @@
 import type { createKit } from './kit';
 import { taggedSeat } from './ring';
+import { transform } from './tableGeometry';
 import type { createTableKit } from './tableKit';
 
-type Services = Pick<ReturnType<typeof createTableKit>, 'pieces' | 'table' | 'ring' | 'spots'>;
+type Services = Pick<ReturnType<typeof createTableKit>, 'files' | 'pieces' | 'table' | 'ring' | 'spots'>;
 type Place = Parameters<typeof createKit>[0]['payments']['place'];
 type Order = { token: GObject; amounts: Partial<Record<PlayerColor, number>> };
 
@@ -56,20 +57,29 @@ function erase({ token }: Order) {
   }
 }
 
-export function createPaymentCrests({ pieces, table, ring, spots }: Services) {
+export function createPaymentCrests({ files, pieces, table, ring, spots }: Services) {
   const place: Place = (put, seat, name, definition, spice, warn) => {
-    const { data, token, tokenBack } = definition;
+    const { data, token } = definition;
     const contents: GObjectData[] = [];
     for (let i = 1; i <= Math.min(500, data.rules.spiceCount); i++) {
       contents.push(pieces.spice(spice.front));
     }
     const purse = pieces.personalCase('Spice', 'dz:purse:' + seat, 'spice', 0.8, contents);
     put(purse, table.caseX, table.leaderRail);
-    if (token === undefined || tokenBack === undefined) {
+    if (token === undefined) {
       warn('Missing faction token for ' + name);
       return;
     }
-    const crest = pieces.tile(name, token, tokenBack, 1.9, false, data.themeColor);
+    const crest = {
+      ...pieces.tile(name, token, undefined, 1.9, false, data.themeColor),
+      AttachedDecals: [
+        {
+          CustomDecal: { Name: 'Sitting out', ImageURL: files.url('/obj/rim/sitting-out.png'), Size: 1 },
+          /* The back is at the tile pivot. Project just through that face. */
+          Transform: { ...transform(0, -0.01, 0, 0, 2, 2, 0.12), rotX: -90 },
+        },
+      ],
+    };
     crest.CustomImage.CustomTile.Thickness = ring.depth;
     crest.Hands = false;
     crest.HideWhenFaceDown = false;

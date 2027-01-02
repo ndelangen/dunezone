@@ -1,3 +1,5 @@
+import { expandPath, mapBoardPaths } from '../../../src/shared/play/ttsBoardPaths';
+import type { BoardPaths } from '../../../src/shared/play/ttsBoardPaths';
 import type { Draft } from './draftTable';
 import { api } from './files';
 import type { Get, Rules, SetupSession } from './sessionCatalogue';
@@ -16,10 +18,13 @@ type Page = {
 type Observe = Parameters<Get>[3];
 type Delivered<T> = (this: void, value: T | undefined, code: number) => void;
 
-function decode(text: string) {
+function decode(text: string, board: boolean) {
   try {
-    const page = JSON.decode<Page>(text);
+    const page = JSON.decode<Page & BoardPaths>(text);
     if (page && typeof page === 'object') {
+      if (board) {
+        mapBoardPaths(page, expandPath);
+      }
       return page;
     }
   } catch {
@@ -53,6 +58,7 @@ export function createPageReader(
      * Setup responses belong to one table.
      */
     const book = path.startsWith('rulebooks/');
+    const board = path.startsWith('boards/');
     let first: (Page & T) | undefined;
     let delivered = false;
     function finish(code: number) {
@@ -89,7 +95,7 @@ export function createPageReader(
         failedPage(page, code);
         return;
       }
-      const value = decode(request.text ?? '');
+      const value = decode(request.text ?? '', board);
       if (!value || !validArtwork(value) || (snapshot && value.fileSnapshot !== snapshot)) {
         finish(first ? 200 : 502);
         return;
@@ -99,7 +105,13 @@ export function createPageReader(
         return;
       }
       first ??= value as Page & T;
-      files.include(value.files);
+      /**
+       * Play saves every registered file.
+       * Keep a custom preview private to Options until Confirm succeeds.
+       */
+      if (!path.startsWith('custom-skins/')) {
+        files.include(value.files);
+      }
       const more = nextPage(page, value.nextFilePage);
       if (more !== undefined) {
         if (page === 1 && mode === 'draft' && value.draftReady && value.fileSnapshot && draft.hasArtwork(value)) {
@@ -115,6 +127,9 @@ export function createPageReader(
 
     function fetch(page?: number) {
       let target = page ? url + '?files=' + page : url;
+      if (board && page) {
+        target += '&paths=csv';
+      }
       const snapshot = first?.fileSnapshot ?? undefined;
       if (snapshot !== undefined) {
         target += '&snapshot=' + snapshot;
@@ -197,6 +212,7 @@ export function createSessionRequests(
     let remaining = requests.length;
     let next = 0;
     let stopped = false;
+    swapping.preparing(label);
     setupProgress.stage(label, 0, remaining);
     function step() {
       if (stopped || next >= requests.length) {
@@ -213,6 +229,9 @@ export function createSessionRequests(
           return;
         }
         values[item.path] = value;
+        if (item.seat !== undefined) {
+          swapping.assembled(item.seat);
+        }
         if (--remaining === 0) {
           done(values);
           return;

@@ -1,12 +1,13 @@
 /* Ported from rulebook_catalogue.py: catalogue previews, draft books and failed requests for published editions. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
-import { clickControl } from './controls';
+import { clickControl, expectControl } from './controls';
 import type { Data } from './fakeTable';
 import type { RulebookTable } from './rulebooks';
 import { BOOKS, GUIDE, INDEX, NOTES, PAIR, WELCOME, createRulebookTable, volumes } from './rulebooks';
+import { chooseSetupOption, openSetupOptions } from './setupOptions';
 
-const SCOPE = 'dz:welcome:scope';
+const OPTIONS = 'dz:welcome:options';
 const NEXT_PAGE = 'dz:welcome:coin:1';
 const SECOND_COVER = 'dz:welcome:book:2';
 const OTHER_INDEX = 'rulebooks/other';
@@ -36,11 +37,51 @@ function coverIndices() {
   );
 }
 
+test('a guest can change shared sheet settings without rebuilding the covers', () => {
+  t.load('');
+  const cover = t.find(WELCOME);
+  const options = t.find(OPTIONS);
+  const caption = t.s.objects().find((object) => object.data.Text?.Text === 'Options');
+  expectControl(options, caption!, 'Options');
+  expect(t.state().showFactionSheets).toBe(true);
+  openSetupOptions(t.s, 'welcome');
+  chooseSetupOption(t.s, 'sheets', 'Red');
+  expect(t.state().showFactionSheets).toBe(true);
+  chooseSetupOption(t.s, 'confirm', 'Red');
+  expect(t.state().showFactionSheets).toBe(false);
+  expect(t.find(WELCOME)).toBe(cover);
+  expect(t.find(OPTIONS)).toBe(options);
+  for (const key of ['scope', 'sheets', 'done']) {
+    expect(t.tags()).not.toContain('dz:welcome:' + key);
+  }
+  expect(t.s.ui.xml).toBe('');
+  t.load(t.s.save());
+  expect(t.state().showFactionSheets).toBe(false);
+  openSetupOptions(t.s, 'welcome', 'Red');
+  chooseSetupOption(t.s, 'sheets');
+  chooseSetupOption(t.s, 'confirm');
+  expect(t.state().showFactionSheets).toBe(true);
+});
+
 function toggleRulesets(color = 'White') {
-  const scope = t.find(SCOPE);
-  clickControl(t.s, SCOPE, color);
-  return scope;
+  openSetupOptions(t.s, 'welcome');
+  const covers = coverIndices();
+  const id = chooseSetupOption(t.s, 'scope', color);
+  expect(coverIndices()).toEqual(covers);
+  chooseSetupOption(t.s, 'confirm');
+  return id;
 }
+
+test('the shared setting can keep both sheets closed while leaving manual inspection available', () => {
+  t.load('');
+  openSetupOptions(t.s, 'welcome');
+  chooseSetupOption(t.s, 'sheets', 'Red');
+  chooseSetupOption(t.s, 'confirm');
+  t.play();
+  expect(t.tags().some((tag) => tag.startsWith('dz:sheet:shield:'))).toBe(false);
+  t.s.dropOn(t.find('dz:faction:1'), t.find('dz:shield:1'));
+  expect(t.find('dz:sheet:shield:1').data.CustomPDF).toBeDefined();
+});
 
 test('the default filter limits pages and pasted links to playable rulesets', () => {
   for (let i = 1; i <= 20; i += 1) {
@@ -84,19 +125,19 @@ test('changing the ruleset filter returns to page one and ignores old clicks', (
   t.load('');
   const ready = new Set([1, 3, 4, 5, 6, 7, 8, 9]);
   expect(coverIndices()).toEqual(ready);
-  const scope = t.find(SCOPE);
-  const original = copy(scope.getPosition());
-  t.s.dropOn(scope, t.find(WELCOME));
-  expect(copy(scope.getPosition())).toEqual(original);
-  scope.destruct();
+  const options = t.find(OPTIONS);
+  const original = copy(options.getPosition());
+  t.s.dropOn(options, t.find(WELCOME));
+  expect(copy(options.getPosition())).toEqual(original);
+  options.destruct();
   t.s.flush();
-  expect(copy(t.find(SCOPE).getPosition())).toEqual(original);
+  expect(copy(t.find(OPTIONS).getPosition())).toEqual(original);
   t.s.flip(t.find(NEXT_PAGE));
   expect(coverIndices()).toEqual(new Set([10, 11]));
-  const old = toggleRulesets('Red');
+  const previous = toggleRulesets('Red');
   const first = new Set(range(1, 9));
   expect(coverIndices()).toEqual(first);
-  t.s.press(old, 'Red');
+  t.g.setupOption(t.g.Player.Red, '-1', previous);
   t.s.flush();
   expect(coverIndices()).toEqual(first);
   toggleRulesets();
@@ -252,7 +293,9 @@ test('late books from an old draft cannot replace the new selection', () => {
   t.load('');
   const pending = t.holdIndex();
   t.draft();
-  t.s.flip(t.find('dz:draft:rule'));
+  openSetupOptions(t.s, 'draft');
+  chooseSetupOption(t.s, 'rulesets');
+  chooseSetupOption(t.s, 'confirm');
   t.s.flip(t.find(SECOND_COVER));
   expect(t.state().rule).toBe('other');
   expect((t.state().draft as Data[]).some((row) => row.enabled)).toBe(false);
@@ -261,19 +304,17 @@ test('late books from an old draft cannot replace the new selection', () => {
   t.expectPages({ public: [NOTES] });
 });
 
-test('the draft opens the books on the right, then packs them after trades', () => {
+test('the draft opens a level row of books below the choices, then packs them after trades', () => {
   t.fixtures[INDEX] = { books: BOOKS };
   t.draft();
   t.expectNoLamps();
   expect(t.tags()).not.toContain('dz:draft:settings');
   t.expectPages({ public: BOOKS });
-  const start = t.find('dz:draft:start');
-  const rightEdge = start.getPosition().x + (2.544 * start.getScale().x) / 2;
-  for (const page of t.s.objects()) {
-    if ((page.getGMNotes() as string).startsWith(PUBLIC_READER)) {
-      expect(page.getPosition().x - 2 * page.getScale().x).toBeGreaterThan(rightEdge);
-    }
-  }
+  const pages = t.s.objects().filter((o) => (o.getGMNotes() as string).startsWith(PUBLIC_READER));
+  expect(new Set(pages.map((page) => page.getPosition().z)).size).toBe(1);
+  expect(new Set(pages.map((page) => page.getPosition().x)).size).toBe(BOOKS.length);
+  expect(new Set(pages.map((page) => page.getScale().z)).size).toBe(1);
+  expect(pages[0].getPosition().z + 2 * pages[0].getScale().z).toBeLessThan(-12);
   t.fixtures[INDEX] = { books: [{ ...GUIDE, edition: 99 }] };
   t.swap();
   t.expectPages();

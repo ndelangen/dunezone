@@ -56,56 +56,8 @@ function onTile(tile: Tile, face: Face, point: Point) {
   return x >= tile.left && x <= tile.right && z >= tile.bottom && z <= tile.top && contains(face.boundaries, [x, z]);
 }
 
-/* Weld the same territory meshes to a disc players can turn in their hands. */
-function sampleDisc(pieces: Pieces, board: Board & { details: Face[] }, skin?: Skin) {
-  const parts = pieces.landscape(board, skin);
-  const scale = 0.865 / 30;
-  const lines: { points3: VectorLetters[]; color: ColorLettersGuaranteed; thickness: number }[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    const { Transform: t, CustomMesh: mesh } = part;
-    delete part.GMNotes;
-    part.Tooltip = false;
-    part.Locked = false;
-    mesh.ColliderURL = pieces.model('/obj/cases/collider.obj');
-    mesh.Convex = true;
-    mesh.TypeIndex = 0;
-    t.posX *= scale;
-    t.posZ *= scale;
-    t.posY = 0.12 + (t.posY - pieces.board.center.sand) * 0.33;
-    t.scaleX = scale;
-    t.scaleY = 0.08;
-    t.scaleZ = scale;
-    const face = board.details[i];
-    for (const path of face.boundaries) {
-      const points3 = path.map(([x, z]) => ({ x: t.posX + x * scale, y: 0.134, z: t.posZ + z * scale }));
-      if (points3.length > 1) {
-        lines.push({ points3, color: pieces.tint('#361810'), thickness: face.width * scale });
-      }
-    }
-  }
-  function point([x, y]: Mark) {
-    return { x: (x - 0.5) * 30 * scale, y: 0.129, z: (0.5 - y) * 30 * scale };
-  }
-  for (const [a, b] of board.sectors) {
-    lines.push({ points3: [point(a), point(b)], color: pieces.tint('#734423'), thickness: 0.0018 });
-  }
-  /* Draft supplies the sample's position and yaw. */
-  return {
-    Name: 'backgammon_piece_white',
-    ChildObjects: parts,
-    AttachedVectorLines: lines,
-    Nickname: board.name + '   /   ' + (skin?.name ?? 'Classic'),
-    Description: 'Press Q or E to switch skins. Hold Alt for a closer look.',
-    AltLookAngle: { x: 0, y: 180, z: 0 },
-    ColorDiffuse: { r: 0, g: 0, b: 0, a: 0 },
-    Transform: { rotX: 0, rotZ: 0, scaleX: 2.21, scaleY: 0.26, scaleZ: 2.21 },
-  };
-}
-
 export function createTerrain(services: Services) {
   const { pieces } = services;
-  const sample = (board: Board & { details: Face[] }, skin?: Skin) => sampleDisc(pieces, board, skin);
   const prepare = createDecals(services);
   const boundaries = createBoundaries(pieces);
   const { plan, reveal, finish, arrive } = createSweep(pieces, paint);
@@ -258,5 +210,5 @@ export function createTerrain(services: Services) {
     }
   }
 
-  return { plan, reveal, finish, sample, battleAt, battleHighlight, guide, clearGuides, paint, prepare };
+  return { plan, reveal, finish, battleAt, battleHighlight, guide, clearGuides, paint, prepare };
 }

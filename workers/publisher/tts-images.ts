@@ -206,7 +206,7 @@ function imageSpec(url: URL, target: ImageTarget): ImageSpec | Response {
   return { ...version, original, cover, ...render };
 }
 
-function publicJpeg(source: Response) {
+export function publicJpeg(source: Response) {
   return source.headers.get('Content-Type') === 'image/jpeg' && canStore(source);
 }
 

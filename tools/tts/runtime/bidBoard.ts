@@ -2,10 +2,11 @@ import { seatColors } from '../seatColors';
 import type { BidRow, CountPlay, Display, Faces, Station, Stations, createBidCounts } from './bidCounts';
 import type { createBidder } from './bidder';
 import type { BidJournal } from './bidJournal';
-import { bidHint, frame, heading, finish, xmlLabel } from './bidPanel';
+import { bidHint, frame } from './bidPanel';
 import type { createBidPowers } from './bidPowers';
 import type { BidTable, Round as BoardBid } from './bidRound';
 import type { BidKind, createBidType } from './bidType';
+import { modal, modalHeader, modalRule, xmlLabel } from './modal';
 
 type Play = CountPlay & BidTable;
 type Choice = { seat: number; color: PlayerColor; price: number };
@@ -138,7 +139,7 @@ function paymentRecipients({ counts, seats }: Services, play: Play, choice: Choi
     if (row.seat !== choice.seat) {
       rows.push(row);
     } else if (choice.color !== seats()[choice.seat - 1]) {
-      title = `${xmlLabel(row.name)} pays ${choice.price} spice`;
+      title = `${row.name} pays ${choice.price} spice`;
     }
   }
   return { rows, title, choice };
@@ -159,36 +160,36 @@ function paymentPanel(
     actions[id] = { payee };
     return id;
   }
-  const xml = frame('bidPayment', choice.color, width, height);
-  heading(xml, width, height / 2 - 42, title, 25);
+  const xml = [modalHeader(width - 56, height / 2, title)];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const line = Math.floor(i / columns);
     const cells = Math.min(columns, rows.length - line * columns);
     const x = ((i % columns) - (cells - 1) / 2) * pitch;
-    const y = height / 2 - 102 - line * 62;
+    const y = height / 2 - 94 - line * 62;
     const crest = faces[row.seat];
     const icon = crest
       ? `<Image image="${crest}" position="${34 - pitch / 2} 0 0" width="42" height="42" raycastTarget="false"/>`
       : '';
     xml.push(`            <Panel position="${x} ${y} 0" width="${pitch - 8}" height="54">
-                <Button id="${target(row.seat)}" onClick="bidChoice" width="${pitch - 8}" height="54" tooltip="Pay ${bidHint(row.name)}" colors="#382D24|#725434|#49392C|#332923"/>
+                <Button id="${target(row.seat)}" onClick="bidChoice" width="${pitch - 8}" height="54" tooltip="Pay ${bidHint(row.name)}" colors="${modal.grey}"/>
                 ${icon}
-                <Text position="${crest ? 24 : 0} 0 0" width="${pitch - 76}" height="42" alignment="${crest ? 'MiddleLeft' : 'MiddleCenter'}" color="#FFF0D3"
-                    fontSize="18" resizeTextForBestFit="true" resizeTextMinSize="10" resizeTextMaxSize="18"
+                <Text position="${crest ? 24 : 0} 0 0" width="${pitch - 76}" height="42" alignment="${crest ? 'MiddleLeft' : 'MiddleCenter'}" color="${modal.ink}"
+                    fontSize="17" resizeTextForBestFit="true" resizeTextMinSize="10" resizeTextMaxSize="17"
                     raycastTarget="false">${xmlLabel(row.name)}</Text>
             </Panel>
 `);
   }
   const cancel = target('cancel');
   const bank = target(0);
-  xml.push(`            <Panel position="0 ${77 - height / 2} 0" width="${width - 56}" height="1" color="#9B7849"/>
-            <Button id="${cancel}" onClick="bidChoice" position="-72 ${44 - height / 2} 0" width="132" height="40"
-                colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="18">Cancel</Button>
-            <Button id="${bank}" onClick="bidChoice" position="72 ${44 - height / 2} 0" width="132" height="40"
-                colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="18">Bank</Button>
+  const edge = width / 2 - 94;
+  xml.push(modalRule(width - 56, 76 - height / 2));
+  xml.push(`<Button id="${cancel}" onClick="bidChoice" position="${-edge} ${38 - height / 2} 0" width="132" height="36"
+                colors="${modal.grey}" textColor="${modal.ink}" fontSize="17">Cancel</Button>
+            <Button id="${bank}" onClick="bidChoice" position="${edge} ${38 - height / 2} 0" width="132" height="36"
+                colors="${modal.grey}" textColor="${modal.ink}" fontSize="17">Bank</Button>
 `);
-  return { choice, actions, xml: finish(xml), assets, key };
+  return { choice, actions, xml: frame('bidPayment', choice.color, width, height, xml.join('')), assets, key };
 }
 
 function liveBid(play: Play) {

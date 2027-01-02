@@ -55,6 +55,13 @@ export function createPrints(files: Files) {
   return {
     printUrl,
     jpgPath,
+    boardPreview(this: void, href?: string) {
+      if (typeof href !== 'string') {
+        return undefined;
+      }
+      const path = href.startsWith(site + '/') ? href.slice(site.length) : href;
+      return path.startsWith('/published/boards/') && published(path) ? files.resolve(site + path) : undefined;
+    },
     image(this: void, href: string) {
       return files.resolve(printUrl(href));
     },

@@ -58,7 +58,7 @@ function checkBoard(asset: BoardPage['asset'], slug: string, front: string) {
   }
 }
 
-export async function ttsBoard(query: TtsQuery, slug: string) {
+export async function publishedBoard(query: TtsQuery, slug: string) {
   const result = page.parse(await query('assets:page', { type: 'board', slug }));
   if (!result) {
     return null;
@@ -70,6 +70,15 @@ export async function ttsBoard(query: TtsQuery, slug: string) {
   const { asset } = result;
   checkBoard(asset, slug, image.front);
   const { board } = drawing.parse(asset.data);
+  return { asset, image, board };
+}
+
+export async function ttsBoard(query: TtsQuery, slug: string) {
+  const found = await publishedBoard(query, slug);
+  if (!found) {
+    return null;
+  }
+  const { asset, image, board } = found;
   const faces = boardTerritories(board);
   const polar = faces.filter((face) => board.properties[face.key].type === 'polar').flatMap((face) => face.rings);
   const segments = Array.from({ length: TABLE_SECTOR_COUNT }, (_, index) =>

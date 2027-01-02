@@ -26,7 +26,7 @@ import { objDigest, objStamp } from './tts/media';
 import { outlineShapes } from './tts/outlines';
 import { generatePlanets } from './tts/planets';
 import { predictionDigits, predictionEmblem } from './tts/prediction';
-import { generateRim } from './tts/rim';
+import { generateCrestDecal, generateRim } from './tts/rim';
 import { generateRulesetTokens } from './tts/rulesetTokens';
 import { generateStorm } from './tts/storm';
 import { generateTables } from './tts/table';
@@ -145,6 +145,7 @@ if (import.meta.main) {
   generated += generateBattleCallout(objRoot);
   generated += await generateTables(objRoot);
   generated += generateRim(objRoot);
+  generated += await generateCrestDecal(objRoot);
   generated += await generateBidDial(objRoot);
   generated += await generateStorm(objRoot);
   generated += generateTech(objRoot);

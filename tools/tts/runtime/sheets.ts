@@ -2,6 +2,7 @@ import { cleanName } from './label';
 import { taggedSeat } from './ring';
 import { draftUrl, savedId, sheetTag, sheetUrls } from './sheetUrls';
 import type { ResolveFile } from './sheetUrls';
+import type { createTabletop } from './tabletop';
 
 type Pose = { at: VectorTuple; yaw: number; pitch?: number; scale: number };
 type Variant = { id?: string; name: string; variantName?: string; sheet?: unknown };
@@ -16,6 +17,29 @@ type Services = {
   };
   resolve: ResolveFile;
 };
+
+export const paperThickness = 0.08;
+type Geometry = Pick<ReturnType<typeof createTabletop>, 'scale' | 'radius' | 'privateWidth' | 'handEdge'>;
+
+export function sheetSpace(table: Geometry, count: number) {
+  const scale = 2.8;
+  const halfHeight = 2 * scale;
+  const wing = table.privateWidth(count) / 2;
+  const halfWidth = halfHeight * 0.72;
+  const left = wing + 0.6 + halfWidth;
+  /* Check the inside corner against the next seat's private area in its own coordinates. */
+  const angle = (2 * Math.PI) / count;
+  const near = table.radius(count) / table.scale(count) - halfHeight;
+  const needed = wing + 0.5 + (left + halfWidth) * Math.cos(angle);
+  const offset = count <= 4 ? 0.6 : Math.max(0.6, needed / Math.sin(angle) - near);
+  const beside = offset + halfHeight <= table.handEdge;
+  return {
+    scale,
+    across: beside ? -left : 0,
+    depth: beside ? -offset : -table.handEdge - 0.8 - halfHeight,
+    booksBehind: beside ? 0 : 2 * halfHeight + 0.8,
+  };
+}
 
 function pageData(tag: string, name: string, url: string, pose: Pose, bookmark = 0) {
   const { at, scale } = pose;
@@ -38,7 +62,7 @@ function pageData(tag: string, name: string, url: string, pose: Pose, bookmark =
       rotY: pose.yaw,
       rotZ: 0,
       scaleX: scale,
-      scaleY: 0.34 * scale,
+      scaleY: paperThickness,
       scaleZ: scale,
     },
   } satisfies Saved;
@@ -64,6 +88,19 @@ export function createSheets({ seats, table, resolve }: Services) {
     if (seat !== undefined) {
       table.onlyFor(piece, seats()[seat - 1]);
     }
+  }
+
+  /* A save includes physical PDFs, but TTS drops callbacks still waiting on the publisher. */
+  function pendingSeats() {
+    const pending: { seat: number; id: string }[] = [];
+    for (const key of Object.keys(open)) {
+      const seat = taggedSeat(key, shield);
+      const slot = open[key];
+      if (seat !== undefined && slot?.id && !slot.page) {
+        pending.push({ seat, id: slot.id });
+      }
+    }
+    return pending.length > 0 ? pending : undefined;
   }
 
   function reading(key: string) {
@@ -181,5 +218,5 @@ export function createSheets({ seats, table, resolve }: Services) {
     }
   }
 
-  return { reading, close, pageData, page, show, inspect, clear, restore };
+  return { pendingSeats, reading, close, pageData, page, show, inspect, clear, restore };
 }

@@ -22,6 +22,8 @@ export function createSwapView(
 ) {
   const { stage, position, yaw, put, remove, label, write, message } = board;
   const { instruction, status, heading } = lettering;
+  let arcs: VectorLineParameter[] = [];
+  let build: { attempt: object; label: string } | undefined;
   let comparisons: Partial<Record<number, Offer>> = {};
 
   function disc(key: string, color: string, width: number, p: VectorTuple) {
@@ -67,6 +69,10 @@ export function createSwapView(
   }
 
   function mount(state: SwapState, draw?: Draw) {
+    if (build?.attempt !== state.busy) {
+      arcs = [];
+      build = undefined;
+    }
     put('lines', lettering.support(0, 0), vector(0, -0.5, 0));
     label('title', 'Faction trades', vector(0, 0.55, 4.6), heading.size, heading.ink);
     label('how', '', vector(0, 0.55, 3.21), instruction.size, instruction.ink);
@@ -252,11 +258,91 @@ export function createSwapView(
     for (const key of ['how', 'reply', 'help', 'status']) {
       write(key, '');
     }
+    if (build && build.attempt === stage.active?.busy) {
+      showBuild(build.label);
+    }
+  }
+
+  function showBuild(label: string) {
+    const { how, lines } = stage.objects;
+    how.object.setPosition(vector(0, 0.55, 0));
+    how.object.setScale(vector(1.7, 1, 1.7));
+    for (let seat = 1; seat <= seats().length; seat++) {
+      write('read:' + seat, '');
+      write('state:' + seat, '');
+    }
+    lines.object.setVectorLines(arcs);
+    write('how', label);
+  }
+
+  /**
+   * Each arc faces its crest.
+   * Fill it once, when that faction's data arrives.
+   */
+  function preparing(label: string) {
+    const attempt = stage.active?.busy;
+    if (typeof attempt !== 'object') {
+      return;
+    }
+    if (build?.attempt !== attempt) {
+      arcs = [];
+      const count = seats().length;
+      for (let seat = 1; seat <= count; seat++) {
+        const points: VectorTuple[] = [];
+        for (let i = -10; i <= 10; i++) {
+          points.push(position(seat + (i * 0.47) / 10, ring - 2.4, 1.53));
+        }
+        arcs.push({ points, thickness: 0.07, color: pieces.tint('#775C3C') });
+      }
+      build = { attempt, label };
+      if (!stage.repair) {
+        showBuild(label);
+      }
+    } else {
+      build.label = label;
+      write('how', label);
+    }
+  }
+
+  function assembled(seat: number) {
+    const arc = arcs[seat - 1];
+    if (!arc) {
+      return;
+    }
+    const objects = stage.objects;
+    arc.color = pieces.tint('#FFCF79');
+    arc.thickness = 0.16;
+    if (stage.repair) {
+      return;
+    }
+    objects.lines.object.setVectorLines(arcs);
+    const rim = objects['rim:' + seat].object;
+    const dim = pieces.tint('#89653D');
+    const light = pieces.tint('#FFCF79');
+    motion.run(0, 0.42, (t) => {
+      if (stage.objects !== objects || arc !== arcs[seat - 1] || rim.isDestroyed()) {
+        return false;
+      }
+      rim.setColorTint({
+        r: light.r + (dim.r - light.r) * t,
+        g: light.g + (dim.g - light.g) * t,
+        b: light.b + (dim.b - light.b) * t,
+      });
+      return undefined;
+    });
   }
 
   function resume() {
     if (!stage.objects.start.rotation) {
       return;
+    }
+    if (arcs.length > 0) {
+      arcs = [];
+      build = undefined;
+      const { lines, how } = stage.objects;
+      lines.object.setVectorLines([]);
+      how.object.setPosition(how.p);
+      how.object.setScale(vector(1, 1, 1));
     }
     progress.clear();
     for (const key of tradeControls) {
@@ -332,5 +418,17 @@ export function createSwapView(
     return false;
   }
 
-  return { mount, identify, read, closeSheets, clearSheets, withdraw, showWaiting, pause, refresh };
+  return {
+    mount,
+    preparing,
+    assembled,
+    identify,
+    read,
+    closeSheets,
+    clearSheets,
+    withdraw,
+    showWaiting,
+    pause,
+    refresh,
+  };
 }

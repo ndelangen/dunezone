@@ -94,6 +94,7 @@ test('the guide prefers the active setup instruction and sanitizes extra phase t
 
 test('a private shelf reserves space for the title on each row', () => {
   expect(grid(1, 20, 9.2, 0.88)).toEqual({ columns: 1, scale: 0.88, rows: 1, count: 1 });
+  expect(grid(5, 20, 9.2, 0.88).rows).toBe(1);
   const result = grid(20, 20, 9.2, 0.88);
   expect(result.columns * result.scale * 4.52).toBeLessThanOrEqual(20);
   expect(result.rows * result.scale * 5.18).toBeLessThanOrEqual(9.2);

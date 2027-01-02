@@ -67,10 +67,10 @@ export function createModels(files: Files) {
     return files.url(path);
   }
 
-  function skin(choice: Skin) {
+  function skin(choice: Skin, skinFiles?: Record<string, string>) {
     const path = choice.shading;
     if (path === undefined) {
-      return files.resolve(printUrl(choice.front));
+      return files.resolve(printUrl(choice.front), skinFiles);
     }
     const sections = path.slice('skins/'.length).split('.');
     if (
@@ -85,8 +85,8 @@ export function createModels(files: Files) {
     return files.resolve(api + path);
   }
 
-  function landscape(map: { territories: Territory[] }, choice?: Skin) {
-    const texture = choice && skin(choice);
+  function landscape(map: { territories: Territory[] }, choice?: Skin, skinFiles?: Record<string, string>) {
+    const texture = choice && skin(choice, skinFiles);
     return map.territories.map((part, index) => {
       const mesh = files.resolve(boardModel(part.model, !!choice));
       return {

@@ -49,7 +49,7 @@ export type Services = {
     'notify' | 'scale' | 'station' | 'radius' | 'shipmentDepth' | 'participating' | 'inHandOrHidden'
   >;
   pieces: Pick<ReturnType<typeof createPieces>, 'tint' | 'deposit' | 'looseTiles'>;
-  leaders: Pick<Leaders, 'ranks' | 'sort' | 'atHome'>;
+  leaders: Pick<Leaders, 'ranks' | 'sort' | 'orient'>;
   vats: Vats;
   occupant: ReturnType<typeof createSeating>['occupant'];
   planPieces: Pick<ReturnType<typeof createPlanPieces>, 'owner'>;

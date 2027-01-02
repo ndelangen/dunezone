@@ -411,12 +411,33 @@ test("removing a volume closes only its reader's books and titles", () => {
   t.expectPages({ white: PAIR, red: PAIR });
 });
 
+test('a save during the deal resumes pending sheets and keeps a closed sheet closed', () => {
+  const request = t.g.WebRequest.get;
+  t.g.WebRequest.get = (url: string, callback: (response: Data) => void) => {
+    if (!url.startsWith('https://dune.zone/published/files/resolve?')) {
+      return request(url, callback);
+    }
+    return undefined;
+  };
+  t.play();
+  expect(t.tags()).not.toContain('dz:sheet:shield:1');
+  t.s.dropOn(t.find('dz:faction:2'), t.find('dz:shield:2'), 'Red');
+  const saved = t.s.save();
+  expect(t.state().openSheetsOnDeal).toEqual([{ seat: 1, id: expect.any(String) }]);
+  t.g.WebRequest.get = request;
+  t.load(saved);
+  expect(t.tags()).toContain('dz:sheet:shield:1');
+  expect(t.tags()).not.toContain('dz:sheet:shield:2');
+  expect(t.state().openSheetsOnDeal).toBeUndefined();
+});
+
 test('reading does not consume a payment or replace the faction sheet', () => {
   const { s, g } = t;
   t.play();
   const crest = t.find('dz:faction:1');
-  s.dropOn(crest, t.find('dz:shield:1'));
   const sheet = t.find('dz:sheet:shield:1');
+  expect(sheet.getPosition().x).toBeLessThan(-10);
+  expect(t.colorsOf(sheet.hidden).has('Red')).toBe(true);
   const purse = t.find('dz:purse:2');
   const balance = purse.getQuantity();
   const payments = () => s.objects().filter((o) => ((o.memo as string | undefined) ?? '').startsWith('dz:payment:2:'));

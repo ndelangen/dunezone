@@ -2,10 +2,6 @@
  * Runs a whole Dune Zone session from the TypeScript source on the fake table. A load creates a
  * fresh session, as TTS does when it runs the save's script again, and then calls onLoad.
  */
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
-
 import { host, starterOptions } from '../build';
 import { forget as forgetFlights } from '../runtime/motion';
 import { forget as forgetPanels } from '../runtime/prompt';
@@ -30,19 +26,7 @@ export function sessionOptions() {
   return options;
 }
 
-const urls = new Map<string, string>();
-
-/** The published address of a file in public/, named by its hash, as the starter links it. */
-export function staticUrl(path: string) {
-  let url = urls.get(path);
-  if (!url) {
-    const file = new URL(`../../../public/${path.replace(/^\//, '')}`, import.meta.url);
-    const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
-    url = `https://dune.zone/published/files/${digest}${extname(path)}`;
-    urls.set(path, url);
-  }
-  return url;
-}
+export { staticUrl } from './fakeTable';
 
 /** A fresh copy of the fixture catalogue. A test can change any nested response. */
 export function responses(seats: 2 | 6 = 2): Data {

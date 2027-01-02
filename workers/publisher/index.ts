@@ -232,6 +232,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     }
     return await handleTtsRequest(request, env, cache, fetch, {
       resolve,
+      async renderCustomSkin(outline, textures, signal) {
+        const { renderCustomSkin } = await import('./tts-custom-skin-render');
+        return renderCustomSkin(outline, textures, original, signal);
+      },
       shield: (path, signal) =>
         handleTtsShield(new Request(new URL(path, url.origin), { signal }), env, cache, {
           readToken: publicAssetRequest,
