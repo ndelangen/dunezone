@@ -80,6 +80,12 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   const setup = createSetupEvents(modules, session, actions);
   const reconnect = createReconnect(modules.kit);
 
+  function refreshPrediction(play: EventPlay, color?: PlayerColor) {
+    if (!session.state.restoring) {
+      prediction.changed(play, color);
+    }
+  }
+
   function onPlayerTurn(player: Player, previous?: Player) {
     bids.journal.changed();
     const { play } = session.state;
@@ -90,7 +96,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
       play.paymentTurn = (play.paymentTurn ?? 0) + 1;
     }
     firstStorm.changed(play, true);
-    prediction.changed(play);
+    refreshPrediction(play);
   }
 
   function onPlayerConnect(player: Player) {
@@ -98,7 +104,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     const { play } = session.state;
     if (play) {
       firstStorm.changed(play);
-      prediction.changed(play);
+      refreshPrediction(play, player.color);
     }
   }
 
@@ -114,7 +120,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
       }
       plan.seatChange(color);
       firstStorm.changed(play);
-      prediction.changed(play);
+      refreshPrediction(play, color);
       payments.cancel();
       decks.cancelPayment(play);
       Wait.frames(() => {
@@ -146,7 +152,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
       battle.check(play, player.color);
       plan.seatChange(player.color);
       firstStorm.changed(play, false, player.color);
-      prediction.changed(play, player.color);
+      refreshPrediction(play, player.color);
       payments.cancel();
       decks.cancelPayment(play);
     }
@@ -229,6 +235,10 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     }
     alliance.tick(play, Time.delta_time);
     decks.tick(play, Time.delta_time);
+    const predicting = play.opening && play.predictions;
+    if (predicting && !session.state.restoring) {
+      prediction.tick(play, Time.delta_time);
+    }
     if (!session.state.restoring && ring.tracking(play.turns)) {
       order.tick(play, Time.delta_time);
       if (play.turns!.battle && beacon.held()) {

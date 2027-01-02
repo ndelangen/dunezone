@@ -133,8 +133,13 @@ export function createPredictionView({ files, pieces }: Services) {
     );
   }
 
-  function show(roster: Faction[], row: Draft, prefix: string, first: boolean) {
-    prompt.mount(panel(roster, row, prefix), first && ['predictionPad'], first && assets(roster, row));
+  function show(roster: Faction[], row: Draft, prefix: string, mode: 'enter' | 'restore' | 'edit') {
+    /* A returning client needs the artwork and may have missed the original UI.show call. */
+    prompt.mount(
+      panel(roster, row, prefix),
+      mode === 'enter' && ['predictionPad'],
+      mode !== 'edit' && assets(roster, row)
+    );
   }
 
   return { peek, print, show };

@@ -39,6 +39,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
   let cards: Partial<Record<number, GObject>> = {};
   let dialog: Dialog | undefined;
   let version = 0;
+  let elapsed = 0;
 
   function lookup(object: GObject, play: Play) {
     const [index, kind] = identify(object);
@@ -106,26 +107,47 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     view.print(card, roster, row);
   }
 
-  function close() {
-    if (dialog) {
-      dialog = undefined;
+  function close(immediate = false) {
+    dialog = undefined;
+    if (!prompt.owns('predictionPad')) {
+      return;
+    }
+    if (immediate) {
+      prompt.clear();
+    } else {
       prompt.dismiss('predictionPad', true);
     }
   }
 
-  function show(play: Play, row: Row, redraw?: boolean) {
+  function show(play: Play, row: Row, reason: 'phase' | 'refresh' | 'check') {
     const player = seating.occupant(row.owner);
     if (!player || !play.predictions) {
-      close();
+      close(true);
+      return;
+    }
+    const mounted = prompt.owns('predictionPad');
+    if (!mounted && !prompt.available()) {
       return;
     }
     if (dialog?.row !== row || dialog.player !== player) {
       const { owner, front, choice, turn } = row;
       dialog = { play, row, player, prefix: `predict_${++version}_`, draft: { owner, front, choice, turn } };
-      redraw = true;
+    } else if (mounted && reason !== 'refresh') {
+      return;
     }
-    if (redraw) {
-      view.show(play.predictions.roster, dialog.draft, dialog.prefix, true);
+    view.show(play.predictions.roster, dialog.draft, dialog.prefix, reason === 'phase' ? 'enter' : 'restore');
+  }
+
+  /* The roster can settle after the last seat event, including on a fresh load. */
+  function tick(play: Play, delta: number) {
+    elapsed += delta;
+    if (elapsed < 0.5 || play.queue) {
+      return;
+    }
+    elapsed = 0;
+    const row = current(play);
+    if (row && !row.sealed) {
+      show(play, row, 'check');
     }
   }
 
@@ -137,7 +159,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }
     const active = current(play);
     if (active && !active.sealed) {
-      show(play, active, redraw);
+      show(play, active, redraw ? 'refresh' : 'phase');
     } else {
       close();
     }
@@ -167,7 +189,15 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }
   }
 
-  function start(play: Play) {
+  function reset() {
+    dialog = undefined;
+    /* A save can retain the private panel even though the new script has no draft. */
+    if (UI.getXml?.()?.includes('id="predictionPad"')) {
+      prompt.clear();
+    }
+  }
+
+  function start(play: Play, resuming?: boolean) {
     cards = {};
     peeks.clear();
     dialog = undefined;
@@ -183,24 +213,23 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }
     restoreCards(p);
     if (play.opening?.ordered) {
-      phase(play);
+      phase(play, resuming);
     }
   }
 
-  function changed(play: Play, departing?: PlayerColor) {
+  function changed(play: Play, changedSeat?: PlayerColor) {
     const row = current(play);
     if (!row || row.sealed) {
       return;
     }
-    // Clear anonymous guests' buttons before the seat list catches up.
-    if (departing === row.owner && dialog?.row === row) {
-      dialog = undefined;
-      prompt.clear();
+    /* A seat event can precede the roster change. Retire the previous buttons immediately. */
+    if (changedSeat === row.owner) {
+      close(true);
     }
-    // Hotseat checks XML visibility again only when the panel redraws.
+    /* Hotseat checks XML visibility again only when the panel redraws. */
     Wait.frames(() => {
       if (current(play) === row && !row.sealed && !play.queue) {
-        show(play, row, true);
+        show(play, row, 'refresh');
       }
     }, 2);
   }
@@ -227,7 +256,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     const { roster } = play.predictions;
     const action = id.slice(prefix.length);
     if (editDraft(action, roster, draft)) {
-      view.show(roster, draft, prefix, false);
+      view.show(roster, draft, prefix, 'edit');
     } else if (action === 'confirm' && draft.choice !== undefined) {
       row.choice = draft.choice;
       row.turn = draft.turn;
@@ -315,8 +344,10 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     prepare: (kits: Kit[]) => prepare(kits, seats(), setupTargets),
     ready,
     identify,
+    reset,
     start,
     phase,
+    tick,
     changed,
     choose,
     tryRotate,
