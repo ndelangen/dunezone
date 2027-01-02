@@ -58,8 +58,10 @@ async function runChild(mode: '0' | '23' | 'wait', failure?: object) {
   const child = spawn(
     process.execPath,
     [
+      '--input-type=module',
       '-e',
-      `require('node:fs').writeFileSync(process.argv[1], process.argv[2]);
+      `import { writeFileSync } from 'node:fs';
+writeFileSync(process.argv[1], process.argv[2]);
 console.log('REPORT ' + process.argv[1]);
 process.on('SIGTERM', () => process.exit(0));
 process.once('message', () => {
@@ -89,7 +91,7 @@ process.send('ready');`,
 }
 
 function summary(directory: string) {
-  const result = spawnSync('bash', [path.join(root, '.github/actions/hosted-play-summary/summary.sh')], {
+  const result = spawnSync('bun', [path.join(root, 'scripts/hosted-play-summary.ts')], {
     cwd: directory,
     env: {
       ...process.env,

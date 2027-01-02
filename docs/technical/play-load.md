@@ -390,7 +390,7 @@ the run, without credentials. Check current included allowances and the deployme
 before arming it; engineering limits do not establish a billing allowance.
 
 Start from a clean reviewed commit. Create a mode-0700 directory under the operating system
-temporary directory, reported by `node -p "require('node:os').tmpdir()"`. In the commands below,
+temporary directory, reported by `node --input-type=module -e "import { tmpdir } from 'node:os'; console.log(tmpdir())"`. In the commands below,
 `/PRIVATE_TEMP` means that private directory; it must be replaced with its absolute path. Input
 JSON files must be mode 0600. Generate a backend copy in a new directory:
 

@@ -27,11 +27,12 @@ export async function findUploads(
   if (!(await stillCurrent(repository, run.pull, run.commit))) {
     return undefined;
   }
-  const { artifacts } = await repository.call('GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts', {
+  const names: string[] = [];
+  for await (const { artifacts } of repository.pages('GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts', {
     run_id: run.id,
-    per_page: 100,
-  });
-  const names = artifacts.filter((artifact) => !artifact.expired).map((artifact) => artifact.name);
+  })) {
+    names.push(...artifacts.filter((artifact) => !artifact.expired).map((artifact) => artifact.name));
+  }
   return {
     pr: run.pull,
     results: names.some((name) => /^visual-results-\d*$/.test(name)),
@@ -41,16 +42,21 @@ export async function findUploads(
 
 /** This repository's pull requests closed since the given time; a fork's pull request never gets a Preview. */
 export async function closedSince(repository: GitHubRepository, since: Date): Promise<number[]> {
-  const pulls = await repository.call('GET /repos/{owner}/{repo}/pulls', {
-    state: 'closed',
-    sort: 'updated',
-    direction: 'desc',
-    per_page: 100,
-  });
-  return pulls
-    .filter((pull) => pull.closed_at !== null && Date.parse(pull.closed_at) >= since.getTime())
-    .filter((pull) => pull.head.repo?.full_name === repository.name)
-    .map((pull) => pull.number);
+  const numbers: number[] = [];
+  const listing = { state: 'closed', sort: 'updated', direction: 'desc' } as const;
+  for await (const pulls of repository.pages('GET /repos/{owner}/{repo}/pulls', listing)) {
+    for (const pull of pulls) {
+      /* Closing updates a pull request, so none updated before then closed since. */
+      if (Date.parse(pull.updated_at) < since.getTime()) {
+        return numbers;
+      }
+      const closed = pull.closed_at !== null && Date.parse(pull.closed_at) >= since.getTime();
+      if (closed && pull.head.repo?.full_name === repository.name) {
+        numbers.push(pull.number);
+      }
+    }
+  }
+  return numbers;
 }
 
 /** One `wrangler preview` command: whether it succeeded and what it printed. */

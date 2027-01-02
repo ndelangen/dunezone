@@ -2728,7 +2728,7 @@ export type HostedToolkit = {
   backendSocketOrigin: string;
 };
 
-type VerificationReport = {
+export type VerificationReport = {
   startedAt: string;
   flow: string;
   origin: string;

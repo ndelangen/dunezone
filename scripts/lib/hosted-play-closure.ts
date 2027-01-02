@@ -31,6 +31,8 @@ const HOSTED_PLAY_CLOSURE: readonly string[] = [
   'workers/publisher/**',
   'scripts/hosted-play-closure.ts',
   'scripts/lib/hosted-play-closure.ts',
+  'scripts/lib/github-actions.ts',
+  'scripts/hosted-play-summary.ts',
   'scripts/verify-hosted-*',
   'scripts/verify-cold-name-read.ts',
   'scripts/verify-cold-directory-read.ts',

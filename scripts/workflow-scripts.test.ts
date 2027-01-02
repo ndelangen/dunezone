@@ -23,7 +23,8 @@ async function step(command: string, answers: Record<string, unknown>, env: Reco
     const route = `${request.method} ${request.url?.replace('/repos/owner/repo', '').split('?')[0]}`;
     asked.push(route);
     response.statusCode = route in answers ? 200 : 404;
-    response.end(JSON.stringify(answers[route] ?? {}));
+    const answer = answers[route] ?? {};
+    response.end(typeof answer === 'string' ? answer : JSON.stringify(answer));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   onTestFinished(() => void server.close());
@@ -69,7 +70,12 @@ test('the search for visual review uploads sets the outputs the later jobs read'
 });
 
 test('the cleanup lists the closed pull requests for the delete job', async () => {
-  const closed = { number: 3, closed_at: new Date().toISOString(), head: { repo: { full_name: 'owner/repo' } } };
+  const closed = {
+    number: 3,
+    closed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    head: { repo: { full_name: 'owner/repo' } },
+  };
   const { code, outputs } = await step('scripts/storybook-preview.ts closed', {
     'GET /pulls': [closed, { ...closed, number: 4 }],
   });
@@ -91,4 +97,46 @@ test('an expired table inventory sets the output that asks for approval', async 
 test('the advisory scanners that need no packages start without them', async () => {
   const { stderr } = await step('scripts/advisory-review.ts unknown', {}, { RUNNER_TEMP: checkout });
   expect(stderr).toContain('Choose trees, zizmor');
+});
+
+test('the hosted play decision sets the output its shard reads, and sets none when it fails', async () => {
+  const answers = { 'GET /compare/b...h': { merge_base_commit: { sha: 'b' }, files: [{ filename: 'docs/a.md' }] } };
+  const env = { EVENT: 'pull_request', BASE: 'b', HEAD: 'h' };
+  const decided = await step('scripts/hosted-play-closure.ts', answers, env);
+  expect(decided).toMatchObject({ code: 0, outputs: ['run=false'] });
+  const failed = await step('scripts/hosted-play-closure.ts', answers, { ...env, HEAD: '' });
+  expect(failed).toMatchObject({ code: 1, outputs: [] });
+});
+
+test('the hosted play decision loads both versions of the media map', async () => {
+  const map = 'src/shared/media/map.generated.ts';
+  const answers = {
+    'GET /compare/b...h': { merge_base_commit: { sha: 'b' }, files: [{ filename: map }] },
+    [`GET /contents/${map}`]: "export const MEDIA_MAP: Record<string, string> = { a: 'b' };",
+  };
+  const decided = await step('scripts/hosted-play-closure.ts', answers, {
+    EVENT: 'pull_request',
+    BASE: 'b',
+    HEAD: 'h',
+  });
+  expect(decided.outputs).toEqual(['run=false']);
+});
+
+test('the lookup of an earlier pass and its record start without packages', async () => {
+  const env = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_WORKSPACE: checkout, GIT_DIR: path.resolve('.git') };
+  const lookup = await step(
+    'scripts/prior-pass.ts game_release unit',
+    { 'GET /actions/artifacts': { artifacts: [] } },
+    env
+  );
+  expect(lookup).toMatchObject({ code: 0, outputs: ['reuse=false'] });
+  expect(
+    await step(
+      'scripts/record-pass.ts',
+      {},
+      { RUNNER_TEMP: checkout, RUN_URL: 'https://run', FILES: 'scripts/failure-issue.ts' }
+    )
+  ).toMatchObject({
+    code: 0,
+  });
 });

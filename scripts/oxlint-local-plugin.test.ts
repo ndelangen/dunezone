@@ -106,6 +106,60 @@ const argTypeDescription = (prose: string) => `
 export default { argTypes: { children: { description: ${JSON.stringify(prose)} } } };
 `;
 
+describe('ES modules', { timeout: TEST_BUDGET_MS }, () => {
+  test.each(['probe.cjs', 'probe.cts'])(
+    'rejects a CommonJS filename even without a require call in %s',
+    async (file) => {
+      expect(await lintDiagnostics(file, 'const name = "example";')).toContain('esm-only');
+    }
+  );
+
+  test('rejects CommonJS in an ordinary TypeScript file', async () => {
+    const output = await lintDiagnostics(
+      'probe.ts',
+      `
+      import { createRequire as load } from 'node:module';
+      import path = require('node:path');
+      module.exports = require('node:fs');
+      import.meta.require('node:url');
+      const { createRequire } = await import('node:module');
+      const loaders = await import('node:module');
+      loaders.createRequire(import.meta.url);
+      import { default as mod } from 'node:module';
+      mod.createRequire(import.meta.url);
+      const { 'createRequire': makeLoader } = await import('module');
+      process.getBuiltinModule('node:module').createRequire(import.meta.url);
+      import { Module as factory } from 'module';
+      factory.createRequire(import.meta.url);
+      import { getBuiltinModule as builtin } from 'node:process';
+      builtin('module').createRequire(import.meta.url);
+      exports.path = path;
+      export = path;
+    `
+    );
+    expect(output).toContain('no-restricted-globals');
+    expect(output).toContain('no-require-imports');
+    expect(output.match(/CommonJS loader/gu)).toHaveLength(9);
+    expect(output).toContain('export =');
+  });
+
+  test('allows ESM and locally named exports', async () => {
+    const output = await lintDiagnostics(
+      'probe.mts',
+      `
+        import * as mod from 'node:module';
+        export const exports = new Map();
+        export const url = import.meta.url;
+        export function unrelated(process, mod) {
+          return [process.getBuiltinModule('module').createRequire(), mod.createRequire()];
+        }
+      `
+    );
+    expect(output).not.toContain('esm-only');
+    expect(output).not.toContain('no-restricted-globals');
+  });
+});
+
 describe('no-ai-tells-in-story-descriptions', { timeout: TEST_BUDGET_MS }, () => {
   test('reports a tell in a story description', async () => {
     const output = await lintDiagnostics(

@@ -743,6 +743,19 @@
       "rules": {
         "typescript/no-redundant-type-constituents": "off"
       }
+    },
+    /* These tools were outside the lint run. Enforce ES modules there while keeping their existing style. */
+    {
+      "files": ["tools/svg-authoring/**", "tools/tts/*.*"],
+      "rules": {
+        "curly": "off",
+        "import/consistent-type-specifier-style": "off",
+        "local/no-ai-tells": "off",
+        "local/prefer-block-comments": "off",
+        "typescript/consistent-type-imports": "off",
+        "unicorn/numeric-separators-style": "off",
+        "unicorn/prefer-string-starts-ends-with": "off"
+      }
     }
   ],
   "rules": {
@@ -752,6 +765,9 @@
      * Compiled to Lua, a path that returned nothing broke TTS table setup.
      */
     "typescript/consistent-return": "error",
+    "local/esm-only": "error",
+    "no-restricted-globals": ["error", "require", "module", "exports", "__dirname", "__filename"],
+    "typescript/no-require-imports": "error",
     "local/prefer-block-comments": "error",
     "local/no-ai-tells": "error",
     "eqeqeq": ["error", "smart"],
@@ -836,8 +852,6 @@
     "**/workers/publisher/worker-configuration.d.ts",
     "**/workers/game/worker-configuration.d.ts",
     "**/convex/_generated",
-    "docs/research/**",
-    "tools/svg-authoring/**",
-    "tools/tts/*.*"
+    "docs/research/**"
   ]
 }

@@ -62,6 +62,7 @@ describe('cleaning up Previews', () => {
     const closed = (number: number, closed_at: string, repo: object | null = { full_name: 'owner/repo' }) => ({
       number,
       closed_at,
+      updated_at: '2027-01-02T12:00:00Z',
       head: { repo },
     });
     const { repository } = fakeGitHub({

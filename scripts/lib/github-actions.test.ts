@@ -63,5 +63,7 @@ test('an artifact is read from its storage address without the GitHub token', as
   });
   expect(await repository.artifactFile(3, 'report.json')).toBe('{"ok":true}');
   expect(storage[0]?.headers).toBeUndefined();
-  await expect(repository.artifactFile(3, 'other.json')).rejects.toThrow('Artifact 3 gave no other.json');
+  await repository.unpackArtifact(3, path.join(directory, 'unpacked'));
+  expect(readFileSync(path.join(directory, 'unpacked/report.json'), 'utf8')).toBe('{"ok":true}');
+  await expect(repository.artifactFile(3, 'other.json')).rejects.toThrow('unzip');
 });

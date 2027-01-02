@@ -41,8 +41,13 @@ export const EVERY_JOB: readonly string[] = [
   '.storybook/worker-async-transform.ts',
   '.storybook/async-hooks.ts',
   'scripts/ci-job-key.ts',
+  'scripts/prior-pass.ts',
+  'scripts/record-pass.ts',
+  'scripts/retry-transient.ts',
+  'scripts/lib/github-actions.ts',
   'scripts/lib/ci-job-inputs.ts',
   'scripts/lib/hosted-play-closure.ts',
+  'scripts/lib/storybook-shards.ts',
   'scripts/tts/modelInputs.ts',
 ];
 

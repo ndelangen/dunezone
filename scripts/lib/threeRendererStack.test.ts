@@ -6,28 +6,24 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { fiberWebGpuCore, pureStaticAssignments, threeRendererStackTreeShaking } from './threeRendererStack.ts';
 
-/** Evaluates a rewritten module body and returns what it assigned to `exports`. */
-function run(code: string): Record<string, unknown> {
-  const exports: Record<string, unknown> = {};
-  /* oxlint-disable-next-line typescript/no-implied-eval -- running the rewritten module text is what this test checks */
-  new Function('exports', code)(exports);
-  return exports;
+function run(code: string): Promise<Record<string, unknown>> {
+  return import(`data:text/javascript,${encodeURIComponent(code)}`);
 }
 
 describe('pureStaticAssignments', () => {
-  it('turns a hook and its statics into one pure call that keeps every property', () => {
+  it('turns a hook and its statics into one pure call that keeps every property', async () => {
     const source = [
       'const loaded = [];',
       'function useThing(url) { return url; }',
       'useThing.preload = (url) => loaded.push(url);',
       'useThing.clear = () => loaded.splice(0);',
-      'exports.useThing = useThing; exports.loaded = loaded;',
+      'export { useThing, loaded };',
     ].join('\n');
     const rewritten = pureStaticAssignments(source);
 
     expect(rewritten).toContain('const useThing = /* @__PURE__ */ (() => { function useThing');
     expect(rewritten.split('\n')).toHaveLength(source.split('\n').length);
-    const { useThing, loaded } = run(rewritten) as {
+    const { useThing, loaded } = (await run(rewritten)) as {
       useThing: ((url: string) => string) & { preload(url: string): void };
       loaded: string[];
     };
@@ -44,32 +40,32 @@ describe('pureStaticAssignments', () => {
     ].join('\n');
     expect(pureStaticAssignments(privateOptions)).toContain('/* @__PURE__ */ (() => { function useEnvironment');
 
-    const sharedOptions = `${privateOptions}\nexports.options = preloadDefaultOptions;\nfunction useOther() {}\nuseOther.clear = () => {};`;
+    const sharedOptions = `${privateOptions}\nexport { preloadDefaultOptions as options };\nfunction useOther() {}\nuseOther.clear = () => {};`;
     const rewritten = pureStaticAssignments(sharedOptions);
     expect(rewritten).not.toContain('(() => { function useEnvironment');
     expect(rewritten).toContain('(() => { function useOther');
   });
 
-  it("makes drei's KTX2 service singleton a pure call and leaves other global registrations alone", () => {
+  it("makes drei's KTX2 service singleton a pure call and leaves other global registrations alone", async () => {
     const source = [
       'const SERVICE_KEY = "k";',
       'const KTX2LoaderService = globalThis[SERVICE_KEY] || (globalThis[SERVICE_KEY] = { ready: true });',
       'const context = globalThis.ctx ?? (globalThis.ctx = {});',
-      'exports.service = KTX2LoaderService;',
+      'export { KTX2LoaderService as service };',
     ].join('\n');
     const rewritten = pureStaticAssignments(source);
 
     expect(rewritten).toContain('const KTX2LoaderService = /* @__PURE__ */ (() => globalThis[SERVICE_KEY]');
     expect(rewritten).toContain('const context = globalThis.ctx ??');
-    expect(run(rewritten).service).toEqual({ ready: true });
+    expect((await run(rewritten)).service).toEqual({ ready: true });
     delete (globalThis as Record<string, unknown>).k;
     delete (globalThis as Record<string, unknown>).ctx;
   });
 
-  it('closes the call even when the last static has no semicolon', () => {
-    const { useThing } = run(
-      pureStaticAssignments('function useThing() {}\nuseThing.clear = () => 1\nexports.useThing = useThing;')
-    ) as {
+  it('closes the call even when the last static has no semicolon', async () => {
+    const { useThing } = (await run(
+      pureStaticAssignments('function useThing() {}\nuseThing.clear = () => 1\nexport { useThing };')
+    )) as {
       useThing: { clear(): number };
     };
     expect(useThing.clear()).toBe(1);

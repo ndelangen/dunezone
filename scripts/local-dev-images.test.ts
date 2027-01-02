@@ -1,22 +1,21 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { findPackageJSON } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type * as MiniflareModule from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import miniflarePackage from 'miniflare/package.json';
 import sharp from 'sharp';
 import { expect, test } from 'vite-plus/test';
 
 import rootPackageJson from '../package.json';
 
-const wranglerRequire = createRequire(import.meta.resolve('wrangler/package.json'));
-const { Miniflare, convertV4MiniflareOptions } = wranglerRequire('miniflare') as typeof MiniflareModule;
-
 test('the Wrangler-resolved Images encoder preserves fit, progressive JPEG and requested quality', async () => {
   /* Our Images quality patch must follow every Wrangler bump to its bundled miniflare. */
-  const { version } = wranglerRequire('miniflare/package.json') as { version: string };
-  expect(rootPackageJson.patchedDependencies).toHaveProperty([`miniflare@${version}`]);
+  const wranglerMiniflare = findPackageJSON('miniflare', import.meta.resolve('wrangler/package.json'));
+  expect(realpathSync(wranglerMiniflare!)).toBe(realpathSync(new URL(import.meta.resolve('miniflare/package.json'))));
+  expect(rootPackageJson.patchedDependencies).toHaveProperty([`miniflare@${miniflarePackage.version}`]);
   const runtime = new Miniflare(
     convertV4MiniflareOptions({
       modules: true,

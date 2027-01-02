@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -20,7 +19,7 @@ import {
 } from 'typescript-to-lua';
 
 /* The runtime includes helpers from TypeScriptToLua. Include its license once in Global. */
-const license = createRequire(import.meta.url).resolve('typescript-to-lua/LICENSE');
+const license = new URL(import.meta.resolve('typescript-to-lua/LICENSE'));
 export const luaLicense = readFileSync(license, 'utf8').replace(/^/gm, '-- ');
 
 // Desktop TTS can reuse a previous loop's value for a bare local. In the draft

@@ -489,7 +489,7 @@ start there, as described above. Against a running
 Password sign-in enabled (`VITE_E2E_LOCAL_AUTH=true`). That build also installs
 `window.__duneTable`, and the script projects table positions through the camera it exposes.
 Create a mode-0700 directory under the operating system temporary directory, reported by
-`node -p "require('node:os').tmpdir()"`. In the command below, `/PRIVATE_TEMP` means that private
+`node --input-type=module -e "import { tmpdir } from 'node:os'; console.log(tmpdir())"`. In the command below, `/PRIVATE_TEMP` means that private
 directory; it must be replaced with its absolute path:
 
 ```sh
