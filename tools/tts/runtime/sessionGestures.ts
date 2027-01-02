@@ -71,12 +71,16 @@ export function createSessionGestures(
     return stepOf(play.opening) && object.getGMNotes() === 'dz:setup:coin';
   }
 
+  function pressInfo(object: GObject, player: Player) {
+    if ((player.seated || player.host) && !session.state.restoring && !object.getLock()) {
+      modules.kit.flat.flash(object);
+      openOptions();
+    }
+  }
+
   function pressControl(play: EventPlay, object: GObject, player: Player) {
     if (phase.isInfo(object)) {
-      if ((player.seated || player.host) && !session.state.restoring && !object.getLock()) {
-        modules.kit.flat.flash(object);
-        openOptions();
-      }
+      pressInfo(object, player);
       return true;
     }
     const [key, seat] = openingRail.action(object);

@@ -212,9 +212,27 @@ test('a new deal ignores a pending sheet', () => {
   expect(state()).toEqual(before);
 });
 
+test('a guest can open the sheets on an older textured board without changing the map', () => {
+  play();
+  s.turn(s.find('dz:setup:coin'), 15);
+  const saved = state();
+  saved.skin = { id: 'legacy', name: 'Fancy', front: '/fancy.jpg' };
+  delete saved.mapOptions;
+  delete saved.territories;
+  reload(JSON.stringify(saved));
+  clickControl(s, 'dz:phase:info', 'Red');
+  chooseSetupOption(s, 'sheets', 'Red');
+  chooseSetupOption(s, 'confirm', 'Red');
+  expectSheets([SHIELD, 'c'], [RED_SHIELD, 'b']);
+  expect(state().skin).toEqual(saved.skin);
+});
+
 test('players can open and close every private sheet together from the phase track', () => {
   play();
-  // The prediction prompt belongs to White. A guest opening Options must leave it intact.
+  /**
+   * The prediction prompt belongs to White.
+   * A guest opening Options must leave it intact.
+   */
   expect(s.ui.xml).toContain('predictionPad');
   clickControl(s, 'dz:phase:info', 'Red');
   expect(s.ui.xml).toContain('predictionPad');

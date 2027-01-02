@@ -48,7 +48,7 @@ test.each([
 ])('rejects %s before making a request', (input) => {
   const get = vi.fn();
   const done = vi.fn();
-  loadSkinLink(get, { skin: vi.fn() }, board.slug, skinFingerprint, input, done);
+  loadSkinLink(get, { skin: vi.fn() }, { boardSlug: board.slug, skinFingerprint, link: input }, done);
   expect(get).not.toHaveBeenCalled();
   expect(done).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Paste'));
 });
@@ -81,7 +81,7 @@ function lookup(data = image, status = 200, headStatus = 200) {
   vi.stubGlobal('JSON', { parse: JSON.parse, decode: JSON.parse, stringify: JSON.stringify });
   vi.stubGlobal('WebRequest', { get: request, head });
   const done = vi.fn();
-  loadSkinLink(get, createModels(files), board.slug, skinFingerprint, link + '?ignore=true', done);
+  loadSkinLink(get, createModels(files), { boardSlug: board.slug, skinFingerprint, link: link + '?ignore=true' }, done);
   return { request, head, done, files };
 }
 
@@ -128,7 +128,7 @@ test('a changed board rejects the response and a previously valid selection', ()
   expect(selectSkinLink(state, candidate)).toBe(false);
   expect(state.skin).toBe(stock);
 
-  // The ruleset may still point at an earlier publication when the board loads.
+  /* The ruleset may still point at an earlier publication when the board loads. */
   vi.stubGlobal('LuaMap', Map);
   state.board = board;
   state.skinFingerprint = skinFingerprint;

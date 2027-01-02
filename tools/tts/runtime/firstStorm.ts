@@ -76,7 +76,7 @@ function panel(entry: Choice, id: string, version: number) {
         colors="${modal.grey}" textColor="${modal.ink}" fontSize="17">Choose random number</Button>
     <Button id="${prefix}confirm" onClick="chooseStormNumber" position="113 -86 0" width="118" height="36"
         colors="${modal.accent}" textColor="${modal.background}" fontSize="17">Confirm</Button>`;
-  // Keep the phase icon available for random placement outside the dialog.
+  /* Keep the phase icon available for random placement outside the dialog. */
   return `<Panel id="${id}" visibility="${entry.color}" width="100%" height="100%" color="${modal.backdrop}" raycastTarget="false">
     ${modalFrame(400, 236, content)}</Panel>`;
 }

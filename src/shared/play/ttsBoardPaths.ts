@@ -4,7 +4,10 @@ type Stroke = { tracks: Path[] };
 type Face = { boundaries: Path[]; inset?: Stroke; band?: Stroke };
 export type BoardPaths = { details?: Face[] };
 
-// Each side owns a fresh JSON decode. Keep the rings and disconnected strokes separate.
+/**
+ * Each side owns a fresh JSON decode.
+ * Keep the rings and disconnected strokes separate.
+ */
 export function mapBoardPaths(board: BoardPaths, convert: (this: void, path: Path) => Path) {
   for (const face of board.details ?? []) {
     face.boundaries = face.boundaries.map((path) => convert(path));
@@ -19,14 +22,18 @@ export function mapBoardPaths(board: BoardPaths, convert: (this: void, path: Pat
 
 function coordinate(text: string) {
   const value = Number(text);
-  // Only zero can be a blank field. Trimming every number costs a Lua pattern scan per coordinate.
-  if (!Number.isFinite(value) || (value === 0 && text.trim() === '')) {
+  /**
+   * Number turns a blank field into zero.
+   * Only scan those fields for whitespace in Lua.
+   */
+  const blank = value === 0 && text.trim() === '';
+  if (blank || !Number.isFinite(value)) {
     throw new Error('Invalid board coordinate');
   }
   return value;
 }
 
-// Older publishers and the plain URL fallback send pairs directly.
+/* Older publishers and the plain URL fallback send pairs directly. */
 export function expandPath(path: Path): Points {
   if (typeof path !== 'string') {
     return path;

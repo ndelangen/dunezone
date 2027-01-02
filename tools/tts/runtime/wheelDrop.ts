@@ -29,7 +29,10 @@ export function createWheelDrop(
     const tag = object.getGMNotes() ?? '';
     const seat = taggedSeat(tag, 'dz:leader:');
     if (seat !== undefined) {
-      // Harkonnen can use a captured leader privately. Keep the printed faction for public drops and returns.
+      /**
+       * Harkonnen can use a captured leader privately.
+       * Keep the printed faction for public drops and returns.
+       */
       const printed = seats()[seat - 1];
       return printed && (!revealedOwner || printed === revealedOwner) ? 'leader' : undefined;
     }
@@ -141,7 +144,10 @@ export function createWheelDrop(
   }
 
   function drop(object: GObject, play: WheelPlay, color: PlayerColor) {
-    // TTS can send a drop after a rejected pickup. Leave the portrait on its wheel, clear of the reserve layout.
+    /**
+     * TTS can send a drop after a rejected pickup.
+     * Leave the portrait on its wheel, clear of the reserve layout.
+     */
     if (play.plans && object.getGMNotes()?.startsWith('dz:leader:')) {
       const [planned] = planPieces.owner(play, object);
       if (planned !== undefined) {

@@ -120,6 +120,19 @@ export function createSessionSave(
     setup.refresh(data);
   }
 
+  function savedPicks() {
+    const { state, seats } = session;
+    const picks: NonNullable<SavedSetup['picks']> = [];
+    /* Keep seat numbers stable across empty seats during a trade. */
+    for (let i = 0; i < seats.length; i++) {
+      const item = state.picks?.[i];
+      if (item) {
+        picks.push({ seat: i + 1, id: item.id, ready: item.ready, guest: swap.guest(i + 1) });
+      }
+    }
+    return picks;
+  }
+
   function onSave() {
     const { state, seats } = session;
     if (state.play) {
@@ -144,17 +157,7 @@ export function createSessionSave(
     if (swapping(state)) {
       swap.check(state);
     }
-    const picks: NonNullable<SavedSetup['picks']> = [];
-    /*
-     * The trade table can temporarily have an empty seat.
-     * Preserve later seat numbers.
-     */
-    for (let i = 0; i < seats.length; i++) {
-      const item = state.picks?.[i];
-      if (item) {
-        picks.push({ seat: i + 1, id: item.id, ready: item.ready, guest: swap.guest(i + 1) });
-      }
-    }
+    const picks = savedPicks();
     const restore = state.failedExtra?.restore;
     const skin = state.board ? state.skin?.id : restore?.skin;
     const snapshot: SavedSetup = {

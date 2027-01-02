@@ -5,7 +5,7 @@ import type { Data, FakeObject } from './fakeTable';
 import { createTestSession, responses } from './session';
 import type { TestSession } from './session';
 
-// The four-seat snap tests use the first four rosters.
+/* The four-seat snap tests use the first four rosters. */
 export const SIZES = [3, 5, 6, 8, 7, 9, 4, 2, 1];
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 

@@ -43,15 +43,20 @@ export function createWelcomeTransition(hide: (this: void, piece: GObject) => vo
     /* Only the chosen book keeps moving during a long download. */
     next = elapsed + (elapsed > 0.7 ? 0.08 : 1 / 40);
     for (let i = flights.length - 1; i >= 0; i--) {
-      const flight = flights[i];
-      if (flight.piece.isDestroyed() || (elapsed >= flight.delay && !move(flight))) {
+      if (!advance(flights[i])) {
         flights.splice(i, 1);
       }
     }
   }
 
-  function move({ piece, chosen, x, y, z, delay }: Flight) {
+  function advance({ piece, chosen, x, y, z, delay }: Flight) {
+    if (piece.isDestroyed()) {
+      return false;
+    }
     const age = elapsed - delay;
+    if (age < 0) {
+      return true;
+    }
     const t = Math.min(1, age / (chosen ? 0.66 : 0.46));
     const arc = 4 * t * (1 - t);
     const left = 1 - t * t * (3 - 2 * t);

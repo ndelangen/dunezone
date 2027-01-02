@@ -17,9 +17,18 @@ type Done = (this: void, applied: boolean) => void;
 type TileData = GObjectData & { ChildObjects?: TileData[] };
 type Tile = { old: GObject; next: GObject; tag: string; color: ColorLetters };
 type Parts = ReturnType<Services['pieces']['landscape']>;
+type Swap = {
+  play: SkinPlay;
+  covered: boolean;
+  skin: TtsBoardSkin | undefined;
+  previous: Record<number, GObject>;
+  parts: Parts;
+  tiles: Tile[];
+  done: Done;
+};
 const staging = 'dz:skin:staging';
 
-// Keep the attachments, vector ink and custom data, but give each copy its own identity.
+/* Keep the attachments, vector ink and custom data, but give each copy its own identity. */
 function copyTile(original: TileData): TileData {
   const copy = { ...original };
   delete copy.GUID;
@@ -40,7 +49,7 @@ function stageTile(old: GObject, part: Parts[number], play: SkinPlay, index: num
   data.ColorDiffuse = color;
   data.CustomMesh = part.CustomMesh;
   data.Transform = { ...data.Transform, posX: below[0], posY: below[1], posZ: below[2] };
-  // A temporary outline can expire on the original while the replacement is still loading.
+  /* A temporary outline can expire on the original while the replacement is still loading. */
   if (play.battleOutline === index || play.guides?.[part.GMNotes]) {
     delete data.Memo;
   }
@@ -54,7 +63,10 @@ function originals(count: number) {
   for (const piece of getObjects()) {
     const index = taggedSeat(piece.getGMNotes(), 'dz:terrain:');
     if (index !== undefined) {
-      if (index < 1 || index > count || tiles[index] || !settled(piece)) {
+      if (index < 1 || index > count) {
+        return undefined;
+      }
+      if (tiles[index] !== undefined || !settled(piece)) {
         return undefined;
       }
       tiles[index] = piece;
@@ -64,17 +76,12 @@ function originals(count: number) {
   return found === count ? tiles : undefined;
 }
 
-function stable(play: SkinPlay, covered: boolean) {
-  return (
-    !play.queue &&
-    !play.assembling &&
-    beforeForces(play) === covered &&
-    (covered || !play.details?.some((face) => !!face.landing))
-  );
+function tileReady({ old, next, tag }: Tile) {
+  return settled(old) && settled(next) && old.getGMNotes() === tag;
 }
 
 function place(tiles: Tile[]) {
-  // All original colliders stay in place until the last move succeeds.
+  /* All original colliders stay in place until the last move succeeds. */
   try {
     for (const { old, next, tag } of tiles) {
       if (next.setPosition(old.getPosition()) === false || next.setGMNotes(tag) === false) {
@@ -89,7 +96,14 @@ function place(tiles: Tile[]) {
 
 /** Leave the original colliders under the troops until every replacement is ready. */
 export function createTerrainSkin({ pieces, table, terrain }: Services, current: (this: void) => SkinPlay | undefined) {
-  let pending: Tile[] | undefined;
+  let pending: Swap | undefined;
+
+  function stable(play: SkinPlay, covered: boolean) {
+    if (current() !== play || play.queue || play.assembling) {
+      return false;
+    }
+    return beforeForces(play) === covered && (covered || !play.details?.some((face) => !!face.landing));
+  }
 
   function restore() {
     pending = undefined;
@@ -100,29 +114,117 @@ export function createTerrainSkin({ pieces, table, terrain }: Services, current:
     }
   }
 
-  function commit(play: SkinPlay, tiles: Tile[], covered: boolean) {
+  function cancel({ tiles, done }: Swap) {
+    for (const { next } of tiles) {
+      if (!next.isDestroyed()) {
+        next.destruct();
+      }
+    }
+    pending = undefined;
+    done(false);
+  }
+
+  /**
+   * Ignore callbacks from before a restore.
+   * A new deal or reveal cancels the current swap.
+   */
+  function resume(swap: Swap) {
+    if (pending !== swap) {
+      return false;
+    }
+    if (!stable(swap.play, swap.covered)) {
+      cancel(swap);
+      return false;
+    }
+    return true;
+  }
+
+  function prepareReveal(play: SkinPlay, tiles: Tile[]) {
+    for (let i = 0; i < tiles.length; i++) {
+      const { next, color } = tiles[i];
+      table.onlyFor(next);
+      const landing = play.details?.[i]?.landing;
+      if (landing) {
+        landing.tint = color;
+      }
+    }
+  }
+
+  function commit({ play, tiles, covered, skin, done }: Swap) {
     for (const { old } of tiles) {
       old.destruct();
     }
-    for (let i = 0; i < tiles.length; i++) {
-      const { next, color } = tiles[i];
-      if (covered) {
-        table.onlyFor(next);
-        const landing = play.details?.[i]?.landing;
-        if (landing) {
-          landing.tint = color;
-        }
-      } else {
+    if (covered) {
+      prepareReveal(play, tiles);
+    } else {
+      for (const { next } of tiles) {
         next.setInvisibleTo([]);
         terrain.paint(next, play);
       }
+    }
+    play.skin = skin;
+    pending = undefined;
+    done(true);
+  }
+
+  function ready(swap: Swap) {
+    if (!resume(swap)) {
+      return;
+    }
+    if (!swap.tiles.every((tile) => tileReady(tile)) || !place(swap.tiles)) {
+      cancel(swap);
+      return;
+    }
+    commit(swap);
+  }
+
+  function stageBatch({ previous, parts, play, tiles }: Swap) {
+    try {
+      const stop = Math.min(tiles.length + 4, parts.length);
+      while (tiles.length < stop) {
+        const index = tiles.length + 1;
+        const tile = stageTile(previous[index], parts[tiles.length], play, index);
+        if (!tile) {
+          return false;
+        }
+        tiles.push(tile);
+        tile.next.interactable = false;
+        table.onlyFor(tile.next);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function stage(swap: Swap) {
+    if (!resume(swap)) {
+      return;
+    }
+    if (!stageBatch(swap)) {
+      cancel(swap);
+      return;
+    }
+    if (swap.tiles.length < swap.parts.length) {
+      Wait.frames(() => stage(swap), 1);
+    } else {
+      /**
+       * The spawn can precede the download by a frame.
+       * A timed-out tile still fails settled().
+       */
+      const models = swap.tiles.map(({ next }) => next);
+      Wait.frames(() => loaded(models, () => ready(swap)), 2);
     }
   }
 
   function apply(play: SkinPlay, skin: TtsBoardSkin | undefined, done: Done, skinFiles?: Record<string, string>) {
     const covered = beforeForces(play);
-    const { territories } = play;
-    if (pending || current() !== play || !territories || territories.length === 0 || !stable(play, covered)) {
+    const { territories = [] } = play;
+    if (pending || !stable(play, covered)) {
+      done(false);
+      return;
+    }
+    if (territories.length === 0) {
       done(false);
       return;
     }
@@ -138,72 +240,8 @@ export function createTerrainSkin({ pieces, table, terrain }: Services, current:
       done(false);
       return;
     }
-    const tiles: Tile[] = [];
-    pending = tiles;
-
-    function cancel() {
-      for (const { next } of tiles) {
-        if (!next.isDestroyed()) {
-          next.destruct();
-        }
-      }
-      pending = undefined;
-      done(false);
-    }
-
-    function ready() {
-      if (pending !== tiles) {
-        return;
-      }
-      if (
-        current() !== play ||
-        !stable(play, covered) ||
-        tiles.some(({ old, next, tag }) => !settled(old) || !settled(next) || old.getGMNotes() !== tag) ||
-        !place(tiles)
-      ) {
-        cancel();
-        return;
-      }
-      commit(play, tiles, covered);
-      play.skin = skin;
-      pending = undefined;
-      done(true);
-    }
-
-    function stage() {
-      if (pending !== tiles) {
-        return;
-      }
-      if (current() !== play || !stable(play, covered)) {
-        cancel();
-        return;
-      }
-      try {
-        const stop = Math.min(tiles.length + 4, parts.length);
-        while (tiles.length < stop) {
-          const index = tiles.length + 1;
-          const tile = stageTile(previous![index], parts[tiles.length], play, index);
-          if (!tile) {
-            cancel();
-            return;
-          }
-          tiles.push(tile);
-          tile.next.interactable = false;
-          table.onlyFor(tile.next);
-        }
-      } catch {
-        cancel();
-        return;
-      }
-      if (tiles.length < parts.length) {
-        Wait.frames(stage, 1);
-      } else {
-        // The spawn can precede the download by a frame. A timed-out tile still fails settled().
-        const models = tiles.map(({ next }) => next);
-        Wait.frames(() => loaded(models, ready), 2);
-      }
-    }
-    stage();
+    pending = { play, covered, skin, previous, parts, tiles: [], done };
+    stage(pending);
   }
 
   return { apply, restore, busy: () => pending !== undefined };

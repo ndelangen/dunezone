@@ -123,7 +123,10 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     return undefined;
   }
 
-  // TTS skips non-interactable pieces in fog. Keep a second hider until the glide ends.
+  /**
+   * TTS skips non-interactable pieces in fog.
+   * Keep a second hider until the glide ends.
+   */
   function move(piece: GObject, yaw: number, owner?: PlayerSeatColor, point?: Point) {
     const position: VectorTuple | undefined = point ? [point.x, 0.64, point.z] : undefined;
     const rotation: VectorTuple = [0, yaw, piece.is_face_down ? 180 : 0];
@@ -170,7 +173,10 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     return true;
   }
 
-  // Captives keep their printed faction and well. Only their physical location changes.
+  /**
+   * Captives keep their printed faction and well.
+   * Only their physical location changes.
+   */
   function available(piece: GObject, zone: GObject) {
     const owner = zoneSeat(zone);
     const spots = owner && visitors[owner];
@@ -217,7 +223,7 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
     }
   }
 
-  // Compact rows only shrink portraits while they are in their own wells.
+  /* Compact rows only shrink portraits while they are in their own wells. */
   function pick(piece: GObject, play: Play) {
     if (!play.queue && slotFor(piece) && !piece.getLock()) {
       resize(piece, 0.9 * table.scale(play.count));
@@ -312,7 +318,10 @@ export function createLeaders({ seats, table, pieces, plan, medal }: Services) {
       const seat = seatIndex + 1;
       const row = prints[owner] ?? [];
       const yaw = wrap(180 - (seatIndex * 360) / play.count);
-      // The first captive sits under the middle portrait. No permanent wells or extra snap tags.
+      /**
+       * The first captive sits under the middle portrait.
+       * No permanent wells or extra snap tags.
+       */
       visitors[owner] = [0, -2, 2, -4, 4].map((x) => ({
         ...table.station(play.count, seat, x, table.leaderRail - 2),
         radius: 0.9 * scale,

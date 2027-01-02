@@ -53,16 +53,18 @@ async function skinAsset(query: TtsQuery, slug: string) {
   return { id, name, textures };
 }
 
+type SkinLookup = {
+  boardSlug: string;
+  skinSlug: string;
+  query: TtsQuery;
+  bucket: TableFileStore;
+  sources: SkinSources;
+  signal: AbortSignal;
+};
+
 /* Rulesets publish only their own board and skin pairs. For another combination, paint the same
  * outline that Play uses. Both paths pin the rendered bytes so saved games keep their original colours. */
-export async function lookupSkin(
-  query: TtsQuery,
-  boardSlug: string,
-  skinSlug: string,
-  bucket: TableFileStore,
-  sources: SkinSources,
-  signal: AbortSignal
-) {
+export async function lookupSkin({ boardSlug, skinSlug, query, bucket, sources, signal }: SkinLookup) {
   const [board, asset] = await Promise.all([publishedBoard(query, boardSlug), skinAsset(query, skinSlug)]);
   if (!board || !asset) {
     return null;

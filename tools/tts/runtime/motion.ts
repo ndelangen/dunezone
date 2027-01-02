@@ -58,7 +58,7 @@ export function busy(piece: GObject) {
   return current(piece) !== undefined;
 }
 
-// A second drop in the same frame must leave the first piece room to land.
+/* A second drop in the same frame must leave the first piece room to land. */
 export function landingPoint(piece: GObject) {
   const point = current(piece)?.position;
   return point ? { x: point[0], z: point[2] } : piece.getPosition();

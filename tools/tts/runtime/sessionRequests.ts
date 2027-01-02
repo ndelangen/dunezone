@@ -105,7 +105,10 @@ export function createPageReader(
         return;
       }
       first ??= value as Page & T;
-      // Play saves every registered file. Keep a custom preview private to Options until Confirm succeeds.
+      /**
+       * Play saves every registered file.
+       * Keep a custom preview private to Options until Confirm succeeds.
+       */
       if (!path.startsWith('custom-skins/')) {
         files.include(value.files);
       }

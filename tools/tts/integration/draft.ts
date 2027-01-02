@@ -54,7 +54,7 @@ function gapToCrest(crest: FakeObject, other: FakeObject) {
   const q = other.getPosition();
   const scale = other.getScale();
   if (other.data.CustomMesh?.MeshURL === staticUrl('/obj/battle/choice.obj')) {
-    // The choice mesh extends 1.272 units horizontally and 0.384 vertically from its centre.
+    /* The choice mesh extends 1.272 units horizontally and 0.384 vertically from its centre. */
     const x = Math.max(0, Math.abs(p.x - q.x) - 1.272 * scale.x);
     const z = Math.max(0, Math.abs(p.z - q.z) - 0.384 * scale.z);
     return Math.hypot(x, z) - crest.getScale().x;

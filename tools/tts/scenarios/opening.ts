@@ -29,7 +29,7 @@ export function draft(game: Table, players: readonly [Player, ...Player[]], seat
   game.settle();
   game.expect('JSON.decode(onSave()).stage', 'draft');
   if (seats !== players.length) {
-    // Upgrade scenarios start with the previous save and its separate seat control.
+    /* Upgrade scenarios start with the previous save and its separate seat control. */
     const control = game.run('return setupOption ~= nil') ? 'draft:options' : 'draft:count';
     host.number(piece(control), seats);
     game.settle();

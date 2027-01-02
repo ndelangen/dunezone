@@ -275,7 +275,10 @@ export function createSwapView(
     write('how', label);
   }
 
-  // Each arc faces its crest. Fill it once, when that faction's data arrives.
+  /**
+   * Each arc faces its crest.
+   * Fill it once, when that faction's data arrives.
+   */
   function preparing(label: string) {
     const attempt = stage.active?.busy;
     if (typeof attempt !== 'object') {

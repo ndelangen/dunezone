@@ -2,6 +2,7 @@ import { seatOf } from './hands';
 import type { SessionModules } from './sessionModules';
 
 type Chair = { layout: PlayerSeatColor[]; seat: number };
+type ReseatResult = 'stop' | 'retry';
 
 function account(player: Player) {
   const id = String(player.steam_id ?? '');
@@ -11,6 +12,19 @@ function account(player: Player) {
 /* TTS can report seated=true for Grey in both rosters. */
 function hasSeat(player: Player) {
   return player.color !== 'Grey' && (player.seated || player.color === 'Black');
+}
+
+/**
+ * The departing chair can still appear in the roster.
+ * Hotseat can share an account across chairs.
+ */
+function alreadySeated(id: string, departing?: PlayerColor) {
+  return Player.getPlayers().some((player) => {
+    if (player.color === departing) {
+      return false;
+    }
+    return hasSeat(player) && account(player) === id;
+  });
 }
 
 function move(player: Player, color: PlayerSeatColor) {
@@ -25,6 +39,19 @@ function move(player: Player, color: PlayerSeatColor) {
 export function createReconnect({ seats, seating }: Pick<SessionModules['kit'], 'seats' | 'seating'>) {
   const away = new Map<string, Chair>();
 
+  function forgetPreviousOccupant(layout: PlayerSeatColor[], seat: number) {
+    /**
+     * Deleting the current key stops Lua's Map iterator.
+     * Snapshot before pruning.
+     */
+    const snapshot = [...away];
+    for (const [other, chair] of snapshot) {
+      if (chair.layout !== layout || chair.seat === seat) {
+        away.delete(other);
+      }
+    }
+  }
+
   function disconnect(player: Player) {
     const id = account(player);
     if (!id) {
@@ -33,7 +60,10 @@ export function createReconnect({ seats, seating }: Pick<SessionModules['kit'], 
     const layout = seats();
     const previous = away.get(id);
     if (player.color === 'Grey' && previous?.layout === layout) {
-      // Another drop before TTS finished seating them. Cancel this retry but keep the chair.
+      /**
+       * Another drop before TTS finished seating them.
+       * Cancel this retry but keep the chair.
+       */
       away.set(id, { ...previous });
       return;
     }
@@ -42,21 +72,17 @@ export function createReconnect({ seats, seating }: Pick<SessionModules['kit'], 
     if (!seat) {
       return;
     }
-    // Deleting the current key stops Lua's Map iterator. Snapshot before pruning.
-    const snapshot = [...away];
-    for (const [other, chair] of snapshot) {
-      if (chair.layout !== layout || chair.seat === seat) {
-        away.delete(other);
-      }
-    }
-    // Hotseat can share one account across several chairs.
-    if (!Player.getPlayers().some((p) => hasSeat(p) && p.color !== player.color && account(p) === id)) {
+    forgetPreviousOccupant(layout, seat);
+    if (!alreadySeated(id, player.color)) {
       away.set(id, { layout, seat });
     }
   }
 
   function changed(color: PlayerColor) {
-    // TTS reports Grey on disconnect, too. Cancel only when someone takes a seat.
+    /**
+     * TTS reports Grey on disconnect, too.
+     * Cancel only when someone takes a seat.
+     */
     if (color !== 'Grey' && away.size > 0) {
       const id = account(Player[color]);
       if (id) {
@@ -65,16 +91,11 @@ export function createReconnect({ seats, seating }: Pick<SessionModules['kit'], 
     }
   }
 
-  function restore(id: string, chair: Chair): 'stop' | 'retry' {
-    // Faction assignment changes colors in place. A new layout invalidates the old chair.
-    if (seating.busy() || seating.pending()) {
-      return 'retry';
-    }
-    const color = chair.layout[chair.seat - 1];
-    if (!color || Player.getPlayers().some((p) => hasSeat(p) && account(p) === id)) {
-      return 'stop';
-    }
-    // Never use Player.Grey. Several spectators may be waiting for different seats.
+  function seatSpectator(id: string, color: PlayerSeatColor): ReseatResult {
+    /**
+     * Never use Player.Grey.
+     * Several spectators may be waiting for different seats.
+     */
     const guests = Player.getSpectators().filter((p) => account(p) === id);
     if (guests.length === 0) {
       return 'retry';
@@ -90,31 +111,59 @@ export function createReconnect({ seats, seating }: Pick<SessionModules['kit'], 
     return move(guest, color) ? 'stop' : 'retry';
   }
 
-  function connect(player: Player) {
-    const id = account(player);
-    const previous = id && away.get(id);
-    if (!id || !previous) {
-      return;
+  function restore(id: string, chair: Chair): ReseatResult {
+    /**
+     * Faction assignment changes colors in place.
+     * A new layout invalidates the old chair.
+     */
+    if (chair.layout !== seats()) {
+      return 'stop';
     }
-    if (player.color !== 'Grey') {
-      away.delete(id);
-      return;
+    if (seating.busy() || seating.pending()) {
+      return 'retry';
     }
+    const color = chair.layout[chair.seat - 1];
+    if (!color || alreadySeated(id)) {
+      return 'stop';
+    }
+    return seatSpectator(id, color);
+  }
+
+  function scheduleReturn(id: string, previous: Chair) {
     const chair = { ...previous };
     away.set(id, chair);
-    // The connection event can precede the roster. Stop after ten seconds or a newer event.
+    /**
+     * The connection event can precede the roster.
+     * Stop after ten seconds or a newer event.
+     */
     let remaining = 40;
     const retry = () => {
       if (away.get(id) !== chair) {
         return;
       }
-      if (chair.layout !== seats() || restore(id, chair) === 'stop' || --remaining === 0) {
+      remaining--;
+      if (restore(id, chair) === 'stop' || remaining === 0) {
         away.delete(id);
       } else {
         Wait.time(retry, 0.25);
       }
     };
     Wait.frames(retry, 1);
+  }
+
+  function connect(player: Player) {
+    const id = account(player);
+    if (!id) {
+      return;
+    }
+    if (player.color !== 'Grey') {
+      away.delete(id);
+      return;
+    }
+    const previous = away.get(id);
+    if (previous) {
+      scheduleReturn(id, previous);
+    }
   }
 
   return { connect, disconnect, changed };

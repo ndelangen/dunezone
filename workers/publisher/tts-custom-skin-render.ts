@@ -11,18 +11,18 @@ import {
   USER_IMAGE_MAX_SOURCE_BYTES,
 } from '../../src/shared/user-images/contract';
 import { jpegProfile } from './image-inspection';
-import { canStore } from './public-cache';
-import { boundedBytes } from './tts-images';
+import { boundedBytes, publicJpeg } from './tts-images';
 import type { TtsImages } from './tts-images';
+import { cancelBody } from './tts-media';
 import { encodePngRows } from './tts-png';
 
 const size = SKIN_IMAGE_SIZE;
 let ready: Promise<void> | undefined;
 
-async function decodeTexture(url: string, original: TtsImages['original'], signal: AbortSignal) {
+async function readTexture(url: string, original: TtsImages['original'], signal: AbortSignal) {
   const response = await original(new Request(url, { signal }));
-  if (!response || !canStore(response) || response.headers.get('Content-Type') !== 'image/jpeg') {
-    await response?.body?.cancel();
+  if (!response || !publicJpeg(response)) {
+    await cancelBody(response);
     throw new Error('Missing board texture.');
   }
   const jpeg = await boundedBytes(response, USER_IMAGE_MAX_SOURCE_BYTES);
@@ -30,8 +30,16 @@ async function decodeTexture(url: string, original: TtsImages['original'], signa
   if (Math.min(widthPx, heightPx) < 1 || Math.max(widthPx, heightPx) > USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX) {
     throw new Error('Unexpected board texture size.');
   }
+  return { jpeg, widthPx, heightPx };
+}
+
+async function decodeTexture(url: string, original: TtsImages['original'], signal: AbortSignal) {
+  const { jpeg, widthPx, heightPx } = await readTexture(url, original, signal);
   signal.throwIfAborted();
-  // Decode straight to pixels. A PNG round trip would keep several full-size buffers live per texture.
+  /**
+   * Decode straight to pixels.
+   * A PNG round trip would keep several full-size buffers live per texture.
+   */
   const pending = (ready ??= init(mozjpegWasm));
   let decoded: { width: number; height: number; data: Uint8ClampedArray };
   try {
@@ -61,7 +69,10 @@ export async function renderCustomSkin(
   const urls = terrainTextures(textures).map((texture) => texture.url);
   const stride = size * 4;
   const rows = new Uint8Array((stride + 1) * size);
-  // Four full textures alone would occupy 64 MiB. Decode each distinct image once and release it.
+  /**
+   * Four full textures alone would occupy 64 MiB.
+   * Decode each distinct image once and release it.
+   */
   for (const url of new Set(urls)) {
     signal.throwIfAborted();
     const texture = await decodeTexture(url, source, signal);
@@ -69,7 +80,7 @@ export async function renderCustomSkin(
     paintCustomSkinPixels({ size, types }, layers, rows);
   }
   signal.throwIfAborted();
-  // Make space for each scanline's filter byte in place, starting at the bottom.
+  /* Make space for each scanline's filter byte in place, starting at the bottom. */
   for (let y = size - 1; y >= 0; y--) {
     const start = y * stride;
     rows.copyWithin(start + y + 1, start, start + stride);

@@ -126,7 +126,7 @@ function prepareTable(
   play.queue = queue;
   base.GMNotes = 'dz:map';
   if (layout.beforeForces(play)) {
-    // A guest can render the spawn before it receives setInvisibleTo.
+    /* A guest can render the spawn before it receives setInvisibleTo. */
     base.Transform.posY -= 5;
     base.Transform.scaleX = 0.02;
     base.Transform.scaleZ = 0.02;

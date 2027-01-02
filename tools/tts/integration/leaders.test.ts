@@ -129,7 +129,7 @@ test('a second capture leaves room for a leader still moving into place', () => 
   const first = table.tiles[table.faces.White![0]!]!;
   const second = table.tiles[table.faces.White![1]!]!;
   const zone = table.zones.Red!;
-  // Keep the first tile at the drop point until its landing callback runs.
+  /* Keep the first tile at the drop point until its landing callback runs. */
   table.g.Time = { time: 0 };
   first.isSmoothMoving = () => false;
   first.setPositionSmooth = () => undefined;

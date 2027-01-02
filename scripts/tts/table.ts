@@ -186,7 +186,10 @@ export function tableObj(count: number, collider = false) {
   return [...vertices, ...uv, ...normals.lines(), ...faces, ''].join('\n');
 }
 
-// TTS tints the white corners to match the dialog. Cover the thin border outside the printed map.
+/**
+ * TTS tints the white corners to match the dialog.
+ * Cover the thin border outside the printed map.
+ */
 async function mapMask(root: string) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 1000 1000">
     <path fill="white" fill-rule="evenodd" d="M0 0H1000V1000H0Z M3 500a497 497 0 1 1 994 0a497 497 0 1 1 -994 0Z"/>

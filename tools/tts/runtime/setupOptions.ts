@@ -38,6 +38,40 @@ function sourceIndex(state: SetupState) {
   return state.failedExtra?.index ?? state.extraIndex ?? 0;
 }
 
+function canEdit(state: Session['state']) {
+  if (state.busy || state.restoring) {
+    return false;
+  }
+  if (state.play) {
+    return !state.play.queue;
+  }
+  return !!state.catalogue && (state.stage === 'welcome' || state.stage === 'draft');
+}
+
+function selectedTexture({ initial, edit }: Dialog) {
+  return edit.skin && initial.preview?.ready.get(edit.skin);
+}
+
+function previewChanged(view: Dialog) {
+  const { preview } = view.initial;
+  if (view.loading !== preview?.loading || view.image !== preview?.model?.image) {
+    return true;
+  }
+  return view.texture !== selectedTexture(view);
+}
+
+function selectedSkinIndex(skins: ReturnType<typeof skinChoices>, { skin, custom }: Choices) {
+  if (!skin) {
+    return skins.indexOf(custom ? 'custom' : 'classic');
+  }
+  return skins.findIndex((item) => typeof item !== 'string' && item.id === skin.id);
+}
+
+function setSeats(edit: Choices, count: number) {
+  edit.seats = count;
+  UI.setValue('setupSeatCount', String(count));
+}
+
 /** All seats see one pending selection. Only Confirm writes to the table and save. */
 export function createSetupOptions(modules: SessionModules, session: Session, actions: Actions) {
   const { kit, setupProgress, rulebooks, welcome, draft } = modules;
@@ -62,7 +96,7 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     const preview = initial.preview;
     view.image = preview?.model?.image;
     view.loading = preview?.loading;
-    view.texture = edit.skin && preview?.ready.get(edit.skin);
+    view.texture = selectedTexture(view);
     const assets: CustomAsset[] = [];
     if (view.image && !edit.changeRules) {
       assets.push({ name: 'setupMapBase', url: view.image });
@@ -71,17 +105,14 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
       }
       assets.push({ name: 'setupMapMask', url: kit.files.url('/obj/table/map-mask.png') });
     }
-    // A redraw retires callbacks from guests who still see the previous layout.
+    /* A redraw retires callbacks from guests who still see the previous layout. */
     serial++;
     prompt.mount(renderOptions(initial, edit, serial, view.texture), entering && [panel], assets);
   }
 
   function open() {
     const { state } = session;
-    if (state.busy || state.restoring || state.play?.queue || live.busy()) {
-      return;
-    }
-    if (!state.play && (!state.catalogue || (state.stage !== 'welcome' && state.stage !== 'draft'))) {
+    if (!canEdit(state) || live.busy()) {
       return;
     }
     if (!prompt.available() && !prompt.owns('setupProgress')) {
@@ -107,6 +138,16 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     return opened === view && view.owner === session.state && prompt.owns(panel);
   }
 
+  function syncSeats(view: Dialog) {
+    if (view.edit.zoom || view.initial.pending) {
+      return;
+    }
+    if (view.seats !== session.seats.length) {
+      view.seats = session.seats.length;
+      setSeats(view.edit, view.seats);
+    }
+  }
+
   function tick() {
     const view = opened;
     if (!view) {
@@ -119,37 +160,32 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     if (UI.loading || view.edit.busy) {
       return;
     }
-    const { initial, edit } = view;
-    const preview = initial.preview;
-    if (!edit.zoom && !initial.pending && view.seats !== session.seats.length) {
-      view.seats = session.seats.length;
-      edit.seats = view.seats;
-      UI.setValue('setupSeatCount', String(edit.seats));
+    syncSeats(view);
+    if (!previewChanged(view)) {
+      return;
     }
-    if (
-      view.loading !== preview?.loading ||
-      view.image !== preview?.model?.image ||
-      view.texture !== (edit.skin && preview?.ready.get(edit.skin))
-    ) {
-      // The board and the ruleset can come from different cache generations.
-      if (preview?.model && initial.skinFingerprint !== preview.model.skinFingerprint) {
-        edit.skin = undefined;
-        edit.candidate = undefined;
-        edit.custom = false;
-      }
-      draw(view);
+    /* The board and the ruleset can come from different cache generations. */
+    const model = view.initial.preview?.model;
+    if (model && view.initial.skinFingerprint !== model.skinFingerprint) {
+      view.edit.skin = undefined;
+      view.edit.candidate = undefined;
+      view.edit.custom = false;
     }
+    draw(view);
   }
 
   function load(view: Dialog, color: PlayerColor) {
-    const { board, skinFingerprint } = view.initial;
-    if (!view.edit.custom || !board || view.request) {
+    if (!view.edit.custom || view.request) {
       return;
     }
-    const request = { color, link: view.links[color] ?? '' };
+    const { board, skinFingerprint } = view.initial;
+    if (!board) {
+      return;
+    }
+    const request = { color, link: view.links[color] ?? '', boardSlug: board.slug, skinFingerprint };
     view.request = request;
     notice('Loading skin…');
-    loadSkinLink(actions.get, kit.pieces, board.slug, skinFingerprint, request.link, (result) => {
+    loadSkinLink(actions.get, kit.pieces, request, (result) => {
       if (!active(view) || request !== view.request) {
         return;
       }
@@ -174,10 +210,7 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     if (!preview || skins.length === 1) {
       return;
     }
-    const active = edit.custom ? 'custom' : 'classic';
-    const index = skins.findIndex((item) =>
-      typeof item === 'string' ? !edit.skin && item === active : item.id === edit.skin?.id
-    );
+    const index = selectedSkinIndex(skins, edit);
     const step = key === 'skinPrev' ? -1 : 1;
     const next = skins[(index + step + skins.length) % skins.length];
     view.request = undefined;
@@ -188,22 +221,29 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     draw(view);
   }
 
-  function confirmSetup(view: Dialog) {
-    const { initial, edit, seats } = view;
+  function prepareSetup({ initial, edit, seats }: Dialog) {
     if (!initial.pending && edit.seats !== seats) {
       const [kept, needed] = kit.seating.compact(session.seats, edit.seats);
       if (!kept) {
         notice(`Keep at least ${needed} seats for players and cards.`);
-        return;
+        return false;
       }
     }
-    if (edit.candidate && !selectSkinLink(initial, edit.candidate)) {
-      notice('This skin does not match the current board.');
-      return;
-    }
     if (edit.candidate) {
+      if (!selectSkinLink(initial, edit.candidate)) {
+        notice('This skin does not match the current board.');
+        return false;
+      }
       kit.files.include(edit.candidate.files);
     }
+    return true;
+  }
+
+  function confirmSetup(view: Dialog) {
+    if (!prepareSetup(view)) {
+      return;
+    }
+    const { initial, edit, seats } = view;
     close();
     initial.showFactionSheets = edit.sheets;
     const filterChanged = !!initial.allRulesets !== edit.scope;
@@ -225,16 +265,27 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     }
   }
 
-  function confirm(view: Dialog) {
-    const { edit, initial, owner } = view;
+  function skinReady(view: Dialog) {
+    const { edit, initial } = view;
     if (view.request || edit.custom) {
       notice('Load a skin to preview it first.');
+      return false;
+    }
+    if (!edit.skin || edit.skin === initial.skin) {
+      return true;
+    }
+    if (view.texture) {
+      return true;
+    }
+    notice(view.texture === false ? 'Waiting for the skin…' : 'Choose an available skin.');
+    return false;
+  }
+
+  function confirm(view: Dialog) {
+    if (!skinReady(view)) {
       return;
     }
-    if (edit.skin && edit.skin !== initial.skin && !view.texture) {
-      notice(view.texture === false ? 'Waiting for the skin…' : 'Choose an available skin.');
-      return;
-    }
+    const { edit, initial, owner } = view;
     if (edit.candidate?.skin !== edit.skin) {
       edit.candidate = undefined;
     }
@@ -257,33 +308,30 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     });
   }
 
-  function editOption(view: Dialog, key: string, id: string, color: PlayerColor) {
-    const { initial, edit } = view;
-    if (key === 'zoom' && view.image) {
-      edit.zoom = !edit.zoom;
-      draw(view);
-    } else if (key === 'confirm') {
-      confirm(view);
-    } else if (key === 'sheets' || (key === 'scope' && filterAvailable(initial))) {
-      const on = !edit[key];
-      edit[key] = on;
-      UI.setValue(key === 'scope' ? 'setupScope' : 'setupSheets', switchValue(on));
-      UI.setAttribute(id, 'colors', on ? modal.selected : modal.grey);
-    } else if ((key === 'more' || key === 'fewer') && !initial.pending && !view.owner.play) {
-      edit.seats = Math.max(2, Math.min(seatColors.length, edit.seats + (key === 'more' ? 1 : -1)));
-      UI.setValue('setupSeatCount', String(edit.seats));
-    } else if (key === 'load') {
-      load(view, color);
-    } else if (key === 'skinPrev' || key === 'skinNext') {
-      chooseSkin(view, key);
-    } else if (initial.stage === 'draft') {
+  function toggle({ initial, edit }: Dialog, key: 'sheets' | 'scope', id: string) {
+    if (key === 'scope' && !filterAvailable(initial)) {
+      return;
+    }
+    const on = !edit[key];
+    edit[key] = on;
+    UI.setValue(key === 'scope' ? 'setupScope' : 'setupSheets', switchValue(on));
+    UI.setAttribute(id, 'colors', on ? modal.selected : modal.grey);
+  }
+
+  function editSetup(view: Dialog, key: string) {
+    if (key === 'more' || key === 'fewer') {
+      if (view.initial.pending || view.owner.play) {
+        return;
+      }
+      const count = view.edit.seats + (key === 'more' ? 1 : -1);
+      setSeats(view.edit, Math.max(2, Math.min(seatColors.length, count)));
+    } else if (view.initial.stage === 'draft') {
       editDraft(view, key);
     }
   }
 
   function editDraft(view: Dialog, key: string) {
     const { initial, edit } = view;
-    const state = initial as ActiveDraft;
     if (key === 'rulesets') {
       view.request = undefined;
       edit.custom = false;
@@ -292,14 +340,39 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
       edit.source = undefined;
       edit.changeRules = true;
       draw(view);
-    } else if (
-      missing(state) &&
-      (key === 'sourcePrev' || key === 'sourceNext' || (key === 'retry' && state.failedExtra))
-    ) {
-      const length = state.catalogue.rulesets.length + 1;
-      const step = key === 'retry' ? 0 : key === 'sourcePrev' ? -1 : 1;
-      edit.source = ((edit.source ?? sourceIndex(state)) + step + length) % length;
+      return;
+    }
+    const state = initial as ActiveDraft;
+    if (!missing(state)) {
+      return;
+    }
+    let source = edit.source ?? sourceIndex(state);
+    if (key === 'sourcePrev') {
+      source--;
+    } else if (key === 'sourceNext') {
+      source++;
+    } else if (key !== 'retry' || !state.failedExtra) {
+      return;
+    }
+    const length = state.catalogue.rulesets.length + 1;
+    edit.source = (source + length) % length;
+    draw(view);
+  }
+
+  function editOption(view: Dialog, key: string, id: string, color: PlayerColor) {
+    if (key === 'confirm') {
+      confirm(view);
+    } else if (key === 'load') {
+      load(view, color);
+    } else if (key === 'zoom' && view.image) {
+      view.edit.zoom = !view.edit.zoom;
       draw(view);
+    } else if (key === 'skinPrev' || key === 'skinNext') {
+      chooseSkin(view, key);
+    } else if (key === 'sheets' || key === 'scope') {
+      toggle(view, key, id);
+    } else {
+      editSetup(view, key);
     }
   }
 
@@ -314,20 +387,30 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     );
   }
 
-  function input(player: Player, value: string, id: string) {
-    if (allowed(player, id) && opened?.edit.custom && id === 'setupOption_link_' + serial) {
-      if (opened.request?.color === player.color && opened.request.link !== value) {
-        opened.request = undefined;
-        notice('Click Load to preview this link.');
-      }
-      opened.links[player.color] = value;
+  function editLink(player: Player, value: string, id: string) {
+    const view = opened;
+    if (!view?.edit.custom || id !== 'setupOption_link_' + serial) {
+      return undefined;
     }
+    if (!allowed(player, id)) {
+      return undefined;
+    }
+    if (view.request?.color === player.color && view.request.link !== value) {
+      view.request = undefined;
+      notice('Click Load to preview this link.');
+    }
+    view.links[player.color] = value;
+    return view;
+  }
+
+  function input(player: Player, value: string, id: string) {
+    editLink(player, value, id);
   }
 
   function submit(player: Player, value: string, id: string) {
-    input(player, value, id);
-    if (allowed(player, id) && opened && id === 'setupOption_link_' + serial) {
-      load(opened, player.color);
+    const view = editLink(player, value, id);
+    if (view) {
+      load(view, player.color);
     }
   }
 
@@ -341,10 +424,13 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
       close();
       return;
     }
-    if (session.state.busy || UI.loading || (view.initial.stage === 'draft' ? draft.held() : welcome.held())) {
+    if (session.state.busy || UI.loading) {
       return;
     }
-    actions.protect(() => editOption(view, key, id, player.color));
+    const held = view.initial.stage === 'draft' ? draft.held() : welcome.held();
+    if (!held) {
+      actions.protect(() => editOption(view, key, id, player.color));
+    }
   }
 
   return { open, close, choose, tick, input, submit, reset };

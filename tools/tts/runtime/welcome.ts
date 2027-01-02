@@ -210,6 +210,16 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
   }
 
+  function gatherEntry(item: Entry, index: number) {
+    if ('index' in item) {
+      item.arriving = false;
+      transition.conceal(item.label);
+      transition.gather(item.object, item.index === index);
+    } else {
+      transition.conceal(item.object);
+    }
+  }
+
   function gather(index: number) {
     gathering = index;
     if (button) {
@@ -217,12 +227,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       transition.conceal(button.caption);
     }
     for (const item of Object.values(entries)) {
-      if (item && 'index' in item) {
-        item.arriving = false;
-        transition.conceal(item.label);
-        transition.gather(item.object, item.index === index);
-      } else if (item) {
-        transition.conceal(item.object);
+      if (item) {
+        gatherEntry(item, index);
       }
     }
   }
@@ -413,12 +419,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       const replacement = entries[key];
       if (replacement && gathering !== undefined) {
         replacement.object.interactable = false;
-        if ('index' in replacement) {
-          transition.conceal(replacement.label);
-          transition.gather(replacement.object, replacement.index === gathering);
-        } else {
-          transition.conceal(replacement.object);
-        }
+        gatherEntry(replacement, gathering);
       }
     }, 1);
     return undefined;
@@ -466,12 +467,13 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       return undefined;
     }
     const item = locate(object)?.item;
-    if (item) {
-      const p = object.getPosition();
-      returnHome(object, item);
-      if ('index' in item && Math.abs(p.x) < 15.1 && Math.abs(p.z - bannerZ) < 3.38) {
-        return choose(state, item, color, 1);
-      }
+    if (!item) {
+      return undefined;
+    }
+    const p = object.getPosition();
+    returnHome(object, item);
+    if ('index' in item && Math.abs(p.x) < 15.1 && Math.abs(p.z - bannerZ) < 3.38) {
+      return choose(state, item, color, 1);
     }
     return undefined;
   }

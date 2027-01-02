@@ -50,7 +50,7 @@ export function home(coin: GObject, target: VectorTuple) {
 
 export function position(slot: number, count: number, lift = 0) {
   const middle = (count + 1) / 2;
-  // Keep the bank at slot -1 within 37° so drawn spice clears the weather coin at 45°.
+  /* Keep the bank at slot -1 within 37° so drawn spice clears the weather coin at 45°. */
   const step = Math.min(6.05, 37 / (middle + 1));
   const angle = (slot - middle) * step * (Math.PI / 180);
   return vector(Math.sin(angle) * 18.82, 0.551 + lift, Math.cos(angle) * 18.82);
@@ -177,7 +177,7 @@ export function createCoins({ pieces, table, bankSpot, flat }: CoinServices) {
     return keyOf(piece) === 'info' && page.parts.info?.getGUID() === piece.getGUID();
   }
 
-  // Keep the glyph on the same pickable tile, even when a shorter phase page moves the bank.
+  /* Keep the glyph on the same pickable tile, even when a shorter phase page moves the bank. */
   function placeInfo() {
     const [x, , z] = position(0, page.count);
     const shape = flat.shape(x, z, 1.2);

@@ -185,7 +185,16 @@ function endpoint(
       filesIncluded: true,
       load: async (signal) => {
         const { lookupSkin } = await import('./tts-custom-skin');
-        return catalogueResponse(lookupSkin(query(signal), skin[1], skin[2], env.ASSET_BUCKET, sources, signal));
+        return catalogueResponse(
+          lookupSkin({
+            boardSlug: skin[1],
+            skinSlug: skin[2],
+            query: query(signal),
+            bucket: store.bucket,
+            sources,
+            signal,
+          })
+        );
       },
     };
   }

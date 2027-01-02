@@ -20,7 +20,7 @@ function jpegResponse(jpeg: Uint8Array) {
   return new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(jpeg.length) } });
 }
 
-// Wrangler normally supplies this compiled module to the Worker.
+/* Wrangler normally supplies this compiled module to the Worker. */
 vi.mock('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm', async () => {
   const { readFile } = await import('node:fs/promises');
   const { fileURLToPath } = await import('node:url');
@@ -64,14 +64,18 @@ test.each([true, false])(
   }
 );
 
-test('rejects unavailable, private and oversized textures before decoding', async () => {
+test('rejects unavailable, private, non-JPEG and oversized textures before decoding', async () => {
   const jpeg = jpegBytes({ widthPx: USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX + 1, heightPx: 1, progressive: false });
   const privateImage = jpegResponse(jpeg);
   privateImage.headers.set('Cache-Control', 'private');
+  const wrongType = jpegResponse(jpeg);
+  wrongType.headers.set('Content-Type', 'image/png');
   const render = (response: Response | null) =>
     renderCustomSkin(outline, look, async () => response, new AbortController().signal);
   await expect(render(null)).rejects.toThrow('Missing board texture');
   await expect(render(privateImage)).rejects.toThrow('Missing board texture');
+  await expect(render(wrongType)).rejects.toThrow('Missing board texture');
+  expect(wrongType.bodyUsed).toBe(true);
   await expect(render(jpegResponse(jpeg))).rejects.toThrow('Unexpected board texture size');
 });
 

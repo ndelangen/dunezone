@@ -40,7 +40,10 @@ export function checkSkins(state: SetupState, map: { skinFingerprint?: string })
   state.customSkin = undefined;
 }
 
-// Each request updates only its originating sample. Dropping a failed entry allows a later retry.
+/**
+ * Each request updates only its originating sample.
+ * Dropping a failed entry allows a later retry.
+ */
 export function loadSkinPreview(pieces: Pick<SessionModules['kit']['pieces'], 'skin'>, sample: Sample, skin?: Skin) {
   if (!skin || sample.ready.has(skin)) {
     return;
