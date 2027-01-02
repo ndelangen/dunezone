@@ -114,7 +114,7 @@ function history(play: JournalPlay) {
 function panel(color: PlayerColor, view: Viewer, { rows, summary }: ReturnType<typeof history>) {
   const last = Math.min(view.last ?? rows.length, rows.length);
   const first = Math.max(0, last - pageSize);
-  // Leave the right end of the heading row clear for Close.
+  /* Leave the right end of the heading row clear for Close. */
   const xml = [modalHeader(210, 242, 'Bid history'), modalRule(402, 157), modalRule(402, -166)];
 
   function text(x: number, y: number, w: number, size: number, value: string, ink = modal.ink, align = 'MiddleLeft') {

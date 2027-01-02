@@ -189,11 +189,11 @@ function objectPosition(o: FakeObject) {
       if (o.type === 'Custom_PDF') {
         return { size: { x: 4 * t.scaleX, y: 0.2, z: 4 * t.scaleZ } };
       }
-      if (d.CustomMesh && d.CustomMesh.MeshURL === staticUrl('/obj/battle/choice.obj')) {
+      if (d.CustomMesh?.MeshURL === staticUrl('/obj/battle/choice.obj')) {
         const scale = o.getScale();
         return { size: { x: 2.544 * scale.x, y: 0.08 * scale.y, z: 0.768 * scale.z } };
       }
-      if (d.CustomMesh && d.CustomMesh.MeshURL === staticUrl('/obj/cases/spice.obj')) {
+      if (d.CustomMesh?.MeshURL === staticUrl('/obj/cases/spice.obj')) {
         const scale = o.getScale();
         return { size: { x: 2 * scale.x, y: scale.y, z: 2 * scale.z } };
       }

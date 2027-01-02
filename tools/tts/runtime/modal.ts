@@ -76,7 +76,10 @@ const headings = {
   section: { size: 21, minGap: 78 },
 };
 
-// Lua counts UTF-8 bytes. Let TTS fit non-ASCII names to the full width in either runtime.
+/*
+ * Lua counts UTF-8 bytes.
+ * Give non-ASCII names the full width in both runtimes.
+ */
 function needsFullWidth(text: string) {
   for (let i = 0; i < text.length; i++) {
     if (text.charCodeAt(i) > 127) {

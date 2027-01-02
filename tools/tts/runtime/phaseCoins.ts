@@ -51,9 +51,9 @@ export function home(coin: GObject, target: VectorTuple) {
 }
 
 export function position(slot: number, count: number, lift = 0) {
-  // The bank and Options occupy slots -1 and 0, followed by phases 1 through count.
+  /* The bank and Options occupy slots -1 and 0, followed by phases 1 through count. */
   const middle = (count - 1) / 2;
-  // Leave one spare slot at each end of the 74° arc so drawn spice clears the weather coin.
+  /* Leave one spare slot at each end of the 74° arc so drawn spice clears the weather coin. */
   const step = Math.min(6.05, 74 / (count + 3));
   const angle = (slot - middle) * step * (Math.PI / 180);
   return vector(Math.sin(angle) * 18.82, 0.551 + lift, Math.cos(angle) * 18.82);
@@ -67,7 +67,8 @@ export function createCoins({ pieces, table, bankSpot, flat, rim }: CoinServices
   let page: Page = { first: 0, count: 0, parts: {} };
 
   function optionsShape() {
-    return (options ??= pieces.optionsCase(rim));
+    options ??= pieces.optionsCase(rim);
+    return options;
   }
 
   function face(coin: GObject, entry: Face) {
@@ -122,7 +123,7 @@ export function createCoins({ pieces, table, bankSpot, flat, rim }: CoinServices
 
   function canRestore(key: string, piece: GObject, count: number) {
     if (key === 'info') {
-      // Older saves used a square tile with the symbol drawn on it.
+      /* Older saves used a square tile with the symbol drawn on it. */
       const data = piece.getData();
       const mesh: { MeshURL?: string; TypeIndex?: number } | undefined = data.CustomMesh;
       return (
@@ -199,7 +200,7 @@ export function createCoins({ pieces, table, bankSpot, flat, rim }: CoinServices
     return keyOf(piece) === 'info' && page.parts.info?.getGUID() === piece.getGUID();
   }
 
-  // Match the bank's profile, with a solid click target between the spokes.
+  /* Match the bank's profile, with a solid click target between the spokes. */
   function placeInfo() {
     const target = position(0, page.count);
     const shape = optionsShape();

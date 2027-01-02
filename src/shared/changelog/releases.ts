@@ -86,12 +86,7 @@ export const RELEASES: Release[] = [
       {
         kind: 'improved',
         area: 'Tools',
-        text: 'In Tabletop Simulator, click the white cog between the spice bank and the first phase to open Options.',
-      },
-      {
-        kind: 'improved',
-        area: 'Tools',
-        text: 'Tabletop Simulator panels now share a double brass border, gold headings and warm sand colours.',
+        text: 'In Tabletop Simulator, the white cog beside the spice bank opens Options, now framed in brass like the other panels.',
       },
     ],
   },
