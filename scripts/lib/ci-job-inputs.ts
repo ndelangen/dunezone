@@ -187,6 +187,10 @@ export function jobReads(job: ReusableJob, file: string): boolean {
   if (every.some((matches) => matches(file))) {
     return true;
   }
+  /* Storybook imports the component mounts directly even though its backend glob skips test fixtures. */
+  if (job === 'storybook' && file === 'convex/components.test.fixture.ts') {
+    return true;
+  }
   const { include, exclude } = compiled[job];
   return include.some((matches) => matches(file)) && !exclude.some((matches) => matches(file));
 }
