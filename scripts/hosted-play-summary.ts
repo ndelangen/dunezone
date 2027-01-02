@@ -8,21 +8,17 @@ import path from 'node:path';
 
 import { addSummary, required } from './lib/github-actions';
 import { flowsInShard } from './verify-hosted-flows';
+import type { VerificationReport } from './verify-hosted-play-browser';
 
 const OUT = 'test-results/hosted-play';
 const COLUMNS = ['Flow', 'Result', 'Seconds', 'Play at (s)', 'Renderer', 'Chromium', 'Failing step', 'Error'];
 const MESSAGE_LENGTH = 200;
 
-/** What the table reads of the report `verify-hosted-play-browser.ts` writes. */
-export type FlowReport = {
-  flow: string;
-  startedAt: string;
-  finishedAt: string;
-  milestones?: { play?: number };
-  renderer?: { kind?: string } | null;
-  chromium?: { build?: string } | null;
-  failure?: { message?: string; at?: string; afterCheck?: string } | null;
-};
+/** What the table reads of the browser driver's report. */
+type FlowReport = Pick<
+  VerificationReport,
+  'flow' | 'startedAt' | 'finishedAt' | 'milestones' | 'renderer' | 'chromium' | 'failure'
+>;
 
 function row(cells: readonly (string | number)[]): string {
   return `| ${cells.map((cell) => String(cell).replaceAll('|', '/')).join(' | ')} |`;
@@ -33,7 +29,7 @@ function gap(flow: string, result: string, error = ''): string {
   return row([flow, result, '', '', '', '', '', error]);
 }
 
-function seconds(time: string): number {
+function seconds(time = ''): number {
   const value = Math.floor(Date.parse(time) / 1000);
   if (Number.isNaN(value)) {
     throw new Error(`${time} is not a time`);
@@ -53,26 +49,17 @@ function oneLine(message: string): string {
  * Play at is the flow's seconds to Turn 1 from the report's milestones, blank for a flow that never reached it.
  * A failed flow's report names only the checks that passed, so its failing step is the source line the driver recorded for the error and the check it passed last.
  */
-export function reportRow({
-  flow,
-  startedAt,
-  finishedAt,
-  milestones,
-  renderer,
-  chromium,
-  failure,
-}: FlowReport): string {
+function reportRow({ flow, startedAt, finishedAt, milestones, renderer, chromium, failure }: FlowReport): string {
   const source = /(?:scripts\/)?verify-hosted-[^/:() ]+:\d+/.exec(failure?.at ?? '')?.[0];
-  const step = [source, `after "${failure?.afterCheck}"`].filter(Boolean).join(', ');
   return row([
     flow,
     failure ? 'fail' : 'pass',
     seconds(finishedAt) - seconds(startedAt),
-    milestones?.play ?? '',
+    milestones.play ?? '',
     renderer?.kind ?? 'not read',
     chromium?.build ?? '',
-    failure ? step : '',
-    failure ? oneLine(failure.message ?? '') : '',
+    failure ? [source, `after "${failure.afterCheck}"`].filter(Boolean).join(', ') : '',
+    failure ? oneLine(failure.message) : '',
   ]);
 }
 
