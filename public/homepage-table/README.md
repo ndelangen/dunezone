@@ -1,9 +1,10 @@
 # Homepage table artwork
 
-These WebP images are display copies of the public artwork used by the approved homepage preview.
+These WebP images are display copies of the public artwork used by the homepage's demo table, retired in December 2026 (#3121).
+The rulebook battle plan still draws its card back, and the sample Play table draws the rest.
 The source JPEGs remain in `.storybook/static/play-fixtures`, documented by
 `src/app/routes/_app/play/product.stories.fixture/README.md`. Production reads only this directory
-and the curated labels in `src/shared/homepage/artwork.json`.
+and the labels in `src/shared/play/fixtures/sampleTableArtwork.json`.
 
 Tokens and cards are 512 pixels wide; troop discs are 256 pixels wide. The copies use WebP quality
 85. They preserve the authored artwork and its aspect ratio.

@@ -1,4 +1,5 @@
 import { Box, Group, Stack, Text } from '@mantine/core';
+import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { createFileRoute, notFound, Link } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { FormError } from '@ui/block/FormError';
@@ -805,8 +806,7 @@ function FactionList({ factions }: { factions: FactionEntry[] }) {
           key={faction._id}
           slug={faction.slug}
           name={faction.data.name}
-          emblem={faction.data.emblem}
-          background={faction.data.background}
+          image={publishedHref('faction-token', faction._id, faction.updated_at)}
         />
       ))}
     </Stack>

@@ -1,34 +1,40 @@
+import { publishedThumbnailSrc } from '@shared/asset-publishing/publishedThumbnail';
 import { Link } from '@tanstack/react-router';
-import type { ComponentProps, CSSProperties } from 'react';
-
-import { Token as FactionToken } from '@game/assets/faction/token/Token';
+import type { CSSProperties } from 'react';
 
 import { EntityLink } from './EntityLink';
+import { NameDisc } from './NameDisc';
 
-type FactionTokenProps = ComponentProps<typeof FactionToken>;
+/* The smallest resized copy covers the link's 24px disc on any screen, so a list of factions never downloads full captures. */
+const DISC_DEVICE_PX = 72;
 
 export interface FactionLinkProps {
   slug: string;
   name: string;
-  /** The faction's own mark, the same pair its detail page renders. */
-  emblem: FactionTokenProps['emblem'];
-  background: FactionTokenProps['background'];
+  /** The faction's published token. Absent, null or not captured yet falls back to its initial. */
+  image?: string | null;
   className?: string;
   style?: CSSProperties;
 }
 
 /**
- * A faction, as a link: its own symbol and its name, leading to its page.
+ * A faction, as a link: its token and its name, leading to its page.
  *
  * Content, `ProfileLink`'s sibling for the faction kind.
  * Callers hand it the fields;
  * this owns how a faction is cited inline anywhere in the app, so every mention looks and navigates identically.
  * The destination is hardcoded because it is the component's name.
  */
-export const FactionLink = ({ slug, name, emblem, background, className, style }: FactionLinkProps) => (
+export const FactionLink = ({ slug, name, image, className, style }: FactionLinkProps) => (
   <EntityLink
     name={name}
-    disc={<FactionToken emblem={emblem} background={background} />}
+    disc={
+      <NameDisc
+        name={name}
+        src={image ? publishedThumbnailSrc(image, DISC_DEVICE_PX) : null}
+        size="var(--entity-link-media-size)"
+      />
+    }
     className={className}
     style={style}
     renderRoot={(props) => <Link to="/factions/$factionId" params={{ factionId: slug }} {...props} />}

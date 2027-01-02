@@ -12,7 +12,7 @@ import type { HostedPeer } from './verify-hosted-types.ts';
  * A fresh connection may have to outlast a stalled local Worker: one CI run held every request for 12 s, so the first socket missed the client's 5 s view wait and the retry opened only after `until`'s default 15 s had passed.
  * 30 s covers that stall, one pending timeout and one retry, and the product's own retry stays what is being tested.
  */
-const FRESH_CONNECTION_TIMEOUT_MS = 30_000;
+export const FRESH_CONNECTION_TIMEOUT_MS = 30_000;
 
 /**
  * A real game played to a declared result and continued, through ordinary browser controls.
@@ -136,7 +136,8 @@ export async function verifyResults({
   assert.equal(await lobbyCard(observer.page).getByRole('link').getAttribute('href'), gamePath);
   await capture(observer, 'after-lobby-past-1440x1000');
   await showGames(observer.page, 'Ongoing');
-  assert.equal(await lobbyCard(observer.page).count(), 0);
+  /* The Finished list can still be on screen right after the choice, so the card is waited out rather than counted at once. */
+  await lobbyCard(observer.page).waitFor({ state: 'detached', timeout: 20_000 });
   passed('The lobby lists the finished game under Finished with its winner, and not under Ongoing');
 
   await act(b, 'Continue playing');

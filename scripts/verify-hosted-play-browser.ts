@@ -48,7 +48,7 @@ import { verifyPrivateSpiceReserves } from './verify-hosted-private-spice-reserv
 import { verifyPublicControls } from './verify-hosted-public-controls.ts';
 import { parseExpectedRenderer, rendererMismatch, rendererReport, runningChromium } from './verify-hosted-renderer.ts';
 import type { TableRendererObservation } from './verify-hosted-renderer.ts';
-import { verifyResults } from './verify-hosted-results.ts';
+import { FRESH_CONNECTION_TIMEOUT_MS, verifyResults } from './verify-hosted-results.ts';
 import { required, requireView } from './verify-hosted-types.ts';
 import type { BrowserError, HostedPeer, Point, ConnectionStatus, ObservedRenderer } from './verify-hosted-types.ts';
 
@@ -2245,7 +2245,11 @@ async function verifyRegular() {
   for (const socket of oldDocumentSockets) {
     socket.documentReplaced = true;
   }
-  await until(() => requireView(b).viewer.connectionId !== connectionId, 'Reload did not get a fresh connection.');
+  await until(
+    () => requireView(b).viewer.connectionId !== connectionId,
+    'Reload did not get a fresh connection.',
+    FRESH_CONNECTION_TIMEOUT_MS
+  );
   await b.page.locator('[data-connection="authorized"]').waitFor();
   assert.equal(requireView(b).viewer.viewerSeat, seatB);
   assert.equal(requireView(b).snapshot.revision, reviewed);
@@ -2476,7 +2480,11 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
   for (const socket of oldDocumentSockets) {
     socket.documentReplaced = true;
   }
-  await until(() => requireView(who).viewer.connectionId !== connectionId, 'Reload did not get a fresh connection.');
+  await until(
+    () => requireView(who).viewer.connectionId !== connectionId,
+    'Reload did not get a fresh connection.',
+    FRESH_CONNECTION_TIMEOUT_MS
+  );
   await who.page.locator('[data-connection="authorized"]').waitFor();
   await who.page.getByRole('group', { name: 'Table view' }).waitFor();
   await tableLoaded(who);

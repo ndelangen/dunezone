@@ -1,5 +1,5 @@
 import preview from '@sb/preview';
-import { assetPublishingFaction } from '@shared/factions/fixtures/assetPublishingFaction';
+import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 
 import { FactionLink } from './FactionLink';
 
@@ -9,10 +9,12 @@ const meta = preview.meta({
   args: {
     slug: 'house-atreides',
     name: 'House Atreides',
-    emblem: assetPublishingFaction.emblem,
-    background: assetPublishingFaction.background,
+    image: publishedHref('faction-token', '000000000000000000010007factions'),
   },
 });
 
-/** The citation: the faction's own mark and its name, one link, ready to sit inside a sentence. */
+/** The citation: the faction's published token and its name, one link, ready to sit inside a sentence. */
 export const Default = meta.story({});
+
+/** A faction whose token has not been captured yet: its initial holds the circle until it is. */
+export const NotCapturedYet = meta.story({ args: { image: null } });

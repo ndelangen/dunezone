@@ -7,6 +7,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Anchor, Group, Popover, Radio, Stack, Text, TextInput } from '@mantine/core';
+import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { RULESET_ASSET_SLOTS, RULESET_EDITOR_SLOT_ORDER } from '@shared/rulesets/assetSlots';
 import type { RulesetAssetSlot } from '@shared/rulesets/assetSlots';
 import {
@@ -742,8 +743,7 @@ function RulesetFactions({
                           <FactionLink
                             slug={faction.slug}
                             name={faction.name}
-                            emblem={faction.emblem}
-                            background={faction.background}
+                            image={publishedHref('faction-token', faction._id, faction.updated_at)}
                             style={{ flex: 1, minWidth: 0 }}
                           />
                           <IconAction

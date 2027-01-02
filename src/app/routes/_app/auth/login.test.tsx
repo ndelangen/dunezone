@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   signIn: vi.fn(),
   signOut: vi.fn(),
   providers: [{ provider: 'google', available: true }],
+  providersNeeded: undefined as boolean | undefined,
   connected: null as string[] | null,
 }));
 
@@ -33,7 +34,10 @@ vi.mock('@db/profiles', () => ({ useCurrentProfile: () => ({ data: mocks.profile
 vi.mock('@db/accounts', () => ({
   authProviderNames: { google: 'Google', discord: 'Discord', steam: 'Steam' },
   useProviderSignIn: () => (provider: string, options: { redirectTo: string }) => mocks.signIn(provider, options),
-  useSignInProviders: () => mocks.providers,
+  useSignInProviders: (needed: boolean) => {
+    mocks.providersNeeded = needed;
+    return needed ? mocks.providers : undefined;
+  },
   useConnectedSignInMethods: () => mocks.connected,
   useLastSignInMethod: () => null,
   noteSignInStarted: vi.fn(),
@@ -161,6 +165,8 @@ test('ordinary sign-in still returns an authenticated player to the requested pa
 test('local recovery returns with a fresh page after password sign-in', async () => {
   vi.stubEnv('VITE_E2E_LOCAL_AUTH', 'true');
   await page();
+  /* A slow provider read once took this form down in CI (#3223), so it asks for none. */
+  expect(mocks.providersNeeded).toBe(false);
   fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: 'krell@example.test' } });
   fireEvent.change(
     screen.getAllByLabelText('Password').find((element) => element instanceof HTMLInputElement)!,
@@ -204,5 +210,6 @@ test('an ordinary sign-in offers every method', async () => {
     { provider: 'steam', available: true },
   ];
   await page();
+  expect(mocks.providersNeeded).toBe(true);
   expect(screen.getByRole('button', { name: 'Continue with Steam' })).toBeTruthy();
 });

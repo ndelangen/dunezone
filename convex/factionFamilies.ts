@@ -2,6 +2,7 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import type { PaginationOptions } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
+import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { NAMED_VIDEO_FACTIONS } from '../src/shared/videos/videos';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, publicQuery, viewerQuery } from './functions';
@@ -237,6 +238,8 @@ export const nexusLink = publicQuery({
     v.object({
       id: v.id('faction_families'),
       slug: v.string(),
+      /** The published token of the Faction's default variant, or of the variant an older link names. */
+      token: v.string(),
       variantCount: v.number(),
     })
   ),
@@ -255,6 +258,7 @@ export const nexusLink = publicQuery({
     return {
       id: family._id,
       slug: family.slug,
+      token: publishedHref('faction-token', target.variant._id, target.variant.updated_at),
       variantCount: entry?.variant_count ?? 1,
     };
   },

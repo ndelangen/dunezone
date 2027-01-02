@@ -96,6 +96,11 @@ function reduceSignIn(state: SignInState, event: SignInEvent): SignInState {
   throw new Error('Unreachable');
 }
 
+/* Whether this build signs in with the local password form, which replaces the provider buttons. */
+function usesLocalAuth() {
+  return import.meta.env.VITE_E2E_LOCAL_AUTH === 'true';
+}
+
 function SignInPanel({
   providers,
   returnTo,
@@ -112,7 +117,7 @@ function SignInPanel({
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(reduceSignIn, { busy: null, error: null, email: '', password: '' });
   const lastUsed = useLastSignInMethod();
-  const localAuthEnabled = import.meta.env.VITE_E2E_LOCAL_AUTH === 'true';
+  const localAuthEnabled = usesLocalAuth();
   /* Immediate sign-in has stored the new credentials; reloading discards the old profile and cached game admission. */
   const finishRecovery = (signingIn: boolean) => {
     if (reauthenticate && signingIn) {
@@ -286,7 +291,7 @@ function ProviderMark({ provider }: Readonly<{ provider: AuthProvider }>) {
  * The connected methods are kept from while the reader was still signed in, since picking one signs out first.
  */
 function useReauthenticationProviders(reauthenticate: boolean) {
-  const providers = useSignInProviders();
+  const providers = useSignInProviders(!usesLocalAuth());
   const connectedNow = useConnectedSignInMethods();
   const [connected, setConnected] = useState<AuthProvider[] | null>(null);
   if (reauthenticate && connected === null && connectedNow?.length) {

@@ -825,8 +825,8 @@ otherwise. The
 renderer identity in `workers/publisher/renderer-manifest.generated.ts` (schema
 v2) hashes those same ingredients plus the capture code and PDF contract, with
 per-component digests so a deploy log can attribute an identity change to
-sources, toolchain, code, or contract. A toolchain change (e.g. a sharp bump)
-intentionally triggers a visually-identical recapture wave.
+sources, toolchain, code, or contract. An identity change recaptures nothing by itself: only raising
+a number in `src/shared/asset-publishing/renderer-revisions.ts` does.
 
 ### Browser JavaScript budgets
 
