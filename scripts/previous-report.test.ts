@@ -58,9 +58,11 @@ test('an expired inventory is reported missing instead of falling back to an old
 
 test('the search reads every page of runs before calling this the first inventory', async () => {
   const { repository, calls } = fakeGitHub({
-    [RUNS]: ({ query }) => ({
-      workflow_runs: query.page === '1' ? Array.from({ length: 100 }, () => run(1, { id: 2 })) : [],
-    }),
+    [RUNS]: ({ query }) =>
+      Response.json(
+        { workflow_runs: [run(1, { id: 2 })] },
+        { headers: query.page === '1' ? { link: '<https://api.github.com/x?page=2>; rel="next"' } : {} }
+      ),
   });
   expect(await previousTableInventory(repository)).toEqual({ status: 'first' });
   expect(calls).toHaveLength(2);

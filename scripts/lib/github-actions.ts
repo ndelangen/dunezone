@@ -1,6 +1,7 @@
 /*
  * What a workflow step written in TypeScript needs from GitHub: a typed REST client and the runner's output files.
  * It imports no packages at run time (the types are erased), so a job can run it with Bun alone and no dependency install.
+ * Such a job passes `--no-install`, because Bun would otherwise download a package that a later change imports, past the lockfile.
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,11 +10,13 @@ import path from 'node:path';
 
 import type { Endpoints } from '@octokit/types';
 
-type Route = keyof Endpoints;
+import { describeError, retryTransient, TransientError } from '../retry-transient';
+
+type Route = Extract<keyof Endpoints, `${string} /repos/{owner}/{repo}${string}`>;
 type Parameters<R extends Route> = Omit<Endpoints[R]['parameters'], 'owner' | 'repo'>;
 type Data<R extends Route> = Endpoints[R]['response']['data'];
 export type Request = (url: string, init: RequestInit) => Promise<Response>;
-type Environment = Readonly<Record<string, string | undefined>>;
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 export class GitHubError extends Error {
   readonly status: number;
@@ -48,25 +51,38 @@ export class GitHubRepository {
   readonly #api: string;
   readonly #token: string;
   readonly #request: Request;
+  readonly #retryDelaysMs: readonly number[];
 
-  constructor(env: Environment, request: Request = fetch) {
+  constructor(env: Environment, request: Request = fetch, retryDelaysMs: readonly number[] = [1000, 4000]) {
     this.name = required(env, 'GITHUB_REPOSITORY');
     this.#token = required(env, 'GITHUB_TOKEN');
     this.#api = env.GITHUB_API_URL ?? 'https://api.github.com';
     this.#request = request;
+    this.#retryDelaysMs = retryDelaysMs;
   }
 
   /** Calls one documented route: the route types its parameters and its answer. Any answer but a 2xx throws. */
   async call<R extends Route>(route: R, parameters: Parameters<R>): Promise<Data<R>> {
-    const response = await this.#send(route, parameters);
-    return (response.status === 204 ? undefined : await response.json()) as Data<R>;
+    return (await this.#send(route, parameters)).json() as Promise<Data<R>>;
+  }
+
+  /**
+   * Reads a list route page by page, only as far as the caller iterates.
+   * @yields One page's answer.
+   */
+  async *pages<R extends Route>(route: R, parameters: Parameters<R>): AsyncGenerator<Data<R>> {
+    for (let page = 1, more = true; more; page += 1) {
+      const response = await this.#send(route, { per_page: 100, ...parameters, page });
+      more = response.headers.get('link')?.includes('rel="next"') ?? false;
+      yield (await response.json()) as Data<R>;
+    }
   }
 
   /** One file of a workflow artifact, as text. */
   async artifactFile(artifact: number, file: string): Promise<string> {
     const route = 'GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}';
     /* GitHub redirects to a signed storage URL, which must not receive the token. */
-    const redirect = await this.#send(route, { artifact_id: artifact, archive_format: 'zip' });
+    const redirect = await this.#send(route, { artifact_id: artifact, archive_format: 'zip' }, 302);
     const location = redirect.headers.get('location');
     if (!location) {
       throw new Error(`Artifact ${artifact} has no download address`);
@@ -89,7 +105,8 @@ export class GitHubRepository {
     }
   }
 
-  async #send(route: string, parameters: object): Promise<Response> {
+  /** Sends one request; a read is retried while GitHub is unreachable, and a write is not, since it may have arrived. */
+  async #send(route: string, parameters: object, redirect?: 302): Promise<Response> {
     const [method = '', template = ''] = route.split(' ');
     const [owner = '', repo = ''] = this.name.split('/');
     const rest = new Map<string, unknown>(Object.entries({ ...parameters, owner, repo }));
@@ -108,18 +125,30 @@ export class GitHubRepository {
         }
       }
     }
-    const response = await this.#request(url.href, {
-      method,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${this.#token}`,
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      body: method === 'GET' ? undefined : JSON.stringify(Object.fromEntries(rest)),
+    const attempt = async () => {
+      const response = await this.#request(url.href, {
+        method,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${this.#token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: method === 'GET' ? undefined : JSON.stringify(Object.fromEntries(rest)),
+      }).catch((error: unknown) => {
+        throw new TransientError(describeError(error));
+      });
+      if (response.status === 429 || response.status >= 500) {
+        throw new TransientError(`HTTP ${response.status}`);
+      }
+      return response;
+    };
+    const response = await retryTransient(attempt, {
+      subject: route,
+      delaysMs: method === 'GET' ? this.#retryDelaysMs : [],
     });
-    if (!response.ok && response.status !== 302) {
+    if (!response.ok && response.status !== redirect) {
       throw new GitHubError(route, response.status, (await response.text()).slice(0, 500));
     }
     return response;

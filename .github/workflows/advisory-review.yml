@@ -25,10 +25,13 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      # The trees, zizmor and Lychee need no packages, so a failed install stops only the import and CSS reviews.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - name: Compare the proposed merge with its first parent
         id: trees
-        run: bun scripts/advisory-review.ts trees
+        run: bun --no-install scripts/advisory-review.ts trees
       # A scanner that fails leaves the others to run.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -36,12 +39,15 @@ jobs:
       - name: Review GitHub workflows and local actions with zizmor
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r .github/requirements/zizmor.txt
-          bun scripts/advisory-review.ts zizmor
-      - name: Review runtime imports with dependency-cruiser
+          bun --no-install scripts/advisory-review.ts zizmor
+      - uses: ./.github/actions/setup
+        id: dependencies
         if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
+      - name: Review runtime imports with dependency-cruiser
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: bun scripts/advisory-review.ts imports
       - name: Review authored CSS with Stylelint
-        if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: bun scripts/advisory-review.ts css
       - name: Check local Markdown links and headings offline with Lychee
         if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
@@ -52,4 +58,4 @@ jobs:
           echo '740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f  lychee.tar.gz' | sha256sum -c -
           tar -xzf lychee.tar.gz --strip-components=1 lychee-x86_64-unknown-linux-gnu/lychee
           cd "$GITHUB_WORKSPACE"
-          bun scripts/advisory-review.ts links
+          bun --no-install scripts/advisory-review.ts links

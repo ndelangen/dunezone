@@ -51,10 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            /scripts/
-            /package.json
-          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -62,4 +59,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.verify.result }}
-        run: bun scripts/failure-issue.ts open hosted-play-daily
+        run: bun --no-install scripts/failure-issue.ts open hosted-play-daily
+      # The alert must survive an outage that keeps the script from starting.
+      - name: Open a plain issue when the script cannot
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue create --repo "$GITHUB_REPOSITORY" --title "The daily hosted play run on main failed" --label needs-triage --body "$RUN_URL"

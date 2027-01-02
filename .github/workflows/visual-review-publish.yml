@@ -37,10 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            /scripts/
-            /package.json
-          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -51,7 +48,7 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           PR: ${{ github.event.workflow_run.pull_requests[0].number }}
-        run: bun scripts/storybook-preview.ts find
+        run: bun --no-install scripts/storybook-preview.ts find
 
   storybook_preview:
     needs: find

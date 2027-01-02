@@ -29,5 +29,5 @@ export function fakeGitHub(answers: Record<string, (call: Call) => unknown>) {
     const result = await answer(call);
     return result instanceof Response ? result : Response.json(result);
   };
-  return { repository: new GitHubRepository(ACTIONS_ENV, request), calls };
+  return { repository: new GitHubRepository(ACTIONS_ENV, request, [0, 0]), calls };
 }

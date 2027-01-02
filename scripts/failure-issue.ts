@@ -2,13 +2,13 @@
  * Writes a scheduled workflow's failure down as a GitHub issue, because nobody started the run and so nobody reads it.
  * Each kind has one label, and its one open issue carries every failure until it is closed.
  * `bun scripts/failure-issue.ts open <kind>` opens or extends the issue and `close <kind>` closes it after a recovery.
- * The job needs GITHUB_TOKEN with issues: write. This script imports no packages, so the job can skip the dependency install.
+ * The job needs GITHUB_TOKEN with issues: write. A job without a dependency install runs it with `bun --no-install`.
  */
 import { readFileSync } from 'node:fs';
 
+import type { Environment } from './lib/github-actions';
 import { GitHubError, GitHubRepository, required } from './lib/github-actions';
 
-type Environment = Readonly<Record<string, string | undefined>>;
 type Kind = {
   title: string;
   /** The label's description, which GitHub caps at 100 characters. */
@@ -52,7 +52,7 @@ export const failureIssues = {
 
 type KindName = keyof typeof failureIssues;
 
-export function isKind(name: string | undefined): name is KindName {
+function isKind(name: string | undefined): name is KindName {
   return name !== undefined && Object.hasOwn(failureIssues, name);
 }
 

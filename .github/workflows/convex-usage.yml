@@ -67,7 +67,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bun scripts/failure-issue.ts close convex-usage-collection
       - name: Report a collection or notification failure once
+        id: failure_issue
         if: failure()
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bun scripts/failure-issue.ts open convex-usage-collection
+      # The alert must survive an outage that keeps the script from starting.
+      - name: Open a plain issue when the script cannot
+        if: failure() && steps.failure_issue.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue create --repo "$GITHUB_REPOSITORY" --title "Convex usage collection failed" --label needs-triage --body "$RUN_URL"

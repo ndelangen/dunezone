@@ -32,7 +32,7 @@ describe('deploying a Preview', () => {
   const { repository } = fakeGitHub({ 'GET /pulls/12': () => pull() });
 
   test('returns the address wrangler printed for this pull request', async () => {
-    const wrangler = vi.fn(() => ({
+    const wrangler = vi.fn(async () => ({
       ok: true,
       output: `https://pr-1-dune-zone-storybook.x.workers.dev\n  ${URL} (new)`,
     }));
@@ -41,8 +41,10 @@ describe('deploying a Preview', () => {
   });
 
   test('fails when wrangler fails or prints no address', async () => {
-    await expect(deployPreview(repository, 12, HEAD, () => ({ ok: false, output: URL }))).rejects.toThrow('could not');
-    await expect(deployPreview(repository, 12, HEAD, () => ({ ok: true, output: '' }))).rejects.toThrow(
+    await expect(deployPreview(repository, 12, HEAD, async () => ({ ok: false, output: URL }))).rejects.toThrow(
+      'could not'
+    );
+    await expect(deployPreview(repository, 12, HEAD, async () => ({ ok: true, output: '' }))).rejects.toThrow(
       'no Preview URL'
     );
   });
@@ -86,7 +88,7 @@ describe('cleaning up Previews', () => {
       'pr-5': { ok: true, output: '' },
     };
     const asked: string[] = [];
-    const failed = await deletePreviews(repository, [1, 2, 3, 4, 5], (args) => {
+    const failed = await deletePreviews(repository, [1, 2, 3, 4, 5], async (args) => {
       const name = args[2] ?? '';
       asked.push(name);
       return answers[name] ?? { ok: true, output: '' };

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, test } from 'vite-plus/test';
 
-import { failureIssues, isKind, reportFailure, reportRecovery } from './failure-issue';
+import { failureIssues, reportFailure, reportRecovery } from './failure-issue';
 import { ACTIONS_ENV, fakeGitHub } from './lib/github-actions.fixture';
 
 const RUN = 'https://github.com/owner/repo/actions/runs/7';
@@ -80,13 +80,16 @@ describe('reporting a recovery', () => {
   });
 });
 
-test('every kind a workflow names exists, and every kind is used', () => {
+test('workflows open every kind and no other, and close only a kind that reports its recovery', () => {
   const directory = path.resolve(import.meta.dirname, '../.github/workflows');
-  const named = readdirSync(directory).flatMap((file) =>
-    [...readFileSync(path.join(directory, file), 'utf8').matchAll(/failure-issue\.ts (?:open|close) (\S+)/g)].map(
-      ([, kind]) => kind
-    )
+  const workflows = readdirSync(directory).map((file) => readFileSync(path.join(directory, file), 'utf8'));
+  const named = (action: string) =>
+    workflows.flatMap((text) =>
+      [...text.matchAll(new RegExp(`failure-issue\\.ts ${action} (\\S+)`, 'g'))].map(([, kind]) => kind)
+    );
+  const kinds = Object.entries(failureIssues);
+  expect(new Set(named('open'))).toEqual(new Set(kinds.map(([kind]) => kind)));
+  expect(new Set(named('close'))).toEqual(
+    new Set(kinds.flatMap(([kind, issue]) => ('recovered' in issue ? kind : [])))
   );
-  expect(named.every(isKind)).toBe(true);
-  expect(new Set(named)).toEqual(new Set(Object.keys(failureIssues)));
 });

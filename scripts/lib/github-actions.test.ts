@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { expect, onTestFinished, test } from 'vite-plus/test';
+import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 
 import { GitHubError, GitHubRepository, required } from './github-actions';
 import { ACTIONS_ENV, fakeGitHub } from './github-actions.fixture';
@@ -26,6 +26,19 @@ test('a refusal throws with its status', async () => {
   const refused = repository.call('GET /repos/{owner}/{repo}/issues', {});
   await expect(refused).rejects.toThrow(GitHubError);
   await expect(refused).rejects.toMatchObject({ status: 401 });
+});
+
+test('a read is retried while GitHub is unreachable, and a write is sent once', async () => {
+  const outage = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => outage.mockRestore());
+  const answers = [new Response('', { status: 502 }), Response.json([])];
+  const { repository, calls } = fakeGitHub({
+    'GET /issues': () => answers.shift(),
+    'POST /labels': () => new Response('', { status: 502 }),
+  });
+  expect(await repository.call('GET /repos/{owner}/{repo}/issues', {})).toEqual([]);
+  await expect(repository.call('POST /repos/{owner}/{repo}/labels', { name: 'a' })).rejects.toThrow('HTTP 502');
+  expect(calls.map(({ route }) => route)).toEqual(['GET /issues', 'GET /issues', 'POST /labels']);
 });
 
 test('a missing or empty workflow value fails with its name', () => {
