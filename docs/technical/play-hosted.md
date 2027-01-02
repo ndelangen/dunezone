@@ -318,6 +318,14 @@ WebGPU, and a pull request's run never stands in for it. Reverting the fix
 for [#1272](https://github.com/ndelangen/dunezone/issues/1272), a vertex buffer validation error only
 WebGPU reports, turned most of this job's runs red while the Linux shards stayed green.
 
+On same-repository pull requests, the Linux `webgpu_comparison` job reports whether it would
+have skipped the Mac run alongside the actual result. It rebuilds with fixed ports and a fixed
+release label, then compares the published assets, server bundles, runtime inputs and runner
+versions with a passing record for the exact base tree. It ignores prerender timestamps and
+their corresponding inline script hashes in the comparison copy. A difference or missing
+record means “would run”. Passing records expire after 30 days. The trial leaves scheduling
+and `ci_ok` alone.
+
 In CI the hosted shards run on a pull request only when its diff can reach the flows, decided at
 the start of each shard by the `play-closure` action from the closure in `scripts/lib/hosted-play-closure.ts`; a daily run on
 `main` runs them once more when the tree at its tip has not had them
