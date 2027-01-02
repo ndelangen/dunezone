@@ -82,13 +82,15 @@ function browserOutput(assets: string) {
   });
 }
 
+const comparisonScripts = new Set(['scripts/webgpu-output.ts', 'scripts/webgpu-runtime.ts']);
+
 /* The browser driver and Workers also import app modules directly. Keep those
  * files even when tree shaking removed the changed code from the Linux build. */
 export function runtimeInputs(files: readonly TrackedFile[], imports: ReadonlySet<string>) {
   return digest(
     files
       .filter(({ path }) => {
-        if (imports.has(path) || path === 'scripts/webgpu-output.ts' || path === 'scripts/webgpu-runtime.ts') {
+        if (imports.has(path) || comparisonScripts.has(path)) {
           return true;
         }
         return reachesHostedPlay(path) && !/^(?:src\/app|public|tools\/tts|scripts\/tts)\//u.test(path);

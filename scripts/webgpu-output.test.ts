@@ -77,6 +77,8 @@ test('a missing build entry cannot produce evidence', () => {
 test.each([
   'bun.lock',
   'scripts/verify-hosted-play-browser.ts',
+  'scripts/webgpu-output.ts',
+  'scripts/webgpu-runtime.ts',
   'workers/game/index.ts',
   '.github/actions/setup/action.yml',
   'convex/schema.ts',
