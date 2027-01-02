@@ -130,10 +130,13 @@ export function createSessionSave(
       });
     }
     if (state.pending) {
-      if (state.showFactionSheets !== (state.pending.showFactionSheets ?? false)) {
-        return JSON.encode({ ...state.pending, showFactionSheets: state.showFactionSheets });
+      const saved = { ...state.pending };
+      /* Assign after copying so turning off the filter also clears the key in Lua. */
+      saved.allRulesets = state.allRulesets;
+      if (state.showFactionSheets !== (saved.showFactionSheets ?? false)) {
+        saved.showFactionSheets = state.showFactionSheets;
       }
-      return JSON.encode(state.pending);
+      return JSON.encode(saved);
     }
     if (swapping(state)) {
       swap.check(state);

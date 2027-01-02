@@ -309,6 +309,23 @@ describe('catalogue startup', () => {
     }
   );
 
+  test('both ruleset filter choices survive a reload while a trade waits for its missing ruleset', () => {
+    const saved = { stage: 'swap', count: 2, rule: 'missing', page: 2, picks: [{ seat: 1, id: 'a'.repeat(32) }] };
+    data.catalogue.rulesets[0].ready = false;
+    s.load(JSON.stringify(saved));
+    complete();
+    clickControl(s, OPTIONS, 'Red');
+    clickControl(s, 'dz:welcome:scope', 'Red');
+    expect(s.state()).toEqual({ ...saved, allRulesets: true });
+
+    s.load(s.save());
+    complete();
+    expectBook(1);
+    clickControl(s, OPTIONS);
+    clickControl(s, 'dz:welcome:scope');
+    expect(s.state()).toEqual(saved);
+  });
+
   test('an empty catalogue offers a retry instead of an empty table', () => {
     s.game.onLoad('');
     s.flush(2);
