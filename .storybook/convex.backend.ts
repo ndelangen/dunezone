@@ -7,12 +7,10 @@ import { defineStorybookBackend, NEVER_ANSWER } from 'storybook-addon-convex/bac
 
 import { api } from '../convex/_generated/api';
 import type { MutationCtx } from '../convex/_generated/server';
+import { registerApplicationComponents } from '../convex/components.test.fixture';
 import { applicationTriggers } from '../convex/lib/applicationTriggers';
 import { insertSeedFaction } from '../convex/lib/factionFamilies';
 import schema from '../convex/schema';
-import aggregateSchema from '../node_modules/@convex-dev/aggregate/src/component/schema';
-import migrationsSchema from '../node_modules/@convex-dev/migrations/src/component/schema';
-import rateLimiterSchema from '../node_modules/@convex-dev/rate-limiter/src/component/schema';
 
 const modules = import.meta.glob([
   '../convex/**/*.{ts,js}',
@@ -23,25 +21,6 @@ const modules = import.meta.glob([
   '!../convex/**/*.stories.ts',
 ]);
 
-const aggregateModules = import.meta.glob([
-  '../node_modules/@convex-dev/aggregate/src/component/**/*.{ts,js}',
-  '!../node_modules/@convex-dev/aggregate/src/component/convex.config.ts',
-  '!../node_modules/@convex-dev/aggregate/src/component/**/*.helpers.ts',
-  '!../node_modules/@convex-dev/aggregate/src/component/**/*.test.ts',
-]);
-
-const migrationsModules = import.meta.glob([
-  '../node_modules/@convex-dev/migrations/src/component/**/*.{ts,js}',
-  '!../node_modules/@convex-dev/migrations/src/component/convex.config.ts',
-  '!../node_modules/@convex-dev/migrations/src/component/**/*.test.ts',
-]);
-
-const rateLimiterModules = import.meta.glob([
-  '../node_modules/@convex-dev/rate-limiter/src/component/**/*.{ts,js}',
-  '!../node_modules/@convex-dev/rate-limiter/src/component/convex.config.ts',
-  '!../node_modules/@convex-dev/rate-limiter/src/component/**/*.test.ts',
-]);
-
 const profileSession = getFunctionName(api.profiles.session);
 const factionPageSlug = getFunctionName(api.factions.pageSlug);
 const factionSlugTaken = getFunctionName(api.factions.slugTaken);
@@ -49,13 +28,7 @@ const factionSlugTaken = getFunctionName(api.factions.slugTaken);
 export default defineStorybookBackend({
   schema,
   modules,
-  components: (t) => {
-    for (const name of ['statistics', 'profileActivity', 'profileDiscovery', 'catalogueOrder', 'publicationQueue']) {
-      t.registerComponent(name, aggregateSchema, aggregateModules);
-    }
-    t.registerComponent('migrations', migrationsSchema, migrationsModules);
-    t.registerComponent('rateLimiter', rateLimiterSchema, rateLimiterModules);
-  },
+  components: registerApplicationComponents,
   /*
    * Every sign-in provider is configured, as they are in production, so the pages that offer them show them as available; the values never reach a provider, since no story signs in.
    * Steam needs no secret, only the site its return page lives on.
