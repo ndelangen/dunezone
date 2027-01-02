@@ -150,7 +150,9 @@ export function createBattle(services: Services) {
     return true;
   }
 
-  function check(play: Play, departing?: PlayerColor) {
+  function reconcile(play: Play, departing?: PlayerColor) {
+    /* Hide the old owner's numbers before releasing a pledge repaints the wheel. */
+    plan.seatChange(departing);
     const battle = play.battle;
     if (!battle || !acceptsReadiness(battle)) {
       return undefined;
@@ -163,7 +165,6 @@ export function createBattle(services: Services) {
     }
     if (changed) {
       rail.show(play);
-      plan.seatChange(departing);
     }
     return changed;
   }
@@ -200,7 +201,7 @@ export function createBattle(services: Services) {
       if (ticket !== clock || !inStage(play, battle, 'countdown')) {
         return;
       }
-      if (check(play)) {
+      if (reconcile(play)) {
         return;
       }
       if (time > 0) {
@@ -555,5 +556,5 @@ export function createBattle(services: Services) {
     }
   }
 
-  return { rail, start, check, toggleReady, press, rotate, drop, destroy };
+  return { rail, start, reconcile, toggleReady, press, rotate, drop, destroy };
 }

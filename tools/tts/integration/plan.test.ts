@@ -1,5 +1,5 @@
 /* Ported from test-plan.py: owner-only battle previews on the private wheels. */
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import type { BattleMode } from './battle';
@@ -149,6 +149,146 @@ test('a ready click cannot be reused after leaving and reclaiming', () => {
   expect(b.sides().left.ready).toBeFalsy();
   g.lockBattlePlan(g.Player.White, '-1', next);
   expect(b.sides().left.ready).toBeTruthy();
+});
+
+test('a late vacancy clears private counts even before anyone marks a battle', () => {
+  const t = start();
+  t.plan();
+  t.g.onPlayerChangeColor('Grey');
+  t.s.runTable();
+  expect(t.wheel.xml).toContain('>2/3<');
+  t.g.Player.White.seated = false;
+  t.s.runTable();
+  expect(t.wheel.xml).toBeFalsy();
+});
+
+test('a restored wheel gains Ready when its private zone loads after the click', () => {
+  const b = stage();
+  const { s, white } = b;
+  b.claim();
+  b.plan();
+  b.load(b.state());
+  white.zones = [];
+  s.press(white);
+  expect(readyButton(white)).toBeNull();
+  white.zones = [b.private];
+  const writes = vi.spyOn(white.UI, 'setXml');
+  s.runTable(2);
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(readyButton(white).getAttribute('visibility')).toBe('White');
+  expect(b.sides().left.ready).toBe(false);
+});
+
+test.each(['Grey', 'Blue'] as const)("a late move to %s clears only the departing player's wheel", (to) => {
+  const b = stage();
+  const { g, s, white, red } = b;
+  b.claim();
+  b.plan();
+  g.onObjectNumberTyped(red, 'Red', 4);
+  const old = readyButton(white).getAttribute('id');
+  g.onPlayerChangeColor(to);
+  g.lockBattlePlan(g.Player.White, '-1', old);
+  expect(b.sides().left.ready).toBe(false);
+  expect(readyButton(red)).not.toBeNull();
+  const key = readyButton(red).getAttribute('id');
+  s.runTable();
+  g.Player.White.seated = false;
+  s.runTable();
+  expect(white.xml).toBeFalsy();
+  expect(readyButton(red).getAttribute('id')).toBe(key);
+  g.Player.Red.lookAt = () => undefined;
+  g.lockBattlePlan(g.Player.Red, '-1', key);
+  expect(b.sides().right.ready).toBe(true);
+});
+
+test('a wheel click after a late seat swap replaces the old Ready button', () => {
+  const b = stage();
+  const { g, s, white } = b;
+  b.claim();
+  b.plan();
+  g.onPlayerChangeColor('White');
+  s.runTable();
+  expect(white.xml).toBeFalsy();
+  s.press(white);
+  const old = readyButton(white).getAttribute('id');
+  g.Player.White.steam_id = 'replacement';
+  g.lockBattlePlan(g.Player.White, '-1', old);
+  expect(b.sides().left.ready).toBe(false);
+  s.press(white);
+  const fresh = readyButton(white).getAttribute('id');
+  expect(fresh).not.toBe(old);
+  g.lockBattlePlan(g.Player.White, '-1', old);
+  expect(b.sides().left.ready).toBe(false);
+  g.lockBattlePlan(g.Player.White, '-1', fresh);
+  expect(b.sides().left.ready).toBe(true);
+});
+
+test('a returning player sees the plan and must click Ready again', () => {
+  const b = stage();
+  const { g, s, white } = b;
+  b.claim();
+  b.plan();
+  b.addCard();
+  const old = readyButton(white).getAttribute('id');
+  g.lockBattlePlan(g.Player.White, '-1', old);
+  const player = g.Player.White;
+  const writes = vi.spyOn(white.UI, 'setXml');
+  g.onPlayerDisconnect(player);
+  const guest = { ...player, color: 'Grey', seated: false };
+  g.Player.getSpectators = () => [guest];
+  g.onPlayerConnect(guest);
+  s.runTable();
+  expect(writes.mock.calls.some(([xml]) => !!xml)).toBe(false);
+  player.seated = false;
+  s.runTable();
+  player.seated = true;
+  s.runTable();
+  expect(writes.mock.calls.some(([xml]) => !!xml)).toBe(false);
+  g.Player.getSpectators = () => [];
+  white.zones = [];
+  const id = player.steam_id;
+  player.steam_id = undefined;
+  g.onPlayerChangeColor('White');
+  s.runTable();
+  expect(white.xml).toBeFalsy();
+  player.steam_id = id;
+  s.runTable();
+  expect(white.xml).toBeFalsy();
+  white.zones = [b.private];
+  s.runTable();
+  expect(white.xml).toContain('>2/3<');
+  expect(readyButton(white).getAttribute('id')).not.toBe(old);
+  expect(readyButton(white).getAttribute('visibility')).toBe('White');
+  b.expectPrivateCard();
+  g.lockBattlePlan(g.Player.White, '-1', old);
+  expect(b.sides().left.ready).toBe(false);
+  g.lockBattlePlan(g.Player.White, '-1', readyButton(white).getAttribute('id'));
+  expect(b.sides().left.ready).toBe(true);
+});
+
+test.each([
+  ['owner', 'replacement'],
+  ['0', '0'],
+])('a handoff from %s to %s keeps the plan hidden until a visit', (before, after) => {
+  const b = stage();
+  const { g, s, white } = b;
+  g.Player.White.steam_id = before;
+  b.claim();
+  b.plan();
+  g.onPlayerDisconnect(g.Player.White);
+  g.Player.White.seated = false;
+  s.runTable();
+  /* TTS can report the new occupant before updating the seat's Steam ID. */
+  g.onPlayerConnect({ ...g.Player.White, color: 'Grey', steam_id: after });
+  g.Player.White.seated = true;
+  s.runTable();
+  expect(white.xml).toBeFalsy();
+  g.Player.White.steam_id = after;
+  s.runTable();
+  expect(white.xml).toBeFalsy();
+  b.flip('plan');
+  expect(white.xml).toContain('>2/3<');
+  expect(readyButton(white).getAttribute('visibility')).toBe('White');
 });
 
 test('a seat handoff hides the wheel counts until the owner acts', () => {

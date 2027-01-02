@@ -7,6 +7,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('a reload forgets pending callbacks and leaves unrelated XML alone', () => {
+  const setXml = vi.fn<typeof UI.setXml>();
+  const xml = '<Panel id="other" data-id="predictionPad" />';
+  vi.stubGlobal('UI', { setXml, getXml: () => xml });
+  prompt.mount('<Panel id="setupOptions"/>');
+  setXml.mockClear();
+  prompt.reset();
+  expect(prompt.available()).toBe(true);
+  expect(setXml).not.toHaveBeenCalled();
+});
+
+test.each(['bidPayment', 'bidOptions_Red', 'bidJournal_White'])('a reload clears saved %s controls', (id) => {
+  const setXml = vi.fn<typeof UI.setXml>();
+  vi.stubGlobal('UI', { setXml, getXml: () => `<Panel id="${id}" />` });
+  prompt.reset();
+  expect(setXml).toHaveBeenCalledExactlyOnceWith('', []);
+});
+
 test('the progress bar and its parent share one XML mount without animating the fill', () => {
   const setXml = vi.fn<typeof UI.setXml>();
   vi.stubGlobal('UI', { setXml, show: vi.fn() });

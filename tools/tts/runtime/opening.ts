@@ -56,7 +56,7 @@ type Services = Preparation & {
   firstStorm: {
     again: (this: void, play: DuringSetup, color: PlayerColor) => void;
     place: (this: void, play: DuringSetup) => number;
-    start: (this: void, play: DuringSetup, piece: GObject, done: Task) => void;
+    start: (this: void, play: DuringSetup, piece: GObject, done: Task, resuming?: boolean) => void;
   };
   storm: { advance: AdvanceStorm };
   prediction: {
@@ -128,6 +128,7 @@ export function createOpening(services: Services) {
   const edition = 'dz:setup:medallion' + services.version;
   let medal: GObject | undefined;
   let busy = false;
+  let resumedStep: Step | undefined;
 
   function pose(play: Play) {
     const spot = stepOf(play.opening) && phase.setupSpot(play);
@@ -195,7 +196,7 @@ export function createOpening(services: Services) {
         placeStorm(play, color);
       }
     });
-    firstStorm.start(play, piece, () => {
+    const done = () => {
       if (stepOf(play.opening) !== step) {
         return;
       }
@@ -203,7 +204,8 @@ export function createOpening(services: Services) {
         medal = undefined;
       }
       finish(play);
-    });
+    };
+    firstStorm.start(play, piece, done, step === resumedStep);
   }
 
   function placeStorm(play: DuringSetup, color: PlayerColor) {
@@ -355,9 +357,10 @@ export function createOpening(services: Services) {
     }, 2);
   }
 
-  function start(play: Play) {
+  function start(play: Play, resuming?: boolean) {
     order(play, phase.order);
     const { opening } = play;
+    resumedStep = resuming ? stepOf(opening) : undefined;
     const wanted = opening && (stepOf(opening) || weather(play));
     medal = undefined;
     busy = false;

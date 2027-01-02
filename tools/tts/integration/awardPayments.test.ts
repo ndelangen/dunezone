@@ -155,15 +155,25 @@ test("other players cannot pay or cancel a winner's choice", () => {
   expectBalances(t, 9, 3, 23);
 });
 
-test('a replacement player must choose to pay again', () => {
+test.each(['disconnect', 'late roster update'])('the next player must reopen Pay after a %s', (event) => {
   t.sale('Red');
   t.bidClick('Pay', 'Red');
   const stale = t.payButton('Bank');
   expect(stale).toBeDefined();
-  t.g.Player.Red.seated = false;
-  t.g.onPlayerDisconnect(t.g.Player.Red);
-  t.g.Player.Red.seated = true;
-  t.g.onPlayerChangeColor('Red');
+  if (event === 'disconnect') {
+    t.g.Player.Red.seated = false;
+    t.g.onPlayerDisconnect(t.g.Player.Red);
+    t.g.Player.Red.seated = true;
+    t.g.onPlayerChangeColor('Red');
+  } else {
+    t.g.onPlayerChangeColor('Grey');
+    t.s.runTable();
+    t.g.Player.Red.seated = false;
+    t.g.onPlayerChangeColor('Red');
+    t.s.runTable();
+    t.g.Player.Red.seated = true;
+    expect(t.payButton('Bank')).toBeUndefined();
+  }
   t.decks.choose(t.play, 'Red', stale);
   t.s.flush();
   expectBalances(t);

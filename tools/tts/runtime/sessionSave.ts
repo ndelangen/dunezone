@@ -1,5 +1,6 @@
 import * as motion from './motion';
 import type { PlayOptions } from './playOptions';
+import * as prompt from './prompt';
 import type { SavedSetup, SetupState } from './sessionCatalogue';
 import type { createSessionDeal, DealPlay } from './sessionDeal';
 import type { EventPlay } from './sessionEvents';
@@ -81,7 +82,7 @@ export function createSessionSave(
   }
 
   function onLoad(saved: string) {
-    modules.prediction.reset();
+    prompt.reset();
     setup.options.reset();
     /*
      * Saved meshes regain native colliders.

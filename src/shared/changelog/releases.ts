@@ -93,6 +93,11 @@ export const RELEASES: Release[] = [
         area: 'Tools',
         text: 'In Tabletop Simulator, the private prediction prompt follows the faction’s seat when players reconnect, reload a save or swap seats.',
       },
+      {
+        kind: 'fixed',
+        area: 'Tools',
+        text: 'In Tabletop Simulator, storm dials now open for late arrivals. Rejoining a battle restores your wheel and lets you mark your plan ready again.',
+      },
     ],
   },
   {

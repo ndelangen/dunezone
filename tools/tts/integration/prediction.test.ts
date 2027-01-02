@@ -117,15 +117,6 @@ const privateZone = (owner: string) =>
 const visibility = (xml: string | undefined) =>
   parseXml(xml).documentElement.firstElementChild?.getAttribute('visibility');
 
-/* Roster changes can arrive well after the last callback, without another colour event. */
-function runTable(seconds = 1) {
-  s.game.Time = { delta_time: 1 / 60 };
-  for (let frame = 0; frame < seconds * 60; frame++) {
-    s.game.onUpdate();
-    s.flush(1);
-  }
-}
-
 test('a late roster after a reload opens the pending prompt just once', () => {
   deal(2, 5);
   const owner = seatPredictor();
@@ -135,12 +126,12 @@ test('a late roster after a reload opens the pending prompt just once', () => {
   /* The save can retain private XML even though the new script has no draft. */
   s.game.UI.getXml = () => s.ui.xml;
   s.load(s.save());
-  runTable();
+  s.runTable();
   expect(stormXml()).toBeFalsy();
   s.game.UI.show = vi.fn();
   const writes = vi.spyOn(s.game.UI, 'setXml');
   player.seated = true;
-  runTable(2);
+  s.runTable(2);
   expect(writes).toHaveBeenCalledTimes(1);
   expect(visibility(stormXml())).toBe(owner);
   expect(panel().getAttribute('active')).not.toBe('false');
@@ -148,7 +139,7 @@ test('a late roster after a reload opens the pending prompt just once', () => {
   expect(stormXml()).toContain('Turn 1');
   choose(owner, 'pick1', 'confirm');
   s.load(s.save());
-  runTable();
+  s.runTable();
   expect(stormXml()).toBeFalsy();
   expect(row().sealed).toBe(true);
 });
@@ -158,10 +149,10 @@ test('a late predictor gets the prompt after the table closes Options', () => {
   clickControl(s, 'dz:phase:info');
   setupPanel(s);
   const owner = seatPredictor();
-  runTable();
+  s.runTable();
   setupPanel(s);
   chooseSetupOption(s, 'cancel');
-  runTable();
+  s.runTable();
   expect(visibility(stormXml())).toBe(owner);
   expect(stormXml()).toContain('Choose a faction');
 });
@@ -173,18 +164,18 @@ test('only the current predictor gets the prompt when two factions share a step 
   const later = seats[opening.steps[1].seat - 1] as PlayerSeatColor;
   s.game.Player[owner].seated = true;
   s.game.Player[later].seated = false;
-  runTable();
+  s.runTable();
   expect(visibility(stormXml())).toBe(owner);
   choose(owner, 'pick1', 'confirm');
   s.flip(s.find('dz:setup:coin'));
   s.game.onPlayerChangeColor(later);
-  runTable();
+  s.runTable();
   expect(stormXml()).toBeFalsy();
   s.game.Player[later].seated = true;
-  runTable();
+  s.runTable();
   expect(visibility(stormXml())).toBe(later);
   choose(later, 'pick2', 'confirm');
-  runTable();
+  s.runTable();
   expect(stormXml()).toBeFalsy();
   expect(s.state().predictions.rows.filter((entry: Data) => entry.sealed)).toHaveLength(2);
 });
@@ -225,10 +216,10 @@ test('auto-reseating a spectator after the connect event restores the private pr
   };
   s.game.Player.getSpectators = () => [];
   s.game.onPlayerConnect(guest);
-  runTable();
+  s.runTable();
   expect(stormXml()).toBeFalsy();
   s.game.Player.getSpectators = () => [guest];
-  runTable();
+  s.runTable();
   expect(player.seated).toBe(true);
   expect(visibility(stormXml())).toBe(owner);
   expect(stormXml()).toContain('Choose a faction');
@@ -249,12 +240,12 @@ test('a late seat swap replaces the old draft even if the colour event came firs
   s.game.choosePrediction(player, '', old.confirm);
   expect(row().sealed).toBeFalsy();
   expect(stormXml()).toBeFalsy();
-  runTable();
+  s.runTable();
   expect(stormXml()).toContain('Choose a faction');
   choose(owner, 'pick2', 'plus');
   const interim = predictionButtons();
   player.steam_id = 'replacement';
-  runTable();
+  s.runTable();
   expect(visibility(stormXml())).toBe(owner);
   expect(stormXml()).toContain('Choose a faction');
   expect(stormXml()).toContain('Turn 1');
@@ -262,7 +253,24 @@ test('a late seat swap replaces the old draft even if the colour event came firs
   s.game.choosePrediction(player, '', interim.confirm);
   expect(row().sealed).toBeFalsy();
   player.seated = false;
-  runTable();
+  s.runTable();
+  expect(stormXml()).toBeFalsy();
+});
+
+test.each(['Grey', 'Blue'] as const)('a move to %s retires queued clicks before the roster catches up', (color) => {
+  deal(2, 5);
+  const owner = seatPredictor();
+  const player = s.game.Player[owner];
+  choose(owner, 'pick1', 'plus');
+  const previous = predictionButtons();
+  s.game.onPlayerChangeColor(color);
+  s.game.choosePrediction(player, '', previous.confirm);
+  expect(row().sealed).toBeFalsy();
+  s.runTable();
+  expect(predictionButtons().confirm).not.toBe(previous.confirm);
+  expect(stormXml()).toContain('Turn 2');
+  player.seated = false;
+  s.runTable();
   expect(stormXml()).toBeFalsy();
 });
 

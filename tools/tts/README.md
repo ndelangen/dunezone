@@ -295,7 +295,9 @@ gold phase icon to advance.
 At **Place the storm**, the two seated players whose crests are closest to the
 storm each get a private prompt. Use **−** and **+** to pick a number from **0 to 20**,
 then press **Confirm**. **Choose random number** submits a roll immediately.
-Anyone can right-click the gold phase icon and choose **Show storm prompts**
+If either seat changes hands, both players choose again. The prompts open
+automatically once two players are seated. Anyone can right-click the gold
+phase icon and choose **Show storm prompts**
 to reopen the prompts for those two players. To skip the choices, any seated
 player can rotate the gold phase icon (**E**) or choose **Place storm at random**
 from the same menu. A number already
@@ -520,6 +522,9 @@ that side before it's ready.
 #### Build your plan
 
 Your wheel stays in the lower right behind your shield. Click **Battle plan** to see it again after a reload.
+If you reconnect to the same seat during a battle, your wheel shows your plan
+again once the table recognises you. Click **Ready battleplan** again when
+you're ready. If you take over a seat, click the wheel to review the plan first.
 Drop up to four cards on the wheel. Weapons go on the left, then defenses, then other cards.
 Cards of the same kind stay in the order you played them. Drop leaders into the well.
 Each leader's strength stays visible on the right.

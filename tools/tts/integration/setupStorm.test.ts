@@ -1,6 +1,8 @@
 /* Ported from setup_storm.py: the weather and first storm controls, including saves from earlier releases. */
-import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
+import { parseXml } from './auction';
+import { answerStorm } from './battle';
 import type { Data, FakeObject } from './fakeTable';
 import { playState } from './fixtures';
 import { positionXyz, SETUP_COIN } from './setupFixtures';
@@ -94,6 +96,53 @@ test('a reload replaces the legacy relief and captions with one medallion', () =
     expect(control.data.Nickname).toContain('Deal 4 traitors');
     expect(control.menu['Flip to continue']).toBeDefined();
   }
+});
+
+function saveAtStorm() {
+  t.expectDeal();
+  t.g.Player.Red.seated = true;
+  const tile = find(SETUP_COIN);
+  const steps = t.opening().steps.length as number;
+  for (let i = 1; i < steps; i++) {
+    t.s.turn(tile, 15);
+  }
+  expect(t.s.ui.xml).toContain('stormPad_Red');
+  t.g.UI.getXml = () => t.s.ui.xml;
+  t.g.UI.show = vi.fn();
+  return t.s.save();
+}
+
+function expectActiveDials() {
+  const xml = parseXml(t.s.ui.xml);
+  for (const color of ['White', 'Red']) {
+    const pad = xml.getElementById('stormPad_' + color)!;
+    expect(pad.getAttribute('visibility')).toBe(color);
+    expect(pad.getAttribute('active')).not.toBe('false');
+  }
+  expect(t.g.UI.show).not.toHaveBeenCalled();
+}
+
+test('a reload with both players seated restores active storm dials', () => {
+  const saved = saveAtStorm();
+  t.s.ui.xml = '';
+  reloadWith(saved);
+  t.s.runTable();
+  expectActiveDials();
+  answerStorm(t.s);
+  expect(t.opening().spinning).toBe(true);
+});
+
+test('a reload clears saved dials until the second player returns', () => {
+  const saved = saveAtStorm();
+  t.g.Player.Red.seated = false;
+  reloadWith(saved);
+  t.s.runTable();
+  expect(t.s.ui.xml).toBeFalsy();
+  const writes = vi.spyOn(t.g.UI, 'setXml');
+  t.g.Player.Red.seated = true;
+  t.s.runTable(2);
+  expect(writes).toHaveBeenCalledTimes(1);
+  expectActiveDials();
 });
 
 test('missing storm controls keep the choices and finish one spin', () => {

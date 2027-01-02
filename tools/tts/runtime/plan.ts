@@ -30,6 +30,7 @@ type Row = {
   paused?: boolean;
   actor?: Occupant;
   author?: Occupant;
+  returning?: { battle: NonNullable<PlanPlay['battle']>; waitingForVacancy: boolean };
   lockId?: string;
   side?: Side;
   assets?: CustomAsset[];
@@ -276,30 +277,70 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     }
   }
 
-  function pause(row: Row) {
-    const { owner, wheel } = row;
-    const dial = play.wheels?.[owner];
-    if (dial && !dial.revealed) {
-      row.paused = true;
-      if (!row.public && wheel && !wheel.isDestroyed()) {
-        wheel.UI.setXml('');
+  /* The returning spectator can appear before TTS has cleared the old seat. */
+  function connection(player: Player, connected: boolean) {
+    for (const row of Object.values(rows)) {
+      if (row?.author && player.steam_id === row.author) {
+        const spectator = player.color === 'Grey';
+        row.returning =
+          connected && row.paused && play.battle && (spectator || player.color === row.owner)
+            ? { battle: play.battle, waitingForVacancy: spectator }
+            : undefined;
       }
     }
-    stop(row);
+  }
+
+  function pause(row: Row, occupant: Occupant) {
+    /* A seat can be empty, occupied anonymously, then identify the player. */
+    if (!occupant && row.returning) {
+      row.returning.waitingForVacancy = false;
+    } else if (occupant && occupant !== true && occupant !== row.author) {
+      row.author = undefined;
+      row.returning = undefined;
+    }
+    if (!row.paused && row.wheel && !row.wheel.isDestroyed()) {
+      row.paused = true;
+      render(row);
+    }
+  }
+
+  function checkSeat(row: Row, color?: PlayerColor) {
+    const { owner, wheel } = row;
+    const occupant = occupantOf(owner);
+    if (color === owner || row.author !== occupant) {
+      pause(row, occupant);
+    } else if (row.paused) {
+      resume(row);
+    } else if (color !== undefined && row.side && wheel && !wheel.isDestroyed()) {
+      /* A color change omits the previous seat. Retire queued clicks but keep both buttons usable. */
+      render(row);
+    } else if (!row.side && claim(row)) {
+      /* The wheel can regain its zone after a visit without another zone event. */
+      render(row);
+    }
+  }
+
+  function resume(row: Row) {
+    const { owner, wheel, returning } = row;
+    if (!returning || returning.waitingForVacancy || returning.battle !== play.battle) {
+      return;
+    }
+    /* A replacement can sit down before TTS updates the old account on the seat. */
+    const watching = Player.getSpectators?.().some((p) => p.color === 'Grey' && p.steam_id === row.author);
+    if (!watching && wheel && privateWheel(wheel, owner)) {
+      change(wheel, owner);
+    }
   }
 
   function seatChange(color?: PlayerColor) {
     for (const row of Object.values(rows)) {
-      if (row) {
-        const occupant = occupantOf(row.owner);
-        if (color === row.owner || row.author !== occupant || (row.actor && row.actor !== occupant)) {
-          pause(row);
-        }
+      if (row?.author && !row.public) {
+        checkSeat(row, color);
       }
     }
   }
 
-  // Only an owner's gesture can resume the dial. A zone event can refresh the Ready button.
+  /* A visit or a verified return supplies the owner. A zone event can only refresh Ready. */
   function change(wheel: GObject, color?: string) {
     const owner = wheelTag(wheel.getGMNotes() ?? '')?.owner;
     if (!owner || play.queue) {
@@ -319,6 +360,7 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
       const changed = row.actor !== actor || row.wheel !== wheel;
       row.actor = actor;
       row.author = actor;
+      row.returning = undefined;
       row.wheel = wheel;
       if (row.paused || changed) {
         row.paused = undefined;
@@ -331,33 +373,26 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     }
   }
 
+  function usable(wheel: GObject, owner: PlayerColor) {
+    return !wheel.isDestroyed() && wheelTag(wheel.getGMNotes() ?? '')?.owner === owner && !busy(wheel);
+  }
+
   function press(wheel: GObject, color?: PlayerColor) {
-    if (
-      !color ||
-      play.battle?.stage !== 'preparing' ||
-      wheel.isDestroyed() ||
-      wheelTag(wheel.getGMNotes() ?? '')?.owner !== color ||
-      busy(wheel)
-    ) {
+    if (!color || play.battle?.stage !== 'preparing' || !usable(wheel, color)) {
       return undefined;
     }
     const row = rowFor(color);
     if (row.wheel && row.wheel !== wheel) {
       return undefined;
     }
-    if (row.paused) {
-      change(wheel, color);
-      return undefined;
-    }
-    if (!row.actor) {
-      change(wheel, color);
-    }
-    return row.side && row.side === claim(row);
+    change(wheel, color);
+    return row.side !== undefined && row.side === claim(row);
   }
 
+  /* A delayed Ready click must never count as a visit by a replacement. */
   function lockTarget(owner: PlayerColor, id?: string) {
     const row = rows[owner];
-    if (id && row?.lockId === id && row.side && row.wheel && press(row.wheel, owner)) {
+    if (id && row?.lockId === id && row.side && row.wheel && usable(row.wheel, owner) && row.side === claim(row)) {
       return row.wheel;
     }
     return undefined;
@@ -373,7 +408,7 @@ export function createPlan({ seats, table: { covers }, pieces, seating, forces }
     start,
     paint,
     hide,
-    hideAll,
+    connection,
     seatChange,
     change,
     press,

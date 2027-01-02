@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { modal } from '../runtime/modal';
+import * as prompt from '../runtime/prompt';
 import { byText, createStormTable } from './stormPrompt';
 import type { StormTable } from './stormPrompt';
 
@@ -155,6 +156,47 @@ test('the prediction waits for its art and fades after the last edit', () => {
   expect(t.panelXml).toBe('');
   expect(Object.keys(t.uiAssets as object)).toHaveLength(0);
   expect(t.shown).toEqual(['predictionPad']);
+});
+
+test('late storm dials wait for Options to close', () => {
+  prompt.mount('<Panel id="setupOptions"/>');
+  t.start();
+  t.s.runTable();
+  expect(Object.keys(panels())).toEqual(['setupOptions']);
+  prompt.clear();
+  t.s.runTable();
+  t.expectVisibleTo('White', 'Red');
+});
+
+test('a late second seat opens both storm dials once without a show callback', () => {
+  for (const color of ['Red', 'Orange', 'Blue']) {
+    t.g.Player[color].seated = false;
+  }
+  t.start();
+  t.g.onPlayerConnect(t.g.Player.Red);
+  t.s.runTable();
+  expect(t.panelXml).toBe('');
+  expect(t.descriptions).toHaveLength(1);
+  const mounts = t.mounts;
+  t.g.Player.Red.seated = true;
+  t.s.runTable(2);
+  t.expectVisibleTo('White', 'Red');
+  expect(t.mounts).toBe(mounts + 1);
+  expect(t.shown).toEqual([]);
+  for (const pad of t.panels()) {
+    expect(pad.getAttribute('active')).not.toBe('false');
+  }
+
+  t.choose('White', 4);
+  t.adjust('Red', 6);
+  ui().setXml('');
+  t.reopen('Red');
+  t.s.flush(2);
+  t.expectVisibleTo('Red');
+  expect(t.pad('Red').getAttribute('active')).not.toBe('false');
+  expect(t.draft('Red')).toBe(6);
+  click('Red', 'confirm');
+  expect(t.distances).toEqual([10]);
 });
 
 test('the first confirmation keeps the other storm panel live', () => {
