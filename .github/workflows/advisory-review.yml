@@ -25,96 +25,30 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      # The trees, zizmor and Lychee need no packages, so a failed install stops only the import and CSS reviews.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - name: Compare the proposed merge with its first parent
         id: trees
-        run: |
-          mkdir -p "$RUNNER_TEMP/reviews"/{base,proposed}
-          for tree in base proposed; do
-            ref=HEAD
-            if [[ "$tree" == base ]]; then ref=HEAD^1; fi
-            # A deleted link target can break an unchanged document anywhere in the tree.
-            git archive "$ref" | tar -xf - -C "$RUNNER_TEMP/reviews/$tree"
-          done
+        run: bun --no-install scripts/advisory-review.ts trees
+      # A scanner that fails leaves the others to run.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
       - name: Review GitHub workflows and local actions with zizmor
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r .github/requirements/zizmor.txt
-          cd "$RUNNER_TEMP/reviews"
-          for tree in base proposed; do
-            (cd "$tree" && zizmor --offline --strict-collection --no-config --format json-v1 --no-exit-codes .github) |
-              jq '[.[] | select(.ignored == false) | . as $audit |
-                .locations[] | select(.symbolic.kind == "Primary") |
-                {file: .symbolic.key.Local.given_path, feature: .concrete.feature,
-                 path: [.symbolic.route.route[]? | .Key // empty],
-                 line: (.concrete.location.start_point.row + 1), message: ($audit.ident + "  " + .symbolic.annotation)}]
-              ' > "$tree.zizmor.json"
-          done
-          jq -sr -L "$GITHUB_WORKSPACE/.github" 'include "advisory-findings"; summary("zizmor")' \
-            base.zizmor.json proposed.zizmor.json >> "$GITHUB_STEP_SUMMARY"
-      # A failed workflow scan still leaves the two source trees available for import review.
+          bun --no-install scripts/advisory-review.ts zizmor
       - uses: ./.github/actions/setup
         id: dependencies
         if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
       - name: Review runtime imports with dependency-cruiser
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: |
-          export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH"
-          cd "$RUNNER_TEMP/reviews"
-          cat > rules.json <<'RULES'
-          {
-            "forbidden": [
-              {"name":"cycle","severity":"warn","from":{},"to":{"circular":true}},
-              {"name":"kit-to-db","severity":"warn","from":{"path":"^src/app/ui/"},"to":{"path":"^src/app/db/","reachable":true}},
-              {"name":"server-or-shared-to-app","severity":"warn","from":{"path":"^(src/shared|workers|convex)/"},"to":{"path":"^src/app/","reachable":true}}
-            ],
-            "options": {
-              "tsConfig":{"fileName":"tsconfig.json"},
-              "includeOnly":"^(src|workers|convex)/",
-              "exclude":"(\\.(test|spec|stories|stories\\.fixture)\\.|/_generated/|/routeTree\\.gen\\.|\\.d\\.ts$)"
-            }
-          }
-          RULES
-          for tree in base proposed; do
-            (cd "$tree" && depcruise -c ../rules.json -T json src convex workers) > "$tree.json"
-          done
-          # Removing an import can make the scanner show a different route that already
-          # existed. Report a route only when at least one of its imports is new.
-          jq -sr '
-            (reduce .[0].modules[] as $m ({};
-              .[$m.source] = INDEX($m.dependencies[] | select(.couldNotResolve == false); .resolved))) as $graph |
-            [.[1].summary.violations[] |
-              [.from, (.cycle // .via // [])[].name] as $nodes |
-              (if $nodes | length > 1 then $nodes else [.from, .to] end) as $path |
-              select(any(range(1; $path | length); . as $i | $graph[$path[$i - 1]][$path[$i]] == null)) |
-              {rule: .rule.name, path: $path}] |
-            "## dependency-cruiser", "", "New import paths · \(length)", (if length > 25 then "Showing the first 25." else empty end), "",
-            (if length > 0 then "<pre>",
-              (.[:25][] | .rule + "  " + (.path | join(" -> "))
-               | gsub("[[:cntrl:]]"; " ") | .[:1200] | @html),
-              "</pre>" else empty end)
-          ' base.json proposed.json >> "$GITHUB_STEP_SUMMARY"
+        run: bun scripts/advisory-review.ts imports
       - name: Review authored CSS with Stylelint
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: |
-          export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH"
-          cd "$RUNNER_TEMP/reviews"
-          for tree in base proposed; do
-            # Exit 2 means findings. Keep parser diagnostics separate from the JSON report.
-            stylelint "$tree/src/**/*.css" "!$tree/src/**/*.generated.css" \
-              --config "$GITHUB_WORKSPACE/.github/stylelint.json" --formatter json \
-              --output-file "$tree.stylelint.json" 2> "$tree.stylelint.log" || {
-                if [[ $? != 2 ]]; then cat "$tree.stylelint.log" >&2; exit 1; fi
-              }
-            jq -e --arg root "$(pwd -P)/$tree/" '
-              if any(.[]; .invalidOptionWarnings | length > 0) then error("Invalid Stylelint options") else . end |
-              [.[] | (.source | ltrimstr($root)) as $file | .warnings[] |
-                {file: $file, line, message: .text}]
-            ' "$tree.stylelint.json" > "$tree.css.json"
-          done
-          jq -sr -L "$GITHUB_WORKSPACE/.github" 'include "advisory-findings"; summary("Stylelint")' \
-            base.css.json proposed.css.json >> "$GITHUB_STEP_SUMMARY"
+        run: bun scripts/advisory-review.ts css
       - name: Check local Markdown links and headings offline with Lychee
         if: ${{ !cancelled() && steps.trees.outcome == 'success' }}
         run: |
@@ -123,18 +57,5 @@ jobs:
             https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/lychee-x86_64-unknown-linux-gnu.tar.gz
           echo '740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f  lychee.tar.gz' | sha256sum -c -
           tar -xzf lychee.tar.gz --strip-components=1 lychee-x86_64-unknown-linux-gnu/lychee
-          for tree in base proposed; do
-            # Exit 2 means broken links. Site routes such as /admin are not repository files.
-            ./lychee --config /dev/null --offline --no-progress --format json --include-fragments=anchor-only \
-              --hidden --no-ignore --extensions md "$tree" > "$tree.lychee.json" || [[ $? == 2 ]] || exit 1
-            jq -e --arg tree "$tree/" --arg root "file://$(pwd -P)/$tree/" '
-              [.error_map | to_entries[] | (.key | ltrimstr($tree)) as $file |
-                .value[] | select(.url | startswith($root)) |
-                {file: $file, line: .span.line, message: ((.url | ltrimstr($root)) + "  " + .status.text)}]
-            ' "$tree.lychee.json" > "$tree.links.json"
-          done
-          jq -sr -L "$GITHUB_WORKSPACE/.github" 'include "advisory-findings"; summary("Lychee")' \
-            base.links.json proposed.links.json >> "$GITHUB_STEP_SUMMARY"
-      - name: Test the advisory summary
-        if: ${{ !cancelled() }}
-        run: jq -ne -L .github -f .github/advisory-findings.test.jq
+          cd "$GITHUB_WORKSPACE"
+          bun --no-install scripts/advisory-review.ts links

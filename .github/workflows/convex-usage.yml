@@ -31,18 +31,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Prepare report and previous successful baseline
+      - name: Fetch the previous successful baseline
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          mkdir -p usage previous
-          previous="$(gh api "repos/$REPO/actions/artifacts?name=convex-usage-report&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .id // empty')"
-          if [ -n "$previous" ]; then
-            gh api "repos/$REPO/actions/artifacts/$previous/zip" > "${RUNNER_TEMP}/convex-usage-previous.zip"
-            unzip -q "${RUNNER_TEMP}/convex-usage-previous.zip" -d previous
-            test -f previous/report.json
-          fi
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/previous-report.ts convex-usage
       - name: Read production counters and bounded function sample
         run: bun run scripts/convex-usage.ts --capture production
         env:
@@ -60,18 +52,8 @@ jobs:
       - name: Notify only on a new threshold crossing
         if: steps.report.outputs.alert == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh label create convex-usage --repo "$REPO" --description "Convex usage crossed a reference threshold or collection failed" --color B60205 --force
-          printf '\nRun: %s\n' "$RUN_URL" >> usage/report.md
-          number="$(gh issue list --repo "$REPO" --label convex-usage --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$REPO" --body-file usage/report.md
-          else
-            gh issue create --repo "$REPO" --title "Convex usage needs attention" --label convex-usage --label needs-triage --body-file usage/report.md
-          fi
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/failure-issue.ts open convex-usage
       # Store alert state only after a notification succeeds, so a failed delivery is retried tomorrow.
       - name: Save report and next baseline
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,24 +64,18 @@ jobs:
           if-no-files-found: error
       - name: Close a recovered collection failure
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          number="$(gh issue list --repo "$REPO" --label convex-usage-collection --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -n "$number" ]; then
-            gh issue close "$number" --repo "$REPO" --comment "Usage collection and report delivery recovered: $RUN_URL"
-          fi
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/failure-issue.ts close convex-usage-collection
       - name: Report a collection or notification failure once
+        id: failure_issue
         if: failure()
         env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/failure-issue.ts open convex-usage-collection
+      # The alert must survive an outage that keeps the script from starting.
+      - name: Open a plain issue when the script cannot
+        if: failure() && steps.failure_issue.outcome == 'failure'
+        env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh label create convex-usage-collection --repo "$REPO" --description "Convex usage collection or notification is failing" --color B60205 --force
-          number="$(gh issue list --repo "$REPO" --label convex-usage-collection --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -z "$number" ]; then
-            printf 'Convex usage collection or notification failed. No new baseline was saved. Inspect the failing step and retry the run: %s\n' "$RUN_URL" > "${RUNNER_TEMP}/convex-usage-failure.md"
-            gh issue create --repo "$REPO" --title "Convex usage collection failed" --label convex-usage-collection --label needs-triage --body-file "${RUNNER_TEMP}/convex-usage-failure.md"
-          fi
+        run: gh issue create --repo "$GITHUB_REPOSITORY" --title "Convex usage collection failed" --label needs-triage --body "$RUN_URL"
