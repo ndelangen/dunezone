@@ -88,6 +88,11 @@ export const RELEASES: Release[] = [
         area: 'Tools',
         text: 'In Tabletop Simulator, the white cog beside the spice bank opens Options, now framed in brass like the other panels.',
       },
+      {
+        kind: 'fixed',
+        area: 'Tools',
+        text: 'In Tabletop Simulator, the private prediction prompt follows the faction’s seat when players reconnect, reload a save or swap seats.',
+      },
     ],
   },
   {

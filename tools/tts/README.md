@@ -309,10 +309,14 @@ Alliance stands and payment areas appear in front.
 Turn 1 skips the regular Storm phase. Homebrew steps scheduled before Storm still run.
 
 During a prediction step, the named player picks a faction and adjusts the
-turn with **−** and **+** in private. Anyone can choose **Show prediction**
-on the gold phase icon to reopen that player's prompt. **Lock prediction**
-puts the card face down behind the player's shield. Flip the gold phase icon
-to continue. Turn it to skip the step.
+turn with **−** and **+** in private. **Lock prediction** puts the card face
+down behind the player's shield. Flip the gold phase icon to continue.
+Turn it to skip the step.
+
+If you reconnect, reload the table or take over the faction's seat before
+the prediction is locked, the prompt opens again with a fresh choice.
+Anyone can also choose **Show prediction** on the gold phase icon to
+reopen the prompt for that seat. Locked predictions stay locked.
 
 To check your prediction privately, hover over the card and press **Q** or **E**.
 Once the card is out in the open, anyone can flip it to reveal the prediction.

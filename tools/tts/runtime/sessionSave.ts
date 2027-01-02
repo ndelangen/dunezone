@@ -81,6 +81,7 @@ export function createSessionSave(
   }
 
   function onLoad(saved: string) {
+    modules.prediction.reset();
     setup.options.reset();
     /*
      * Saved meshes regain native colliders.

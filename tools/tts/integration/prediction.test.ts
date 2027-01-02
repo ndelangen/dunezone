@@ -1,12 +1,14 @@
 /* Ported from test-prediction.py: private predictions and physical reveals. */
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
 import { parseXml } from './auction';
 import { finishSetup } from './battle';
+import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
 import { tableObject } from './fixtures';
 import { createTestSession, responses, staticUrl } from './session';
 import type { TestSession } from './session';
+import { chooseSetupOption, setupPanel } from './setupOptions';
 
 let s: TestSession;
 
@@ -114,6 +116,155 @@ const privateZone = (owner: string) =>
   s.objects().find((o) => o.getGMNotes() === 'dz:private' && o.data.FogColor === owner)!;
 const visibility = (xml: string | undefined) =>
   parseXml(xml).documentElement.firstElementChild?.getAttribute('visibility');
+
+/* Roster changes can arrive well after the last callback, without another colour event. */
+function runTable(seconds = 1) {
+  s.game.Time = { delta_time: 1 / 60 };
+  for (let frame = 0; frame < seconds * 60; frame++) {
+    s.game.onUpdate();
+    s.flush(1);
+  }
+}
+
+test('a late roster after a reload opens the pending prompt just once', () => {
+  deal(2, 5);
+  const owner = seatPredictor();
+  choose(owner, 'pick2', 'plus');
+  const player = s.game.Player[owner];
+  player.seated = false;
+  /* The save can retain private XML even though the new script has no draft. */
+  s.game.UI.getXml = () => s.ui.xml;
+  s.load(s.save());
+  runTable();
+  expect(stormXml()).toBeFalsy();
+  s.game.UI.show = vi.fn();
+  const writes = vi.spyOn(s.game.UI, 'setXml');
+  player.seated = true;
+  runTable(2);
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(visibility(stormXml())).toBe(owner);
+  expect(panel().getAttribute('active')).not.toBe('false');
+  expect(stormXml()).toContain('Choose a faction');
+  expect(stormXml()).toContain('Turn 1');
+  choose(owner, 'pick1', 'confirm');
+  s.load(s.save());
+  runTable();
+  expect(stormXml()).toBeFalsy();
+  expect(row().sealed).toBe(true);
+});
+
+test('a late predictor gets the prompt after the table closes Options', () => {
+  deal(2, 5);
+  clickControl(s, 'dz:phase:info');
+  setupPanel(s);
+  const owner = seatPredictor();
+  runTable();
+  setupPanel(s);
+  chooseSetupOption(s, 'cancel');
+  runTable();
+  expect(visibility(stormXml())).toBe(owner);
+  expect(stormXml()).toContain('Choose a faction');
+});
+
+test('only the current predictor gets the prompt when two factions share a step name', () => {
+  deal(2, 5, true);
+  const { opening, seats } = s.state();
+  const owner = seats[opening.steps[0].seat - 1] as PlayerSeatColor;
+  const later = seats[opening.steps[1].seat - 1] as PlayerSeatColor;
+  s.game.Player[owner].seated = true;
+  s.game.Player[later].seated = false;
+  runTable();
+  expect(visibility(stormXml())).toBe(owner);
+  choose(owner, 'pick1', 'confirm');
+  s.flip(s.find('dz:setup:coin'));
+  s.game.onPlayerChangeColor(later);
+  runTable();
+  expect(stormXml()).toBeFalsy();
+  s.game.Player[later].seated = true;
+  runTable();
+  expect(visibility(stormXml())).toBe(later);
+  choose(later, 'pick2', 'confirm');
+  runTable();
+  expect(stormXml()).toBeFalsy();
+  expect(s.state().predictions.rows.filter((entry: Data) => entry.sealed)).toHaveLength(2);
+});
+
+test('two anonymous players who trade seats cannot share a draft', () => {
+  deal(2, 5);
+  const owner = seatPredictor();
+  const player = s.game.Player[owner];
+  player.steam_id = '0';
+  s.game.onPlayerChangeColor(owner);
+  s.flush();
+  choose(owner, 'pick1');
+  const old = predictionButtons();
+  s.game.onPlayerChangeColor(owner);
+  s.game.choosePrediction(player, '', old.confirm);
+  expect(stormXml()).toBeFalsy();
+  s.flush();
+  expect(predictionButtons()).not.toEqual(old);
+  expect(stormXml()).toContain('Choose a faction');
+});
+
+test('auto-reseating a spectator after the connect event restores the private prompt', () => {
+  deal(2, 5);
+  const owner = seatPredictor();
+  const player = s.game.Player[owner];
+  choose(owner, 'pick2');
+  const old = predictionButtons();
+  s.game.onPlayerDisconnect(player);
+  player.seated = false;
+  const guest = {
+    ...player,
+    color: 'Grey' as const,
+    changeColor: (color: PlayerColor) => {
+      expect(color).toBe(owner);
+      player.seated = true;
+      return true;
+    },
+  };
+  s.game.Player.getSpectators = () => [];
+  s.game.onPlayerConnect(guest);
+  runTable();
+  expect(stormXml()).toBeFalsy();
+  s.game.Player.getSpectators = () => [guest];
+  runTable();
+  expect(player.seated).toBe(true);
+  expect(visibility(stormXml())).toBe(owner);
+  expect(stormXml()).toContain('Choose a faction');
+  choose(owner, 'pick1');
+  s.game.choosePrediction(player, '', old.confirm);
+  expect(row().sealed).toBeFalsy();
+  choose(owner, 'confirm');
+  expect(row().choice).toBe(1);
+});
+
+test('a late seat swap replaces the old draft even if the colour event came first', () => {
+  deal(2, 5);
+  const owner = seatPredictor();
+  const player = s.game.Player[owner];
+  choose(owner, 'pick2', 'plus');
+  const old = predictionButtons();
+  s.game.onPlayerChangeColor(owner);
+  s.game.choosePrediction(player, '', old.confirm);
+  expect(row().sealed).toBeFalsy();
+  expect(stormXml()).toBeFalsy();
+  runTable();
+  expect(stormXml()).toContain('Choose a faction');
+  choose(owner, 'pick2', 'plus');
+  const interim = predictionButtons();
+  player.steam_id = 'replacement';
+  runTable();
+  expect(visibility(stormXml())).toBe(owner);
+  expect(stormXml()).toContain('Choose a faction');
+  expect(stormXml()).toContain('Turn 1');
+  choose(owner, 'pick1');
+  s.game.choosePrediction(player, '', interim.confirm);
+  expect(row().sealed).toBeFalsy();
+  player.seated = false;
+  runTable();
+  expect(stormXml()).toBeFalsy();
+});
 
 test('only the predictor can lock a choice', () => {
   deal(2, 5);
@@ -254,7 +405,11 @@ test('a private peek and a public reveal survive a reload', () => {
   deal(2, 5);
   const owner = seatPredictor();
   choose(owner, 'pick1', 'plus');
+  /* The seated client may miss the host's UI.show call while loading. */
+  s.game.UI.show = vi.fn();
   reopen();
+  expect(visibility(stormXml())).toBe(owner);
+  expect(panel().getAttribute('active')).not.toBe('false');
   expect(stormXml()).toContain('Choose a faction');
   const before = s.messages.public.length;
   choose(owner, 'pick1', ...Array<string>(11).fill('plus'), 'confirm');
