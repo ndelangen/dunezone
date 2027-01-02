@@ -8,7 +8,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import type { AuthProvider } from '../../../convex/lib/accountMethods';
-import { useLiveQuery } from './core/live';
+import { useFallbackQuery } from './core/live';
 import { startSteamSignIn } from './steamSignIn';
 
 export const authProviderNames = { google: 'Google', discord: 'Discord', steam: 'Steam' } satisfies Record<
@@ -27,8 +27,9 @@ export function useProviderSignIn() {
     provider === 'steam' ? startSteamSignIn(redirectTo) : await signIn(provider, { redirectTo });
 }
 
-export function useSignInProviders() {
-  return useLiveQuery(api.accounts.providers, {});
+/** The sign-in methods on offer, read only while `needed`: a local login form replaces the provider buttons and has no use for them. */
+export function useSignInProviders(needed: boolean) {
+  return useFallbackQuery(api.accounts.providers, {}, needed);
 }
 /** The methods connected to the reader's account, `null` when signed out, or `undefined` while loading. */
 export function useConnectedSignInMethods() {

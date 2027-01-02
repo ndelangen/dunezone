@@ -76,6 +76,10 @@ code, and local verification before execution. Follow
 migrations whose scope the user has already requested and confirmed; it does not authorize
 additional administrative writes.
 
+The owner's computer is logged out of Convex since 2 January 2027 (#2099), and the production deploy key
+is readable only by workflows on `main`. Never run `convex login`, and never ask for a production key:
+local development needs neither (`docs/README.md`).
+
 This is an agent instruction, not a credential boundary. Do not claim production writes are
 technically blocked while the agent can access production administrative credentials or the
 developer's privileged Convex session. Changes to those credentials or access require a separate,

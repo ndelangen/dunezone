@@ -80,6 +80,7 @@ export async function listOrderedRulesetFactions(ctx: QueryCtx, rulesetId: Id<'r
         name: faction.data.name,
         emblem: faction.data.emblem,
         background: faction.data.background,
+        token: faction.images.faction,
         updated_at: faction.updated_at,
       })),
     /* Never past the limit, which `addFaction` holds rulesets to, so Load more cannot stall on the same page. */

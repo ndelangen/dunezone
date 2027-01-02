@@ -149,7 +149,7 @@ function GroupDetailPage({ page }: { page: GroupDetailPageData }) {
    * Undefined while the viewer or their invitations are on their way, so the toolbar offers nothing the answer may take back.
    */
   const viewerInvitation = invitationFor(page, membershipStatus, viewerInvitationRead);
-  const factions = page.factions;
+  const { factions, factionTokens } = page;
   const rulesets = page.rulesets;
   const roster = page.roster;
 
@@ -342,7 +342,7 @@ function GroupDetailPage({ page }: { page: GroupDetailPageData }) {
                 ) : undefined
               }
             >
-              <FactionList factions={factions} />
+              <FactionList factions={factions} tokens={factionTokens} />
             </Section>
             <Section
               icon={<BookOpen size={18} aria-hidden />}
@@ -795,19 +795,13 @@ function PendingRequestsPanel({
   );
 }
 
-function FactionList({ factions }: { factions: FactionEntry[] }) {
+function FactionList({ factions, tokens }: { factions: FactionEntry[]; tokens: GroupDetailPageData['factionTokens'] }) {
   return factions.length === 0 ? (
     <EmptyNote>No factions in this group yet.</EmptyNote>
   ) : (
     <Stack gap="xs" align="flex-start">
       {factions.map((faction) => (
-        <FactionLink
-          key={faction._id}
-          slug={faction.slug}
-          name={faction.data.name}
-          emblem={faction.data.emblem}
-          background={faction.data.background}
-        />
+        <FactionLink key={faction._id} slug={faction.slug} name={faction.data.name} image={tokens[faction._id]} />
       ))}
     </Stack>
   );

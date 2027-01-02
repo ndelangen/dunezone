@@ -1,5 +1,4 @@
 import { Group, Stack } from '@mantine/core';
-import { GENERIC, EMBLEM } from '@shared/assetIds';
 import type { CardFrontStyle } from '@shared/assets/cardFrontPresets';
 import type { NexusCardAsset } from '@shared/assets/schema';
 import { EmptyNote } from '@ui/content/EmptyNote';
@@ -69,6 +68,8 @@ export type NexusLinkedFaction = Readonly<{
   /** The Faction's own id and address, which differ from the draft's link while that still names one variant. */
   id: string;
   slug: string;
+  /** The published token of the variant that stands for it. */
+  token?: string;
   /** How many live variants the Faction has. */
   variantCount: number;
 }>;
@@ -95,7 +96,6 @@ function FactionFields({
   const [changing, setChanging] = useState(false);
   /* A card with no faction yet has only the choice to make, so its list is open. */
   const choosing = !draft.factionLink || changing;
-  const factionEmblem = EMBLEM.or(GENERIC).safeParse(draft.factionSymbol.image);
   return (
     <Stack gap="md">
       <ControlBlock
@@ -115,13 +115,12 @@ function FactionFields({
           ) : undefined
         }
         input={
-          draft.factionLink && factionEmblem.success ? (
+          draft.factionLink ? (
             <Group gap="sm">
               <FactionLink
                 slug={linkedFaction?.slug ?? draft.factionLink.slug}
                 name={draft.faction}
-                emblem={factionEmblem.data}
-                background={draft.factionSymbol.background}
+                image={linkedFaction?.token}
               />
               {linkedFaction ? <FactionVariantCount count={linkedFaction.variantCount} /> : null}
             </Group>

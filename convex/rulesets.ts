@@ -322,7 +322,9 @@ const orderedFactionValidator = v.object({
   _id: v.id('factions'),
   slug: v.string(),
   name: v.string(),
-  /** Enough to draw the faction's token beside its name. */
+  /** The address of the faction's published token. */
+  token: v.string(),
+  /** Enough to draw the faction's token live. */
   emblem: catalogueFactionDataValidator.fields.emblem,
   background: catalogueFactionDataValidator.fields.background,
   /** When the faction last changed, the cache token of its published token. */

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { SPICE_EXTRAS_LIMIT } from '../rulesets/assetSlots';
 import { playDiscordMenuSchema } from './discord';

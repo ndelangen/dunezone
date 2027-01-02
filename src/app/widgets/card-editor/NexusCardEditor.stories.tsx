@@ -1,5 +1,6 @@
 import { TextInput } from '@mantine/core';
 import preview from '@sb/preview';
+import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { GF9_NEXUS_CARDS } from '@shared/assets/gf9Nexus';
 import { WorkbenchLayout } from '@ui/layout/WorkbenchLayout';
 import type { ComponentProps } from 'react';
@@ -53,6 +54,8 @@ const inWorkbench = {
   ),
 };
 
+const LINKED_TOKEN = publishedHref('faction-token', '000000000000000000010007factions');
+
 /* A saved card's link: the Faction's id and its own address. */
 const LINKED = { ...GF9_NEXUS_CARDS[0]!, factionLink: { id: 'house-atreides', slug: 'house-atreides' } };
 
@@ -62,7 +65,7 @@ export const Faction = meta.story({
   args: {
     chapter: 'faction' as const,
     draft: LINKED,
-    linkedFaction: { ...LINKED.factionLink, variantCount: 3 },
+    linkedFaction: { ...LINKED.factionLink, token: LINKED_TOKEN, variantCount: 3 },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

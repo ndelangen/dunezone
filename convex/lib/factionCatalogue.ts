@@ -97,6 +97,18 @@ export function factionCardImages(
   return images;
 }
 
+/**
+ * The address of a faction's published token, for a surface that draws only that.
+ * It carries the capture's cache token from the faction's card, so it changes when a new token is published, not when the faction is saved.
+ */
+export async function factionTokenHref(ctx: QueryCtx, factionId: Id<'factions'>) {
+  const card = await ctx.db
+    .query('faction_cards')
+    .withIndex('by_faction', (q) => q.eq('faction_id', factionId))
+    .unique();
+  return publishedHref('faction-token', factionId, card?.picture_tokens?.faction);
+}
+
 /*
  * The version of `toCatalogueFaction`'s `data` that `faction_cards` stores.
  * Its picture tokens are kept apart and turned into addresses on read, so the address scheme and the pictures a card draws can change without a card rewrite.

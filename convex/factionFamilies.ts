@@ -11,6 +11,7 @@ import { ALL_PARTITION } from './lib/catalogueOrder';
 import { paginateCatalogueEntries } from './lib/cataloguePickerOptions';
 import { liveGroupOrNull, requireFactionFamily } from './lib/collaborativeAccess';
 import { familyAt } from './lib/factionAddresses';
+import { factionTokenHref } from './lib/factionCatalogue';
 import { factionSharedValidator } from './lib/factionData';
 import { loadEmptyFactionsOf, makeDefaultVariant, VARIANT_LISTING_LIMIT, variantsOf } from './lib/factionFamilies';
 import { nexusLinkTarget } from './lib/nexusFaction';
@@ -237,6 +238,8 @@ export const nexusLink = publicQuery({
     v.object({
       id: v.id('faction_families'),
       slug: v.string(),
+      /** The published token of the Faction's default variant, or of the variant an older link names. */
+      token: v.string(),
       variantCount: v.number(),
     })
   ),
@@ -255,6 +258,7 @@ export const nexusLink = publicQuery({
     return {
       id: family._id,
       slug: family.slug,
+      token: await factionTokenHref(ctx, target.variant._id),
       variantCount: entry?.variant_count ?? 1,
     };
   },

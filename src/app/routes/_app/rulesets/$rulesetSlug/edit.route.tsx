@@ -742,8 +742,7 @@ function RulesetFactions({
                           <FactionLink
                             slug={faction.slug}
                             name={faction.name}
-                            emblem={faction.emblem}
-                            background={faction.background}
+                            image={faction.token}
                             style={{ flex: 1, minWidth: 0 }}
                           />
                           <IconAction

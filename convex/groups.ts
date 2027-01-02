@@ -18,6 +18,7 @@ import {
   groupPageValidator,
   viewerMembershipStateValidator,
 } from './lib/collaborativeAccessValidators';
+import { factionTokenHref } from './lib/factionCatalogue';
 import { factionRowForClient } from './lib/factionInput';
 import { recordFormerSlug } from './lib/formerSlugs';
 import { retireGroupInvitations } from './lib/groupInvitations';
@@ -94,7 +95,17 @@ async function loadGroupPageBySlug(ctx: QueryCtx, slug: string) {
       .take(500),
   ]);
 
-  return { group, factions: await resolveBackgrounds(ctx, factions.map(factionRowForClient)), rulesets, owner, roster };
+  const tokens = await Promise.all(
+    factions.map(async (faction) => [faction._id, await factionTokenHref(ctx, faction._id)] as const)
+  );
+  return {
+    group,
+    factions: await resolveBackgrounds(ctx, factions.map(factionRowForClient)),
+    faction_tokens: Object.fromEntries(tokens),
+    rulesets,
+    owner,
+    roster,
+  };
 }
 
 /**

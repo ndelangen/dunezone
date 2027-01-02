@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 const snowflake = z.string().regex(/^\d+$/);
 const channel = z.object({ id: snowflake, type: z.number(), parent_id: snowflake.nullish() });

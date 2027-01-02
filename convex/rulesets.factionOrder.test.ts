@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'vite-plus/test';
 
+import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -109,6 +110,7 @@ describe('a ruleset’s faction order', () => {
       factions: [
         expect.objectContaining({
           name: 'Atreides',
+          token: publishedHref('faction-token', fixture.factionIds[0]),
           emblem: assetPublishingFaction.emblem,
           background: assetPublishingFaction.background,
         }),

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The standard game ends after turn 10 (#1007 gap 11); a table may agree on a shorter or longer game. */
 export const DEFAULT_LAST_TURN = 10;
