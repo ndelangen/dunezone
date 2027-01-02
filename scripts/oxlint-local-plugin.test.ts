@@ -125,20 +125,35 @@ describe('ES modules', { timeout: TEST_BUDGET_MS }, () => {
       const { createRequire } = await import('node:module');
       const loaders = await import('node:module');
       loaders.createRequire(import.meta.url);
+      import { default as mod } from 'node:module';
+      mod.createRequire(import.meta.url);
+      const { 'createRequire': makeLoader } = await import('module');
+      process.getBuiltinModule('node:module').createRequire(import.meta.url);
+      import { Module as factory } from 'module';
+      factory.createRequire(import.meta.url);
+      import { getBuiltinModule as builtin } from 'node:process';
+      builtin('module').createRequire(import.meta.url);
       exports.path = path;
       export = path;
     `
     );
     expect(output).toContain('no-restricted-globals');
     expect(output).toContain('no-require-imports');
-    expect(output.split('CommonJS loader')).toHaveLength(5);
+    expect(output.match(/CommonJS loader/gu)).toHaveLength(9);
     expect(output).toContain('export =');
   });
 
   test('allows ESM and locally named exports', async () => {
     const output = await lintDiagnostics(
       'probe.mts',
-      'export const exports = new Map(); export const url = import.meta.url;'
+      `
+        import * as mod from 'node:module';
+        export const exports = new Map();
+        export const url = import.meta.url;
+        export function unrelated(process, mod) {
+          return [process.getBuiltinModule('module').createRequire(), mod.createRequire()];
+        }
+      `
     );
     expect(output).not.toContain('esm-only');
     expect(output).not.toContain('no-restricted-globals');

@@ -1143,17 +1143,62 @@ const esmOnlyRule: Rule = {
     },
   },
   create(context) {
-    const modules = new Set<string>();
+    const modules = new Set<LintNode>();
+    const processes = new Set<LintNode>();
+    const builtinLoaders = new Set<LintNode>();
+
+    /* A parameter can shadow an import or the global process inside a function. */
+    function binding(node: LintNode) {
+      if (node.type !== 'Identifier') {
+        return undefined;
+      }
+      type Scope = ReturnType<typeof context.sourceCode.getScope>;
+      for (let scope: Scope | null = context.sourceCode.getScope(node); scope; scope = scope.upper) {
+        const variable = scope.set.get(node.name);
+        if (variable) {
+          return variable.defs[0]?.name;
+        }
+      }
+      return undefined;
+    }
+    function keyName(key: LintNode, computed = false) {
+      if (key.type === 'Literal') {
+        return key.value;
+      }
+      return !computed && key.type === 'Identifier' ? key.name : undefined;
+    }
+    function isModuleName(name: unknown) {
+      return name === 'node:module' || name === 'module';
+    }
     function isModule(node: LintNode | null) {
       if (node?.type === 'Identifier') {
-        return modules.has(node.name);
+        const definition = binding(node);
+        return definition !== undefined && modules.has(definition);
       }
       const entry = node?.type === 'AwaitExpression' ? node.argument : node;
-      return (
-        entry?.type === 'ImportExpression' &&
-        entry.source.type === 'Literal' &&
-        (entry.source.value === 'node:module' || entry.source.value === 'module')
-      );
+      if (entry?.type === 'ImportExpression') {
+        return entry.source.type === 'Literal' && isModuleName(entry.source.value);
+      }
+      if (entry?.type !== 'CallExpression') {
+        return false;
+      }
+      const [source] = entry.arguments;
+      if (source?.type !== 'Literal' || !isModuleName(source.value)) {
+        return false;
+      }
+      if (entry.callee.type === 'Identifier') {
+        const definition = binding(entry.callee);
+        return definition !== undefined && builtinLoaders.has(definition);
+      }
+      if (entry.callee.type !== 'MemberExpression') {
+        return false;
+      }
+      const { object, property, computed } = entry.callee;
+      if (object.type !== 'Identifier' || keyName(property, computed) !== 'getBuiltinModule') {
+        return false;
+      }
+      const definition = binding(object);
+      return definition ? processes.has(definition) : object.name === 'process';
     }
     return {
       Program(node) {
@@ -1165,30 +1210,31 @@ const esmOnlyRule: Rule = {
         context.report({ node, messageId: 'assignment' });
       },
       ImportDeclaration(node) {
-        if (node.source.value !== 'node:module' && node.source.value !== 'module') {
+        const source = node.source.value;
+        const processModule = source === 'node:process' || source === 'process';
+        if (!processModule && !isModuleName(source)) {
           return;
         }
         for (const specifier of node.specifiers) {
-          if (specifier.type === 'ImportSpecifier') {
-            const name = specifier.imported.type === 'Identifier' ? specifier.imported.name : specifier.imported.value;
-            if (name === 'createRequire') {
-              context.report({ node: specifier, messageId: 'loader' });
-            }
-          } else {
-            modules.add(specifier.local.name);
+          const name = specifier.type === 'ImportSpecifier' ? keyName(specifier.imported) : 'default';
+          if (processModule && name === 'getBuiltinModule') {
+            builtinLoaders.add(specifier.local);
+          } else if (name === 'default' || (!processModule && name === 'Module')) {
+            (processModule ? processes : modules).add(specifier.local);
+          } else if (!processModule && name === 'createRequire') {
+            context.report({ node: specifier, messageId: 'loader' });
           }
         }
       },
       VariableDeclarator(node) {
         if (node.id.type === 'Identifier' && isModule(node.init)) {
-          modules.add(node.id.name);
+          modules.add(node.id);
         }
       },
       Property(node) {
         if (
           node.parent.type === 'ObjectPattern' &&
-          node.key.type === 'Identifier' &&
-          node.key.name === 'createRequire' &&
+          keyName(node.key, node.computed) === 'createRequire' &&
           node.parent.parent.type === 'VariableDeclarator' &&
           isModule(node.parent.parent.init)
         ) {
@@ -1196,9 +1242,7 @@ const esmOnlyRule: Rule = {
         }
       },
       MemberExpression(node) {
-        const key = node.property;
-        const name =
-          key.type === 'Literal' ? key.value : !node.computed && key.type === 'Identifier' ? key.name : undefined;
+        const name = keyName(node.property, node.computed);
         if (
           (name === 'createRequire' && isModule(node.object)) ||
           (name === 'require' && node.object.type === 'MetaProperty')
