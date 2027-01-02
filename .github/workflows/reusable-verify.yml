@@ -247,15 +247,7 @@ jobs:
         id: runtime
         if: github.event_name == 'pull_request' && !inputs.hosted_only
         continue-on-error: true
-        run: |
-          set -euo pipefail
-          {
-            echo "${ImageOS:?} ${ImageVersion:?} ${RUNNER_ARCH:?}"
-            sw_vers
-            node --version
-            bun --version
-            "$CHROMIUM" --version
-          } | shasum -a 256 | cut -d' ' -f1 | sed 's/^/digest=/' >> "$GITHUB_OUTPUT"
+        run: bun --no-env-file scripts/webgpu-runtime.ts
       - name: Cache the pinned Convex backend
         # As in hosted_play.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

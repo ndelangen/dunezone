@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,7 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 
 import { fakeGitHub } from './lib/github-actions.fixture';
 import { compare, fingerprint, passingBaseline, runtimeInputs } from './webgpu-output';
+import { recordRuntime } from './webgpu-runtime';
 
 const files = [
   { path: 'convex/schema.ts', blob: 'schema' },
@@ -179,4 +180,20 @@ test('an artifact for a different tree cannot count as a Mac pass', async () => 
   });
   vi.spyOn(repository, 'artifactFile').mockResolvedValue(JSON.stringify({ tree: 'other', mac: 'success' }));
   expect(await passingBaseline(repository, 'base')).toBeUndefined();
+});
+
+test('the Mac publishes a digest only after collecting every version', () => {
+  const output = join(build(), 'output');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  vi.stubEnv('GITHUB_OUTPUT', output);
+  vi.stubEnv('ImageOS', 'macos26');
+  vi.stubEnv('ImageVersion', '20270101');
+  vi.stubEnv('RUNNER_ARCH', 'ARM64');
+  vi.stubEnv('CHROMIUM', '/fixture/chromium');
+  expect(() => recordRuntime('node', () => '')).toThrow();
+  expect(existsSync(output)).toBe(false);
+  recordRuntime('node', () => '1');
+  expect(readFileSync(output, 'utf8').trim()).toMatch(/^digest=[a-f0-9]{64}$/u);
 });

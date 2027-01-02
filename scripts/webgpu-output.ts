@@ -12,6 +12,7 @@ import { GitHubRepository, addSummary, required, setOutput } from './lib/github-
 import { reachesHostedPlay } from './lib/hosted-play-closure';
 import { importedFiles } from './lib/import-graph';
 import { byCodeUnit } from './lib/storybook-shards';
+import { nodeVersion } from './webgpu-runtime';
 
 const groups = ['browser', 'server', 'runtime', 'environment'] as const;
 type Fingerprint = Record<(typeof groups)[number], string>;
@@ -87,7 +88,7 @@ export function runtimeInputs(files: readonly TrackedFile[], imports: ReadonlySe
   return digest(
     files
       .filter(({ path }) => {
-        if (imports.has(path) || path === 'scripts/webgpu-output.ts') {
+        if (imports.has(path) || path === 'scripts/webgpu-output.ts' || path === 'scripts/webgpu-runtime.ts') {
           return true;
         }
         return reachesHostedPlay(path) && !/^(?:src\/app|public|tools\/tts|scripts\/tts)\//u.test(path);
@@ -215,7 +216,7 @@ if (import.meta.main) {
   const current = fingerprint({
     root: process.cwd(),
     files: parseLsTree(git('ls-tree', '-r', '-z', 'HEAD')),
-    platform: [mac, image, process.version, Bun.version].join('\n'),
+    platform: [mac, image, nodeVersion(), Bun.version].join('\n'),
     imports: new Set(imports),
   });
   let verdict: string;
