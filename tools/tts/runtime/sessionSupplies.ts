@@ -21,7 +21,7 @@ export type SupplyKit = {
   definition: { data: { extras: Asset[]; themeColor?: string } };
   extras: GObjectData[];
 };
-export type BuildRequest = { path: string; name: string; allowMissing?: boolean; fallback?: boolean };
+export type BuildRequest = { path: string; name: string; seat?: number; allowMissing?: boolean; fallback?: boolean };
 export type LoadActions = {
   batch: (
     this: void,

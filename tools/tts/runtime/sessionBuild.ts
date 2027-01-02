@@ -19,6 +19,7 @@ type Kit = Plan[1][number] &
   SupplyKit;
 export type BuildBoard = Plan[0] & { id: string; skinFingerprint?: string; labels: (Label & { key: string })[] };
 export type BuildState = SupplyState & {
+  showFactionSheets?: boolean;
   busy?: boolean | object;
   play?: undefined;
   board?: { id: string; slug: string; name: string };
@@ -86,6 +87,7 @@ function prepareTable(
   }
   const play = {
     count: seats.length,
+    openSheetsOnDeal: state.showFactionSheets ? kits.map(({ seat, variant }) => ({ seat, id: variant.id })) : undefined,
     seats,
     inlays: inlay.prepare(kits),
     storm: 5,
@@ -115,7 +117,10 @@ function prepareTable(
   play.queue = queue;
   base.GMNotes = 'dz:map';
   if (layout.beforeForces(play)) {
+    // A guest can render the spawn before it receives setInvisibleTo.
     base.Transform.posY -= 5;
+    base.Transform.scaleX = 0.02;
+    base.Transform.scaleZ = 0.02;
   }
   base.Description = play.title + '\n' + roster.join('\n') + '\n' + warnings.join('\n');
   return { play, base, warnings };
@@ -185,7 +190,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       const item = picks[i];
       /* The trade step decides when setup may start; the last open seat needs no confirmation. */
       if (item) {
-        requests.push({ path: 'factions/' + item.id, name: item.name });
+        requests.push({ path: 'factions/' + item.id, name: item.name, seat: i + 1 });
       }
     }
     if (requests.length !== session.seats.length + 1) {
@@ -213,6 +218,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       supplies();
       return;
     }
+    swapping.preparing('Checking board skin');
     setupProgress.stage('Checking board skin');
     WebRequest.head(pieces.skin(skin), (request) => {
       if (!building(attempt)) {
@@ -249,6 +255,7 @@ export function createSessionBuild(modules: SessionModules, session: Session, ac
       actions.checkSkins(map);
       function supplies() {
         loadSupplies(modules, current, actions, kits, (shared, spice, issues) => {
+          swapping.preparing('Preparing the table');
           setupProgress.stage('Preparing the table');
           spawn(prepareTable(modules, current(), session.seats, map, kits, { shared, spice, issues }), attempt);
         });

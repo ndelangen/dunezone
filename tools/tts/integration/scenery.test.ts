@@ -168,6 +168,7 @@ test('a save during the Tanks arrival settles without a second flight', () => {
   }
   expect(first.getPosition().y).toBe(0.604);
   expect(last.getPosition().y).toBe(0.6);
+  expect(find('dz:map').getScale().x).toBeCloseTo(15.23);
   expect(find('dz:letters:1')).toBeTruthy();
   expect(find('dz:troop:1:1').getQuantity()).toBe(4);
   expect(find('dz:troop:1:1').getLock()).toBeFalsy();
@@ -211,6 +212,7 @@ test('names appear after the last territory and early tiles stop moving', () => 
   waitForRise('dz:terrain:1', 0.7, 200);
   t.s.flush(310);
   expect(find('dz:map').getPosition().y).toBeLessThan(0);
+  expect(find('dz:map').getScale().x).toBeLessThan(0.1);
   expect(hiddenColors(find('dz:map')).has('Grey')).toBe(true);
   const [first, last] = [find('dz:terrain:1'), find('dz:terrain:2')];
   expect(first.getPosition().y).toBe(0.604);
@@ -219,6 +221,7 @@ test('names appear after the last territory and early tiles stop moving', () => 
   t.s.flush(70);
   expect(first.getPosition().y).toBe(0.604);
   expect(last.getPosition().y).toBe(0.6);
+  expect(find('dz:map').getScale().x).toBeCloseTo(15.23);
   const name = find('dz:letters:1');
   expect(name.getLock()).toBe(true);
   expect(name.getPosition().y).toBeGreaterThan(-0.5);

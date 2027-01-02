@@ -9,6 +9,7 @@ export type FrameServices = {
 };
 
 type PartOptions = {
+  shine?: number;
   support?: boolean;
   x?: number;
   y?: number;
@@ -38,7 +39,7 @@ export function spawnRim(
     name: string,
     yaw: number,
     color: string,
-    { support = false, x = 0, y = 1, z = 0, width = 0.01, height = 0.01 }: PartOptions = {}
+    { shine = 0, support = false, x = 0, y = 1, z = 0, width = 0.01, height = 0.01 }: PartOptions = {}
   ) {
     parts.push({
       ...locked,
@@ -51,7 +52,7 @@ export function spawnRim(
         TypeIndex: 4,
         Convex: false,
         CastShadows: false,
-        CustomShader: { SpecularIntensity: 0, SpecularSharpness: 2, FresnelStrength: 0 },
+        CustomShader: { SpecularIntensity: shine, SpecularSharpness: 5, FresnelStrength: 0 },
       },
       Transform: transform(x, y, z, yaw, width, height, width),
     });
@@ -61,8 +62,8 @@ export function spawnRim(
     const station = homes.includes(sector);
     const base = station ? 'station-' : 'plain-';
     part(base + 'body', yaw, tints.body, { support: true });
-    part(base + 'bevel', yaw, tints.bevel);
-    part(base + 'brass', yaw, tints.brass);
+    part(base + 'bevel', yaw, tints.bevel, { shine: 0.05 });
+    part(base + 'brass', yaw, tints.brass, { shine: 0.14 });
     if (station) {
       part('station-seat', yaw, tints.seat);
       part('compass', yaw, '#211C16', { x: point[0], y: top + 0.477, z: point[2], width: 0.46, height: 0.22 });

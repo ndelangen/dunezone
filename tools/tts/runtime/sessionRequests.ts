@@ -197,6 +197,7 @@ export function createSessionRequests(
     let remaining = requests.length;
     let next = 0;
     let stopped = false;
+    swapping.preparing(label);
     setupProgress.stage(label, 0, remaining);
     function step() {
       if (stopped || next >= requests.length) {
@@ -213,6 +214,9 @@ export function createSessionRequests(
           return;
         }
         values[item.path] = value;
+        if (item.seat !== undefined) {
+          swapping.assembled(item.seat);
+        }
         if (--remaining === 0) {
           done(values);
           return;

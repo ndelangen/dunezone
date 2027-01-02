@@ -14,7 +14,7 @@ import { vector } from './vector';
 
 type Services = Pick<
   ReturnType<typeof createTableKit>,
-  'pieces' | 'table' | 'seats' | 'seating' | 'ring' | 'spots' | 'shield' | 'label' | 'delivery'
+  'files' | 'pieces' | 'table' | 'seats' | 'seating' | 'ring' | 'spots' | 'shield' | 'label' | 'delivery'
 >;
 type TransferPlay = Parameters<Services['delivery']['plan']>[0];
 type Play = TransferPlay & Parameters<Services['ring']['home']>[1] & { payments?: unknown };

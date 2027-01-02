@@ -14,7 +14,9 @@ function parkArrow(item: Item) {
   }
 }
 
-const skinX = -10.8;
+const skinX = -10.5;
+const seatsX = -14.45;
+const rulesX = -18.4;
 const skinZ = 13.48;
 const arrowYaw: Partial<Record<keyof typeof controls, number>> = { prev: -90, next: 90 };
 const arrow = {
@@ -120,10 +122,10 @@ export function createDraftControls(
     const input = put('search', lettering.support(searchX, searchZ), searchX, -0.65, searchZ);
     layout.field(input.object, s.search);
     action('scope', 'toggle', 'Show all factions', layout.switchX, searchZ, 7.55);
-    control('rule', 'Change ruleset', -sideX, skinZ);
-    line('ruleValue', 'Rulesets', status, -sideX, 11.49);
-    control('count', 'Seats', -16.35, skinZ);
-    line('countValue', '', status, -16.35, 11.49);
+    control('rule', 'Change ruleset', rulesX, skinZ);
+    line('ruleValue', 'Rulesets', status, rulesX, 11.49);
+    control('count', 'Seats', seatsX, skinZ);
+    line('countValue', '', status, seatsX, 11.49);
     line('skinValue', '', status, skinX, 11.49);
     const request = missing(s);
     if (request) {

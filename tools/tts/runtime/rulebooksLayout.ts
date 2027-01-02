@@ -1,7 +1,7 @@
-import type { createDraftLayout } from './draftLayout';
 import { stripMarkup } from './label';
 import type { PhasePlay } from './phaseTrack';
 import { abridge } from './rulebooksTitle';
+import { sheetSpace } from './sheets';
 import type { SupplyPlay } from './supplyLayout';
 import { transform } from './tableGeometry';
 import type { createTableKit } from './tableKit';
@@ -17,7 +17,6 @@ type Kit = ReturnType<typeof createTableKit>;
 export type Pose = Parameters<Kit['sheets']['page']>[3];
 export type Grid = ReturnType<typeof grid>;
 export type Services = Pick<Kit, 'seats' | 'pieces' | 'table'> & {
-  draft: Pick<ReturnType<typeof createDraftLayout>, 'sideX' | 'sideZ'>;
   welcome: Pick<ReturnType<typeof createWelcome>, 'reading' | 'bannerZ'>;
   phase: Phase<Game>;
   guidePages: Record<string, number>;
@@ -25,6 +24,11 @@ export type Services = Pick<Kit, 'seats' | 'pieces' | 'table'> & {
 
 // Leave room for each title and centre the final row even when it has fewer books.
 export function grid(count: number, width: number, depth: number, limit: number) {
+  /* Keep a single shelf when the volumes can still be read at the private guide size. */
+  const single = Math.min(width / (4.52 * count), depth / 5.18, limit);
+  if (single >= 0.8) {
+    return { columns: count, rows: 1, scale: single, count };
+  }
   let best = 0;
   let columns = 1;
   for (let n = 1; n <= count; n++) {
@@ -65,12 +69,12 @@ export function chapter<T extends SupplyPlay>(stage: Stage, play: T | undefined,
   return { id: current.id };
 }
 
-export function createBookLayout({ seats, table, draft, welcome, pieces }: Services) {
+export function createBookLayout({ seats, table, welcome, pieces }: Services) {
   function layout(reader: Place, count: number) {
     if (reader.seat !== undefined) {
       return grid(count, table.privateWidth(seats().length) - 0.6, 9.2, 0.88);
     }
-    return reader.stage === 'welcome' ? grid(count, 28.5, 8.6, 1.53) : grid(count, 9.25, 20, 2);
+    return reader.stage === 'welcome' ? grid(count, 28.5, 8.6, 1.53) : grid(count, 32, 7.7, 1.48);
   }
 
   function pose(reader: Place, index: number, shelf?: Grid): Pose {
@@ -87,13 +91,13 @@ export function createBookLayout({ seats, table, draft, welcome, pieces }: Servi
         const at = table.station(n, seat, -2.95, 4.12);
         return { at: [at.x, 0.51 + 2.12 * unit, at.z], yaw, pitch: 76, scale: scale * unit };
       }
-      const at = table.station(n, seat, across, -table.handEdge - 1.1 - (2.2 + row * 5.18) * scale);
+      const edge = table.handEdge + sheetSpace(table, n).booksBehind;
+      const at = table.station(n, seat, across, -edge - 1.1 - (2.2 + row * 5.18) * scale);
       return { at: [at.x, 0.74, at.z], yaw, scale: scale * unit };
     }
     const up = ((rows - 1) / 2 - row) * 5.18 * scale;
-    const x = reader.stage === 'welcome' ? 0 : draft.sideX;
-    const z = reader.stage === 'welcome' ? welcome.bannerZ() + 0.34 : draft.sideZ;
-    return { at: [x + across, 0.74, z + up], yaw: 180, scale };
+    const z = reader.stage === 'welcome' ? welcome.bannerZ() + 0.34 : -15.8;
+    return { at: [across, 0.51, z + up], yaw: 180, scale };
   }
 
   function title(key: string, name: string, book: Pose) {

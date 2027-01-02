@@ -11,7 +11,10 @@ function fixture() {
     api,
     seats: () => ['White', 'Red'],
     table: {
-      scale: () => 0.5,
+      scale: () => 1,
+      radius: () => 32.75,
+      privateWidth: () => 20,
+      handEdge: 7.85,
       station: (_count, _seat, x, z) => ({ x, z }),
       notify: vi.fn(),
       participating: () => true,
@@ -55,8 +58,18 @@ test('old shield textures identify their variant before the cache key', () => {
   expect(textureId()).toBeUndefined();
 });
 
-test('the sheet faces its reader and fits inside the scaled wings', () => {
+test('large sheets face their reader and clear the neighbouring wing or the hand', () => {
   const shield = fixture();
-  const pose = shield.sheetPose({ count: 8 }, 4);
-  expect(pose).toEqual({ at: [2.35, 1.505, 4.12], scale: 0.4625, yaw: 45, pitch: 76 });
+  for (const count of [2, 4, 6, 7, 8, 12, 16]) {
+    const { at, scale, yaw } = shield.sheetPose({ count }, 2);
+    expect(yaw).toBe(180 - 360 / count);
+    expect(scale).toBe(2.8);
+    expect(at[1]).toBe(0.51);
+    if (count < 8) {
+      expect(at[0] + scale * 1.44).toBeLessThan(-10);
+    } else {
+      expect(at[0]).toBe(0);
+      expect(at[2] + scale * 2).toBeLessThan(-7.85);
+    }
+  }
 });

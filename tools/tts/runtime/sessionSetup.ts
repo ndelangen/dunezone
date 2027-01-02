@@ -214,7 +214,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     const opening = session.state;
     const rule = opening.catalogue!.rulesets[index - 1];
     if (!supplement && !saved && rule.ready !== true && !opening.allRulesets) {
-      message('Choose Show all rulesets to play with borrowed pieces.');
+      message('Open Options and turn on Show all rulesets to borrow pieces.');
       return;
     }
     if (!supplement && !saved && opening.pending?.rule === rule.slug) {
@@ -227,10 +227,13 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     if (retry && !opening.rules?.board) {
       selected = retry.skin;
     }
+    if (opening.stage === 'welcome') {
+      rulebooks.closePreview();
+    }
     opening.busy = true;
     setupProgress.stage(supplement ? 'Loading borrowed pieces' : 'Loading factions');
     if (opening.stage === 'welcome') {
-      welcome.loading('Preparing the draft');
+      welcome.loading('Preparing the draft', saved || supplement ? undefined : index);
     }
     message('Loading ' + rule.name);
     const primaryMode = saved ? undefined : 'draft';
@@ -284,6 +287,7 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
       busy: true,
       pending: saved,
       page: saved?.page ?? 1,
+      showFactionSheets: saved?.showFactionSheets ?? !saved,
       allRulesets: saved?.allRulesets || undefined,
     };
     session.state = opening;
@@ -401,7 +405,13 @@ export function createSessionSetup(modules: SessionModules, session: SetupSessio
     if (key === 'rule') {
       setupProgress.clear();
       draft.clear();
-      session.state = { stage: 'welcome', catalogue: active.catalogue, page: 1, allRulesets: active.allRulesets };
+      session.state = {
+        stage: 'welcome',
+        catalogue: active.catalogue,
+        page: 1,
+        allRulesets: active.allRulesets,
+        showFactionSheets: active.showFactionSheets,
+      };
       frameSetup('welcome');
       welcome.create(session.state);
       return;

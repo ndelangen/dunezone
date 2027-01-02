@@ -20,6 +20,7 @@ export type SavedSetup = NonNullable<Parameters<SessionModules['draft']['prepare
   count?: number;
   seats?: PlayerSeatColor[];
   stage?: Stage;
+  showFactionSheets?: boolean;
   allRulesets?: boolean;
   rule?: string;
   extra?: string;
@@ -51,6 +52,7 @@ export type SetupState = Partial<Selection> &
     stage?: Stage;
     busy?: boolean | object;
     pending?: SavedSetup;
+    showFactionSheets?: boolean;
     allRulesets?: boolean;
     catalogue?: Catalogue;
     rules?: Rules;

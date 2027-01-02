@@ -6,6 +6,8 @@ import type { Data } from './fakeTable';
 import type { RulebookTable } from './rulebooks';
 import { BOOKS, GUIDE, INDEX, NOTES, PAIR, WELCOME, createRulebookTable, volumes } from './rulebooks';
 
+const OPTIONS = 'dz:welcome:options';
+const SHEETS = 'dz:welcome:sheets';
 const SCOPE = 'dz:welcome:scope';
 const NEXT_PAGE = 'dz:welcome:coin:1';
 const SECOND_COVER = 'dz:welcome:book:2';
@@ -36,11 +38,41 @@ function coverIndices() {
   );
 }
 
+test('a guest can change shared sheet settings without rebuilding the covers', () => {
+  t.load('');
+  const cover = t.find(WELCOME);
+  expect(t.state().showFactionSheets).toBe(true);
+  clickControl(t.s, OPTIONS, 'White');
+  clickControl(t.s, SHEETS, 'Red');
+  expect(t.state().showFactionSheets).toBe(false);
+  expect(t.find(WELCOME)).toBe(cover);
+  clickControl(t.s, OPTIONS, 'Red');
+  expect(t.tags()).not.toContain(SHEETS);
+  t.load(t.s.save());
+  expect(t.state().showFactionSheets).toBe(false);
+  clickControl(t.s, OPTIONS, 'Red');
+  clickControl(t.s, SHEETS, 'White');
+  expect(t.state().showFactionSheets).toBe(true);
+});
+
 function toggleRulesets(color = 'White') {
+  if (!t.tags().includes(SCOPE)) {
+    clickControl(t.s, OPTIONS);
+  }
   const scope = t.find(SCOPE);
   clickControl(t.s, SCOPE, color);
   return scope;
 }
+
+test('the shared setting can keep both sheets closed while leaving manual inspection available', () => {
+  t.load('');
+  clickControl(t.s, OPTIONS);
+  clickControl(t.s, SHEETS, 'Red');
+  t.play();
+  expect(t.tags().some((tag) => tag.startsWith('dz:sheet:shield:'))).toBe(false);
+  t.s.dropOn(t.find('dz:faction:1'), t.find('dz:shield:1'));
+  expect(t.find('dz:sheet:shield:1').data.CustomPDF).toBeDefined();
+});
 
 test('the default filter limits pages and pasted links to playable rulesets', () => {
   for (let i = 1; i <= 20; i += 1) {
@@ -84,6 +116,7 @@ test('changing the ruleset filter returns to page one and ignores old clicks', (
   t.load('');
   const ready = new Set([1, 3, 4, 5, 6, 7, 8, 9]);
   expect(coverIndices()).toEqual(ready);
+  clickControl(t.s, OPTIONS);
   const scope = t.find(SCOPE);
   const original = copy(scope.getPosition());
   t.s.dropOn(scope, t.find(WELCOME));
@@ -261,19 +294,17 @@ test('late books from an old draft cannot replace the new selection', () => {
   t.expectPages({ public: [NOTES] });
 });
 
-test('the draft opens the books on the right, then packs them after trades', () => {
+test('the draft opens a level row of books below the choices, then packs them after trades', () => {
   t.fixtures[INDEX] = { books: BOOKS };
   t.draft();
   t.expectNoLamps();
   expect(t.tags()).not.toContain('dz:draft:settings');
   t.expectPages({ public: BOOKS });
-  const start = t.find('dz:draft:start');
-  const rightEdge = start.getPosition().x + (2.544 * start.getScale().x) / 2;
-  for (const page of t.s.objects()) {
-    if ((page.getGMNotes() as string).startsWith(PUBLIC_READER)) {
-      expect(page.getPosition().x - 2 * page.getScale().x).toBeGreaterThan(rightEdge);
-    }
-  }
+  const pages = t.s.objects().filter((o) => (o.getGMNotes() as string).startsWith(PUBLIC_READER));
+  expect(new Set(pages.map((page) => page.getPosition().z)).size).toBe(1);
+  expect(new Set(pages.map((page) => page.getPosition().x)).size).toBe(BOOKS.length);
+  expect(new Set(pages.map((page) => page.getScale().z)).size).toBe(1);
+  expect(pages[0].getPosition().z + 2 * pages[0].getScale().z).toBeLessThan(-12);
   t.fixtures[INDEX] = { books: [{ ...GUIDE, edition: 99 }] };
   t.swap();
   t.expectPages();

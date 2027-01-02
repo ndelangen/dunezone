@@ -9,6 +9,7 @@ import type { createTableKit } from './tableKit';
 import { vector } from './vector';
 import { catalogueLayout, coverUrl } from './welcomeLayout';
 import type { Ruleset, WelcomeState } from './welcomeLayout';
+import { createWelcomeTransition } from './welcomeTransition';
 
 type Services = Pick<ReturnType<typeof createTableKit>, 'pieces' | 'table' | 'files' | 'flat' | 'lettering'>;
 type Book = { rule: Ruleset; index: number; label: GObject; arriving?: boolean };
@@ -46,7 +47,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   let active: WelcomeState | undefined;
   let sign: GObject | undefined;
   let heading: GObject | undefined;
-  let scope: GObject | undefined;
+  type Control = { piece: GObject; caption: GObject; x: number; z: number };
+  let panel: Control[] = [];
+  let expanded = false;
+  const transition = createWelcomeTransition(table.onlyFor);
+  let gathering: number | undefined;
   let bannerZ = 6.9;
   let pages = 1;
 
@@ -151,7 +156,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       delay,
       0.48,
       (t) => {
-        if (entries[prefix + tag] !== item || object.isDestroyed()) {
+        if (!item.arriving || entries[prefix + tag] !== item || object.isDestroyed()) {
           return false;
         }
         object.setPosition(vector(x, y + (1 - t) * 2.1, z + (1 - t) * 1.25));
@@ -202,12 +207,49 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         item.object.interactable = enabled;
       }
     }
-    if (scope && !scope.isDestroyed()) {
-      scope.interactable = enabled;
+    for (const { piece } of panel) {
+      if (!piece.isDestroyed()) {
+        piece.interactable = enabled;
+      }
     }
   }
 
-  function loading(label?: string) {
+  function gather(index: number) {
+    gathering = index;
+    for (const { piece, caption } of panel) {
+      transition.conceal(piece);
+      transition.conceal(caption);
+    }
+    for (const item of Object.values(entries)) {
+      if (item && 'index' in item) {
+        item.arriving = false;
+        transition.conceal(item.label);
+        transition.gather(item.object, item.index === index);
+      } else if (item) {
+        transition.conceal(item.object);
+      }
+    }
+  }
+
+  function resetBooks() {
+    gathering = undefined;
+    for (const item of Object.values(entries)) {
+      if (item && 'index' in item && !item.object.isDestroyed() && !hasHolder(item.object.held_by_color)) {
+        item.object.setScale(vector(1, 1, 1));
+        item.object.setPosition(vector(item.x, item.y, item.z));
+        item.object.setRotation(vector(0, 0, 0));
+        item.object.setLock(false);
+      }
+    }
+    transition.clear(true);
+  }
+
+  function loading(label?: string, index?: number) {
+    if (index !== undefined && !gathering && entries[prefix + 'book:' + index]) {
+      gather(index);
+    } else if (label === undefined && gathering) {
+      resetBooks();
+    }
     if (heading && !heading.isDestroyed()) {
       heading.TextTool?.setValue(label ?? (active?.catalogue ? 'Choose a ruleset' : 'Rulesets unavailable'));
     }
@@ -223,10 +265,39 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     message('');
   }
 
-  function filter(z: number) {
-    scope = put(flat.shape(0, z, 7.6));
-    scope.setGMNotes(prefix + 'scope');
-    flat.enable(scope);
+  function sheetCaption(state: WelcomeState) {
+    return 'Show faction sheets   ' + (state.showFactionSheets ? 'On' : 'Off');
+  }
+
+  function options(state: WelcomeState) {
+    const previous = panel;
+    panel = [];
+    for (const { piece, caption } of previous) {
+      if (!piece.isDestroyed()) {
+        piece.destruct();
+      }
+      if (!caption.isDestroyed()) {
+        caption.destruct();
+      }
+    }
+    const z = -bannerZ - 2.5;
+    function control(key: string, label: string, x: number, width: number) {
+      const piece = put(flat.shape(x, z, width));
+      piece.setGMNotes(prefix + key);
+      const caption = put(flat.caption(label, x, z));
+      panel.push({ piece, caption, x, z });
+      flat.enable(piece);
+    }
+    if (!expanded) {
+      control('options', 'Options', 0, 5);
+      return;
+    }
+    const filter = state.catalogue?.rulesets.some((rule) => rule.ready !== true);
+    control('sheets', sheetCaption(state), filter ? -6.35 : -2.05, 9.8);
+    if (filter) {
+      control('scope', 'Show all rulesets   ' + (state.allRulesets ? 'On' : 'Off'), 3.2, 8.5);
+    }
+    control('options', 'Done', filter ? 9.55 : 4.95, 3.4);
   }
 
   function held(except?: Entry) {
@@ -236,12 +307,23 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   }
 
   function toggle(state: WelcomeState, object: GObject, color: PlayerColor) {
-    if (!scope || scope !== object || state !== active || state.busy || !table.participating(color)) {
+    if (!panel.some(({ piece }) => piece === object) || state !== active || state.busy || !table.participating(color)) {
       return undefined;
     }
     if (held()) {
       message('Set down the tokens first.');
       return undefined;
+    }
+    const key = object.getGMNotes();
+    if (key === prefix + 'options') {
+      expanded = !expanded;
+      options(state);
+      return false;
+    }
+    if (key === prefix + 'sheets') {
+      state.showFactionSheets = !state.showFactionSheets;
+      panel[0].caption.TextTool?.setValue(sheetCaption(state));
+      return false;
     }
     state.page = 1;
     state.allRulesets = state.allRulesets ? undefined : true;
@@ -249,10 +331,13 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   }
 
   function clear() {
+    transition.clear();
+    gathering = undefined;
+    panel = [];
+    expanded = false;
     entries = {};
     status = undefined;
     active = undefined;
-    scope = undefined;
     for (const object of getObjects()) {
       if ((object.getGMNotes() ?? '').startsWith(prefix)) {
         object.destruct();
@@ -260,11 +345,12 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
   }
 
-  function create(state: WelcomeState) {
+  function create(state: WelcomeState, keepOptions = false) {
     clear();
+    expanded = keepOptions;
     active = state;
     const layout = catalogueLayout(state);
-    const { covers, canExpand, page } = layout;
+    const { covers, page } = layout;
     pages = layout.pages;
     bannerZ = layout.bannerZ;
     // Keep the saved page while the catalogue is loading.
@@ -272,10 +358,8 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       state.page = page;
     }
     cloth();
-    if (canExpand) {
-      const z = -bannerZ - 2.5;
-      filter(z);
-      put(flat.caption(state.allRulesets ? 'Show ready rulesets' : 'Show all rulesets', 0, z));
+    if (state.catalogue) {
+      options(state);
     }
     if (covers.length === 0) {
       if (state.busy) {
@@ -351,11 +435,11 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
       return undefined;
     }
     const previous = entries;
-    if (scope === object) {
-      scope = undefined;
+    const currentPanel = panel;
+    if (panel.some(({ piece, caption }) => piece === object || caption === object)) {
       return Wait.frames(() => {
-        if (active === state && entries === previous) {
-          filter(-bannerZ - 2.5);
+        if (active === state && currentPanel === panel && !gathering) {
+          options(state);
         }
       }, 1);
     }
@@ -370,6 +454,16 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
         return;
       }
       restore(item);
+      const replacement = entries[key];
+      if (replacement && gathering !== undefined) {
+        replacement.object.interactable = false;
+        if ('index' in replacement) {
+          transition.conceal(replacement.label);
+          transition.gather(replacement.object, replacement.index === gathering);
+        } else {
+          transition.conceal(replacement.object);
+        }
+      }
     }, 1);
     return undefined;
   }
@@ -389,7 +483,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
     }
     const { item, key } = found;
     Wait.frames(() => {
-      if (entries[key] === item && !object.isDestroyed() && !hasHolder(object.held_by_color)) {
+      if (!gathering && entries[key] === item && !object.isDestroyed() && !hasHolder(object.held_by_color)) {
         returnHome(object, item);
       }
     }, 16);
@@ -404,8 +498,16 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   }
 
   function drop(state: WelcomeState, color: PlayerColor, object: GObject) {
-    if (object === scope) {
-      home(object, [0, flat.y, -bannerZ - 2.5], [0, 0, 0]);
+    if (gathering !== undefined) {
+      const item = locate(object)?.item;
+      if (item && 'index' in item && item.index === gathering) {
+        transition.gather(object, true);
+      }
+      return undefined;
+    }
+    const button = panel.find(({ piece }) => piece === object);
+    if (button) {
+      home(object, [button.x, flat.y, button.z], [0, 0, 0]);
       return undefined;
     }
     const item = locate(object)?.item;
@@ -420,6 +522,7 @@ export function createWelcome({ pieces, table, files, flat, lettering }: Service
   }
 
   return {
+    tick: transition.tick,
     permission,
     bannerZ: () => bannerZ,
     message,

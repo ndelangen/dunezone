@@ -122,6 +122,7 @@ export function createSessionSave(
     if (state.play) {
       return JSON.encode({
         ...state.play,
+        openSheetsOnDeal: state.play.openSheetsOnDeal ?? sheets.pendingSeats(),
         seats,
         sheetId: pieces.sheetId(),
         files: Object.keys(files.dynamic).length > 0 ? files.dynamic : undefined,
@@ -129,6 +130,9 @@ export function createSessionSave(
       });
     }
     if (state.pending) {
+      if (state.showFactionSheets !== (state.pending.showFactionSheets ?? false)) {
+        return JSON.encode({ ...state.pending, showFactionSheets: state.showFactionSheets });
+      }
       return JSON.encode(state.pending);
     }
     if (swapping(state)) {
@@ -157,6 +161,7 @@ export function createSessionSave(
       picks,
       page: state.page,
       browsePage: state.browsePage,
+      showFactionSheets: state.showFactionSheets,
       allRulesets: state.allRulesets,
       skin: state.board ? state.skin?.id : restore?.skin,
       rule: state.rules?.ruleset.slug,

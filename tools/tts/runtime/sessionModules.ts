@@ -298,7 +298,7 @@ export function createSessionModules(options: Options, session: { seats: PlayerS
   const welcome = createWelcome(kit, options.defaultCovers);
   const draftLayout = createDraftLayout(tint);
   const draft = createDraft(kit, draftLayout, random);
-  const rulebooks = createRulebooks(kit, { phase, guidePages: options.guidePages, welcome, draft: draftLayout });
+  const rulebooks = createRulebooks(kit, { phase, guidePages: options.guidePages, welcome });
   const swapping = createSwapping(kit, setupProgress);
   return {
     kit,

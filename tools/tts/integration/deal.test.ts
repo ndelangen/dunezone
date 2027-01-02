@@ -460,15 +460,24 @@ test('setup hides the trade controls until a seat change cancels the build', () 
       expectLocked(piece(key));
       expect(piece(key).getPosition().y).toBeLessThan(0);
     }
-    for (const key of ['how', 'reply', 'help', 'status']) {
+    expect(text('how')).toBe('Loading factions and board');
+    expect(paths()).toHaveLength(2);
+    for (const key of ['reply', 'help', 'status']) {
       expect(text(key)).toBeFalsy();
     }
   };
 
   expectPaused();
+  const first = requests.findIndex(([url]) => url.includes('/factions/'));
+  const [url, callback] = requests.splice(first, 1)[0];
+  get(url, callback);
+  s.flush(3);
+  const completed = () => paths().filter((arc) => arc.thickness > 0.1);
+  expect(completed()).toHaveLength(1);
   piece('start').destruct();
   s.flush(4);
   expectPaused();
+  expect(completed()).toHaveLength(1);
   s.game.Player.Red.seated = true;
   s.game.onPlayerChangeColor('Red');
   web.get = get;
@@ -477,6 +486,7 @@ test('setup hides the trade controls until a seat change cancels the build', () 
   }
   s.flush();
   expectLanding();
+  expect(paths()).toHaveLength(0);
   expect(piece('crest:1').tooltip).toBeTruthy();
   /* Red's seat is the only one still open, so nobody is left to trade with. */
   expect(text('help')).toBe('Click Start to begin.');

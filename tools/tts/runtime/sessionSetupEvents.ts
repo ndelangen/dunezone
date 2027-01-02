@@ -6,6 +6,8 @@ import type { SessionModules } from './sessionModules';
 import type { SwapState } from './swappingOffers';
 
 const controls: Partial<Record<string, string>> = {
+  'dz:welcome:options': 'options',
+  'dz:welcome:sheets': 'sheets',
   'dz:welcome:scope': 'scope',
   'dz:draft:scope': 'scope',
   'dz:draft:start': 'start',
@@ -95,7 +97,7 @@ export function createSetupEvents(modules: SessionModules, session: EventSession
       turn(key);
     } else if (state.stage === 'welcome' && welcome.toggle(state, object, color)) {
       rulebooks.start('welcome');
-      welcome.create(state);
+      welcome.create(state, true);
     }
   }
 

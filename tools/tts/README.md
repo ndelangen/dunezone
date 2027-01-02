@@ -27,8 +27,10 @@ count, how many items the host has finished. You can move the camera while
 you wait. On a slow connection, your artwork may take a little longer to
 appear. You only need to choose once.
 
-1. The welcome table shows rulesets ready to play. **Show all rulesets** includes
-   those that need a map or decks. Turn a square token to lay out all its
+1. The welcome table shows rulesets ready to play. Anyone at the table can
+   open **Options**. **Show all rulesets** includes those that need a map or decks.
+   **Show faction sheets** opens a private sheet at each seat after trades.
+   Changes take effect for everyone as soon as you click. Turn a square token to lay out all its
    rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose a ruleset, flip its token, drop it on **DUNE** or paste a link
    such as <https://dune.zone/rulesets/kiss> in chat.
@@ -105,7 +107,7 @@ Right-click a ring crest for these actions.
 
 | Action | What happens |
 | --- | --- |
-| **Read faction sheet** | Opens that faction's sheet behind your shield. Type a page number on it. |
+| **Read faction sheet** | Opens that faction's sheet at your seat. Type a page number on it. |
 | **Ping player** | Alerts the player and confirms the ping to you. |
 | **Whisper** | Selects the recipient for one private message. |
 | **How to pay and collect** | Shows you how to send spice and collect payments. Only you see the instructions. |
@@ -118,7 +120,7 @@ seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
-The ruleset's books open on the right during drafting. They close when you
+The ruleset's books open in a row below the faction choices. They close when you
 deal factions. After setup, **More decks and tokens** holds a copy of each book.
 
 Once play starts, right-click any faction's Worthless symbol, to the left of
@@ -129,6 +131,9 @@ below your hand. Choose the same option to close it.
 If the ruleset has no published PDF, the table guide opens instead.
 
 ## At your shield
+
+Your faction sheet opens to the left of your hidden zone. At crowded tables it
+opens behind your hand. Drop a crest on its shield to open or close a sheet.
 
 Your hidden zone covers your hand, leaders, spice and battle plan. Other players
 can't count your card backs. The Worthless symbol holds your faction items.

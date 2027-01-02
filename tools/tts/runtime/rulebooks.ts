@@ -3,6 +3,7 @@ import { bookUrl, createEditions, description } from './rulebooksEditions';
 import type { Edition, FetchBooks, Library, Marks } from './rulebooksEditions';
 import { chapter, createBookLayout } from './rulebooksLayout';
 import type { Game, Grid, Pose, Services, Stage } from './rulebooksLayout';
+import { paperThickness } from './sheets';
 import { containsOnly, idChars } from './sheetUrls';
 import { stage as supplyStage } from './supplyLayout';
 import type { createTableKit } from './tableKit';
@@ -95,7 +96,7 @@ function savedPages(seats: readonly PlayerSeatColor[]) {
 
 export function createRulebooks(
   kit: Pick<Kit, 'files' | 'sheets' | 'sharedCase' | 'seats' | 'table' | 'pieces'>,
-  options: Pick<Services, 'phase' | 'guidePages' | 'welcome' | 'draft'>
+  options: Pick<Services, 'phase' | 'guidePages' | 'welcome'>
 ) {
   const { table, sheets, seats, sharedCase } = kit;
   const { phase, guidePages, welcome } = options;
@@ -166,7 +167,7 @@ export function createRulebooks(
   function place(reader: Reader, index: number, page: GObject, book: Pose) {
     page.setPosition(book.at);
     page.setRotation(vector(book.pitch ?? 0, book.yaw, 0));
-    page.setScale(vector(book.scale, 0.34 * book.scale, book.scale));
+    page.setScale(vector(book.scale, paperThickness, book.scale));
     protect(reader, page);
     const volume: Volume = { page };
     reader.volumes[index] = volume;
@@ -287,6 +288,13 @@ export function createRulebooks(
     close(reader);
     reader.request = rule.slug;
     catalogue.editions(rule, reader.key, get, (books) => showEditions(reader, rule, color, books));
+  }
+
+  function closePreview() {
+    const reader = readers.public;
+    if (reader?.stage === 'welcome') {
+      close(reader);
+    }
   }
 
   function preview(object: GObject, request: Preview, color: PlayerColor, get: FetchBooks) {
@@ -416,5 +424,5 @@ export function createRulebooks(
     return undefined;
   }
 
-  return { preview, start, toggle, toggleGuide, destroy };
+  return { preview, closePreview, start, toggle, toggleGuide, destroy };
 }

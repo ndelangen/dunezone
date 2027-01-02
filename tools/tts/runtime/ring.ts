@@ -211,7 +211,14 @@ export function createRing(services: Services) {
       return;
     }
     down ??= faceDown(play, seat, token.is_face_down);
-    motion.home(token, spot(sector, down), vector(0, yaw(sector), down ? 180 : 0), undefined, canRelease);
+    const target = spot(sector, down);
+    const arriving = token.getPosition().y > target[1] + 0.3;
+    function rebound() {
+      if (arriving && Time?.time !== undefined && play.ring?.[seat - 1] === sector && !hasHolder(token.held_by_color)) {
+        motion.arc(token, target, 0, 0.19, 0.14);
+      }
+    }
+    motion.home(token, target, vector(0, yaw(sector), down ? 180 : 0), rebound, canRelease);
   }
 
   /* In older saves a crest at the shield keeps its initial sector. A crest on the ring keeps its spot. */
@@ -242,7 +249,7 @@ export function createRing(services: Services) {
     const tokens: Tokens = {};
     const ring: number[] = [];
     let frame: GObject | undefined;
-    const revision = services.version + ':clear:' + count;
+    const revision = services.version + ':satin:' + count;
     for (let seat = 1; seat <= count; seat++) {
       ring.push(initial(seat, count));
     }

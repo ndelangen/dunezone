@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { DOMParser } from 'linkedom';
+import sharp from 'sharp';
 import { ExtrudeGeometry } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -259,4 +260,16 @@ export function generateRim(objRoot: string) {
   /* The original Faction location model from Dreamrules, including its recessed compass. */
   copyFileSync(join(import.meta.dirname, 'dreamrules-compass.obj'), join(root, 'compass.obj'));
   return files + 2;
+}
+
+/* Play's sitting-out sign, with a narrower stroke so the small crest stays legible. */
+export async function generateCrestDecal(root: string) {
+  const shape = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-100 -100 200 200">
+    <g fill="none" stroke="#080706" stroke-width="12">
+      <circle r="80"/>
+      <path d="M-54 54L54 -54"/>
+    </g>
+  </svg>`;
+  await sharp(Buffer.from(shape)).png({ palette: true, compressionLevel: 9 }).toFile(join(root, 'rim/sitting-out.png'));
+  return 1;
 }

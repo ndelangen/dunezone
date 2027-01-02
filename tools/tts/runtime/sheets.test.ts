@@ -71,7 +71,7 @@ test('a physical page preserves the bookmark and table pose, including a flat pa
     rotY: 135,
     rotZ: 0,
     scaleX: 2,
-    scaleY: 0.68,
+    scaleY: 0.08,
     scaleZ: 2,
   });
   const tilted = sheets.pageData('dz:book', 'Book', url, { ...pose, pitch: 76 }, 5);

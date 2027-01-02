@@ -236,6 +236,54 @@ describe('catalogue startup', () => {
     expect(mounts).toBe(2);
   });
 
+  test('choosing an early arrival gathers the covers and a failed request restores the whole page', () => {
+    const g = s.game;
+    data.catalogue.rulesets = Array.from({ length: 8 }, (_, i) => ({
+      id: String(i + 1),
+      slug: `rule-${i + 1}`,
+      name: `Rule ${i + 1}`,
+      ready: true,
+    }));
+    g.onLoad('');
+    s.flush(2);
+    g.Time.time = 0;
+    complete();
+    const step = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        g.Time.time += 1 / 60;
+        s.flush(1);
+        tick(1);
+      }
+    };
+    step(30);
+    const chosen = s.find('dz:welcome:book:1');
+    const origin = chosen.getPosition();
+    const other = s.find('dz:welcome:book:2');
+    const last = s.find('dz:welcome:book:8');
+    expect(chosen.getLock()).toBe(false);
+    s.flip(chosen, 0);
+    step(15);
+    expect(chosen.getPosition().y).toBeGreaterThan(origin.y);
+    expect(other.getScale().x).toBeLessThan(1);
+    expect(last.getPosition().y).toBeLessThan(0);
+    step(45);
+    expect(chosen.getPosition().x).toBeCloseTo(0);
+    expect(other.hidden).toContain('Grey');
+    expect(chosen.interactable).toBe(false);
+    complete(503);
+    expect(urls().at(-1)).toMatch(/rulesets\/1\.json$/);
+    complete(503);
+    step(20);
+    expect(chosen.getPosition()).toEqual(origin);
+    for (const book of [chosen, other, last]) {
+      expect(book.getScale().x).toBe(1);
+      expect(book.getPosition().y).toBeGreaterThan(0);
+      expect(book.hidden ?? []).toHaveLength(0);
+      expect(book.getLock()).toBe(false);
+      expect(book.interactable).toBe(true);
+    }
+  });
+
   test('an empty catalogue offers a retry instead of an empty table', () => {
     s.game.onLoad('');
     s.flush(2);

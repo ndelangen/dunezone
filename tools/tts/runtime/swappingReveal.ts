@@ -124,9 +124,13 @@ export function reveal(
           identify(state.picks[seat - 1], seat);
         }
         face = crest;
-        roll -= 180;
+        /* Level the crest before its edge reaches the table. */
+        roll = -90 * Math.max(0, (0.77 - linear) / 0.27) ** 2;
       }
-      face.object.setPosition(position(seat, ring, 0.73 + 2.1 * Math.sin(Math.PI * linear)));
+      /* Finish the flip with a small rebound in the existing deal time. */
+      const lift =
+        linear < 0.77 ? 2.1 * Math.sin((Math.PI * linear) / 0.77) : 0.18 * Math.sin((Math.PI * (linear - 0.77)) / 0.23);
+      face.object.setPosition(position(seat, ring, 0.73 + lift));
       face.object.setRotation(vector(0, face.yaw, roll));
       return undefined;
     }

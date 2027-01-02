@@ -17,7 +17,10 @@ export type DealPlay = PiecePlay &
   Parameters<SessionModules['revival']['phase']>[0] &
   Parameters<Kit['inlay']['start']>[0] &
   Parameters<Kit['storm']['refresh']>[0] &
-  Parameters<Stations['tanks']['start']>[0] & { library?: Library };
+  Parameters<Stations['tanks']['start']>[0] & {
+    library?: Library;
+    openSheetsOnDeal?: Parameters<Kit['shield']['openSheets']>[1];
+  };
 
 /*
  * Each large deck or case gets its own frame.
@@ -154,6 +157,11 @@ export function createSessionDeal(
     layout.reveal(play);
     storm.refresh(play);
     seatMenus(play);
+    if (play.openSheetsOnDeal) {
+      const pending = play.openSheetsOnDeal;
+      delete play.openSheetsOnDeal;
+      shield.openSheets(play, pending);
+    }
     leaders.start(play);
     snaps.start(play);
     if (resuming) {

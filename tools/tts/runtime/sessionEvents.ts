@@ -206,6 +206,9 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
 
   function onUpdate() {
     setupProgress.tick();
+    if (session.state.stage === 'welcome') {
+      modules.welcome.tick();
+    }
     const { play } = session.state;
     if (!play) {
       return;
