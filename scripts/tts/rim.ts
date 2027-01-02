@@ -270,6 +270,7 @@ export async function generateCrestDecal(root: string) {
       <path d="M-54 54L54 -54"/>
     </g>
   </svg>`;
-  await sharp(Buffer.from(shape)).png({ palette: true, compressionLevel: 9 }).toFile(join(root, 'rim/sitting-out.png'));
+  /* Palette ordering varied across platforms and gave the same decal two download URLs. */
+  await sharp(Buffer.from(shape)).png({ compressionLevel: 9 }).toFile(join(root, 'rim/sitting-out.png'));
   return 1;
 }

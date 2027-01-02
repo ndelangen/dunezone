@@ -194,9 +194,8 @@ async function mapMask(root: string) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 1000 1000">
     <path fill="white" fill-rule="evenodd" d="M0 0H1000V1000H0Z M3 500a497 497 0 1 1 994 0a497 497 0 1 1 -994 0Z"/>
   </svg>`;
-  await sharp(Buffer.from(svg))
-    .png({ palette: true, colours: 16, dither: 0, compressionLevel: 9 })
-    .toFile(join(root, 'map-mask.png'));
+  /* The starter and publisher need identical PNG bytes on macOS and Linux. */
+  await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toFile(join(root, 'map-mask.png'));
 }
 
 export async function generateTables(objRoot: string) {

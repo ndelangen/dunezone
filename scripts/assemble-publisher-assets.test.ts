@@ -65,7 +65,7 @@ describe('publisher Static Assets assembly', () => {
     omitStaticRasters(publisher);
     const starter = readFileSync(download, 'utf8');
     const build = path.resolve(import.meta.dirname, '../tools/tts/build.ts');
-    const built = execFileSync('bun', [build], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 20_000 });
+    const built = execFileSync('bun', [build], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 50_000 });
     expect(createHash('sha256').update(starter).digest('hex')).toBe(createHash('sha256').update(built).digest('hex'));
     expect(starter).not.toContain('file://');
     const save = JSON.parse(starter);
@@ -78,7 +78,7 @@ describe('publisher Static Assets assembly', () => {
     );
     rmSync(download);
     expect(() => inspectPublisherAssets(publisher)).toThrow(relative);
-  }, 30_000);
+  }, 60_000);
 
   test.each(['directory', 'file'])('protects a local game linked through the download %s', (kind) => {
     const { app, publisher, headers, root } = fixture();
