@@ -193,6 +193,10 @@ function objectPosition(o: FakeObject) {
         const scale = o.getScale();
         return { size: { x: 2.544 * scale.x, y: 0.08 * scale.y, z: 0.768 * scale.z } };
       }
+      if (d.CustomMesh && d.CustomMesh.MeshURL === staticUrl('/obj/cases/spice.obj')) {
+        const scale = o.getScale();
+        return { size: { x: 2 * scale.x, y: scale.y, z: 2 * scale.z } };
+      }
       if (o.type === 'backgammon_piece_white') {
         const scale = o.getScale();
         return { size: { x: 0.915 * scale.x, y: 0.2305 * scale.y, z: 0.919 * scale.z } };

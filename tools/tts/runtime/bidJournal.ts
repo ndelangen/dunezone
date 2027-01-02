@@ -114,6 +114,7 @@ function history(play: JournalPlay) {
 function panel(color: PlayerColor, view: Viewer, { rows, summary }: ReturnType<typeof history>) {
   const last = Math.min(view.last ?? rows.length, rows.length);
   const first = Math.max(0, last - pageSize);
+  // Leave the right end of the heading row clear for Close.
   const xml = [modalHeader(210, 242, 'Bid history'), modalRule(402, 157), modalRule(402, -166)];
 
   function text(x: number, y: number, w: number, size: number, value: string, ink = modal.ink, align = 'MiddleLeft') {
@@ -124,7 +125,7 @@ function panel(color: PlayerColor, view: Viewer, { rows, summary }: ReturnType<t
   function button(action: string, label: string, x: number, y: number) {
     const close = action === 'close';
     xml.push(`        <Button id="journal_${color}_${action}" onClick="bidHistory" position="${x} ${y} 0" width="90" height="36"
-            colors="${close ? modal.accent : modal.grey}" textColor="${close ? modal.background : modal.ink}" fontSize="17">${label}</Button>
+            ${close ? modal.accent.xml : modal.neutral.xml} fontSize="17">${label}</Button>
 `);
   }
   function line(y: number, lot: string, faction: string, action: string, ink?: string, heading?: boolean) {

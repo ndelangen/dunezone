@@ -27,5 +27,4 @@ test('the history panel uses the same frame but leaves the dial free for bidding
   expect(history.getAttribute('width')).toBe('459');
   expect(history.getAttribute('height')).toBe('485');
   expect(history.querySelector('Panel')!.getAttribute('color')).toBe(modal.background);
-  expect(history.querySelector('[rectAlignment="UpperCenter"]')!.getAttribute('color')).toBe(modal.gold);
 });

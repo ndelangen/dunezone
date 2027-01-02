@@ -75,16 +75,15 @@ export function panel(roster: Faction[], row: Draft, prefix: string) {
         <Text position="0 -63 0" width="232" height="30" fontSize="18" resizeTextForBestFit="true"
             resizeTextMinSize="10" resizeTextMaxSize="18" color="${row.choice === undefined ? modal.muted : modal.gold}" raycastTarget="false">${label}</Text>
         <Button id="${prefix}minus" onClick="choosePrediction" position="-96 -111 0" width="40" height="38"
-            colors="${modal.grey}" textColor="${modal.ink}" fontSize="24">−</Button>
+            ${modal.neutral.xml} fontSize="24">−</Button>
         <Text position="0 -111 0" width="144" height="42" fontSize="20" resizeTextForBestFit="true"
             resizeTextMinSize="12" resizeTextMaxSize="20" color="${modal.ink}" raycastTarget="false">Turn ${row.turn}</Text>
         <Button id="${prefix}plus" onClick="choosePrediction" position="96 -111 0" width="40" height="38"
-            colors="${modal.grey}" textColor="${modal.ink}" fontSize="24">+</Button>
+            ${modal.neutral.xml} fontSize="24">+</Button>
     </Panel>
     ${modalRule(468, -164)}
     <Button id="${prefix}confirm" onClick="choosePrediction" position="118 -198 0" width="232" height="36"
-        interactable="${row.choice !== undefined}" colors="${modal.accent}"
-        textColor="${row.choice === undefined ? modal.ink : modal.background}" fontSize="17">Lock prediction</Button>`;
+        interactable="${row.choice !== undefined}" ${row.choice === undefined ? modal.disabledAccent.xml : modal.accent.xml} fontSize="17">Lock prediction</Button>`;
   return `<Panel id="predictionPad" visibility="${row.owner}" width="100%" height="100%" color="${modal.backdrop}" raycastTarget="false">
     ${modalFrame(524, 460, content)}</Panel>`;
 }

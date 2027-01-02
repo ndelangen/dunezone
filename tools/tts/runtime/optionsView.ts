@@ -4,7 +4,7 @@ import type { ActiveDraft, SetupState } from './sessionCatalogue';
 import type { SkinCandidate } from './skinLink';
 
 export const panel = 'setupOptions';
-const { ink, gold, muted, grey, selected, accent } = modal;
+const { ink, gold, muted, neutral, selected, accent } = modal;
 const hint = 'Everyone can edit. Confirm to apply changes.';
 
 export type Choices = {
@@ -58,8 +58,13 @@ function skinName(state: SetupState, edit: Choices) {
   return state.board ? (edit.skin?.name ?? 'Classic') : 'No map';
 }
 
-export function switchValue(on: boolean) {
-  return on ? 'On' : 'Off';
+const switches = {
+  on: { value: 'On', style: selected },
+  off: { value: 'Off', style: neutral },
+};
+
+export function switchView(on: boolean) {
+  return on ? switches.on : switches.off;
 }
 
 function overlay(width: number, height: number, content: string) {
@@ -147,16 +152,17 @@ export function renderOptions(state: SetupState, edit: Choices, serial: number, 
     resizeTextMinSize="12" resizeTextMaxSize="${size}" raycastTarget="false">${xmlLabel(value)}</Text>`);
   }
 
-  function button(action: string, label: string, [x, y, width]: Box, colors = grey) {
+  function button(action: string, label: string, [x, y, width]: Box, style = neutral) {
     xml.push(`<Button id="setupOption_${action}_${serial}" onClick="setupOption" position="${x} ${y} 0" width="${width}" height="36"
-    colors="${colors}" textColor="${colors === accent ? modal.background : ink}" fontSize="${width < 50 ? 24 : 17}">${label}</Button>`);
+    ${style.xml} fontSize="${width < 50 ? 24 : 17}">${label}</Button>`);
   }
 
   let y = (count - 1) * 26 - 8;
   function toggle(key: string, id: string, name: string, on: boolean) {
     text(name, [-105, y, 238]);
-    button(key, '', [165, y, 118], on ? selected : grey);
-    text(switchValue(on), [165, y, 116], { id, color: ink, size: 17 });
+    const { value, style } = switchView(on);
+    button(key, '', [165, y, 118], style);
+    text(value, [165, y, 116], { id, color: style.textColor, size: 17 });
     y -= 52;
   }
 

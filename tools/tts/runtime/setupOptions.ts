@@ -1,7 +1,6 @@
 import { seatColors } from '../seatColors';
 import { missing } from './draftControls';
-import { modal } from './modal';
-import { filterAvailable, panel, renderOptions, skinChoices, switchValue } from './optionsView';
+import { filterAvailable, panel, renderOptions, skinChoices, switchView } from './optionsView';
 import type { Choices } from './optionsView';
 import { createPlayOptions } from './playOptions';
 import * as prompt from './prompt';
@@ -314,8 +313,11 @@ export function createSetupOptions(modules: SessionModules, session: Session, ac
     }
     const on = !edit[key];
     edit[key] = on;
-    UI.setValue(key === 'scope' ? 'setupScope' : 'setupSheets', switchValue(on));
-    UI.setAttribute(id, 'colors', on ? modal.selected : modal.grey);
+    const label = key === 'scope' ? 'setupScope' : 'setupSheets';
+    const { value, style } = switchView(on);
+    UI.setValue(label, value);
+    UI.setAttribute(label, 'color', style.textColor);
+    UI.setAttribute(id, 'colors', style.colors);
   }
 
   function editSetup(view: Dialog, key: string) {

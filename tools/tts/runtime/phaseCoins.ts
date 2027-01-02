@@ -4,13 +4,15 @@ import { setup, setupHeading, setupLabel, view } from './phaseTrack';
 import type { PhasePlay } from './phaseTrack';
 import type { createPieces } from './pieces';
 import { transform } from './prints';
+import type { FrameServices } from './ringFrame';
 import { digits } from './spiceTags';
 import type { createTabletop } from './tabletop';
 import { vector } from './vector';
 
 export type CoinServices = {
-  flat: Pick<ReturnType<typeof createFlat>, 'shape' | 'enable' | 'y'>;
-  pieces: Pick<ReturnType<typeof createPieces>, 'tint' | 'relief'>;
+  flat: Pick<ReturnType<typeof createFlat>, 'enable'>;
+  rim: FrameServices['tints'];
+  pieces: Pick<ReturnType<typeof createPieces>, 'tint' | 'relief' | 'optionsCase'>;
   table: Pick<ReturnType<typeof createTabletop>, 'phaseHeadingZ' | 'onlyFor' | 'notify' | 'participating'>;
   bankSpot: (this: void, play: PhasePlay, position: VectorTuple) => void;
 };
@@ -49,18 +51,24 @@ export function home(coin: GObject, target: VectorTuple) {
 }
 
 export function position(slot: number, count: number, lift = 0) {
-  const middle = (count + 1) / 2;
-  /* Keep the bank at slot -1 within 37° so drawn spice clears the weather coin at 45°. */
-  const step = Math.min(6.05, 37 / (middle + 1));
+  // The bank and Options occupy slots -1 and 0, followed by phases 1 through count.
+  const middle = (count - 1) / 2;
+  // Leave one spare slot at each end of the 74° arc so drawn spice clears the weather coin.
+  const step = Math.min(6.05, 74 / (count + 3));
   const angle = (slot - middle) * step * (Math.PI / 180);
   return vector(Math.sin(angle) * 18.82, 0.551 + lift, Math.cos(angle) * 18.82);
 }
 
-export function createCoins({ pieces, table, bankSpot, flat }: CoinServices) {
+export function createCoins({ pieces, table, bankSpot, flat, rim }: CoinServices) {
   const gold = pieces.tint('#EABA71');
   const ivory = pieces.tint('#FFFCC7');
   const ink = pieces.tint('#0B0B09');
+  let options: ReturnType<typeof pieces.optionsCase> | undefined;
   let page: Page = { first: 0, count: 0, parts: {} };
+
+  function optionsShape() {
+    return (options ??= pieces.optionsCase(rim));
+  }
 
   function face(coin: GObject, entry: Face) {
     if (entry.symbol === undefined) {
@@ -112,13 +120,27 @@ export function createCoins({ pieces, table, bankSpot, flat }: CoinServices) {
     return undefined;
   }
 
+  function canRestore(key: string, piece: GObject, count: number) {
+    if (key === 'info') {
+      // Older saves used a square tile with the symbol drawn on it.
+      const data = piece.getData();
+      const mesh: { MeshURL?: string; TypeIndex?: number } | undefined = data.CustomMesh;
+      return (
+        data.Name === 'Custom_Model' && mesh?.TypeIndex === 0 && mesh.MeshURL === optionsShape().CustomMesh.MeshURL
+      );
+    }
+    if (key === 'title' || key === 'rail') {
+      return true;
+    }
+    const slot = digits(key);
+    return slot !== undefined && slot >= 1 && slot <= count && String(slot) === key;
+  }
+
   function restore(count: number) {
     for (const piece of getObjects()) {
       const key = keyOf(piece);
       if (key !== undefined) {
-        const slot = digits(key);
-        const numbered = slot !== undefined && slot >= 1 && slot <= count && String(slot) === key;
-        if (!page.parts[key] && (numbered || key === 'info' || key === 'title' || key === 'rail')) {
+        if (!page.parts[key] && canRestore(key, piece, count)) {
           page.parts[key] = piece;
         } else {
           piece.destruct();
@@ -177,28 +199,31 @@ export function createCoins({ pieces, table, bankSpot, flat }: CoinServices) {
     return keyOf(piece) === 'info' && page.parts.info?.getGUID() === piece.getGUID();
   }
 
-  /* Keep the glyph on the same pickable tile, even when a shorter phase page moves the bank. */
+  // Match the bank's profile, with a solid click target between the spokes.
   function placeInfo() {
-    const [x, , z] = position(0, page.count);
-    const shape = flat.shape(x, z, 1.2);
-    const tile = (page.parts.info ??= spawnObjectData({
-      data: { ...shape, GMNotes: prefix + 'info', Nickname: 'Options', Tooltip: true },
+    const target = position(0, page.count);
+    const shape = optionsShape();
+    const control = (page.parts.info ??= spawnObjectData({
+      data: {
+        ...shape,
+        GMNotes: prefix + 'info',
+        Nickname: 'Options',
+        Tooltip: true,
+        Locked: true,
+        Hands: false,
+        Sticky: false,
+        Snap: false,
+        Grid: false,
+        DragSelectable: false,
+        Transform: { ...shape.Transform, posX: target[0], posY: target[1], posZ: target[2] },
+      },
     }));
-    home(tile, vector(x, flat.y, z));
-    tile.setColorTint(shape.ColorDiffuse);
-    const { scaleX, scaleZ } = shape.Transform;
-    const point = (u: number, v: number) => vector(u / scaleX, 0.075, v / scaleZ);
-    const rim: VectorTuple[] = [];
-    for (let i = 0; i <= 48; i++) {
-      const a = (i * Math.PI) / 24;
-      rim.push(point(0.45 * Math.cos(a), 0.45 * Math.sin(a)));
-    }
-    tile.setVectorLines([
-      { points: rim, color: gold, thickness: 0.045 },
-      { points: [point(0, 0.21), point(0, 0.22)], color: gold, thickness: 0.14 },
-      { points: [point(-0.09, 0.05), point(0, 0.05), point(0, -0.22), point(0.1, -0.22)], color: gold, thickness: 0.1 },
-    ]);
-    flat.enable(tile);
+    const { scaleX, scaleY, scaleZ } = shape.Transform;
+    control.setScale(vector(scaleX, scaleY, scaleZ));
+    home(control, target);
+    control.setColorTint(shape.ColorDiffuse);
+    pieces.relief(control, '/vector/decal/cog.svg', 0.94, scaleY / 2, pieces.tint('#FFFFFF'));
+    flat.enable(control);
   }
 
   function start(play: PhasePlay) {

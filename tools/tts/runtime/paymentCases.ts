@@ -2,6 +2,7 @@ import type { StarterSettings } from '../starterSettings';
 import { wrap } from './animation';
 import { hasHolder } from './hands';
 import { busy } from './motion';
+import { bankSize } from './pieceCases';
 import { taggedSeat } from './ring';
 import { nearPlate } from './spiceSpot';
 import type { SpiceTable } from './spiceSpot';
@@ -15,8 +16,7 @@ export type BankSettings = Pick<StarterSettings, 'bankX' | 'bankZ' | 'bankRadius
 
 const bankTag = 'dz:bank';
 const spiceTag = 'dz:spice';
-const scale = 0.75;
-const height = 0.102;
+const { radius: scale, height } = bankSize;
 
 function sizeBank(data: GObjectData) {
   data.Locked = true;

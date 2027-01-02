@@ -21,9 +21,13 @@ test('a manual deal selects zero cards while the standalone dial leaves deal con
   expect(xml).toContain('37 seconds');
   expect(xml).toContain('Move cards by hand.');
   const view = new DOMParser().parseFromString(xml, 'text/xml');
-  expect(view.querySelector('#bidOption1_manual')!.getAttribute('colors')).toBe(modal.selected);
-  expect(view.querySelector('#bidOption1_auto')!.getAttribute('colors')).toBe(modal.grey);
-  expect(view.querySelector('#bidOption1_dismiss')!.getAttribute('colors')).toBe(modal.accent);
+  const manual = view.querySelector('#bidOption1_manual')!;
+  const auto = view.querySelector('#bidOption1_auto')!;
+  expect(manual.getAttribute('colors')).toBe(modal.selected.colors);
+  expect(manual.getAttribute('textColor')).toBe(modal.background);
+  expect(auto.getAttribute('colors')).toBe(modal.neutral.colors);
+  expect(auto.getAttribute('textColor')).toBe(modal.ink);
+  expect(view.querySelector('#bidOption1_dismiss')!.getAttribute('colors')).toBe(modal.accent.colors);
   const standalone = menu({ auction: { standalone: { step: 0 } } });
   expect(standalone.commands).toEqual(['timed', 'untimed', 'dismiss']);
   expect(standalone.xml).not.toContain('Move cards by hand.');

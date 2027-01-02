@@ -181,6 +181,7 @@ function sessionPhases(options: Options, kit: Kit, stations: Stations, placement
   const phase = Object.assign(
     createPhase({
       flat: kit.flat,
+      rim: options.rimTints,
       pieces,
       table,
       order,

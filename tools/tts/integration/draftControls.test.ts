@@ -1,6 +1,7 @@
 /* Ported from draft_controls.py: draft controls, and recovering missing boards or decks. */
-import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
+import { modal } from '../runtime/modal';
 import { clickControl, expectControl } from './controls';
 import type { DraftTable } from './draft';
 import { DRAFT_PREFIX, HOUSE_60_DAWN, SCOPE_CONTROL, createDraftTable, dawnLabel } from './draft';
@@ -142,17 +143,21 @@ test('Confirm applies changes from both players once and keeps the search and se
   t.g.UI.setValue = (id: string, value: string) => {
     changed[id] = value;
   };
-  const repainted: string[] = [];
-  t.g.UI.setAttribute = (id: string, key: string) => {
-    if (key === 'colors') {
-      repainted.push(id);
-    }
-  };
+  const repaint = vi.fn();
+  t.g.UI.setAttribute = repaint;
   t.s.rotate(t.find(OPTIONS), 0, true, 'Red');
-  expect(setupPanel(t.s).querySelector('[id="setupSheets"]')?.textContent).toBe('Off');
+  const panel = setupPanel(t.s);
+  expect(panel.querySelector('[id="setupSheets"]')?.textContent).toBe('Off');
+  expect(panel.querySelector('[id="setupSheets"]')?.getAttribute('color')).toBe(modal.ink);
+  expect(panel.querySelector('[id="setupScope"]')?.getAttribute('color')).toBe(modal.background);
+  repaint.mockClear();
   const scope = chooseSetupOption(t.s, 'scope');
   const sheets = chooseSetupOption(t.s, 'sheets', 'Red');
-  expect(repainted).toEqual([scope, sheets]);
+  expect(repaint).toHaveBeenCalledTimes(4);
+  expect(repaint).toHaveBeenCalledWith(scope, 'colors', modal.neutral.colors);
+  expect(repaint).toHaveBeenCalledWith('setupScope', 'color', modal.ink);
+  expect(repaint).toHaveBeenCalledWith(sheets, 'colors', modal.selected.colors);
+  expect(repaint).toHaveBeenCalledWith('setupSheets', 'color', modal.background);
   chooseSetupOption(t.s, 'more');
   chooseSetupOption(t.s, 'skinPrev', 'Red');
   expect(t.state()).toEqual(before);

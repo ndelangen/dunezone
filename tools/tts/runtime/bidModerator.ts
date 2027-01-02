@@ -3,7 +3,7 @@ import type { BidJournal, BidOption, JournalPlay } from './bidJournal';
 import { frame } from './bidPanel';
 import type { BidTable, Round } from './bidRound';
 import { receipt } from './bidSettlement';
-import { modal, modalHeader, modalRule } from './modal';
+import { modal, modalHeader, modalHeading, modalRule } from './modal';
 
 type BidSettings = BidTable['auction'];
 type CurrentBid = Partial<Round>;
@@ -92,9 +92,9 @@ function panel(color: PlayerColor, auction: BidSettings, controls: Control[][], 
     const key = `bidOption${serial}_${command}`;
     actions[key] = command;
     const close = command === 'dismiss';
-    const colors = close ? modal.accent : selected ? modal.selected : modal.grey;
+    const style = close ? modal.accent : selected ? modal.selected : modal.neutral;
     xml.push(`            <Button id="${key}" onClick="bidChoice" position="${x} ${top - y} 0" width="${width}" height="36"
-                colors="${colors}" textColor="${close ? modal.background : modal.ink}" fontSize="17">${label}</Button>
+                ${style.xml} fontSize="17">${label}</Button>
 `);
   }
 
@@ -109,7 +109,7 @@ function panel(color: PlayerColor, auction: BidSettings, controls: Control[][], 
   }
   text(0, 181 - offset, 516, 16, hint(auction), modal.muted);
   if (controls.length > 0) {
-    text(0, 223 - offset, 516, 20, 'Current lot', modal.gold);
+    xml.push(modalHeading(516, top - 223 + offset, 'Current lot', 'section'));
   }
   for (let i = 0; i < controls.length; i++) {
     const row = controls[i];

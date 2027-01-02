@@ -83,6 +83,16 @@ export const RELEASES: Release[] = [
         area: 'Tools',
         text: 'Leaders grow to full size when you pick them up, and Harkonnen can use a captured leader on the battle wheel.',
       },
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'In Tabletop Simulator, click the white cog between the spice bank and the first phase to open Options.',
+      },
+      {
+        kind: 'improved',
+        area: 'Tools',
+        text: 'Tabletop Simulator panels now share a double brass border, gold headings and warm sand colours.',
+      },
     ],
   },
   {
