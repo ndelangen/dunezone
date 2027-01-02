@@ -1,10 +1,12 @@
 /* Ported from test-scenery.py: which pieces players can use after a deal or a saved game. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { tint } from '../runtime/pieceTint';
 import { clickControl } from './controls';
 import type { Data } from './fakeTable';
 import { createSceneryTable, forceSteps, hiddenColors, matching, TANK_HEIGHTS } from './scenery';
 import type { SceneryTable } from './scenery';
+import { sessionOptions, staticUrl } from './session';
 import { setupOptionId } from './setupOptions';
 
 let t: SceneryTable;
@@ -20,7 +22,7 @@ afterEach(() => {
 const find = (tag: string) => t.s.find(tag);
 const lines = (tag: string) => Object.keys(find(tag).getVectorLines());
 
-test('only a single click on the info tile opens Options and it never turns the phase', () => {
+test('only a single click on the Options cog opens the panel and it never turns the phase', () => {
   t.s.flush();
   const tile = find('dz:phase:info');
   const home = tile.getPosition();
@@ -38,14 +40,40 @@ test('only a single click on the info tile opens Options and it never turns the 
   expect(t.s.state().opening.index).toBe(before);
 });
 
-test('a saved rail regains one usable info tile even if the old table had none', () => {
+test('a saved rail replaces the square Options tile with a white cog and brass trim', () => {
+  t.s.flush();
+  const original = find('dz:phase:info');
+  original.destruct();
+  const square = t.s.spawnObjectData({
+    data: {
+      Name: 'Custom_Model',
+      GMNotes: 'dz:phase:info',
+      CustomMesh: { MeshURL: staticUrl('/obj/battle/choice.obj'), TypeIndex: 0 },
+    },
+  });
+  t.reload();
+  const tile = find('dz:phase:info');
+  expect(square.isDestroyed()).toBe(true);
+  expect(tile.data.Name).toBe('Custom_Model');
+  expect(tile.data.CustomMesh.TypeIndex).toBe(0);
+  expect(tile.getColorTint()).toMatchObject({ r: 115 / 255, g: 97 / 255, b: 84 / 255 });
+  const { brass, body } = sessionOptions().rimTints;
+  expect(tile.data.AttachedVectorLines).toMatchObject([{ color: tint(brass) }, { color: tint(body) }]);
+  expect(tile.getName()).toBe('Options');
+});
+
+test('a saved rail regains one usable Options cog even if the old table had none', () => {
   t.s.flush();
   find('dz:phase:info').destruct();
   t.reload();
   const tile = find('dz:phase:info');
   t.s.spawnObjectData({ data: structuredClone(tile.getData()) });
+  const size = { ...tile.getScale() };
+  tile.setScale([2, 1, 2]);
   t.reload();
   expect(matching(t.s.objects(), 'dz:phase:info')).toEqual([tile]);
+  expect(tile.getScale()).toEqual(size);
+  expect(tile.getAttachments()).toMatchObject([{ gm_notes: '/obj/decal/cog.obj' }]);
   expect(tile.getLock()).toBe(false);
   expect(tile.interactable).toBe(true);
 });
@@ -64,12 +92,16 @@ test('the setup track spawns in its loading state', () => {
     if (data.GMNotes === 'dz:phase:1') {
       seen.firstDiscY = data.Transform.posY;
     }
+    if (data.GMNotes === '/obj/decal/cog.obj') {
+      seen.cogTint = data.ColorDiffuse;
+    }
     return spawn(params);
   };
   t.s.flush();
   expect(seen.railAlpha).toBe(0);
   expect(seen.firstTitle).toBe('Setting out pieces');
   expect(seen.firstDiscY).toBeLessThan(0);
+  expect(seen.cogTint).toMatchObject({ r: 1, g: 1, b: 1 });
   const coin = find('dz:phase:1');
   expect(hiddenColors(coin).has('Grey')).toBe(true);
   t.showMap();

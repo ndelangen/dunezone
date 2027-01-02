@@ -242,7 +242,7 @@ test.each(sizes)('the payment panel fits every other faction at a table of %i', 
   const seats: number[] = [];
   const boxes = buttons.map((button) => {
     const row = button.parentNode;
-    expect(button.getAttribute('colors')).toBe(style.grey);
+    expect(button.getAttribute('colors')).toBe(style.neutral.colors);
     const command = action(button.id);
     expect.assert(command && typeof command === 'object' && 'payee' in command && typeof command.payee === 'number');
     seats.push(command.payee);

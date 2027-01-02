@@ -115,7 +115,7 @@ test('only the intended player sees each dialog and can still use the table outs
     const frame = pad.firstElementChild!;
     expect(frame.getAttribute('color')).toBe(modal.background);
     expect(frame.getAttribute('raycastTarget')).toBe('true');
-    expect(frame.querySelector('Button[id$="_confirm"]')?.getAttribute('colors')).toBe(modal.accent);
+    expect(frame.querySelector('Button[id$="_confirm"]')?.getAttribute('colors')).toBe(modal.accent.colors);
   }
   t.predict();
   check(panels().predictionPad!, 'White');

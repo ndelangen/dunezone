@@ -2,6 +2,8 @@ import type { createModels } from './pieceModels';
 import { tint } from './pieceTint';
 import { transform } from './prints';
 
+export const bankSize = { radius: 0.75, height: 0.102 };
+
 function trim(radius: number, y: number, thickness: number, color: ColorInput) {
   const points3: VectorLetters[] = [];
   for (let i = 0; i < 48; i++) {
@@ -72,16 +74,25 @@ export function createCases({ model }: ReturnType<typeof createModels>) {
       'Drop pieces here to store them. Right-click for Search, rulebooks, the table guide and view settings.';
     return data;
   }
+  function bankTrim(light: string, dark: string) {
+    return [trim(0.9, 0.508, 0.056, tint(light)), trim(0.858, 0.504, 0.022, tint(dark))];
+  }
+  function optionsCase(rim: { brass: string; body: string }) {
+    return {
+      Name: 'Custom_Model',
+      Transform: { ...transform(bankSize.radius), rotY: 0, scaleY: bankSize.height },
+      ColorDiffuse: tint('#736154'),
+      AttachedVectorLines: bankTrim(rim.brass, rim.body),
+      CustomMesh: { ...mesh('spice', true), TypeIndex: 0 },
+    } satisfies GObjectData;
+  }
   function bag(name: string | undefined, contents: GObjectData[], hex?: string): GObjectData {
     const spice = contents[0]?.GMNotes === 'dz:spice';
     const face = cover(contents[0]);
     const size = transform(spice ? 1 : 0.76);
     size.rotY = 0;
     size.scaleY = spice ? 0.15 : size.scaleX * 1.18;
-    const rings = [trim(0.9, 0.508, 0.056, tint('#F3C57C'))];
-    if (spice) {
-      rings.push(trim(0.858, 0.504, 0.022, tint('#94512C')));
-    }
+    const rings = spice ? bankTrim('#F3C57C', '#94512C') : [trim(0.9, 0.508, 0.056, tint('#F3C57C'))];
     return {
       ...container(name, 'dz:case', contents, size, spice),
       AttachedVectorLines: rings,
@@ -89,5 +100,5 @@ export function createCases({ model }: ReturnType<typeof createModels>) {
       CustomMesh: mesh(spice ? 'spice' : 'reserve', true, face),
     };
   }
-  return { bag, items, personalCase, trim };
+  return { bag, items, optionsCase, personalCase, trim };
 }

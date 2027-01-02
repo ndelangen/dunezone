@@ -66,16 +66,16 @@ function panel(entry: Choice, id: string, version: number) {
   const prefix = `storm_${version}_${entry.color}_`;
   const content = `${modalHeader(344, 118, 'Opening storm', 'Choose a number from 0 to 20 in private.')}
     <Button id="${prefix}minus" onClick="chooseStormNumber" position="-105 -6 0" width="44" height="42"
-        colors="${modal.grey}" textColor="${modal.ink}" fontSize="26">−</Button>
+        ${modal.neutral.xml} fontSize="26">−</Button>
     <Text id="stormValue_${entry.color}" visibility="${entry.color}" position="0 -6 0" width="100" height="60"
         fontSize="40" color="${modal.gold}" raycastTarget="false">${entry.draft}</Text>
     <Button id="${prefix}plus" onClick="chooseStormNumber" position="105 -6 0" width="44" height="42"
-        colors="${modal.grey}" textColor="${modal.ink}" fontSize="26">+</Button>
+        ${modal.neutral.xml} fontSize="26">+</Button>
     ${modalRule(344, -52)}
     <Button id="${prefix}random" onClick="chooseStormNumber" position="-67 -86 0" width="210" height="36"
-        colors="${modal.grey}" textColor="${modal.ink}" fontSize="17">Choose random number</Button>
+        ${modal.neutral.xml} fontSize="17">Choose random number</Button>
     <Button id="${prefix}confirm" onClick="chooseStormNumber" position="113 -86 0" width="118" height="36"
-        colors="${modal.accent}" textColor="${modal.background}" fontSize="17">Confirm</Button>`;
+        ${modal.accent.xml} fontSize="17">Confirm</Button>`;
   /* Keep the phase icon available for random placement outside the dialog. */
   return `<Panel id="${id}" visibility="${entry.color}" width="100%" height="100%" color="${modal.backdrop}" raycastTarget="false">
     ${modalFrame(400, 236, content)}</Panel>`;

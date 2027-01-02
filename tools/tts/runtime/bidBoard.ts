@@ -172,7 +172,7 @@ function paymentPanel(
       ? `<Image image="${crest}" position="${34 - pitch / 2} 0 0" width="42" height="42" raycastTarget="false"/>`
       : '';
     xml.push(`            <Panel position="${x} ${y} 0" width="${pitch - 8}" height="54">
-                <Button id="${target(row.seat)}" onClick="bidChoice" width="${pitch - 8}" height="54" tooltip="Pay ${bidHint(row.name)}" colors="${modal.grey}"/>
+                <Button id="${target(row.seat)}" onClick="bidChoice" width="${pitch - 8}" height="54" tooltip="Pay ${bidHint(row.name)}" colors="${modal.neutral.colors}"/>
                 ${icon}
                 <Text position="${crest ? 24 : 0} 0 0" width="${pitch - 76}" height="42" alignment="${crest ? 'MiddleLeft' : 'MiddleCenter'}" color="${modal.ink}"
                     fontSize="17" resizeTextForBestFit="true" resizeTextMinSize="10" resizeTextMaxSize="17"
@@ -185,9 +185,9 @@ function paymentPanel(
   const edge = width / 2 - 94;
   xml.push(modalRule(width - 56, 76 - height / 2));
   xml.push(`<Button id="${cancel}" onClick="bidChoice" position="${-edge} ${38 - height / 2} 0" width="132" height="36"
-                colors="${modal.grey}" textColor="${modal.ink}" fontSize="17">Cancel</Button>
+                ${modal.neutral.xml} fontSize="17">Cancel</Button>
             <Button id="${bank}" onClick="bidChoice" position="${edge} ${38 - height / 2} 0" width="132" height="36"
-                colors="${modal.grey}" textColor="${modal.ink}" fontSize="17">Bank</Button>
+                ${modal.neutral.xml} fontSize="17">Bank</Button>
 `);
   return { choice, actions, xml: frame('bidPayment', choice.color, width, height, xml.join('')), assets, key };
 }

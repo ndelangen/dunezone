@@ -293,10 +293,9 @@ test('a long phase arc, a bank draw and the turns clear the board crests', () =>
     take(bank, 1, 'White');
     const [tile] = stack(1);
     const info = s.find('dz:phase:info');
-    const size = info.getBoundsNormalized().size;
     const fixed: [FakeObject, number][] = [
       [bank, bank.getScale().x],
-      [info, Math.hypot(size.x, size.z) / 2],
+      [info, info.getScale().x],
       [tile, 0.4],
       [s.find('dz:setup:coin'), 0.75],
       ...Array.from({ length: 11 }, (_, i): [FakeObject, number] => [s.find(`dz:phase:${i + 1}`), 0.75]),
@@ -326,8 +325,15 @@ test('the bank matches the phase medallions without resizing the purse', () => {
 
 function expectBankOnArc(count: number) {
   const p = bank.getPosition();
-  const info = s.find('dz:phase:info').getPosition();
+  const options = s.find('dz:phase:info');
+  const info = options.getPosition();
+  expect(options.data.CustomMesh.MeshURL).toBe(bank.data.CustomMesh.MeshURL);
+  expect(options.getScale()).toEqual(bank.getScale());
+  expect(info.y).toBeCloseTo(p.y, 7);
   const first = s.find('dz:phase:1').getPosition();
+  const last = s.find(`dz:phase:${count}`).getPosition();
+  expect(p.x).toBeCloseTo(-last.x, 7);
+  expect(p.z).toBeCloseTo(last.z, 7);
   const step = Math.min(6.05, 74 / (count + 3));
   const angle = Math.atan2(info.x, info.z);
   expect(angle - Math.atan2(p.x, p.z)).toBeCloseTo((step * Math.PI) / 180, 7);
