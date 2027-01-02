@@ -323,7 +323,7 @@ have skipped the Mac run alongside the actual result. It rebuilds with fixed por
 release label, then compares the published assets, server bundles, runtime inputs and runner
 versions with a passing record for the exact base tree. It ignores prerender timestamps and
 their corresponding inline script hashes in the comparison copy. A difference or missing
-record means “would run”. Passing records expire after 30 days. The trial leaves scheduling
+record means the job recommends running the suite. Passing records expire after 30 days. The trial leaves scheduling
 and `ci_ok` alone.
 
 In CI the hosted shards run on a pull request only when its diff can reach the flows, decided at

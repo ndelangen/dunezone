@@ -93,6 +93,7 @@ describe('WebGPU output trial', () => {
     expect(trial.needs).toBe('verify');
     expect(pr.jobs.ci_ok?.needs).toBe('verify');
     expect(webgpuJob.needs).toBe('hosted_play_webgpu_decision');
+    expect(webgpuJob.outputs?.result).toBe('${{ job.status }}');
     expect(trial.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth']).toBe(2);
   });
 

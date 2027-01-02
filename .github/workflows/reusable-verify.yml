@@ -223,7 +223,7 @@ jobs:
     timeout-minutes: 18
     if: ${{ !inputs.draft && needs.hosted_play_webgpu_decision.result == 'success' && needs.hosted_play_webgpu_decision.outputs.run == 'true' }}
     outputs:
-      result: ${{ steps.render.outcome }}
+      result: ${{ job.status }}
       runtime: ${{ steps.runtime.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -264,7 +264,6 @@ jobs:
           key: convex-backend-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/verify-hosted-play-stack.ts') }}
           restore-keys: convex-backend-${{ runner.os }}-${{ runner.arch }}-
       - name: Run the ${{ inputs.hosted_only && 'regular' || 'webgpu' }} shard expecting WebGPU
-        id: render
         # The generated-images step above already wrote the image and vector output.
         env:
           SHARD: ${{ inputs.hosted_only && 'regular' || 'webgpu' }}

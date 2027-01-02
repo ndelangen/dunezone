@@ -13,6 +13,8 @@ const files = [
   { path: 'src/app/play/table.tsx', blob: 'before' },
 ];
 
+const environment = { files, platform: 'mac', imports: new Set<string>() };
+
 function build() {
   const root = mkdtempSync(join(tmpdir(), 'webgpu-output-'));
   onTestFinished(() => rmSync(root, { force: true, recursive: true }));
@@ -32,15 +34,14 @@ function build() {
 
 test('the trial would skip only with matching outputs, runtime inputs and environment', () => {
   const root = build();
-  const base = fingerprint(root, files, 'mac', new Set());
-  const current = fingerprint(
+  const base = fingerprint({ root, ...environment });
+  const current = fingerprint({
+    ...environment,
     root,
-    [files[0]!, { path: 'src/app/play/table.tsx', blob: 'refactor' }],
-    'mac',
-    new Set()
-  );
+    files: [files[0]!, { path: 'src/app/play/table.tsx', blob: 'refactor' }],
+  });
   expect(compare(current, base)).toContain('Would skip');
-  expect(compare(fingerprint(root, files, 'new Chromium', new Set()), base)).toContain('environment');
+  expect(compare(fingerprint({ root, ...environment, platform: 'new Chromium' }), base)).toContain('environment');
   expect(compare(current, undefined)).toContain('Would run');
   expect(compare(current, { ...base, server: undefined })).toContain('Would run');
   expect(compare(current, { ...base, browser: 'bad' })).toContain('Would run');
@@ -53,23 +54,23 @@ test.each([
   ['workers/publisher/runtime-generated/rulebook-html-renderer.mjs', 'server'],
 ])('a change to %s would keep the Mac run', (file, group) => {
   const root = build();
-  const base = fingerprint(root, files, 'mac', new Set());
+  const base = fingerprint({ root, ...environment });
   writeFileSync(join(root, file), 'changed');
-  expect(compare(fingerprint(root, files, 'mac', new Set()), base)).toContain(group);
+  expect(compare(fingerprint({ root, ...environment }), base)).toContain(group);
 });
 
 test('a renamed file changes the digest even with identical bytes', () => {
   const root = build();
-  const base = fingerprint(root, files, 'mac', new Set());
+  const base = fingerprint({ root, ...environment });
   const asset = join(root, 'workers/publisher/dist/assets/renderer.js');
   renameSync(asset, asset + '.old');
-  expect(compare(fingerprint(root, files, 'mac', new Set()), base)).toContain('browser');
+  expect(compare(fingerprint({ root, ...environment }), base)).toContain('browser');
 });
 
 test('a missing build entry cannot produce evidence', () => {
   const root = build();
   rmSync(join(root, 'dist/server/server.js'));
-  expect(() => fingerprint(root, files, 'mac', new Set())).toThrow();
+  expect(() => fingerprint({ root, ...environment })).toThrow();
 });
 
 test.each([
@@ -132,18 +133,18 @@ test('the browser comparison ignores route clocks and only their matching CSP ha
   const render = (time: number, title: string) => {
     const script = `$R[10]={i:"__root__#",u:${time},s:"success",ssr:!0}`;
     const hash = createHash('sha256').update(script).digest('base64');
-    writeFileSync(
-      join(assets, 'index.html'),
-      `<html><head><title>${title}</title><script>${script}</script></head></html>`
-    );
+    const html = '<html><head><title>Play</title><script>ROUTE</script></head></html>'
+      .replace('ROUTE', script)
+      .replace('Play', title);
+    writeFileSync(join(assets, 'index.html'), html);
     writeFileSync(join(assets, '_headers'), `script-src 'sha256-${hash}'`);
-    return fingerprint(root, files, 'mac', new Set());
+    return fingerprint({ root, ...environment });
   };
   const base = render(1_730_000_000_000, 'Play');
   expect(render(1_730_000_000_001, 'Play')).toEqual(base);
   expect(render(1_730_000_000_001, 'Board').browser).not.toEqual(base.browser);
   writeFileSync(join(assets, '_headers'), 'script-src *');
-  expect(fingerprint(root, files, 'mac', new Set()).browser).not.toEqual(base.browser);
+  expect(fingerprint({ root, ...environment }).browser).not.toEqual(base.browser);
 });
 
 test('app code the browser driver imports directly still counts as a runtime change', () => {

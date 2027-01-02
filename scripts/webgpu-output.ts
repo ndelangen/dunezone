@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { parseHTML } from 'linkedom';
+import { z } from 'zod';
 
 import { parseLsTree } from './lib/ci-job-inputs';
 import type { TrackedFile } from './lib/ci-job-inputs';
@@ -21,7 +22,7 @@ function digest(entries: Array<[string, string]>) {
     throw new Error('Empty WebGPU comparison input');
   }
   return createHash('sha256')
-    .update(JSON.stringify(entries.sort(([a], [b]) => byCodeUnit(a, b))))
+    .update(JSON.stringify(entries.toSorted(([a], [b]) => byCodeUnit(a, b))))
     .digest('hex');
 }
 
@@ -95,12 +96,14 @@ export function runtimeInputs(files: readonly TrackedFile[], imports: ReadonlySe
   );
 }
 
-export function fingerprint(
-  root: string,
-  files: readonly TrackedFile[],
-  platform: string,
-  imports: ReadonlySet<string>
-): Fingerprint {
+type Build = {
+  root: string;
+  files: readonly TrackedFile[];
+  platform: string;
+  imports: ReadonlySet<string>;
+};
+
+export function fingerprint({ root, files, platform, imports }: Build): Fingerprint {
   const assets = join(root, 'workers/publisher/dist');
   const server = join(root, 'dist/server');
   const renderer = join(root, 'workers/publisher/runtime-generated');
@@ -138,43 +141,48 @@ export function compare(current: Fingerprint, baseline: unknown) {
 
 const recordName = (tree: string) => `webgpu-output-v1-${tree}`;
 
-export async function passingBaseline(repository: GitHubRepository, tree: string): Promise<unknown> {
+const sameRepositoryRun = z
+  .object({
+    id: z.number().positive(),
+    repository_id: z.number().positive(),
+    head_repository_id: z.number().positive(),
+  })
+  .refine((run) => run.head_repository_id === run.repository_id);
+
+async function passedVerification(repository: GitHubRepository, id: number) {
+  const source = await repository.call('GET /repos/{owner}/{repo}/actions/runs/{run_id}', { run_id: id });
+  return (
+    source.id === id &&
+    source.event === 'pull_request' &&
+    source.path === '.github/workflows/ci-pr.yml' &&
+    source.conclusion === 'success'
+  );
+}
+
+export async function passingBaseline(repository: GitHubRepository, tree: string) {
   const name = recordName(tree);
   const { artifacts } = await repository.call('GET /repos/{owner}/{repo}/actions/artifacts', { name, per_page: 100 });
+  const passing = z.object({ tree: z.literal(tree), mac: z.literal('success') }).passthrough();
   for (const artifact of artifacts) {
-    const run = artifact.workflow_run;
-    if (
-      artifact.expired ||
-      artifact.name !== name ||
-      !run?.id ||
-      !run.repository_id ||
-      run.head_repository_id !== run.repository_id
-    ) {
+    if (artifact.expired || artifact.name !== name) {
       continue;
     }
-    const source = await repository.call('GET /repos/{owner}/{repo}/actions/runs/{run_id}', { run_id: run.id });
-    if (
-      source.id === run.id &&
-      source.event === 'pull_request' &&
-      source.path === '.github/workflows/ci-pr.yml' &&
-      source.conclusion === 'success'
-    ) {
-      const record: unknown = JSON.parse(await repository.artifactFile(artifact.id, 'fingerprint.json'));
-      if (
-        record &&
-        typeof record === 'object' &&
-        Reflect.get(record, 'tree') === tree &&
-        Reflect.get(record, 'mac') === 'success'
-      ) {
-        return record;
-      }
+    const run = sameRepositoryRun.safeParse(artifact.workflow_run);
+    if (!run.success || !(await passedVerification(repository, run.data.id))) {
+      continue;
+    }
+    const contents = await repository.artifactFile(artifact.id, 'fingerprint.json');
+    const record = passing.safeParse(JSON.parse(contents));
+    if (record.success) {
+      return record.data;
     }
   }
   return undefined;
 }
 
 if (import.meta.main) {
-  const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const git = (...args: string[]) =>
+    execFileSync('/usr/bin/git', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const base = git('rev-parse', 'HEAD^1^{tree}').trim();
   const head = git('rev-parse', 'HEAD^{tree}').trim();
   if (
@@ -204,12 +212,12 @@ if (import.meta.main) {
     /^\/|routeTree\.gen$/,
     'test-results/webgpu-graph'
   );
-  const current = fingerprint(
-    process.cwd(),
-    parseLsTree(git('ls-tree', '-r', '-z', 'HEAD')),
-    [mac, image, process.version, Bun.version].join('\n'),
-    new Set(imports)
-  );
+  const current = fingerprint({
+    root: process.cwd(),
+    files: parseLsTree(git('ls-tree', '-r', '-z', 'HEAD')),
+    platform: [mac, image, process.version, Bun.version].join('\n'),
+    imports: new Set(imports),
+  });
   let verdict: string;
   try {
     verdict = compare(current, await passingBaseline(new GitHubRepository(process.env), base));
