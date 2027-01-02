@@ -40,8 +40,8 @@ export const Detail = meta.story({
       await expect(citation.getBoundingClientRect().width).toBeLessThan(row.getBoundingClientRect().width);
     }
 
-    /* The faction wears its own mark rather than the shared glyph: the token renders an svg, the glyph a masked span. */
-    await expect(faction.querySelector('svg')).not.toBeNull();
+    /* The faction wears its published token, not its initial. */
+    await expect(faction.querySelector('img')?.src).toContain('/published/faction-tokens/');
 
     /* Ownership reads from the band now. The card it used to sit in is gone rather than hidden. */
     const ownedBy = await page.findByText('Owned by', {}, { timeout: 30_000 });
