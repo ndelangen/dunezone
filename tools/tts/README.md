@@ -14,6 +14,11 @@ faction, type on its troop stack to move its troops or use its crest to pay
 from its spice case. On the bidding dial, everyone acts for the faction
 whose turn it is. Hands and private choices stay with their owners.
 
+If you lose your connection, rejoin with the same Steam account. The table
+puts you back in your seat if it is free. If someone took it, you get a
+private message and can choose another seat. The table forgets these
+reservations when the host reloads the game or replaces the seating layout.
+
 Right-click empty space and choose **Toggle TTS turns** to switch turns on or
 off without changing the order or settings. Hotseat keeps turns on. Use
 **End Turn** to pass control to the next player. The gold phase icon controls

@@ -217,7 +217,7 @@ test('a replacement cannot inherit or confirm the previous draft', () => {
   s.flush();
   expect(stormXml()).toBeFalsy();
   player.seated = true;
-  s.game.onPlayerConnect();
+  s.game.onPlayerConnect(player);
   s.flush();
   expect(stormXml()).toContain('Choose a faction');
 });

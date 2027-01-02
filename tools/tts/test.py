@@ -500,6 +500,25 @@ def _restore_plan(game, load, wheel, token):
     assert wheel.getRotation().z == 0
 
 
+def _check_reconnect(game, lua):
+    # TTS may report a connection before the spectator appears in the roster.
+    # Exercise the empty array in Lua, where zero is truthy.
+    moves = []
+    red = game.Player.Red
+    red.steam_id, red.seated = "76561198000000001", True
+    game.onPlayerDisconnect(red)
+    guest = lua.table(color="Grey", steam_id=red.steam_id, changeColor=lambda color: moves.append(color) or True)
+    red.steam_id, red.seated = None, False
+    game.Player.getSpectators = lambda: lua.table()
+    game.onPlayerConnect(guest)
+    game.flush(2)
+    assert moves == []
+    game.Player.getSpectators = lambda: lua.table(guest)
+    game.flush()
+    assert moves == ["Red"], moves
+    game.Player.getSpectators = None
+
+
 def test_save():
     totals = Counter()
     root = Path(__file__).resolve().parents[2]
@@ -541,6 +560,7 @@ def test_save():
     assert game.onChat("ordinary chat", game.Player.White) is None
     assert game.onChat("!whisper private message", game.Player.White) is False
     assert json.loads(game.onSave())["stage"] == "welcome"
+    _check_reconnect(game, lua)
     names = offer_trade(game, check_relief)
     check_seat_changes(game, load, pending)
 
