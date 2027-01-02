@@ -88,7 +88,8 @@ WebRequest = {get = function(url, callback)
     if url:find("https://dune.zone/published/files/resolve?", 1, true) == 1 then
         return callback({response_code=404})
     end
-    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json%?files=1$")
+    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(boards/.+)%.json%?files=1&paths=csv$")
+        or url:match("^https://dune%.zone/api/tts/v1/(.+)%.json%?files=1$")
         or url:match("^https://dune%.zone/api/tts/v1/(rulebooks/.+)%.json$"), url)
     Wait.frames(function()
         if key:match("^rulebooks/") then
@@ -507,6 +508,9 @@ def test_save():
     lua = LuaRuntime()
     game = lua.globals()
     pending = responses()
+    # Exercise compact outlines in the saved Lua. The reload below still gets legacy pairs.
+    for face in pending["boards/plain"]["details"]:
+        face["boundaries"] = [",".join(str(n) for point in path for n in point) for path in face["boundaries"]]
     game.fetch = lambda key: json.dumps(pending.pop(key))
     game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
     game.encode = lambda value: json.dumps(to_python(value))

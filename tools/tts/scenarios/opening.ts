@@ -8,7 +8,12 @@ function responses() {
   const data = smokeCatalogue(6);
   const api = 'https://dune.zone/api/tts/v1/';
   return {
-    ...Object.fromEntries(Object.entries(data).map(([path, body]) => [api + path + '.json?files=1', body])),
+    ...Object.fromEntries(
+      Object.entries(data).map(([path, body]) => [
+        api + path + '.json?files=1' + (path.startsWith('boards/') ? '&paths=csv' : ''),
+        body,
+      ])
+    ),
     [api + 'rulebooks/kiss.json']: { books: [] },
   };
 }

@@ -38,6 +38,40 @@ function reader(path = 'assets/deck/r', immediateFailure?: number) {
   return { session, requests, replies, done, observe, image: createPrints(files).image };
 }
 
+test('a compact board restores separate outlines and the plain retry still accepts pairs', () => {
+  const path = 'boards/test';
+  const { requests, replies, done } = reader(path);
+  expect(requests).toEqual([api + path + '.json?files=1&paths=csv']);
+  const first = [
+    [1, -0.5],
+    [2, 0],
+  ];
+  const second = [
+    [0, 1],
+    [1, 0],
+  ];
+  const expected = {
+    details: [{ boundaries: [first, second], band: { tracks: [first] }, inset: { tracks: [second] } }],
+  };
+  replies[0]({
+    details: [
+      { boundaries: ['1,-0.5,2,0', '0,1,1,0'], band: { tracks: ['1,-0.5,2,0'] }, inset: { tracks: ['0,1,1,0'] } },
+    ],
+  });
+  expect(done).toHaveBeenCalledExactlyOnceWith(expected, 200);
+  const retry = reader(path, 503);
+  expect(retry.requests[1]).toBe(api + path + '.json');
+  retry.replies[1](expected);
+  expect(retry.done).toHaveBeenCalledExactlyOnceWith(expected, 200);
+});
+
+test.each(['1,2,3', '1,', ' ,3', 'no,1', '1e500,0'])('a bad path %s cannot install board files', (value) => {
+  const { replies, done, image } = reader('boards/test');
+  replies[0]({ details: [{ boundaries: [value] }], files: { [card('a')]: file('b') } });
+  expect(done).toHaveBeenCalledExactlyOnceWith(undefined, 502);
+  expect(image(card('a'))).toBe(api + 'images/cards/a/card.jpg');
+});
+
 test.each([0, 408, 503])('track the pending retry when the catalogue immediately returns %i', (code) => {
   const { requests, replies, done, observe } = reader('catalogue', code);
   const catalogue = { rulesets: [{ id: 'r', slug: 'kiss', name: 'KISS' }], phases: [] };

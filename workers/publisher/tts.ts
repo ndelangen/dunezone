@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import type { Point } from '../../src/shared/boards/schema';
 import { CAPTURE_TYPES } from '../../src/shared/play/captureTypes';
+import { mapBoardPaths } from '../../src/shared/play/ttsBoardPaths';
+import type { BoardPaths } from '../../src/shared/play/ttsBoardPaths';
 import { readBoundedJson, runWithDeadline } from './http';
 import { sha256Hex } from './media-upload';
 import { publicCachedResponse } from './public-cache';
@@ -227,6 +229,18 @@ async function filePage(
   );
 }
 
+/* TTS stalls while decoding thousands of point arrays. Compact only the outgoing
+ * copy so old saves use the same cached board and territory files. */
+async function compactBoard(response: Response) {
+  const board = (await response.json()) as BoardPaths;
+  mapBoardPaths(board, (path) => (typeof path === 'string' ? path : path.flat().join(',')));
+  const headers = new Headers(response.headers);
+  for (const key of ['Content-Length', 'Content-Encoding', 'ETag']) {
+    headers.delete(key);
+  }
+  return Response.json(board, { headers });
+}
+
 export async function handleTtsRequest(
   request: Request,
   env: TtsEnv,
@@ -251,11 +265,16 @@ export async function handleTtsRequest(
     () => target.seconds
   );
   const page = Number(url.searchParams.get('files'));
-  const last = url.pathname.startsWith('/api/tts/v1/boards/') ? 1 : MAX_TTS_FILE_PAGES;
+  const board = url.pathname.startsWith('/api/tts/v1/boards/');
+  const last = board ? 1 : MAX_TTS_FILE_PAGES;
   const include = url.pathname.endsWith('.json') && Number.isInteger(page) && page >= 1 && page <= last;
   if (fileSources && response.ok && include) {
     const store = { url, cache, bucket: env.ASSET_BUCKET };
-    return serveRead(request, await filePage(response, store, fileSources, page, target.seconds, deadline));
+    const result = await filePage(response, store, fileSources, page, target.seconds, deadline);
+    if (board && result.ok && url.searchParams.get('paths') === 'csv') {
+      return serveRead(request, await compactBoard(result));
+    }
+    return serveRead(request, result);
   }
   response.headers.delete(GEOMETRY_HEADER);
   return serveRead(request, response);

@@ -62,6 +62,7 @@ test('searching by family, edition or slug leaves the chosen edition in the draw
   const alternate = row('silver-thread', 'House 71', 'Drift Moon');
   const saved = [neighbour, chosen].map(({ id }) => ({ id, enabled: true }));
   const { draft, paginate } = catalogue([neighbour, chosen, alternate], { draft: saved });
+  expect(draft.families.every((family) => !family.search)).toBe(true);
   for (const [query, target] of [
     ['House 71', undefined],
     ['FLEET-71', undefined],
@@ -75,6 +76,7 @@ test('searching by family, edition or slug leaves the chosen edition in the draw
     expect(match.target).toBe(target);
     expect(save(draft)).toEqual(saved);
   }
+  expect(draft.families.every((family) => family.search)).toBe(true);
 });
 
 test('search folds ligatures, combining marks and punctuation without changing the saved query', () => {

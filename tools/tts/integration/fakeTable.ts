@@ -481,7 +481,7 @@ export function createFakeTable({ fetch, fetchBooks }: FakeTableOptions) {
         return callback({ response_code: 404 });
       }
       const key =
-        /^https:\/\/dune\.zone\/api\/tts\/v1\/(.+)\.json\?files=1$/.exec(url)?.[1] ??
+        /^https:\/\/dune\.zone\/api\/tts\/v1\/(.+)\.json\?files=1(?:&paths=csv)?$/.exec(url)?.[1] ??
         /^https:\/\/dune\.zone\/api\/tts\/v1\/(rulebooks\/.+)\.json$/.exec(url)?.[1];
       if (!key) {
         throw new Error(`Unexpected request ${url}`);

@@ -61,7 +61,7 @@ export function createSuppliesTable() {
       g.WebRequest.get = (url: string, callback: (response: Data) => void) => {
         const key = url
           .split('/v1/')[1]!
-          .replace(/\?files=1$/, '')
+          .replace(/\?files=1(?:&paths=csv)?$/, '')
           .replace(/\.json$/, '');
         requests.push(key);
         if (key in failures || !(key in data)) {

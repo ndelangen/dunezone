@@ -3,6 +3,8 @@ import { expect, test, vi } from 'vite-plus/test';
 import { arrakisBoardCapture } from '../../src/shared/boards/arrakisPreset';
 import { arrakisBoard, blankBoard } from '../../src/shared/boards/geometry';
 import { boardTerritories } from '../../src/shared/boards/territories';
+import { expandPath, mapBoardPaths } from '../../src/shared/play/ttsBoardPaths';
+import type { BoardPaths } from '../../src/shared/play/ttsBoardPaths';
 import { sha256Hex } from './media-upload';
 import { handleTableFile } from './table-files';
 import type { ResolveTableArt } from './table-resolve';
@@ -389,6 +391,31 @@ test('a failed terrain export keeps the board playable and retries only the file
   expect(Object.keys(((await retry.json()) as { files: object }).files)).toHaveLength(1 + 2 * board.territories.length);
   expect((await read(url)).headers.get('X-Public-Cache')).toBe('hit');
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('compact board paths preserve every point and share the original board cache with old saves', async () => {
+  const { read, fetcher, sources } = setup();
+  fetcher.mockResolvedValueOnce(boardPage('test', 120, arrakisBoard()));
+  sources.resolve.mockImplementation(async (paths) =>
+    Object.fromEntries(paths.map((path) => [path, '/published/files/' + '1'.repeat(64) + '.jpg']))
+  );
+  const url = 'boards/test.json?files=1';
+  const compact = url + '&paths=csv';
+  const response = await read(compact);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  const packed = await response.text();
+  const board = JSON.parse(packed) as BoardPaths;
+  expect(typeof board.details![0]!.boundaries[0]).toBe('string');
+  const legacy = await read(url);
+  expect(legacy.headers.get('X-Public-Cache')).toBe('hit');
+  const original = await legacy.text();
+  expect(packed.length).toBeLessThan(original.length);
+  mapBoardPaths(board, expandPath);
+  expect(board).toEqual(JSON.parse(original));
+  expect(await (await read(compact)).text()).toBe(packed);
+  expect(await (await read(compact, 'HEAD')).text()).toBe('');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(sources.resolve).toHaveBeenCalledTimes(1);
 });
 
 test('both terrain finishes retain their exact OBJ bytes without the original geometry or current catalogue', async () => {

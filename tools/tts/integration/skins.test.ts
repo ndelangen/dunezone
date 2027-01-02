@@ -48,7 +48,7 @@ function holdRequests(table: TestSession, pending: Record<string, () => void>) {
     const name = url
       .split('/')
       .at(-1)!
-      .replace(/\?files=1$/, '');
+      .replace(/\?files=1(?:&paths=csv)?$/, '');
     if (name === 'plain.json' || name === 't.json') {
       pending[name] = () => get(url, done);
     } else {
