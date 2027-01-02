@@ -108,7 +108,7 @@ test('a reload reserves the card sheets in deferred alliance stands', () => {
   expect(t.s.state().sheetId).toBeGreaterThanOrEqual(847);
 });
 
-test('a reload during the station arrival keeps the final storm order', () => {
+test('after reloading during station arrival, players can advance both votes in storm order', () => {
   t.s.flush();
   t.showMap();
   turnCoin();
@@ -136,6 +136,13 @@ test('a reload during the station arrival keeps the final storm order', () => {
   const restored = t.s.state();
   expect(restored.phases.slice(0, 2).map((p: Data) => p.seat)).toEqual([2, 1]);
   expect(restored.phaseStep).toBe(0);
+  for (const slot of [1, 2]) {
+    t.s.flip(find('dz:order:1'));
+    t.s.flip(find('dz:order:2'));
+    t.s.turn(find('dz:phase:' + slot), 15);
+  }
+  const next = t.s.state();
+  expect(next.phases[next.phaseStep].id).toBe('spice-blow');
 });
 
 test('an old storm save hides exposed stations and restores the original pieces', () => {

@@ -1,4 +1,5 @@
 import * as motion from './motion';
+import { setup } from './phaseTrack';
 import type { PhasePlay } from './phaseTrack';
 import type { FetchBooks, Library } from './rulebooksEditions';
 import type { SessionModules } from './sessionModules';
@@ -149,8 +150,13 @@ export function createSessionDeal(
       ring.start(play);
       /* A queued case can still carry an older table's position. */
       sharedCase.dock(!decks.placed());
+      play.queue = undefined;
+      /* A save during station arrival already shows turn one.
+       * Release its phase coin now that the queue is empty. */
+      if (!setup(play)) {
+        phase.refresh(play);
+      }
     }
-    play.queue = undefined;
     play.assembling = undefined;
     discoveries.start(play, decks.placed());
     layout.stations(play);

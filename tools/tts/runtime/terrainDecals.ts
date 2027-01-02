@@ -89,20 +89,23 @@ function markObsolete(attached: ReturnType<typeof attachments>, obsolete: number
 }
 
 function createMount(pieces: Services['pieces']) {
-  const pending = new Set<string>();
+  const pending: Partial<Record<string, GObject>> = {};
 
   /* Exported vectors share a 100-unit square and an origin at its corner. */
   return function mount(base: GObject, decal: Decal, key: string, size: number, outline: boolean) {
-    if (pending.has(key)) {
+    if (pending[key] === base) {
       return;
     }
-    pending.add(key);
+    pending[key] = base;
     const model = outline ? outlineModel(decal.model) : decal.model;
     const a = decal.rotation * (Math.PI / 180);
     const x = decal.center[0] - (size * (Math.cos(a) + Math.sin(a))) / 2;
     const z = decal.center[1] - (size * (Math.cos(a) - Math.sin(a))) / 2;
     function fit(piece: GObject) {
-      pending.delete(key);
+      /* A skin change can replace the tile and reuse its decal tag before this download finishes. */
+      if (pending[key] === base) {
+        delete pending[key];
+      }
       if (!base || base.isDestroyed()) {
         piece.destruct();
         return;

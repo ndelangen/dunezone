@@ -56,6 +56,12 @@ function describe(round: Round, text: string) {
   }
 }
 
+function clearPads(round: Round) {
+  if (round.choices?.some((choice) => prompt.owns('stormPad_' + choice.color))) {
+    prompt.clear();
+  }
+}
+
 function panel(entry: Choice, id: string, version: number) {
   const prefix = `storm_${version}_${entry.color}_`;
   const content = `${modalHeader(344, 118, 'Opening storm', 'Choose a number from 0 to 20 in private.')}
@@ -104,7 +110,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       return;
     }
     active = undefined;
-    prompt.clear();
+    /* Players can open Options while the storm spins, so leave the current prompt alone. */
     round.play.opening.spinning = undefined;
     if (!round.medal.isDestroyed()) {
       round.medal.setLock(false);
@@ -125,7 +131,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       }
     }
     if (ids.length === 0) {
-      prompt.clear();
+      clearPads(round);
     } else {
       prompt.mount(xml.join(''), ids);
     }
@@ -144,7 +150,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
       active = next;
       const [first, second] = candidates;
       if (!second) {
-        prompt.clear();
+        clearPads(round);
         describe(
           next,
           'Two seated players choose the storm in private. With fewer seats taken, place it at random. ' +
@@ -213,8 +219,8 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     }
     const committed = round;
     committed.total = total;
+    clearPads(committed);
     committed.choices = undefined;
-    prompt.clear();
     const retry = () => move(committed, total, 'The storm moves a random distance. Watch the storm.', retry);
     retry();
     return drawn;
@@ -302,8 +308,8 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     }
     /* Cancel both answers before a queued confirmation can use the old roster. */
     if (departing && active.total === undefined && active.choices?.some((entry) => entry.color === departing)) {
+      clearPads(active);
       active.choices = undefined;
-      prompt.clear();
     }
     /* TTS updates the roster after the event. Hotseat visibility needs a redraw. */
     Wait.frames(() => {

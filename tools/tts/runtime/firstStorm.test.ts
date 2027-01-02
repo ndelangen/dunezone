@@ -115,6 +115,18 @@ test.each([0, 20])('two choices of %i start one spin, even if a player submits t
   expect(play.opening).toEqual({ index: 2 });
 });
 
+test('the storm can finish after someone opens Options without discarding their edits', () => {
+  const { click, land, xml } = openPrompts();
+  click('Orange', 'confirm');
+  click('Blue', 'confirm');
+  const options = '<Panel id="setupOptions">Custom</Panel>';
+  prompt.mount(options);
+  const pending = xml();
+  land();
+  expect(xml()).toBe(pending);
+  expect(prompt.owns('setupOptions')).toBe(true);
+});
+
 test('the two drafts stop at zero and twenty until their owners confirm', () => {
   const { play, click, draft, setValue, spin, xml } = openPrompts();
   draft('Orange', 0);
@@ -255,7 +267,9 @@ test('placing at random works with fewer than two seated players', () => {
   const done = vi.fn();
   control.start(play, medal, done);
   expect(xml()).toBe('');
+  prompt.mount('<Panel id="setupOptions">Custom</Panel>');
   expect(control.place(play)).toBe(2);
+  expect(prompt.owns('setupOptions')).toBe(true);
   expect(spin).toHaveBeenCalledWith(play, 23, expect.any(Function));
   expect(medal.setDescription).toHaveBeenLastCalledWith('The storm moves a random distance. Watch the storm.');
   land();

@@ -10,6 +10,7 @@ import type { Face } from '../runtime/terrain';
 import { createTerrainSkin } from '../runtime/terrainSkin';
 import type { SkinPlay } from '../runtime/terrainSkin';
 import { createFakeTable } from './fakeTable';
+import { tableObject } from './fixtures';
 
 const custom = { id: 'sun', front: '/published/custom-board-skins/x/skin.jpg' };
 const stock = { id: 'stock:fancy', shading: 'skins/' + 'a'.repeat(64) + '.fancy.png' };
@@ -25,7 +26,8 @@ afterEach(() => {
 function board(covered = false, size = 2) {
   table = createFakeTable({ fetch: vi.fn() });
   table.install();
-  const pieces = { ...createModels(createFiles({})), tint };
+  const files = createFiles({ '/obj/copperplate/collider.obj': 'a'.repeat(64) + '.obj' });
+  const pieces = { ...createModels(files), tint };
   const terrain = createTerrain({ pieces, footprints: {} });
   const territories: Territory[] = Array.from({ length: size }, (_, i) => ({
     type: i === 0 ? 'sand' : 'rock',
@@ -107,6 +109,38 @@ test('switches map art under the pieces and keeps the battle index, transforms a
   expect(token.isDestroyed()).toBe(false);
   expect(token.getPosition()).toEqual({ x: 0, y: 0.72, z: 0 });
   expect(table.objects()).toHaveLength(3);
+});
+
+test('the replacement tile gets one city decal when the original download finishes late', () => {
+  const { play, skins, terrain, details, done } = board();
+  const tag = 'dz:decal:1:1';
+  details[0].decals = [{ model: '/obj/icon/city.obj', center: [0, 0], rotation: 0, size: 1 }];
+  const downloads: (() => void)[] = [];
+  vi.stubGlobal('spawnObjectData', (params: Parameters<typeof table.spawnObjectData>[0]) => {
+    const { data, callback_function: finish } = params;
+    if (data.GMNotes !== tag || !finish) {
+      return table.spawnObjectData(params);
+    }
+    const piece = table.spawnObjectData({ data });
+    downloads.push(() => finish(piece));
+    return piece;
+  });
+
+  terrain.paint(tableObject(table.find(first)), play);
+  const originalDecal = table.find(tag);
+  skins.apply(play, custom, done);
+  table.flush();
+  expect(done).toHaveBeenCalledWith(true);
+  expect(downloads).toHaveLength(2);
+  downloads[0]();
+  expect(originalDecal.isDestroyed()).toBe(true);
+
+  const replacement = tableObject(table.find(first));
+  terrain.paint(replacement, play);
+  expect(downloads).toHaveLength(2);
+  downloads[1]();
+  expect(replacement.getAttachments()).toMatchObject([{ gm_notes: tag }]);
+  expect(table.objects()).toHaveLength(2);
 });
 
 test('a covered board stays hidden and its reveal uses the new tints', () => {
