@@ -178,7 +178,7 @@ export function createSessionDeal(
       }
     }
     prediction.start(play, resuming);
-    opening.start(play);
+    opening.start(play, resuming);
     battle.start(play, resuming);
     session.state.restoring = undefined;
   }

@@ -295,7 +295,9 @@ gold phase icon to advance.
 At **Place the storm**, the two seated players whose crests are closest to the
 storm each get a private prompt. Use **−** and **+** to pick a number from **0 to 20**,
 then press **Confirm**. **Choose random number** submits a roll immediately.
-Anyone can right-click the gold phase icon and choose **Show storm prompts**
+If either seat changes hands, both players choose again. The prompts open
+automatically once two players are seated. Anyone can right-click the gold
+phase icon and choose **Show storm prompts**
 to reopen the prompts for those two players. To skip the choices, any seated
 player can rotate the gold phase icon (**E**) or choose **Place storm at random**
 from the same menu. A number already

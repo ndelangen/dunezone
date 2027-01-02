@@ -1,10 +1,12 @@
 /* Ported from test-scenery-reload.py: scenery and saved positions while the board loads. */
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { clickControl } from './controls';
 import type { Data, FakeObject } from './fakeTable';
 import { createSceneryTable, hiddenColors } from './scenery';
 import type { SceneryTable } from './scenery';
 import { staticUrl } from './session';
+import { chooseSetupOption, setupPanel } from './setupOptions';
 
 let t: SceneryTable;
 
@@ -19,6 +21,33 @@ afterEach(() => {
 const find = (tag: string) => t.s.find(tag);
 const lines = (piece: FakeObject) => Object.values(piece.getVectorLines() ?? {}) as Data[];
 const spawn = (data: Data) => t.g.spawnObjectData({ data }) as FakeObject;
+
+test('a reload closes saved Options and the cog opens a fresh panel', () => {
+  t.s.flush();
+  t.g.UI.getXml = () => t.s.ui.xml;
+  clickControl(t.s, 'dz:phase:info');
+  expect(setupPanel(t.s).getAttribute('raycastTarget')).toBe('true');
+  t.reload();
+  expect(t.s.ui.xml).not.toContain('setupOptions');
+  clickControl(t.s, 'dz:phase:info');
+  chooseSetupOption(t.s, 'cancel');
+  expect(t.s.ui.xml).not.toContain('setupOptions');
+});
+
+test('a reload clears the progress meter saved while the last pieces settle', () => {
+  t.g.UI.getXml = () => t.s.ui.xml;
+  const { session } = t.s.session();
+  for (let frame = 0; frame < 180 && session.state.play?.queue?.length !== 0; frame++) {
+    t.s.flush(1);
+  }
+  expect(t.s.state().queue).toHaveLength(0);
+  t.g.Time = { delta_time: 0.5 };
+  t.g.onUpdate();
+  expect(t.s.ui.xml).toContain('setupProgress');
+  t.reload();
+  expect(t.s.state().queue).toBeUndefined();
+  expect(t.s.ui.xml).not.toContain('setupProgress');
+});
 
 test('a fresh deal and a reload keep the scenery inert', () => {
   t.s.flush();

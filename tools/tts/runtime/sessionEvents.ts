@@ -59,6 +59,52 @@ function changedSeats(player?: Player, previous?: Player) {
   return player && previous && player.color !== previous.color;
 }
 
+/* Seat events can arrive before TTS updates the roster. Retire old buttons immediately,
+ * redraw after two frames, then catch late changes without rewriting healthy panels. */
+function createSeatRecovery({ firstStorm, prediction }: SessionModules, session: EventSession) {
+  let elapsed = 0;
+
+  function prompts(play: EventPlay, hotseat: boolean) {
+    firstStorm.reconcile(play, hotseat);
+    if (play.opening.ordered && play.predictions) {
+      prediction.reconcile(play, hotseat);
+    }
+  }
+
+  function changed(play: EventPlay, color?: PlayerColor, moved = false) {
+    if (play.opening === undefined) {
+      return;
+    }
+    if (color) {
+      /* A color change names the destination. The source seat can still show its old occupant. */
+      firstStorm.retire(play, color, moved);
+      prediction.retire(play, color, moved);
+    }
+    if (session.state.restoring || play.queue) {
+      return;
+    }
+    const index = play.opening.index;
+    Wait.frames(() => {
+      if (session.state.play === play && play.opening?.index === index && !play.queue && !session.state.restoring) {
+        prompts(play, color === undefined);
+      }
+    }, 2);
+  }
+
+  function tick(play: EventPlay, delta: number) {
+    elapsed += delta;
+    if (elapsed < 0.5 || session.state.restoring || play.queue) {
+      return;
+    }
+    elapsed = 0;
+    if (play.opening !== undefined) {
+      prompts(play, false);
+    }
+  }
+
+  return { changed, tick };
+}
+
 export function createSessionEvents(modules: SessionModules, session: EventSession, actions: EventActions) {
   const {
     setupProgress,
@@ -79,12 +125,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
   const { ring, terrain, discoveries } = modules.kit;
   const setup = createSetupEvents(modules, session, actions);
   const reconnect = createReconnect(modules.kit);
-
-  function refreshPrediction(play: EventPlay, color?: PlayerColor) {
-    if (!session.state.restoring) {
-      prediction.changed(play, color);
-    }
-  }
+  const recovery = createSeatRecovery(modules, session);
 
   function onPlayerTurn(player: Player, previous?: Player) {
     bids.journal.changed();
@@ -95,16 +136,14 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     if (changedSeats(player, previous)) {
       play.paymentTurn = (play.paymentTurn ?? 0) + 1;
     }
-    firstStorm.changed(play, true);
-    refreshPrediction(play);
+    recovery.changed(play);
   }
 
   function onPlayerConnect(player: Player) {
     reconnect.connect(player);
     const { play } = session.state;
     if (play) {
-      firstStorm.changed(play);
-      refreshPrediction(play, player.color);
+      recovery.changed(play, player.color);
     }
   }
 
@@ -119,8 +158,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
         plan.hideAll();
       }
       plan.seatChange(color);
-      firstStorm.changed(play);
-      refreshPrediction(play, color);
+      recovery.changed(play, color, true);
       payments.cancel();
       decks.cancelPayment(play);
       Wait.frames(() => {
@@ -151,8 +189,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     if (play) {
       battle.check(play, player.color);
       plan.seatChange(player.color);
-      firstStorm.changed(play, false, player.color);
-      refreshPrediction(play, player.color);
+      recovery.changed(play, player.color);
       payments.cancel();
       decks.cancelPayment(play);
     }
@@ -235,10 +272,7 @@ export function createSessionEvents(modules: SessionModules, session: EventSessi
     }
     alliance.tick(play, Time.delta_time);
     decks.tick(play, Time.delta_time);
-    const predicting = play.opening && play.predictions;
-    if (predicting && !session.state.restoring) {
-      prediction.tick(play, Time.delta_time);
-    }
+    recovery.tick(play, Time.delta_time);
     if (!session.state.restoring && ring.tracking(play.turns)) {
       order.tick(play, Time.delta_time);
       if (play.turns!.battle && beacon.held()) {

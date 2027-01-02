@@ -9,6 +9,15 @@ export function owns(id: string) {
   return current[id] !== undefined;
 }
 
+function privateSetupPanel(id: string) {
+  return id === 'predictionPad' || id.startsWith('stormPad_');
+}
+
+/* Private setup prompts can replace each other, but must wait for Options or a loading screen to close. */
+export function setupAvailable() {
+  return Object.keys(current).every((id) => privateSetupPanel(id));
+}
+
 function bidPanel(id: string) {
   return id === 'bidPayment' || id.startsWith('bidOptions_') || id.startsWith('bidJournal_');
 }
@@ -87,6 +96,23 @@ export function forget() {
 export function clear() {
   current = {};
   UI.setXml('', []);
+}
+
+/* TTS can save the global XML without the callbacks and private drafts that made it usable. */
+export function reset() {
+  forget();
+  const xml = UI.getXml?.();
+  if (!xml) {
+    return;
+  }
+  const parts = xml.split(' id="');
+  for (let i = 1; i < parts.length; i++) {
+    const id = parts[i].slice(0, parts[i].indexOf('"'));
+    if (id === 'setupOptions' || id === 'setupProgress' || privateSetupPanel(id) || bidPanel(id)) {
+      clear();
+      return;
+    }
+  }
 }
 
 function fadeOut(id: string, last: boolean) {
