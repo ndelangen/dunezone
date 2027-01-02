@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { parse } from 'yaml';
+
+import { decideShards } from './hosted-play-closure';
+import { fakeGitHub } from './lib/github-actions.fixture';
 
 /* Operational workflow contract under ADR-0002: run the real action and evaluate the scheduler's expressions. */
 interface Step {
@@ -61,66 +63,24 @@ function requestsMac(run: string, result = 'success', draft = false) {
   );
 }
 
-/** Run the action without dependencies installed, replacing only GitHub's API responses. */
-function decide(
-  event: string,
-  responses: Record<string, unknown> = {},
-  force = '',
-  brokenScript = false,
-  mergedPullRequestCounts = 'true'
-) {
-  const directory = mkdtempSync(join(tmpdir(), 'play-scheduling-'));
-  try {
-    const workspace = join(directory, 'workspace');
-    for (const file of [
-      'scripts/hosted-play-closure.ts',
-      'scripts/lib/hosted-play-closure.ts',
-      'scripts/lib/storybook-shards.ts',
-    ]) {
-      const destination = join(workspace, file);
-      mkdirSync(dirname(destination), { recursive: true });
-      copyFileSync(join(root, file), destination);
-    }
-    writeFileSync(
-      join(directory, 'gh'),
-      `#!/usr/bin/env node
-const responses = JSON.parse(process.env.GH_RESPONSES);
-const response = responses[process.argv.at(-1)];
-if (response === undefined) process.exit(1);
-process.stdout.write(JSON.stringify(response));
-`,
-      { mode: 0o755 }
-    );
-    const output = join(directory, 'output');
-    writeFileSync(output, '');
-    const outcome = spawnSync('bash', [join(root, '.github/actions/play-closure/decide.sh')], {
-      env: {
-        ...process.env,
-        PATH: `${directory}:${process.env.PATH}`,
-        GH_RESPONSES: JSON.stringify(responses),
-        GITHUB_WORKSPACE: brokenScript ? join(directory, 'missing') : workspace,
-        RUNNER_TEMP: directory,
-        GITHUB_OUTPUT: output,
-        GITHUB_STEP_SUMMARY: join(directory, 'summary.md'),
-        EVENT: event,
-        REPO: 'owner/repo',
-        BASE: 'base',
-        HEAD: 'head',
-        SHA: 'tip',
-        FORCE: force,
-        WORKFLOW_REF: 'owner/repo/.github/workflows/hosted-play-daily.yml@refs/heads/main',
-        MERGED_PULL_REQUEST_COUNTS: mergedPullRequestCounts,
-      },
-      encoding: 'utf8',
-    });
-    return { status: outcome.status, run: /^run=(.*)$/mu.exec(readFileSync(output, 'utf8'))?.[1] ?? '' };
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+/** Decides as the action does, with the fake's answers for GitHub's; a route it does not name answers 404. */
+async function decide(event: string, responses: Record<string, unknown> = {}, settings: Record<string, string> = {}) {
+  const warning = vi.spyOn(console, 'log').mockImplementation(() => {});
+  onTestFinished(() => warning.mockRestore());
+  const answers = Object.entries(responses).map(([route, response]) => [route, () => response] as const);
+  const { run } = await decideShards(fakeGitHub(Object.fromEntries(answers)).repository, {
+    EVENT: event,
+    BASE: 'base',
+    HEAD: 'head',
+    GITHUB_SHA: 'tip',
+    GITHUB_WORKFLOW_REF: 'owner/repo/.github/workflows/hosted-play-daily.yml@refs/heads/main',
+    ...settings,
+  });
+  return String(run);
 }
 
-const comparison = 'repos/owner/repo/compare/base...head';
-const dailyRuns = 'repos/owner/repo/actions/workflows/hosted-play-daily.yml/runs?branch=main&status=success&per_page=1';
+const comparison = 'GET /compare/base...head';
+const dailyRuns = 'GET /actions/workflows/hosted-play-daily.yml/runs';
 const files = (filename: string) => ({ files: [{ filename }], merge_base_commit: { sha: 'base' } });
 
 describe('WebGPU scheduling', () => {
@@ -128,11 +88,11 @@ describe('WebGPU scheduling', () => {
     ['.github/workflows/reusable-verify.yml', 'true'],
     ['src/app/routes/_app/tutorial/Welcome.tsx', 'false'],
     ['docs/deployment.md', 'false'],
-  ])('a change to %s decides run=%s before allocating macOS', (filename, expected) => {
-    const decision = decide('pull_request', { [comparison]: files(filename) });
-    expect(decision).toEqual({ status: 0, run: expected });
-    expect(validate(decision.run).status).toBe(0);
-    expect(requestsMac(decision.run)).toBe(expected === 'true');
+  ])('a change to %s decides run=%s before allocating macOS', async (filename, expected) => {
+    const decision = await decide('pull_request', { [comparison]: files(filename) });
+    expect(decision).toBe(expected);
+    expect(validate(decision).status).toBe(0);
+    expect(requestsMac(decision)).toBe(expected === 'true');
   });
 
   test.each([
@@ -142,19 +102,22 @@ describe('WebGPU scheduling', () => {
     ['a truncated comparison', { [comparison]: { files: Array.from({ length: 300 }, () => ({ filename: 'a.md' })) } }],
     [
       'a rename out of the closure',
-      { [comparison]: { files: [{ filename: 'other.ts', previous_filename: 'workers/game/index.ts' }] } },
+      {
+        [comparison]: {
+          ...files('other.ts'),
+          files: [{ filename: 'other.ts', previous_filename: 'workers/game/index.ts' }],
+        },
+      },
     ],
-  ])('%s still requests WebGPU', (_, responses) => {
-    const decision = decide('pull_request', responses);
-    expect(decision).toEqual({ status: 0, run: 'true' });
-    expect(requestsMac(decision.run)).toBe(true);
+  ])('%s still requests WebGPU', async (_, responses) => {
+    const decision = await decide('pull_request', responses);
+    expect(decision).toBe('true');
+    expect(requestsMac(decision)).toBe(true);
   });
 
-  test('a failed classifier fails the decision instead of skipping verification', () => {
-    const decision = decide('pull_request', { [comparison]: files('docs/deployment.md') }, '', true);
-    expect(decision.status).not.toBe(0);
-    expect(decision.run).toBe('');
-    expect(requestsMac(decision.run, 'failure')).toBe(false);
+  test('a decision that cannot be made fails instead of skipping verification', async () => {
+    await expect(decide('pull_request', {}, { HEAD: '' })).rejects.toThrow('HEAD must be set');
+    expect(requestsMac('', 'failure')).toBe(false);
     expect(decisionJob['continue-on-error']).not.toBe(true);
     expect(decisionJob.steps.every((step) => step['continue-on-error'] !== true)).toBe(true);
   });
@@ -185,51 +148,66 @@ describe('WebGPU scheduling', () => {
 });
 
 describe('daily and forced WebGPU scheduling', () => {
-  test('a forced dispatch runs even when the same tree already passed', () => {
-    expect(decide('workflow_dispatch', { [dailyRuns]: { workflow_runs: [{ head_sha: 'tip' }] } }, 'true')).toEqual({
-      status: 0,
-      run: 'true',
-    });
+  test('a forced dispatch runs even when the same tree already passed', async () => {
+    expect(
+      await decide('workflow_dispatch', { [dailyRuns]: { workflow_runs: [{ head_sha: 'tip' }] } }, { FORCE: 'true' })
+    ).toBe('true');
   });
 
-  test.each(['schedule', 'workflow_dispatch'])('%s skips a tree the daily workflow already checked', (event) => {
-    expect(decide(event, { [dailyRuns]: { workflow_runs: [{ head_sha: 'tip' }] } })).toEqual({
-      status: 0,
-      run: 'false',
-    });
+  test.each(['schedule', 'workflow_dispatch'])('%s skips a tree the daily workflow already checked', async (event) => {
+    expect(await decide(event, { [dailyRuns]: { workflow_runs: [{ head_sha: 'tip' }] } })).toBe('false');
   });
 
   test.each([
     ['workers/game/index.ts', 'false'],
     ['docs/deployment.md', 'true'],
-  ])('a merge changing %s keeps the existing daily decision run=%s', (filename, run) => {
+  ])('a merge changing %s keeps the existing daily decision run=%s', async (filename, run) => {
     expect(
-      decide('schedule', {
+      await decide('schedule', {
         [dailyRuns]: { workflow_runs: [] },
-        'repos/owner/repo/commits/tip': { parents: [{ sha: 'base' }, { sha: 'head' }] },
+        'GET /commits/tip': { parents: [{ sha: 'base' }, { sha: 'head' }] },
         [comparison]: { ...files(filename), status: 'ahead' },
       })
-    ).toEqual({ status: 0, run });
+    ).toBe(run);
+  });
+
+  test.each([
+    ['runs', { [dailyRuns]: {} }],
+    ['parents', { [dailyRuns]: { workflow_runs: [] }, 'GET /commits/tip': {} }],
+  ])('a daily answer without its %s runs the shards', async (_, responses) => {
+    expect(await decide('schedule', responses)).toBe('true');
+  });
+
+  test('a merge that was behind main runs the shards, whatever it changed', async () => {
+    const responses = {
+      [dailyRuns]: { workflow_runs: [] },
+      'GET /commits/tip': { parents: [{ sha: 'base' }, { sha: 'head' }] },
+      [comparison]: { ...files('workers/game/index.ts'), status: 'diverged' },
+    };
+    expect(await decide('schedule', responses)).toBe('true');
   });
 
   /* A pull request draws only the webgpu shard's render check, so its run does not stand for the daily run's regular shard. */
-  test('the WebGPU decision runs the daily regular shard after a merge that reached the closure', () => {
+  test('the WebGPU decision runs the daily regular shard after a merge that reached the closure', async () => {
     const step = decisionJob.steps.find((candidate) => candidate.uses === './.github/actions/play-closure');
     expect(step?.with?.['merged-pull-request-counts']).toBe('false');
     const merged = {
       [dailyRuns]: { workflow_runs: [] },
-      'repos/owner/repo/commits/tip': { parents: [{ sha: 'base' }, { sha: 'head' }] },
+      'GET /commits/tip': { parents: [{ sha: 'base' }, { sha: 'head' }] },
       [comparison]: { ...files('workers/game/index.ts'), status: 'ahead' },
     };
-    expect(decide('schedule', merged, '', false, 'false')).toEqual({ status: 0, run: 'true' });
-    expect(decide('schedule', { [dailyRuns]: { workflow_runs: [{ head_sha: 'tip' }] } }, '', false, 'false')).toEqual({
-      status: 0,
-      run: 'false',
-    });
+    expect(await decide('schedule', merged, { MERGED_PULL_REQUEST_COUNTS: 'false' })).toBe('true');
+    expect(
+      await decide(
+        'schedule',
+        { [dailyRuns]: { workflow_runs: [{ head_sha: 'tip' }] } },
+        { MERGED_PULL_REQUEST_COUNTS: 'false' }
+      )
+    ).toBe('false');
   });
 
-  test('an unreadable daily history and merge-group events still run', () => {
-    expect(decide('schedule')).toEqual({ status: 0, run: 'true' });
-    expect(decide('merge_group')).toEqual({ status: 0, run: 'true' });
+  test('an unreadable daily history and merge-group events still run', async () => {
+    expect(await decide('schedule')).toBe('true');
+    expect(await decide('merge_group')).toBe('true');
   });
 });

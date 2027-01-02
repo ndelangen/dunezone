@@ -416,11 +416,6 @@ jobs:
       - name: Lint GitHub Actions workflows
         if: ${{ !cancelled() }}
         run: '"${RUNNER_TEMP}/actionlint" -color'
-      - name: Check the scripts that local actions run
-        # actionlint runs shellcheck on the run: scripts of workflows, not on those of the actions in
-        # .github/actions, so an action keeps its script in a .sh file beside action.yml for this step.
-        if: ${{ !cancelled() }}
-        run: shellcheck .github/actions/*/*.sh
       - name: Detect schema narrowing for slug fields
         id: narrow_check
         # Reusable Verify only runs from PR CI, so base_ref is always set.

@@ -45,6 +45,14 @@ function plain(name: string, value: unknown): string {
   throw new Error(`${name} must be a plain value`);
 }
 
+function unzip(args: readonly string[]): string {
+  const run = spawnSync('unzip', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (run.status !== 0) {
+    throw new Error(`unzip ${args.join(' ')} failed: ${run.error?.message ?? run.stderr.trim()}`);
+  }
+  return run.stdout;
+}
+
 /** GitHub's REST API for the repository the workflow runs in, which fills every route's owner and repo. */
 export class GitHubRepository {
   readonly name: string;
@@ -78,11 +86,26 @@ export class GitHubRepository {
     }
   }
 
+  /** One file of this repository at a commit, as text. */
+  async rawFile(file: string, ref: string): Promise<string> {
+    const route = 'GET /repos/{owner}/{repo}/contents/{path}';
+    return (await this.#send(route, { path: file, ref }, { accept: 'application/vnd.github.raw' })).text();
+  }
+
   /** One file of a workflow artifact, as text. */
   async artifactFile(artifact: number, file: string): Promise<string> {
+    return this.#withArchive(artifact, (zip) => unzip(['-p', zip, file]));
+  }
+
+  /** Unpacks a whole workflow artifact into a directory, over the files already there. */
+  async unpackArtifact(artifact: number, directory: string): Promise<void> {
+    await this.#withArchive(artifact, (zip) => unzip(['-o', '-q', zip, '-d', directory]));
+  }
+
+  async #withArchive<T>(artifact: number, use: (zip: string) => T): Promise<T> {
     const route = 'GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}';
     /* GitHub redirects to a signed storage URL, which must not receive the token. */
-    const redirect = await this.#send(route, { artifact_id: artifact, archive_format: 'zip' }, 302);
+    const redirect = await this.#send(route, { artifact_id: artifact, archive_format: 'zip' }, { redirect: 302 });
     const location = redirect.headers.get('location');
     if (!location) {
       throw new Error(`Artifact ${artifact} has no download address`);
@@ -95,25 +118,23 @@ export class GitHubRepository {
     try {
       const zip = path.join(directory, 'artifact.zip');
       writeFileSync(zip, new Uint8Array(await archive.arrayBuffer()));
-      const unzip = spawnSync('unzip', ['-p', zip, file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-      if (unzip.status !== 0) {
-        throw new Error(`Artifact ${artifact} gave no ${file}: ${unzip.error?.message ?? unzip.stderr.trim()}`);
-      }
-      return unzip.stdout;
+      return use(zip);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
   }
 
   /** Sends one request; a read is retried while GitHub is unreachable, and a write is not, since it may have arrived. */
-  async #send(route: string, parameters: object, redirect?: 302): Promise<Response> {
+  async #send(route: string, parameters: object, options: { accept?: string; redirect?: 302 } = {}): Promise<Response> {
     const [method = '', template = ''] = route.split(' ');
     const [owner = '', repo = ''] = this.name.split('/');
     const rest = new Map<string, unknown>(Object.entries({ ...parameters, owner, repo }));
     const pathname = template.replaceAll(/\{(\w+)\}/g, (_, name: string) => {
       const value = rest.get(name);
       rest.delete(name);
-      return encodeURIComponent(plain(name, value));
+      const encoded = encodeURIComponent(plain(name, value));
+      /* A file's path keeps its slashes. */
+      return name === 'path' ? encoded.replaceAll('%2F', '/') : encoded;
     });
     rest.delete('owner');
     rest.delete('repo');
@@ -131,7 +152,7 @@ export class GitHubRepository {
         redirect: 'manual',
         signal: AbortSignal.timeout(30_000),
         headers: {
-          Accept: 'application/vnd.github+json',
+          Accept: options.accept ?? 'application/vnd.github+json',
           Authorization: `Bearer ${this.#token}`,
           'X-GitHub-Api-Version': '2022-11-28',
         },
@@ -148,24 +169,34 @@ export class GitHubRepository {
       subject: route,
       delaysMs: method === 'GET' ? this.#retryDelaysMs : [],
     });
-    if (!response.ok && response.status !== redirect) {
+    if (!response.ok && response.status !== options.redirect) {
       throw new GitHubError(route, response.status, (await response.text()).slice(0, 500));
     }
     return response;
   }
 }
 
-/** Sets one output of the running step; a local run prints it instead. */
-export function setOutput(name: string, value: string | number | boolean): void {
+function writeCommand(file: 'GITHUB_OUTPUT' | 'GITHUB_ENV', name: string, value: string | number | boolean): void {
   const line = `${name}=${value}`;
   if (/[\r\n]/.test(line)) {
-    throw new Error(`The output ${name} must be one line`);
+    throw new Error(`${name} must be one line`);
   }
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`);
+  const target = process.env[file];
+  if (target) {
+    appendFileSync(target, `${line}\n`);
   } else {
     console.log(line);
   }
+}
+
+/** Sets one output of the running step; a local run prints it instead. */
+export function setOutput(name: string, value: string | number | boolean): void {
+  writeCommand('GITHUB_OUTPUT', name, value);
+}
+
+/** Sets a variable for the job's later steps; a local run prints it instead. */
+export function setVariable(name: string, value: string | boolean): void {
+  writeCommand('GITHUB_ENV', name, value);
 }
 
 /** Adds Markdown to the running step's summary page; a local run prints it instead. */

@@ -1,10 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { describe, expect, test } from 'vite-plus/test';
 
+import { decideShards } from './hosted-play-closure';
+import { fakeGitHub } from './lib/github-actions.fixture';
 import {
   UNOBSERVED_IMPORTS,
   decideHostedPlay,
@@ -223,33 +223,19 @@ describe('the hosted play closure', () => {
     ['src/shared/media/map.generated.ts\n', [committedMap, grownMap], 'false'],
     ['src/shared/media/map.generated.ts\n', [grownMap, committedMap], 'true'],
     ['', undefined, 'true'],
-  ])('the script writes the decision for %j to the job outputs: run=%s', (list, versions, run) => {
-    const directory = mkdtempSync(join(tmpdir(), 'hosted-play-closure-'));
-    const env = {
-      ...process.env,
-      GITHUB_OUTPUT: join(directory, 'output'),
-      GITHUB_STEP_SUMMARY: join(directory, 'summary.md'),
-      ART_BEFORE: join(directory, 'before'),
-      ART_AFTER: join(directory, 'after'),
-    };
-    if (versions !== undefined) {
-      for (const [side, source] of [
-        [env.ART_BEFORE, versions[0]],
-        [env.ART_AFTER, versions[1]],
-      ]) {
-        mkdirSync(join(side, 'src/shared/media'), { recursive: true });
-        writeFileSync(join(side, 'src/shared/media/map.generated.ts'), source);
-      }
-    }
-    const printed = execFileSync('bun', [resolve(root, 'scripts/hosted-play-closure.ts')], {
-      input: list,
-      env,
-      cwd: root,
+  ])('a diff of %j with the art versions %j decides run=%s', async (list, versions, run) => {
+    const { repository } = fakeGitHub({
+      'GET /compare/base...head': () => ({
+        merge_base_commit: { sha: 'fork' },
+        files: list
+          .split('\n')
+          .filter(Boolean)
+          .map((filename) => ({ filename })),
+      }),
+      'GET /contents/src/shared/media/map.generated.ts': ({ query }) =>
+        versions ? new Response(versions[query.ref === 'fork' ? 0 : 1]) : new Response('', { status: 404 }),
     });
-    expect(JSON.parse(printed.toString())).toMatchObject({ run: run === 'true' });
-    expect(readFileSync(env.GITHUB_OUTPUT, 'utf8')).toBe(`run=${run}\n`);
-    expect(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')).toContain(
-      `### Hosted play shards ${run === 'true' ? 'run' : 'skipped'}`
-    );
+    const decision = await decideShards(repository, { EVENT: 'pull_request', BASE: 'base', HEAD: 'head' });
+    expect(String(decision.run)).toBe(run);
   });
 });

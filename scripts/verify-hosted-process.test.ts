@@ -91,7 +91,7 @@ process.send('ready');`,
 }
 
 function summary(directory: string) {
-  const result = spawnSync('bash', [path.join(root, '.github/actions/hosted-play-summary/summary.sh')], {
+  const result = spawnSync('bun', [path.join(root, 'scripts/hosted-play-summary.ts')], {
     cwd: directory,
     env: {
       ...process.env,
