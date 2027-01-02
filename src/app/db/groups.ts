@@ -31,7 +31,7 @@ export type GroupPublicPage = {
   group: GroupEntry;
   factions: FactionEntry[];
   /** The address of each faction's published token, by faction id. */
-  factionTokens: Record<string, string>;
+  factionTokens: GroupDetailPageRaw['faction_tokens'];
   rulesets: RulesetEntry[];
   owner: ProfileSummary | null;
   roster: GroupRosterMember[];

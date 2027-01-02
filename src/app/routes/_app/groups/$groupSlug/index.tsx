@@ -795,7 +795,7 @@ function PendingRequestsPanel({
   );
 }
 
-function FactionList({ factions, tokens }: { factions: FactionEntry[]; tokens: Record<string, string> }) {
+function FactionList({ factions, tokens }: { factions: FactionEntry[]; tokens: GroupDetailPageData['factionTokens'] }) {
   return factions.length === 0 ? (
     <EmptyNote>No factions in this group yet.</EmptyNote>
   ) : (
