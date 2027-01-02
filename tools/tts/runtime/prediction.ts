@@ -39,7 +39,6 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
   let cards: Partial<Record<number, GObject>> = {};
   let dialog: Dialog | undefined;
   let version = 0;
-  let elapsed = 0;
 
   function lookup(object: GObject, play: Play) {
     const [index, kind] = identify(object);
@@ -126,7 +125,7 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
       return;
     }
     const mounted = prompt.owns('predictionPad');
-    if (!mounted && !prompt.available()) {
+    if (!mounted && !prompt.setupAvailable()) {
       return;
     }
     if (dialog?.row !== row || dialog.player !== player) {
@@ -138,16 +137,10 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     view.show(play.predictions.roster, dialog.draft, dialog.prefix, reason === 'phase' ? 'enter' : 'restore');
   }
 
-  /* The roster can settle after the last seat event, including on a fresh load. */
-  function tick(play: Play, delta: number) {
-    elapsed += delta;
-    if (elapsed < 0.5 || play.queue) {
-      return;
-    }
-    elapsed = 0;
+  function reconcile(play: Play, redraw: boolean) {
     const row = current(play);
     if (row && !row.sealed) {
-      show(play, row, 'check');
+      show(play, row, redraw ? 'refresh' : 'check');
     }
   }
 
@@ -189,14 +182,6 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }
   }
 
-  function reset() {
-    dialog = undefined;
-    /* A save can retain the private panel even though the new script has no draft. */
-    if (UI.getXml?.()?.includes('id="predictionPad"')) {
-      prompt.clear();
-    }
-  }
-
   function start(play: Play, resuming?: boolean) {
     cards = {};
     peeks.clear();
@@ -217,21 +202,16 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     }
   }
 
-  function changed(play: Play, changedSeat?: PlayerColor) {
-    const row = current(play);
-    if (!row || row.sealed) {
+  function retire(play: Play, color: PlayerColor, moved: boolean) {
+    if (dialog?.play !== play) {
       return;
     }
-    /* A seat event can precede the roster change. Retire the previous buttons immediately. */
-    if (changedSeat === row.owner) {
+    if (color === dialog.row.owner) {
       close(true);
+    } else if (moved) {
+      dialog.prefix = `predict_${++version}_`;
+      reconcile(play, true);
     }
-    /* Hotseat checks XML visibility again only when the panel redraws. */
-    Wait.frames(() => {
-      if (current(play) === row && !row.sealed && !play.queue) {
-        show(play, row, 'refresh');
-      }
-    }, 2);
   }
 
   function canChoose(play: Play, player: Pick<Player, 'color'>, id: string, active: Dialog) {
@@ -344,11 +324,10 @@ export function createPrediction(kit: Services, setupTargets: readonly string[])
     prepare: (kits: Kit[]) => prepare(kits, seats(), setupTargets),
     ready,
     identify,
-    reset,
     start,
     phase,
-    tick,
-    changed,
+    reconcile,
+    retire,
     choose,
     tryRotate,
     rotate,

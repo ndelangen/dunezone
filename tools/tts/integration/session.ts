@@ -149,6 +149,14 @@ export function createTestSession(
   return {
     ...table,
     fixtures,
+    /** Run the update loop alongside scheduled callbacks at 60 frames per second. */
+    runTable(seconds = 1) {
+      g.Time = { delta_time: 1 / 60 };
+      for (let frame = 0; frame < seconds * 60; frame++) {
+        g.onUpdate();
+        table.flush(1);
+      }
+    },
     /* The handlers and TTS globals, as a test reaches them. */
     game: g,
     start,

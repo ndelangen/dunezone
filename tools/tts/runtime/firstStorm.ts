@@ -120,7 +120,10 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
   }
 
   /* Keep each confirmation independent so one panel can fade during a click on the other. */
-  function show(round: Round) {
+  function show(round: Round, animate = true) {
+    if (!prompt.setupAvailable()) {
+      return;
+    }
     const ids: string[] = [];
     const xml: string[] = [];
     for (const entry of round.choices ?? []) {
@@ -133,43 +136,50 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     if (ids.length === 0) {
       clearPads(round);
     } else {
-      prompt.mount(xml.join(''), ids);
+      prompt.mount(xml.join(''), animate && ids);
     }
   }
 
-  function refresh(round: Round, requester?: PlayerColor, redraw?: boolean) {
+  function refresh(round: Round, mode: 'enter' | 'restore' | 'check' = 'check') {
     if (!current(round) || round.play.opening.spinning || round.total !== undefined) {
       return;
     }
     const candidates = nearest(round.play);
-    if (!samePair(round, candidates)) {
-      /* Replacing either player retires both answers and every outstanding button. */
-      version++;
-      const { play, medal, index, done } = round;
-      const next: Round = { play, medal, index, done };
-      active = next;
-      const [first, second] = candidates;
-      if (!second) {
-        clearPads(round);
-        describe(
-          next,
-          'Two seated players choose the storm in private. With fewer seats taken, place it at random. ' +
-            stormRandomHint
-        );
-        return;
+    if (samePair(round, candidates)) {
+      const missing = round.choices?.some(
+        (entry) => entry.value === undefined && !prompt.owns('stormPad_' + entry.color)
+      );
+      if (mode !== 'check' || missing) {
+        show(round, mode === 'enter');
       }
-      next.choices = [
-        { ...first, draft: 10 },
-        { ...second, draft: 10 },
-      ];
+      return;
+    }
+    const [first, second] = candidates;
+    if (!second && !round.choices && round.description) {
+      return;
+    }
+    /* A new pair retires both answers, pending spin retries and every outstanding button. */
+    version++;
+    const { play, medal, index, done } = round;
+    const next: Round = { play, medal, index, done };
+    active = next;
+    if (!second) {
+      clearPads(round);
       describe(
         next,
-        `${first.color} and ${second.color} each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt. ${stormRandomHint}`
+        'Two seated players choose the storm in private. With fewer seats taken, place it at random. ' + stormRandomHint
       );
-      show(next);
-    } else if (redraw || table.participating(requester)) {
-      show(round);
+      return;
     }
+    next.choices = [
+      { ...first, draft: 10 },
+      { ...second, draft: 10 },
+    ];
+    describe(
+      next,
+      `${first.color} and ${second.color} each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt. ${stormRandomHint}`
+    );
+    show(next, mode === 'enter');
   }
 
   function spin(round: Round) {
@@ -277,7 +287,7 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     }
   }
 
-  function start(play: Play, medal: GObject, done: Done) {
+  function start(play: Play, medal: GObject, done: Done, resuming?: boolean) {
     if (active?.play === play && current(active) && active.medal.isDestroyed()) {
       active.medal = medal;
       active.done = done;
@@ -292,32 +302,42 @@ export function createFirstStorm({ seats, initial, occupant, random, table, stor
     if (play.opening.spinning) {
       complete(round);
     } else {
-      refresh(round);
+      refresh(round, resuming ? 'restore' : 'enter');
     }
   }
 
   function again(play: Play, color: PlayerColor) {
     if (active?.play === play) {
-      refresh(active, color);
+      refresh(active, table.participating(color) ? 'restore' : 'check');
     }
   }
 
-  function changed(play: Play, redraw?: boolean, departing?: PlayerColor) {
-    if (active?.play !== play) {
+  function retire(play: Play, color: PlayerColor, moved: boolean) {
+    if (active?.play !== play || !active.choices || play.opening.spinning) {
       return;
     }
-    /* Cancel both answers before a queued confirmation can use the old roster. */
-    if (departing && active.total === undefined && active.choices?.some((entry) => entry.color === departing)) {
+    if (active.choices.some((entry) => entry.color === color)) {
       clearPads(active);
       active.choices = undefined;
+      active.description = undefined;
+    } else if (moved) {
+      version++;
+      refresh(active, 'restore');
     }
-    /* TTS updates the roster after the event. Hotseat visibility needs a redraw. */
-    Wait.frames(() => {
-      if (active?.play === play) {
-        refresh(active, undefined, redraw);
-      }
-    }, 2);
   }
 
-  return { start, choose, again, changed, place };
+  function reconcile(play: Play, hotseat = false) {
+    if (active?.play === play) {
+      refresh(active, hotseat ? 'enter' : 'check');
+    }
+  }
+
+  /* The physical crests can still be landing after a swap. */
+  function changed(play: Play) {
+    if (active?.play === play) {
+      Wait.frames(() => reconcile(play), 2);
+    }
+  }
+
+  return { start, choose, again, changed, place, reconcile, retire };
 }

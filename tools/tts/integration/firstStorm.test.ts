@@ -25,6 +25,41 @@ test('a sector-zero tie prefers the next crest counterclockwise', () => {
   t.expectVisibleTo('Red', 'Orange');
 });
 
+test('a late vacancy moves the dials to the nearest occupied crests', () => {
+  t.start();
+  t.choose('White', 17);
+  t.adjust('Red', 6);
+  const previous = t.buttons('Red').confirm!;
+  t.g.onPlayerChangeColor('Grey');
+  t.click('Red', previous);
+  expect(t.distances).toHaveLength(0);
+  t.s.runTable();
+  t.expectVisibleTo('Red');
+  expect(t.draft('Red')).toBe(6);
+  t.g.Player.White.seated = false;
+  t.s.runTable();
+  t.expectVisibleTo('Red', 'Orange');
+  expect([t.draft('Red'), t.draft('Orange')]).toEqual([10, 10]);
+});
+
+test('a late replacement resets both choices and retires the old confirm button', () => {
+  t.start();
+  t.g.onPlayerChangeColor('Red');
+  t.s.runTable();
+  t.adjust('Red', 17);
+  const confirm = t.buttons('Red').confirm!;
+  t.choose('White', 3);
+  t.g.Player.Red.steam_id = 'new-red';
+  t.s.runTable();
+  t.expectVisibleTo('Red', 'White');
+  expect([t.draft('Red'), t.draft('White')]).toEqual([10, 10]);
+  t.click('Red', confirm);
+  t.choose('White', 4);
+  expect(t.distances).toHaveLength(0);
+  t.choose('Red', 5);
+  expect(t.distances).toEqual([9]);
+});
+
 test('a hotseat redraws only the outstanding prompt', () => {
   t.start();
   t.choose('White', 9);
@@ -34,6 +69,9 @@ test('a hotseat redraws only the outstanding prompt', () => {
   t.s.flush(2);
   t.expectVisibleTo('Red');
   expect(t.draft('Red')).toBe(15);
+  t.s.runTable();
+  t.click('Red', t.buttons('Red').confirm!);
+  expect(t.distances).toEqual([24]);
 });
 
 test('deleting the medallion does not strand a spin', () => {
