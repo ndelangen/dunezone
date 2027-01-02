@@ -24,6 +24,13 @@ Storybook compiles `workers/storybook/story-images.sw.ts` during development and
 serves it at `/story-images.sw.js`. The source has a separate strict WebWorker type check in
 `bun run typecheck`. Both Storybook runners resolve the package mocks to their `.ts` sources.
 
+Logic a GitHub workflow runs lives in `scripts/*.ts`, not in inline Bash, so unit tests can cover it; the YAML
+keeps triggers, permissions, secrets and job order. `scripts/lib/github-actions.ts` gives a script a typed
+GitHub client and the step's outputs, and `fakeGitHub` in its fixture answers for GitHub in tests. A job that
+installs no dependencies runs its script with `bun --no-install`, which
+`scripts/workflow-scripts.test.ts` checks. We run scripts with Bun rather than `actions/github-script`, so the
+same command works on a developer's machine.
+
 ## Entry points
 
 **Starting a new feature?**

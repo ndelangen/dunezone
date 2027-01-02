@@ -81,6 +81,9 @@ const config: KnipConfig = {
         'oxlint',
         /* Oxlint loads it for `typeAware` lint; nothing imports it. */
         'oxlint-tsgolint',
+        /* scripts/advisory-review.ts runs both by path, each inside a copy of the source tree. */
+        'dependency-cruiser',
+        'stylelint',
       ],
     },
   },
